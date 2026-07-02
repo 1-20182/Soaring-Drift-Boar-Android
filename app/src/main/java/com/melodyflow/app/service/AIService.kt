@@ -4,6 +4,7 @@ import android.util.Log
 import com.google.gson.Gson
 import com.google.gson.JsonObject
 import com.melodyflow.app.model.*
+import com.melodyflow.app.recommendation.RecommendationMode
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.*
@@ -215,12 +216,17 @@ class AIService(private val config: AIConfig) {
 
     /**
      * 获取AI推荐歌曲
+     *
+     * @param mode 推荐场景，决定 prompt 后缀与探索比例，默认 [RecommendationMode.DAILY]
      */
-    suspend fun getRecommendations(request: AIRecommendationRequest): AIRecommendationResponse? =
+    suspend fun getRecommendations(
+        request: AIRecommendationRequest,
+        mode: RecommendationMode = RecommendationMode.DAILY
+    ): AIRecommendationResponse? =
         withContext(Dispatchers.IO) {
             try {
-                val prompt = buildRecommendationPrompt(request)
-                Log.d(TAG, "Recommendation prompt: $prompt")
+                val prompt = buildRecommendationPrompt(request, mode)
+                Log.d(TAG, "Recommendation prompt (mode=$mode): $prompt")
 
                 val messages = listOf(
                     mapOf("role" to "system", "content" to SYSTEM_PROMPT),
@@ -449,9 +455,21 @@ class AIService(private val config: AIConfig) {
 
     /**
      * 构建推荐提示词
+     *
+     * @param mode 推荐场景，注入对应的策略后缀与探索比例；SIMILAR 模式额外注入种子曲目
      */
-    private fun buildRecommendationPrompt(request: AIRecommendationRequest): String {
+    private fun buildRecommendationPrompt(
+        request: AIRecommendationRequest,
+        mode: RecommendationMode
+    ): String {
         val sb = StringBuilder()
+
+        // SIMILAR 模式：以最近播放曲目为种子，置顶提示
+        if (mode == RecommendationMode.SIMILAR && request.recentHistory.isNotEmpty()) {
+            val seed = request.recentHistory.first()
+            sb.appendLine("以最近播放的「${seed.name} - ${seed.artist}」为种子，推荐听感相似的歌曲。")
+            sb.appendLine()
+        }
 
         // 用户收藏的歌曲
         if (request.favoriteSongs.isNotEmpty()) {
@@ -481,6 +499,10 @@ class AIService(private val config: AIConfig) {
         sb.appendLine("1. 推荐的歌曲要符合我的音乐品味")
         sb.appendLine("2. 可以包含一些风格相似但我可能没听过的歌曲")
         sb.appendLine("3. 每首歌曲简要说明推荐理由")
+        sb.appendLine()
+        sb.appendLine("推荐场景：${mode.displayName}")
+        sb.appendLine(mode.promptSuffix())
+        sb.appendLine("探索比例约 ${(mode.exploreRatio * 100).toInt()}%，其余为用户已知风格。")
         sb.appendLine()
         sb.appendLine("请严格按照以下JSON格式返回：")
         sb.appendLine("""

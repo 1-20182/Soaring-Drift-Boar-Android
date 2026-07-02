@@ -215,6 +215,54 @@
 
             </com.google.android.material.card.MaterialCardView>
 
+            <!-- 端侧 AI 模型（v3.0） -->
+            <com.google.android.material.card.MaterialCardView
+                android:id="@+id/cardOnDeviceModels"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                app:cardBackgroundColor="?attr/colorSurface"
+                app:cardCornerRadius="@dimen/radius_md"
+                app:cardElevation="2dp"
+                android:layout_marginBottom="16dp">
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical"
+                    android:padding="16dp">
+
+                    <com.google.android.material.textview.MaterialTextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="端侧 AI 模型"
+                        android:textAppearance="?attr/textAppearanceTitleMedium"
+                        android:textColor="?attr/colorOnSurface"
+                        android:layout_marginBottom="4dp" />
+
+                    <com.google.android.material.textview.MaterialTextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="下载离线模型后，无网络也能用 AI 推荐。开箱即用的嵌入模型已内嵌。"
+                        android:textAppearance="?attr/textAppearanceBodySmall"
+                        android:textColor="?attr/colorOnSurfaceVariant"
+                        android:layout_marginBottom="12dp" />
+
+                    <!-- 内嵌嵌入模型状态（静态） -->
+                    <include
+                        android:id="@+id/itemEmbeddedModel"
+                        layout="@layout/item_model_download" />
+
+                    <!-- 可下载 LLM 模型列表容器（运行时 inflate） -->
+                    <LinearLayout
+                        android:id="@+id/modelListContainer"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:orientation="vertical" />
+
+                </LinearLayout>
+
+            </com.google.android.material.card.MaterialCardView>
+
             <!-- 测试连接按钮 -->
             <com.google.android.material.button.MaterialButton
                 android:id="@+id/btnTestConnection"

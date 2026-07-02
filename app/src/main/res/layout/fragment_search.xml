@@ -1,101 +1,229 @@
 <?xml version="1.0" encoding="utf-8"?>
-<androidx.coordinatorlayout.widget.CoordinatorLayout xmlns:android="http://schemas.android.com/apk/res/android"
+<!--
+  MelodyFlow 3.0 — 搜索屏（MD3 紫色调）。
+  参考原型「搜索」屏：SearchBar + SearchView 联动，搜索历史以芯片横滑展示，
+  热搜榜纵向列表，搜索结果区 Tab（歌曲/歌手/专辑/歌单）+ ViewPager2。
+
+  结构：
+  1. 顶部 MD3 SearchBar
+  2. SearchView 浮层（展开时显示搜索历史芯片 + 清空按钮）
+  3. 主内容区 contentContainer：
+     - 热搜榜（无搜索词时显示）：标题 + 纵向 RecyclerView
+     - 搜索结果区（有搜索词时显示）：TabLayout + ViewPager2
+     - 加载 / 空 / 错误态：layoutState 居中覆盖
+  4. 底部 mini player 占位
+
+  全部使用 MD3 主题 token，圆角 @dimen/radius_lg，ConstraintLayout + Flow。
+-->
+<androidx.coordinatorlayout.widget.CoordinatorLayout
+    xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
-    android:layout_height="match_parent">
+    android:layout_height="match_parent"
+    android:background="?attr/colorSurface">
 
-    <!-- Main content area (visible when SearchView is collapsed) -->
+    <!-- ============ 主内容区（SearchView 收起时可见） ============ -->
+    <!-- ponytail: paddingTop 留出顶部 SearchBar 高度，避免热搜榜被浮层遮挡 -->
     <androidx.constraintlayout.widget.ConstraintLayout
         android:id="@+id/contentContainer"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
-        android:paddingTop="72dp">
+        android:paddingTop="?attr/actionBarSize">
 
-        <!-- Search results -->
+        <!-- 热搜榜区（无搜索词时显示） -->
+        <com.google.android.material.textview.MaterialTextView
+            android:id="@+id/tvHotTitle"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="@dimen/spacing_base"
+            android:layout_marginTop="@dimen/spacing_md"
+            android:layout_marginEnd="@dimen/spacing_base"
+            android:text="热门搜索"
+            android:textColor="?attr/colorOnSurface"
+            android:textSize="@dimen/text_lg"
+            android:textStyle="bold"
+            app:layout_constraintEnd_toEndOf="parent"
+            app:layout_constraintStart_toStartOf="parent"
+            app:layout_constraintTop_toTopOf="parent" />
+
         <androidx.recyclerview.widget.RecyclerView
-            android:id="@+id/rvResults"
+            android:id="@+id/rvHotSearch"
             android:layout_width="0dp"
             android:layout_height="0dp"
+            android:layout_marginTop="@dimen/spacing_sm"
             android:clipToPadding="false"
-            android:visibility="gone"
+            android:paddingStart="@dimen/spacing_base"
+            android:paddingEnd="@dimen/spacing_base"
+            android:paddingBottom="@dimen/spacing_xxl"
             app:layoutManager="androidx.recyclerview.widget.LinearLayoutManager"
-            app:layout_constraintBottom_toBottomOf="parent"
+            app:layout_constraintBottom_toTopOf="@id/miniPlayerPlaceholder"
             app:layout_constraintEnd_toEndOf="parent"
             app:layout_constraintStart_toStartOf="parent"
-            app:layout_constraintTop_toTopOf="parent" />
+            app:layout_constraintTop_toBottomOf="@id/tvHotTitle" />
 
-        <!-- Empty state -->
-        <TextView
-            android:id="@+id/tvEmpty"
-            android:layout_width="wrap_content"
+        <!-- 搜索结果区（有搜索词时显示）：Tab + ViewPager2 -->
+        <com.google.android.material.tabs.TabLayout
+            android:id="@+id/tabLayout"
+            android:layout_width="0dp"
             android:layout_height="wrap_content"
-            android:text="@string/search_empty"
-            android:textColor="@color/text_secondary"
-            android:textSize="16sp"
+            android:layout_marginStart="@dimen/spacing_base"
+            android:layout_marginEnd="@dimen/spacing_base"
+            android:background="@android:color/transparent"
             android:visibility="gone"
-            app:layout_constraintBottom_toBottomOf="parent"
             app:layout_constraintEnd_toEndOf="parent"
             app:layout_constraintStart_toStartOf="parent"
-            app:layout_constraintTop_toTopOf="parent" />
+            app:layout_constraintTop_toTopOf="parent"
+            app:tabIndicatorColor="?attr/colorPrimary"
+            app:tabIndicatorFullWidth="false"
+            app:tabIndicatorHeight="3dp"
+            app:tabMode="fixed"
+            app:tabSelectedTextColor="?attr/colorPrimary"
+            app:tabTextColor="?attr/colorOnSurfaceVariant" />
 
-        <!-- Loading indicator -->
-        <ProgressBar
-            android:id="@+id/progressBar"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
+        <androidx.viewpager2.widget.ViewPager2
+            android:id="@+id/viewPager"
+            android:layout_width="0dp"
+            android:layout_height="0dp"
             android:visibility="gone"
-            app:layout_constraintBottom_toBottomOf="parent"
+            app:layout_constraintBottom_toTopOf="@id/miniPlayerPlaceholder"
             app:layout_constraintEnd_toEndOf="parent"
             app:layout_constraintStart_toStartOf="parent"
-            app:layout_constraintTop_toTopOf="parent" />
+            app:layout_constraintTop_toBottomOf="@id/tabLayout" />
+
+        <!-- 加载 / 空 / 错误态（居中覆盖） -->
+        <LinearLayout
+            android:id="@+id/layoutState"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:gravity="center"
+            android:orientation="vertical"
+            android:visibility="gone"
+            app:layout_constraintBottom_toTopOf="@id/miniPlayerPlaceholder"
+            app:layout_constraintEnd_toEndOf="parent"
+            app:layout_constraintStart_toStartOf="parent"
+            app:layout_constraintTop_toTopOf="parent">
+
+            <com.google.android.material.progressindicator.CircularProgressIndicator
+                android:id="@+id/progressBar"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:indeterminate="true"
+                android:visibility="gone" />
+
+            <com.google.android.material.textview.MaterialTextView
+                android:id="@+id/tvState"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="@dimen/spacing_md"
+                android:gravity="center"
+                android:text=""
+                android:textColor="?attr/colorOnSurfaceVariant"
+                android:textSize="@dimen/text_md" />
+        </LinearLayout>
+
+        <!-- 底部 mini player 占位 -->
+        <com.google.android.material.card.MaterialCardView
+            android:id="@+id/miniPlayerPlaceholder"
+            android:layout_width="0dp"
+            android:layout_height="56dp"
+            app:cardBackgroundColor="?attr/colorSurfaceContainer"
+            app:cardCornerRadius="0dp"
+            app:cardElevation="@dimen/elevation_medium"
+            app:strokeWidth="0dp"
+            app:layout_constraintBottom_toBottomOf="parent"
+            app:layout_constraintEnd_toEndOf="parent"
+            app:layout_constraintStart_toStartOf="parent">
+
+            <com.google.android.material.textview.MaterialTextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_gravity="center"
+                android:text="Mini Player 占位"
+                android:textColor="?attr/colorOnSurfaceVariant"
+                android:textSize="@dimen/text_sm" />
+        </com.google.android.material.card.MaterialCardView>
 
     </androidx.constraintlayout.widget.ConstraintLayout>
 
-    <!-- MD3 SearchBar at top -->
+    <!-- ============ MD3 SearchBar（顶部） ============ -->
     <com.google.android.material.search.SearchBar
         android:id="@+id/searchBar"
+        style="@style/Widget.MelodyFlow.SearchBar"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:hint="@string/search_hint"
-        style="@style/Widget.MelodyFlow.SearchBar" />
+        android:hint="@string/search_hint" />
 
-    <!-- MD3 SearchView overlay (expands when SearchBar is tapped) -->
+    <!-- ============ MD3 SearchView 浮层（展开时显示搜索历史） ============ -->
     <com.google.android.material.search.SearchView
         android:id="@+id/searchView"
+        style="@style/Widget.MelodyFlow.SearchView"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
         android:hint="@string/search_hint"
-        app:layout_anchor="@id/searchBar"
-        style="@style/Widget.MelodyFlow.SearchView">
+        app:layout_anchor="@id/searchBar">
 
-        <!-- Search history content inside SearchView -->
-        <LinearLayout
+        <androidx.constraintlayout.widget.ConstraintLayout
             android:layout_width="match_parent"
             android:layout_height="match_parent"
-            android:orientation="vertical"
-            android:paddingHorizontal="@dimen/spacing_base">
+            android:paddingStart="@dimen/spacing_base"
+            android:paddingEnd="@dimen/spacing_base">
 
-            <TextView
+            <!-- 搜索历史标题 + 清空 -->
+            <com.google.android.material.textview.MaterialTextView
                 android:id="@+id/tvSearchHistory"
-                android:layout_width="wrap_content"
+                android:layout_width="0dp"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="@dimen/spacing_base"
                 android:text="搜索历史"
-                android:textColor="@color/text_primary"
-                android:textSize="16sp"
+                android:textColor="?attr/colorOnSurface"
+                android:textSize="@dimen/text_md"
                 android:textStyle="bold"
-                android:visibility="gone" />
+                android:visibility="gone"
+                app:layout_constraintEnd_toStartOf="@id/btnClearHistory"
+                app:layout_constraintStart_toStartOf="parent"
+                app:layout_constraintTop_toTopOf="parent" />
 
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/btnClearHistory"
+                style="@style/Widget.Material3.Button.TextButton"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="清空"
+                android:textColor="?attr/colorPrimary"
+                android:visibility="gone"
+                app:layout_constraintBottom_toBottomOf="@id/tvSearchHistory"
+                app:layout_constraintEnd_toEndOf="parent"
+                app:layout_constraintTop_toTopOf="@id/tvSearchHistory" />
+
+            <!-- 搜索历史芯片横滑区 -->
             <androidx.recyclerview.widget.RecyclerView
                 android:id="@+id/rvSearchHistory"
-                android:layout_width="match_parent"
+                android:layout_width="0dp"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="@dimen/spacing_sm"
+                android:clipToPadding="false"
+                android:overScrollMode="never"
                 android:visibility="gone"
-                app:layoutManager="androidx.recyclerview.widget.LinearLayoutManager" />
+                app:layoutManager="androidx.recyclerview.widget.LinearLayoutManager"
+                app:layout_constraintEnd_toEndOf="parent"
+                app:layout_constraintStart_toStartOf="parent"
+                app:layout_constraintTop_toBottomOf="@id/tvSearchHistory" />
 
-        </LinearLayout>
+            <!-- 无历史占位 -->
+            <com.google.android.material.textview.MaterialTextView
+                android:id="@+id/tvHistoryEmpty"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="@dimen/spacing_xxl"
+                android:text="暂无搜索历史"
+                android:textColor="?attr/colorOnSurfaceVariant"
+                android:textSize="@dimen/text_sm"
+                android:visibility="gone"
+                app:layout_constraintEnd_toEndOf="parent"
+                app:layout_constraintStart_toStartOf="parent"
+                app:layout_constraintTop_toBottomOf="@id/tvSearchHistory" />
 
+        </androidx.constraintlayout.widget.ConstraintLayout>
     </com.google.android.material.search.SearchView>
 
 </androidx.coordinatorlayout.widget.CoordinatorLayout>

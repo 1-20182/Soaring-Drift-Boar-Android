@@ -1,0 +1,68 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  MelodyFlow 3.0 双栏页面模板（如播放器 / 列表-详情）。
+
+  ============================================================
+  依赖说明（重要）
+  ============================================================
+  阶段 2 实施 build.gradle.kts 时需添加：
+      implementation("androidx.slidingpanelayout:slidingpanelayout:1.2.0")
+  当前未引入该依赖，本模板先用 LinearLayout horizontal 简化版示范双栏占比，
+  视觉与行为等价（COMPACT 单栏显示列表、EXPANDED 双栏并排）。
+  引入 SlidingPaneLayout 后，将根布局替换为
+  androidx.slidingpanelayout.widget.SlidingPaneLayout 即可获得滑动收起详情栏的
+  手势能力（COMPACT 下详情覆盖列表，可左滑关闭）。
+
+  占比策略：
+  - 第一栏（列表）：layout_weight=0.4 → EXPANDED 占 40%
+  - 第二栏（详情）：layout_weight=0.6 → EXPANDED 占 60%
+  COMPACT 下若需单栏，在代码中按 ResponsiveUtils.isTablet() 控制详情栏可见性，
+  或迁移到 SlidingPaneLayout 后由其自动处理。
+  ============================================================
+-->
+<LinearLayout
+    xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:orientation="horizontal"
+    android:background="?attr/colorSurface">
+
+    <!-- 第一栏：列表（COMPACT 全屏，EXPANDED 占 40%） -->
+    <androidx.constraintlayout.widget.ConstraintLayout
+        android:layout_width="0dp"
+        android:layout_height="match_parent"
+        android:layout_weight="0.4"
+        android:background="?attr/colorSurface">
+
+        <com.google.android.material.textview.MaterialTextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_margin="@dimen/spacing_base"
+            android:text="列表栏"
+            android:textColor="?attr/colorOnSurface"
+            android:textSize="@dimen/text_md"
+            app:layout_constraintStart_toStartOf="parent"
+            app:layout_constraintTop_toTopOf="parent" />
+    </androidx.constraintlayout.widget.ConstraintLayout>
+
+    <!-- 第二栏：详情（COMPACT 隐藏，EXPANDED 占 60%） -->
+    <androidx.constraintlayout.widget.ConstraintLayout
+        android:layout_width="0dp"
+        android:layout_height="match_parent"
+        android:layout_weight="0.6"
+        android:background="?attr/colorSurfaceContainer"
+        android:visibility="visible">
+
+        <com.google.android.material.textview.MaterialTextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_margin="@dimen/spacing_base"
+            android:text="详情栏"
+            android:textColor="?attr/colorOnSurface"
+            android:textSize="@dimen/text_md"
+            app:layout_constraintStart_toStartOf="parent"
+            app:layout_constraintTop_toTopOf="parent" />
+    </androidx.constraintlayout.widget.ConstraintLayout>
+
+</LinearLayout>

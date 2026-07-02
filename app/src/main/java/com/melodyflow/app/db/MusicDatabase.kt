@@ -19,9 +19,11 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         EventSong::class,
         MusicDiary::class,
         ListeningLog::class,
-        LocalSongEntity::class
+        LocalSongEntity::class,
+        FeedbackEntity::class,
+        AudioFeatureEntity::class
     ],
-    version = 7,
+    version = 8,
     exportSchema = true
 )
 abstract class MusicDatabase : RoomDatabase() {
@@ -36,6 +38,8 @@ abstract class MusicDatabase : RoomDatabase() {
     abstract fun musicDiaryDao(): MusicDiaryDao
     abstract fun listeningLogDao(): ListeningLogDao
     abstract fun localSongDao(): LocalSongDao
+    abstract fun feedbackDao(): FeedbackDao
+    abstract fun audioFeatureDao(): AudioFeatureDao
 
     companion object {
         @Volatile
@@ -173,13 +177,45 @@ abstract class MusicDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_7_8 = object : Migration(7, 8) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                // 负反馈表（不感兴趣闭环）
+                db.execSQL("""
+                    CREATE TABLE IF NOT EXISTS feedbacks (
+                        id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        songId TEXT NOT NULL,
+                        artist TEXT NOT NULL,
+                        genre TEXT,
+                        type TEXT NOT NULL,
+                        weight REAL NOT NULL DEFAULT 1.0,
+                        createdAt INTEGER NOT NULL DEFAULT 0
+                    )
+                """)
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_feedbacks_songId ON feedbacks(songId)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_feedbacks_artist ON feedbacks(artist)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_feedbacks_createdAt ON feedbacks(createdAt)")
+
+                // 音频特征表（TarsosDSP 提取）
+                db.execSQL("""
+                    CREATE TABLE IF NOT EXISTS audio_features (
+                        songId TEXT NOT NULL PRIMARY KEY,
+                        mfccJson TEXT NOT NULL,
+                        bpm REAL NOT NULL,
+                        energy REAL NOT NULL,
+                        musicalKey INTEGER NOT NULL,
+                        extractedAt INTEGER NOT NULL DEFAULT 0
+                    )
+                """)
+            }
+        }
+
         fun getInstance(context: Context): MusicDatabase {
             return INSTANCE ?: synchronized(this) {
                 INSTANCE ?: Room.databaseBuilder(
                     context.applicationContext,
                     MusicDatabase::class.java,
                     "melodyflow_db"
-                ).addMigrations(MIGRATION_5_6, MIGRATION_5_7, MIGRATION_6_7).build().also { INSTANCE = it }
+                ).addMigrations(MIGRATION_5_6, MIGRATION_5_7, MIGRATION_6_7, MIGRATION_7_8).build().also { INSTANCE = it }
             }
         }
     }

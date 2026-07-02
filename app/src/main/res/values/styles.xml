@@ -1,72 +1,80 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- Text Appearances - Clear visual hierarchy -->
+
+    <!-- ============================================================ -->
+    <!-- Text Appearances — 向 MD3 onSurface / onSurfaceVariant 对齐   -->
+    <!-- ============================================================ -->
     <style name="TextAppearance.MelodyFlow.Title" parent="TextAppearance.MaterialComponents.Headline6">
         <item name="android:textSize">@dimen/text_size_title</item>
-        <item name="android:textColor">@color/text_primary</item>
+        <item name="android:textColor">?attr/colorOnSurface</item>
         <item name="android:textStyle">bold</item>
         <item name="android:letterSpacing">0.02</item>
     </style>
 
     <style name="TextAppearance.MelodyFlow.Subtitle" parent="TextAppearance.MaterialComponents.Body1">
         <item name="android:textSize">@dimen/text_size_subtitle</item>
-        <item name="android:textColor">@color/text_secondary</item>
+        <item name="android:textColor">?attr/colorOnSurfaceVariant</item>
         <item name="android:letterSpacing">0.01</item>
     </style>
 
     <style name="TextAppearance.MelodyFlow.Body" parent="TextAppearance.MaterialComponents.Body2">
         <item name="android:textSize">@dimen/text_size_body</item>
-        <item name="android:textColor">@color/text_secondary</item>
+        <item name="android:textColor">?attr/colorOnSurfaceVariant</item>
     </style>
 
     <style name="TextAppearance.MelodyFlow.BottomNav.Active" parent="TextAppearance.MaterialComponents.Caption">
         <item name="android:textSize">12sp</item>
-        <item name="android:textColor">@color/primary</item>
+        <item name="android:textColor">?attr/colorOnSurface</item>
         <item name="android:textStyle">bold</item>
     </style>
 
     <style name="TextAppearance.MelodyFlow.BottomNav.Inactive" parent="TextAppearance.MaterialComponents.Caption">
         <item name="android:textSize">12sp</item>
-        <item name="android:textColor">@color/text_secondary</item>
+        <item name="android:textColor">?attr/colorOnSurfaceVariant</item>
     </style>
 
-    <!-- Widgets -->
-    <style name="Widget.MelodyFlow.BottomNav" parent="Widget.MaterialComponents.BottomNavigationView">
+    <!-- ============================================================ -->
+    <!-- Widget styles — 保留名称（被布局引用），改用 MD3 attr 引用     -->
+    <!-- ============================================================ -->
+    <style name="Widget.MelodyFlow.BottomNav" parent="Widget.Material3.BottomNavigationView">
         <item name="itemIconSize">26dp</item>
         <item name="itemTextAppearanceActive">@style/TextAppearance.MelodyFlow.BottomNav.Active</item>
         <item name="itemTextAppearanceInactive">@style/TextAppearance.MelodyFlow.BottomNav.Inactive</item>
         <item name="itemPaddingTop">6dp</item>
         <item name="itemPaddingBottom">6dp</item>
-        <item name="android:elevation">8dp</item>
+        <item name="android:elevation">0dp</item>
+        <item name="backgroundTint">?attr/colorSurface</item>
     </style>
 
-    <style name="Widget.MelodyFlow.GlassCard" parent="Widget.MaterialComponents.CardView">
-        <item name="cardBackgroundColor">@color/glass_background</item>
+    <!-- GlassCard 旧名保留：实际呈现为 MD3 surfaceContainer 卡片 -->
+    <style name="Widget.MelodyFlow.GlassCard" parent="Widget.Material3.CardView.Filled">
+        <item name="cardBackgroundColor">?attr/colorSurfaceContainer</item>
         <item name="cardCornerRadius">@dimen/corner_radius_card</item>
         <item name="cardElevation">0dp</item>
-        <item name="strokeColor">@color/glass_border</item>
+        <item name="strokeColor">?attr/colorOutlineVariant</item>
         <item name="strokeWidth">1dp</item>
     </style>
 
-    <style name="Widget.MelodyFlow.SurfaceCard" parent="Widget.MaterialComponents.CardView">
-        <item name="cardBackgroundColor">@color/surface</item>
+    <style name="Widget.MelodyFlow.SurfaceCard" parent="Widget.Material3.CardView.Filled">
+        <item name="cardBackgroundColor">?attr/colorSurface</item>
         <item name="cardCornerRadius">@dimen/corner_radius_card</item>
         <item name="cardElevation">0dp</item>
+        <item name="strokeWidth">0dp</item>
     </style>
 
-    <style name="Widget.MelodyFlow.Button.Primary" parent="Widget.MaterialComponents.Button">
+    <style name="Widget.MelodyFlow.Button.Primary" parent="Widget.Material3.Button">
         <item name="cornerRadius">@dimen/corner_radius_button</item>
-        <item name="backgroundTint">@color/primary</item>
-        <item name="android:textColor">@color/background</item>
+        <item name="backgroundTint">?attr/colorPrimary</item>
+        <item name="android:textColor">?attr/colorOnPrimary</item>
         <item name="android:textStyle">bold</item>
         <item name="elevation">0dp</item>
         <item name="android:stateListAnimator">@null</item>
     </style>
 
-    <style name="Widget.MelodyFlow.Button.Outline" parent="Widget.MaterialComponents.Button.OutlinedButton">
+    <style name="Widget.MelodyFlow.Button.Outline" parent="Widget.Material3.Button.OutlinedButton">
         <item name="cornerRadius">@dimen/corner_radius_button</item>
-        <item name="strokeColor">@color/divider</item>
-        <item name="android:textColor">@color/text_primary</item>
+        <item name="strokeColor">?attr/colorOutlineVariant</item>
+        <item name="android:textColor">?attr/colorOnSurface</item>
     </style>
 
     <style name="Widget.MelodyFlow.Slider" parent="Widget.Material3.Slider">
@@ -78,9 +86,9 @@
     </style>
 
     <style name="Widget.MelodyFlow.TabLayout" parent="Widget.MaterialComponents.TabLayout">
-        <item name="tabIndicatorColor">@color/primary</item>
-        <item name="tabSelectedTextColor">@color/primary</item>
-        <item name="tabTextColor">@color/text_secondary</item>
+        <item name="tabIndicatorColor">?attr/colorPrimary</item>
+        <item name="tabSelectedTextColor">?attr/colorPrimary</item>
+        <item name="tabTextColor">?attr/colorOnSurfaceVariant</item>
         <item name="tabBackground">@android:color/transparent</item>
         <item name="tabIndicatorHeight">3dp</item>
         <item name="tabIndicatorFullWidth">false</item>
@@ -88,31 +96,114 @@
     </style>
 
     <style name="Widget.MelodyFlow.SearchInput" parent="Widget.MaterialComponents.TextInputLayout.OutlinedBox">
-        <item name="boxBackgroundColor">@color/surface</item>
+        <item name="boxBackgroundColor">?attr/colorSurface</item>
         <item name="boxCornerRadiusTopStart">@dimen/corner_radius_button</item>
         <item name="boxCornerRadiusTopEnd">@dimen/corner_radius_button</item>
         <item name="boxCornerRadiusBottomStart">@dimen/corner_radius_button</item>
         <item name="boxCornerRadiusBottomEnd">@dimen/corner_radius_button</item>
-        <item name="boxStrokeColor">@color/divider</item>
-        <item name="hintTextColor">@color/text_tertiary</item>
+        <item name="boxStrokeColor">?attr/colorOutlineVariant</item>
+        <item name="hintTextColor">?attr/colorOnSurfaceVariant</item>
         <item name="boxStrokeWidth">0dp</item>
         <item name="boxStrokeWidthFocused">1dp</item>
     </style>
 
-    <!-- MD3 SearchBar style - uses app surface color for consistency -->
+    <!-- MD3 SearchBar — 使用 surfaceContainerHigh 呈现轻微抬升感 -->
     <style name="Widget.MelodyFlow.SearchBar" parent="Widget.Material3.SearchBar">
-        <item name="backgroundTint">@color/surface</item>
+        <item name="backgroundTint">?attr/colorSurfaceContainerHigh</item>
     </style>
 
-    <!-- MD3 SearchView style - uses app background color for consistency -->
+    <!-- MD3 SearchView — 与 SearchBar 同层级 -->
     <style name="Widget.MelodyFlow.SearchView" parent="Widget.Material3.SearchView">
-        <item name="backgroundTint">@color/background</item>
+        <item name="backgroundTint">?attr/colorSurfaceContainerHigh</item>
     </style>
 
-    <!-- Player specific styles -->
+    <!-- Player specific -->
     <style name="Widget.MelodyFlow.Player.ControlButton" parent="Widget.MaterialComponents.Button.Icon">
         <item name="cornerRadius">100dp</item>
         <item name="iconSize">28dp</item>
         <item name="elevation">0dp</item>
+    </style>
+
+    <!-- ============================================================ -->
+    <!-- MD3 组件风格覆盖（v3.0 新增，供 Agent B / 阶段 2 布局使用）   -->
+    <!-- ============================================================ -->
+    <!-- MaterialCardView 风格 -->
+    <style name="Widget.MelodyFlow.CardView" parent="Widget.Material3.CardView.Filled">
+        <item name="cardBackgroundColor">?attr/colorSurfaceContainer</item>
+        <item name="cardCornerRadius">@dimen/radius_lg</item>
+        <item name="cardElevation">0dp</item>
+        <item name="strokeWidth">0dp</item>
+    </style>
+
+    <style name="Widget.MelodyFlow.CardView.Outlined" parent="Widget.Material3.CardView.Outlined">
+        <item name="cardCornerRadius">@dimen/radius_lg</item>
+        <item name="strokeColor">?attr/colorOutlineVariant</item>
+        <item name="strokeWidth">1dp</item>
+        <item name="cardElevation">0dp</item>
+    </style>
+
+    <style name="Widget.MelodyFlow.CardView.Elevated" parent="Widget.Material3.CardView.Elevated">
+        <item name="cardBackgroundColor">?attr/colorSurfaceContainerHigh</item>
+        <item name="cardCornerRadius">@dimen/radius_lg</item>
+        <item name="cardElevation">@dimen/elevation_low</item>
+    </style>
+
+    <!-- BottomNavigationView 风格 -->
+    <style name="Widget.MelodyFlow.BottomNavigationView" parent="Widget.Material3.BottomNavigationView">
+        <item name="backgroundTint">?attr/colorSurface</item>
+        <item name="itemIconSize">24dp</item>
+        <item name="itemTextColor">?attr/colorOnSurfaceVariant</item>
+        <item name="labelVisibilityMode">labeled</item>
+    </style>
+
+    <!-- Chip 风格 -->
+    <style name="Widget.MelodyFlow.Chip.Assist" parent="Widget.Material3.Chip.Assist">
+        <item name="chipBackgroundColor">?attr/colorSurfaceContainerHigh</item>
+        <item name="android:textColor">?attr/colorOnSurface</item>
+        <item name="chipStrokeWidth">0dp</item>
+        <item name="chipCornerRadius">@dimen/radius_sm</item>
+    </style>
+
+    <style name="Widget.MelodyFlow.Chip.Filter" parent="Widget.Material3.Chip.Filter">
+        <item name="chipBackgroundColor">?attr/colorSecondaryContainer</item>
+        <item name="android:textColor">?attr/colorOnSecondaryContainer</item>
+        <item name="chipCornerRadius">@dimen/radius_sm</item>
+    </style>
+
+    <style name="Widget.MelodyFlow.Chip.Input" parent="Widget.Material3.Chip.Input">
+        <item name="chipBackgroundColor">?attr/colorSurfaceContainerHigh</item>
+        <item name="android:textColor">?attr/colorOnSurface</item>
+        <item name="chipCornerRadius">@dimen/radius_sm</item>
+    </style>
+
+    <!--
+        SegmentedButton 风格暂未提供：
+        Material 1.12.0 未暴露 Widget.Material3.SegmentedButton 父样式，
+        Agent B / 阶段 2 可直接在布局中使用 MaterialButtonToggleGroup +
+        Widget.Material3.Button 子项，并引用 @dimen/radius_md 圆角。
+    -->
+
+    <!-- ============================================================ -->
+    <!-- ShapeAppearance — 供 ShapeableImageView 使用（v3.0 新增）     -->
+    <!-- ============================================================ -->
+    <!-- ponytail: 空父样式，AAPT 解析点号继承名时需要 -->
+    <style name="ShapeAppearance.MelodyFlow" parent="">
+        <item name="cornerFamily">rounded</item>
+        <item name="cornerSize">0dp</item>
+    </style>
+
+    <style name="ShapeAppearance.MelodyFlow.SmallCorner">
+        <item name="cornerFamily">rounded</item>
+        <item name="cornerSize">@dimen/radius_sm</item>
+    </style>
+
+    <style name="ShapeAppearance.MelodyFlow.MediumCorner">
+        <item name="cornerFamily">rounded</item>
+        <item name="cornerSize">@dimen/radius_md</item>
+    </style>
+
+    <style name="ShapeAppearance.MelodyFlow.LargeCorner">
+        <item name="cornerFamily">rounded</item>
+        <item name="cornerSize">@dimen/radius_lg</item>
     </style>
 </resources>

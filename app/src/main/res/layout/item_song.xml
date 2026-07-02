@@ -1,16 +1,25 @@
 <?xml version="1.0" encoding="utf-8"?>
-<com.google.android.material.card.MaterialCardView xmlns:android="http://schemas.android.com/apk/res/android"
+<!--
+  MelodyFlow 3.0 — 歌曲项（MD3 风格）。
+  封面 + 歌名 + 歌手 + 缓存/收藏操作。
+  全部使用 MD3 主题 token，圆角 @dimen/radius_lg。
+  保留 SongAdapter 引用的 ID：ivCover / tvTitle / tvArtist / btnFavorite /
+  ivCached / ivCacheStatus / btnCache。
+-->
+<com.google.android.material.card.MaterialCardView
+    xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
-    android:layout_marginHorizontal="@dimen/spacing_sm"
-    android:layout_marginBottom="4dp"
+    android:layout_marginStart="@dimen/spacing_sm"
+    android:layout_marginEnd="@dimen/spacing_sm"
+    android:layout_marginBottom="@dimen/spacing_xs"
     android:clickable="true"
     android:focusable="true"
     android:foreground="?attr/selectableItemBackground"
-    app:cardBackgroundColor="@color/card_background"
-    app:cardCornerRadius="@dimen/corner_radius_card"
-    app:cardElevation="0dp"
+    app:cardBackgroundColor="?attr/colorSurfaceContainer"
+    app:cardCornerRadius="@dimen/radius_lg"
+    app:cardElevation="@dimen/elevation_none"
     app:strokeWidth="0dp">
 
     <androidx.constraintlayout.widget.ConstraintLayout
@@ -18,13 +27,14 @@
         android:layout_height="wrap_content"
         android:padding="@dimen/spacing_md">
 
-        <!-- Cover thumbnail with rounded corners - 左侧 -->
-        <androidx.cardview.widget.CardView
+        <!-- 封面缩略图（圆角） -->
+        <com.google.android.material.card.MaterialCardView
             android:id="@+id/coverContainer"
-            android:layout_width="@dimen/cover_size_small"
-            android:layout_height="@dimen/cover_size_small"
-            app:cardCornerRadius="@dimen/corner_radius_medium"
-            app:cardElevation="2dp"
+            android:layout_width="@dimen/cover_size_mini"
+            android:layout_height="@dimen/cover_size_mini"
+            app:cardCornerRadius="@dimen/radius_md"
+            app:cardElevation="@dimen/elevation_none"
+            app:strokeWidth="0dp"
             app:layout_constraintBottom_toBottomOf="parent"
             app:layout_constraintStart_toStartOf="parent"
             app:layout_constraintTop_toTopOf="parent">
@@ -33,70 +43,73 @@
                 android:id="@+id/ivCover"
                 android:layout_width="match_parent"
                 android:layout_height="match_parent"
+                android:background="?attr/colorPrimaryContainer"
                 android:contentDescription="封面"
                 android:scaleType="centerCrop"
                 android:src="@drawable/ic_music_note" />
-        </androidx.cardview.widget.CardView>
+        </com.google.android.material.card.MaterialCardView>
 
-        <!-- 中间区域：歌曲名称和歌手 - 居中对齐 -->
+        <!-- 歌名 + 歌手 -->
         <LinearLayout
             android:layout_width="0dp"
             android:layout_height="wrap_content"
+            android:layout_marginStart="@dimen/spacing_md"
             android:orientation="vertical"
-            android:gravity="center"
             app:layout_constraintBottom_toBottomOf="parent"
             app:layout_constraintEnd_toStartOf="@id/actionContainer"
             app:layout_constraintStart_toEndOf="@id/coverContainer"
             app:layout_constraintTop_toTopOf="parent">
 
-            <!-- Song title -->
-            <TextView
-                android:id="@+id/tvTitle"
+            <LinearLayout
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:ellipsize="middle"
-                android:maxLines="1"
-                android:textColor="@color/text_primary"
-                android:textSize="16sp"
-                android:textStyle="bold"
-                android:gravity="center" />
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
 
-            <!-- Artist name -->
-            <TextView
+                <com.google.android.material.textview.MaterialTextView
+                    android:id="@+id/tvTitle"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:ellipsize="end"
+                    android:maxLines="1"
+                    android:textColor="?attr/colorOnSurface"
+                    android:textSize="@dimen/text_md"
+                    android:textStyle="bold" />
+
+                <!-- 缓存状态小图标（紧贴歌名右侧） -->
+                <ImageView
+                    android:id="@+id/ivCacheStatus"
+                    android:layout_width="14dp"
+                    android:layout_height="14dp"
+                    android:layout_marginStart="@dimen/spacing_xs"
+                    android:contentDescription="已缓存"
+                    android:src="@drawable/ic_cache"
+                    android:visibility="gone" />
+            </LinearLayout>
+
+            <com.google.android.material.textview.MaterialTextView
                 android:id="@+id/tvArtist"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="4dp"
+                android:layout_marginTop="@dimen/spacing_xs"
                 android:ellipsize="end"
                 android:maxLines="1"
-                android:textColor="@color/text_secondary"
-                android:textSize="14sp"
-                android:gravity="center" />
-
+                android:textColor="?attr/colorOnSurfaceVariant"
+                android:textSize="@dimen/text_sm" />
         </LinearLayout>
 
-        <!-- 右侧操作按钮区域 -->
+        <!-- 右侧操作区 -->
         <LinearLayout
             android:id="@+id/actionContainer"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:orientation="horizontal"
             android:gravity="center_vertical"
+            android:orientation="horizontal"
             app:layout_constraintBottom_toBottomOf="parent"
             app:layout_constraintEnd_toEndOf="parent"
             app:layout_constraintTop_toTopOf="parent">
 
-            <!-- Cache status indicator -->
-            <ImageView
-                android:id="@+id/ivCacheStatus"
-                android:layout_width="16dp"
-                android:layout_height="16dp"
-                android:layout_marginEnd="@dimen/spacing_sm"
-                android:src="@drawable/ic_cache"
-                android:visibility="gone"
-                android:contentDescription="已缓存" />
-
-            <!-- Cache indicator -->
+            <!-- 缓存状态指示（showCacheIndicator 场景） -->
             <ImageView
                 android:id="@+id/ivCached"
                 android:layout_width="18dp"
@@ -104,9 +117,9 @@
                 android:layout_marginEnd="@dimen/spacing_sm"
                 android:contentDescription="缓存状态"
                 android:visibility="gone"
-                app:tint="@color/primary" />
+                app:tint="?attr/colorPrimary" />
 
-            <!-- Cache button -->
+            <!-- 缓存按钮 -->
             <ImageButton
                 android:id="@+id/btnCache"
                 android:layout_width="@dimen/control_button_small"
@@ -114,9 +127,9 @@
                 android:background="?attr/selectableItemBackgroundBorderless"
                 android:contentDescription="缓存"
                 android:src="@drawable/ic_download"
-                app:tint="@color/text_secondary" />
+                app:tint="?attr/colorOnSurfaceVariant" />
 
-            <!-- Favorite button -->
+            <!-- 收藏按钮 -->
             <ImageButton
                 android:id="@+id/btnFavorite"
                 android:layout_width="@dimen/control_button_small"
@@ -124,8 +137,7 @@
                 android:background="?attr/selectableItemBackgroundBorderless"
                 android:contentDescription="收藏"
                 android:src="@drawable/ic_favorite_border"
-                app:tint="@color/text_secondary" />
-
+                app:tint="?attr/colorOnSurfaceVariant" />
         </LinearLayout>
 
     </androidx.constraintlayout.widget.ConstraintLayout>

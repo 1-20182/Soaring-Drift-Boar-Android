@@ -1,51 +1,115 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- MD3 Theme colors - Dark mode overrides (Green-based palette) -->
-    <color name="md_theme_primary">#4CDF7D</color>
-    <color name="md_theme_onPrimary">#00391B</color>
-    <color name="md_theme_primaryContainer">#005228</color>
-    <color name="md_theme_onPrimaryContainer">#6BFF96</color>
-    <color name="md_theme_secondary">#B5CCBA</color>
-    <color name="md_theme_onSecondary">#213528</color>
-    <color name="md_theme_secondaryContainer">#374B3E</color>
-    <color name="md_theme_onSecondaryContainer">#D1E8D5</color>
-    <color name="md_theme_tertiary">#A2CCDA</color>
-    <color name="md_theme_onTertiary">#023640</color>
-    <color name="md_theme_surface">#1A1C19</color>
-    <color name="md_theme_onSurface">#E2E3DD</color>
-    <color name="md_theme_surfaceVariant">#414941</color>
-    <color name="md_theme_onSurfaceVariant">#C1C9BD</color>
-    <color name="md_theme_outline">#8B9389</color>
-    <color name="md_theme_error">#FFB4AB</color>
+    <!-- ============================================================ -->
+    <!-- MelodyFlow 3.0 — MD3 紫色调 tonal palette（深色覆盖）        -->
+    <!-- ============================================================ -->
+    <color name="md_theme_primary">#D0BCFF</color>
+    <color name="md_theme_onPrimary">#381E72</color>
+    <color name="md_theme_primaryContainer">#4F378B</color>
+    <color name="md_theme_onPrimaryContainer">#EADDFF</color>
+    <color name="md_theme_secondary">#CCC2DC</color>
+    <color name="md_theme_onSecondary">#332D41</color>
+    <color name="md_theme_secondaryContainer">#4A4458</color>
+    <color name="md_theme_onSecondaryContainer">#E8DEF8</color>
+    <color name="md_theme_tertiary">#EFB8C8</color>
+    <color name="md_theme_onTertiary">#492532</color>
+    <color name="md_theme_tertiaryContainer">#633B48</color>
+    <color name="md_theme_onTertiaryContainer">#FFD8E4</color>
+    <color name="md_theme_error">#F2B8B5</color>
+    <color name="md_theme_onError">#601410</color>
+    <color name="md_theme_errorContainer">#8C1D18</color>
+    <color name="md_theme_onErrorContainer">#F9DEDC</color>
+    <color name="md_theme_background">#141218</color>
+    <color name="md_theme_onBackground">#E6E0E9</color>
+    <color name="md_theme_surface">#141218</color>
+    <color name="md_theme_onSurface">#E6E0E9</color>
+    <color name="md_theme_surfaceVariant">#49454F</color>
+    <color name="md_theme_onSurfaceVariant">#CAC4D0</color>
+    <color name="md_theme_outline">#938F99</color>
+    <color name="md_theme_outlineVariant">#49454F</color>
+    <color name="md_theme_surfaceContainer">#211F26</color>
+    <color name="md_theme_surfaceContainerHigh">#2B2930</color>
+    <color name="md_theme_surfaceContainerHighest">#36343B</color>
 
-    <!-- Widget dark mode -->
-    <color name="widget_bg">#FF1A1A1A</color>
-    <color name="widget_border">#FF333333</color>
+    <!-- ============================================================ -->
+    <!-- 旧色名 → MD3 深色等价覆盖                                     -->
+    <!-- ============================================================ -->
+    <!-- Primary / accent -->
+    <color name="primary">#D0BCFF</color>                <!-- = md_theme_primary(深) -->
+    <color name="primary_dark">#4F378B</color>           <!-- primaryContainer(深) -->
+    <color name="primary_glow">#33D0BCFF</color>         <!-- 半透明紫，环境光晕 -->
+    <color name="accent">#EFB8C8</color>                 <!-- = md_theme_tertiary(深) -->
 
-    <!-- Seekbar dark mode - slightly brighter track for visibility -->
-    <color name="seekbar_track">#33FFFFFF</color>
-    <color name="seekbar_thumb_color">#4CDF7D</color>
+    <!-- Surfaces / backgrounds -->
+    <color name="background">#141218</color>             <!-- = md_theme_background(深) -->
+    <color name="surface">#141218</color>                <!-- = md_theme_surface(深) -->
+    <color name="surface_variant">#49454F</color>        <!-- = md_theme_surfaceVariant(深) -->
+    <color name="card_background">#211F26</color>        <!-- = md_theme_surfaceContainer(深) -->
 
-    <!-- Bottom sheet handle dark mode -->
-    <color name="bottom_sheet_handle">#80FFFFFF</color>
+    <!-- Text hierarchy -->
+    <color name="text_primary">#E6E0E9</color>           <!-- = md_theme_onSurface(深) -->
+    <color name="text_secondary">#CAC4D0</color>         <!-- = md_theme_onSurfaceVariant(深) -->
+    <color name="text_tertiary">#938F99</color>          <!-- = md_theme_outline(深) -->
+    <color name="text_disabled">#49454F</color>          <!-- = md_theme_outlineVariant(深) -->
+    <color name="text_hint">#938F99</color>              <!-- = md_theme_outline(深) -->
+    <color name="text_on_primary">#381E72</color>        <!-- = md_theme_onPrimary(深) -->
 
-    <!-- Vinyl record dark mode - lighter grooves for visibility on dark background -->
-    <color name="vinyl_groove">#2A2A2A</color>
-    <color name="vinyl_center_bg">#3A3A3A</color>
-    <color name="vinyl_center_inner">#1A1A1A</color>
-    <color name="vinyl_center_ring">#2A2A2A</color>
+    <!-- Dividers -->
+    <color name="divider">#49454F</color>                <!-- = md_theme_outlineVariant(深) -->
+
+    <!-- Glassmorphism 旧名 -->
+    <color name="glass_background">#211F26</color>       <!-- = md_theme_surfaceContainer(深) -->
+    <color name="glass_background_heavy">#2B2930</color> <!-- = md_theme_surfaceContainerHigh(深) -->
+    <color name="glass_border">#49454F</color>           <!-- = md_theme_outlineVariant(深) -->
+    <color name="scrim">#B3000000</color>
+
+    <!-- Mini player / control bar -->
+    <color name="mini_player_bg">#211F26</color>
+    <color name="mini_player_border">#49454F</color>
+    <color name="control_bar_bg">#211F26</color>
+    <color name="control_bar_border">#49454F</color>
+
+    <!-- Lyrics -->
+    <color name="lyrics_panel_bg">#2B2930</color>        <!-- = md_theme_surfaceContainerHigh(深) -->
+    <color name="lyric_highlight_bg">#40D0BCFF</color>   <!-- 半透明紫高亮 -->
+
+    <!-- Seekbar -->
+    <color name="seekbar_progress">#D0BCFF</color>
+    <color name="seekbar_track">#49454F</color>
+    <color name="seekbar_thumb_color">#D0BCFF</color>
+
+    <!-- Bottom sheet handle -->
+    <color name="bottom_sheet_handle">#80CAC4D0</color>
+
+    <!-- Vinyl record 旧名 → MD3 surface 层级（深色） -->
+    <color name="vinyl_groove">#49454F</color>           <!-- = md_theme_surfaceVariant(深) -->
+    <color name="vinyl_center_bg">#2B2930</color>        <!-- = md_theme_surfaceContainerHigh(深) -->
+    <color name="vinyl_center_inner">#36343B</color>     <!-- = md_theme_surfaceContainerHighest(深) -->
+    <color name="vinyl_center_ring">#49454F</color>      <!-- = md_theme_outlineVariant(深) -->
     <color name="vinyl_center_hole">#000000</color>
-    <color name="vinyl_record_center">#1A1A1A</color>
-    <color name="vinyl_record_stroke">#4CDF7D</color>
+    <color name="vinyl_record_center">#2B2930</color>    <!-- = md_theme_surfaceContainerHigh(深) -->
+    <color name="vinyl_record_stroke">#D0BCFF</color>    <!-- = md_theme_primary(深) -->
 
-    <!-- Circle white adapts to dark surface -->
-    <color name="circle_white_bg">#FF2A2A2A</color>
+    <!-- Circle white → 深色 surface -->
+    <color name="circle_white_bg">#FF2B2930</color>
 
-    <!-- Player gradient overlay - darker in dark mode -->
+    <!-- Player gradient overlay（深色保持暗遮罩） -->
     <color name="player_gradient_start">#CC000000</color>
     <color name="player_gradient_center">#E6000000</color>
     <color name="player_gradient_end">#FF000000</color>
 
-    <!-- Cover play overlay - slightly more opaque in dark mode -->
+    <!-- Cover play overlay -->
     <color name="cover_play_overlay">#60000000</color>
+
+    <!-- V13 Mineradio 移植强调色（青 glow + 紫主色混合，深色同值） -->
+    <color name="fc_accent">#00F5D4</color>
+    <color name="fc_accent_glow">#3300F5D4</color>
+
+    <!-- Gradients 旧名 → 紫色渐变（深色） -->
+    <color name="gradient_start">#D0BCFF</color>
+    <color name="gradient_end">#4F378B</color>
+
+    <!-- Widget dark mode（小组件尚未重做，保留原深色值） -->
+    <color name="widget_bg">#FF1A1A1A</color>
+    <color name="widget_border">#FF333333</color>
 </resources>

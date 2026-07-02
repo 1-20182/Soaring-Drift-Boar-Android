@@ -4,7 +4,6 @@ import android.animation.Animator
 import android.animation.AnimatorListenerAdapter
 import android.animation.AnimatorSet
 import android.animation.ObjectAnimator
-import android.animation.ValueAnimator
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
@@ -24,13 +23,10 @@ import android.view.ViewGroup
 import android.view.ViewOutlineProvider
 import android.view.animation.AccelerateDecelerateInterpolator
 import android.view.animation.DecelerateInterpolator
-import android.view.animation.LinearInterpolator
 import android.view.animation.OvershootInterpolator
-import android.widget.FrameLayout
 import android.widget.ImageButton
 import android.widget.ImageView
 import android.widget.TextView
-import android.widget.SeekBar
 import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
 import java.io.File
@@ -46,7 +42,7 @@ import androidx.recyclerview.widget.RecyclerView
 import com.bumptech.glide.Glide
 import com.google.android.material.chip.Chip
 import com.google.android.material.chip.ChipGroup
-import com.google.android.material.slider.Slider
+import com.google.android.material.bottomsheet.BottomSheetBehavior
 import com.google.android.material.bottomsheet.BottomSheetDialog
 import com.melodyflow.app.MelodyFlowApp
 import com.melodyflow.app.R
@@ -68,29 +64,47 @@ class PlayerActivity : AppCompatActivity() {
 
     private lateinit var btnClose: ImageButton
     private lateinit var btnFavorite: ImageButton
-    private lateinit var btnLyrics: ImageButton
+    // V19: btnLyrics 改 nullable——竖屏布局移除了该按钮（入口由滑动手势承担），横屏仍保留
+    private var btnLyrics: ImageButton? = null
     private var btnMore: ImageButton? = null
-    private lateinit var tvCurrentTime: TextView
-    private lateinit var tvTotalTime: TextView
-    private var seekBar: android.widget.SeekBar? = null
-    private var slider: Slider? = null
     private lateinit var btnPlayMode: ImageButton
     private lateinit var btnPrevious: ImageButton
     private lateinit var btnPlayPause: com.google.android.material.floatingactionbutton.FloatingActionButton
     private lateinit var btnNext: ImageButton
     private lateinit var btnPlaylist: ImageButton
-    private var cardContainer: FrameLayout? = null
-    // Cover views
-    private lateinit var coverContainer: View
-    private lateinit var coverCard: com.google.android.material.card.MaterialCardView
-    private lateinit var ivCover: ImageView
-    private lateinit var coverPlayOverlay: View
-    private lateinit var btnCoverPlay: ImageButton
     private lateinit var tvTitle: TextView
     private lateinit var tvArtist: TextView
+    // V19: 时间行（仅竖屏布局）
+    private var tvCurrentTime: TextView? = null
+    private var tvTotalTime: TextView? = null
+    // V1 银河粒子壁纸
+    private var galaxyView: com.melodyflow.app.ui.view.GalaxySurfaceView? = null
+    // V2 节拍同步
+    private var beatVisualizer: com.melodyflow.app.audio.BeatVisualizer? = null
+    // V3 当前行歌词舞台
+    private var lyricStageView: com.melodyflow.app.ui.view.LyricStageView? = null
+    // V14: 音频频谱（封面双色渐变）— V19 竖屏移除，横屏保留
+    private var spectrumView: com.melodyflow.app.ui.view.SpectrumView? = null
+    // V19: 粒子进度条（替代竖屏频谱，更直观）
+    private var particleProgressView: com.melodyflow.app.ui.view.ParticleProgressView? = null
+    // V14: cover-flow 队列 overlay + 旋转转场目标
+    private var rootLayout: View? = null
+    private var coverQueueOverlay: com.melodyflow.app.ui.view.CoverQueueOverlay? = null
+    // V19: 均衡器改为悬浮 overlay（与播放队列一致），不再跳独立 Activity
+    private var equalizerOverlay: com.melodyflow.app.ui.view.EqualizerOverlay? = null
+    private var queueObserverJob: kotlinx.coroutines.Job? = null
+    private val recordAudioPermissionLauncher = registerForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (granted) {
+            setupBeatVisualizer()
+        } else {
+            Logger.w("PlayerActivity", "RECORD_AUDIO denied, galaxy runs without beat pulse")
+        }
+    }
     // Background blur
     private var bgBlurImage: ImageView? = null
-    private var bgGradientMask: View? = null
+    // V13: bgGradientMask 移除（用 bg_player_scrim 替代）
     // Lyrics preview (landscape mode)
     private var lyricsPreviewContainer: View? = null
     private var rvLyricsPreview: RecyclerView? = null
@@ -100,12 +114,17 @@ class PlayerActivity : AppCompatActivity() {
     private lateinit var btnCloseLyrics: ImageButton
     private lateinit var rvLyricsFocus: RecyclerView
     private lateinit var tvNoLyricsFocus: TextView
+    // V9: 沉浸式玻璃歌词 header（仅竖屏布局存在，横屏 findViewById 返回 null）
+    private var lyricsBgBlur: ImageView? = null
+    private var lyricsMiniCover: ImageView? = null
+    private var lyricsMiniTitle: TextView? = null
+    private var lyricsMiniArtist: TextView? = null
 
     private val handler = Handler(Looper.getMainLooper())
 
     private val viewModel: PlayerViewModel by viewModels()
 
-    private var musicService: MusicService? = null
+    internal var musicService: MusicService? = null
     private var serviceBound = false
     private var currentSong: Song? = null
     private var pendingPlaylist: List<Song>? = null
@@ -113,10 +132,6 @@ class PlayerActivity : AppCompatActivity() {
 
     private var retainedSong: Song? = null
     private var retainedIsPlaying = false
-
-    // Cover rotation animation
-    private var rotationAnimator: ValueAnimator? = null
-    private var isPlaying = false
 
     private lateinit var gestureDetector: android.view.GestureDetector
 
@@ -128,7 +143,7 @@ class PlayerActivity : AppCompatActivity() {
     private var isLyricsFocusMode = false
     private var lyricsList = listOf<LyricLine>()
     private var currentLyricIndex = -1
-    private lateinit var lyricsFocusAdapter: LyricsFocusAdapter
+    private lateinit var lyricsFocusAdapter: LyricAdapter
     private lateinit var lyricsPreviewAdapter: LyricsFocusAdapter
 
     private val serviceConnection = object : ServiceConnection {
@@ -162,14 +177,17 @@ class PlayerActivity : AppCompatActivity() {
                             viewModel.updateCurrentSong(it)
                             updateCoverView(it)
                             loadLyrics(it)
-                            // Reset progress bar when song changes
-                            setProgressBarValue(0)
-                            tvCurrentTime.text = "0:00"
-                            tvTotalTime.text = "0:00"
+                            // V19: 环形进度 + 粒子进度条归零
+                            galaxyView?.setProgress(0f)
+                            particleProgressView?.setProgress(0f)
+                            tvCurrentTime?.text = "00:00"
+                            tvTotalTime?.text = "00:00"
                             // Reset lyrics position
                             lyricsFocusAdapter.setCurrentIndex(-1)
                             lyricsPreviewAdapter.setCurrentIndex(-1)
                             rvLyricsFocus.scrollToPosition(0)
+                            // V2: MediaPlayer 切歌 sessionId 变化，重建 BeatVisualizer
+                            setupBeatVisualizer()
                         }
                     }
                 }
@@ -178,7 +196,10 @@ class PlayerActivity : AppCompatActivity() {
                         retainedIsPlaying = isPlaying
                         viewModel.updatePlayState(isPlaying)
                         updatePlayButtonState(isPlaying)
-                        updateCoverAnimation(isPlaying)
+                        // V1: 银河粒子壁纸播放态加成（速度 +0.010，亮度 +0.035）
+                        galaxyView?.setPlaying(isPlaying)
+                        // V19: 粒子进度条圆点呼吸动画
+                        particleProgressView?.setPlaying(isPlaying)
                     }
                 }
                 launch {
@@ -206,16 +227,13 @@ class PlayerActivity : AppCompatActivity() {
                     val position = service.getCurrentPosition()
                     val duration = service.getDuration()
 
-                    // Update progress bar max when duration is valid
+                    // V19: 环形进度（galaxy 内）+ 线性粒子进度条 + 时间行
                     if (duration > 0) {
-                        setProgressBarMax(duration)
-                        tvTotalTime.text = formatTime(duration)
-                    }
-
-                    // Always update position and UI if we have valid position
-                    if (duration > 0 || position > 0) {
-                        setProgressBarValue(position.coerceIn(0, duration.coerceAtLeast(0)))
-                        tvCurrentTime.text = formatTime(position)
+                        val ratio = position.toFloat() / duration.toFloat()
+                        galaxyView?.setProgress(ratio)
+                        particleProgressView?.setProgress(ratio)
+                        tvCurrentTime?.text = formatTime(position.toLong())
+                        tvTotalTime?.text = formatTime(duration.toLong())
                         viewModel.updateProgress(position.toLong(), duration.toLong())
                         updateLyricsFocusPosition(position)
                     }
@@ -230,8 +248,25 @@ class PlayerActivity : AppCompatActivity() {
         }
     }
 
+    /** ponytail: V19 时间行格式化 — mm:ss，<1h 单行；升级路径：>1h 显示 h:mm:ss */
+    private fun formatTime(ms: Long): String {
+        val totalSec = (ms / 1000).coerceAtLeast(0L)
+        val m = totalSec / 60
+        val s = totalSec % 60
+        return if (m >= 60) {
+            val h = m / 60
+            "%d:%02d:%02d".format(h, m % 60, s)
+        } else {
+            "%02d:%02d".format(m, s)
+        }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // ponytail: 透明系统栏沉浸式。天花板：未做 edge-to-edge 真实内容延伸到状态栏下，靠 fitsSystemWindows 兜底。
+        // 升级路径：WindowCompat.setDecorFitsSystemWindows(false) + ViewCompat.setOnApplyWindowInsetsListener。
+        window.statusBarColor = android.graphics.Color.TRANSPARENT
+        window.navigationBarColor = android.graphics.Color.TRANSPARENT
         try {
             setupPlayerUI()
 
@@ -265,11 +300,14 @@ class PlayerActivity : AppCompatActivity() {
 
     @Deprecated("Deprecated in Java")
     override fun onBackPressed() {
-        if (isLyricsFocusMode) {
-            collapseLyricsFocus()
-        } else {
-            @Suppress("DEPRECATION")
-            super.onBackPressed()
+        when {
+            equalizerOverlay?.isShowing() == true -> equalizerOverlay?.hide()
+            coverQueueOverlay?.isQueueShowing() == true -> hideCoverQueue()
+            isLyricsFocusMode -> collapseLyricsFocus()
+            else -> {
+                @Suppress("DEPRECATION")
+                super.onBackPressed()
+            }
         }
     }
 
@@ -296,6 +334,13 @@ class PlayerActivity : AppCompatActivity() {
         if (isLyricsFocusMode) {
             collapseLyricsFocus()
         }
+        // V14: 旋转队列 overlay 重建（setContentView 后 rootLayout 引用刷新）
+        coverQueueOverlay?.detach()
+        coverQueueOverlay = null
+        // V19: 均衡器 overlay 同步释放（旋转后布局重建，旧 overlay 失效）
+        equalizerOverlay?.detach()
+        equalizerOverlay = null
+        queueObserverJob?.cancel()
 
         // 重新加载对应方向的布局
         setupPlayerUI()
@@ -316,7 +361,6 @@ class PlayerActivity : AppCompatActivity() {
         updatePlayButtonState(retainedIsPlaying)
         musicService?.let { service ->
             updatePlayModeIcon(service.getPlayMode())
-            updateCoverAnimation(service.isPlaying())
         }
         // isFavorite is now observed through ViewModel state
 
@@ -328,13 +372,44 @@ class PlayerActivity : AppCompatActivity() {
 
     override fun onDestroy() {
         super.onDestroy()
-        rotationAnimator?.cancel()
         handler.removeCallbacks(updateProgressRunnable)
         stateFlowObserverJob?.cancel()
+        queueObserverJob?.cancel()
+        beatVisualizer?.release()
+        coverQueueOverlay?.detach()
+        coverQueueOverlay = null
+        equalizerOverlay?.detach()
+        equalizerOverlay = null
         if (serviceBound) {
             unbindService(serviceConnection)
             serviceBound = false
         }
+    }
+
+    /**
+     * ponytail: V2 节拍同步 — 建/重建 BeatVisualizer。
+     * MediaPlayer 切歌 sessionId 变化，每次 currentSongFlow 回调都 release 旧实例重建。
+     * 权限未授予时弹窗申请，授予后回调里重建；拒绝则降级为纯时间驱动银河（仍流动仅无脉动）。
+     */
+    private fun setupBeatVisualizer() {
+        beatVisualizer?.release()
+        val sessionId = musicService?.getAudioSessionId() ?: 0
+        if (sessionId == 0) return
+        val granted = androidx.core.content.ContextCompat.checkSelfPermission(
+            this, android.Manifest.permission.RECORD_AUDIO
+        ) == android.content.pm.PackageManager.PERMISSION_GRANTED
+        if (!granted) {
+            recordAudioPermissionLauncher.launch(android.Manifest.permission.RECORD_AUDIO)
+            return
+        }
+        beatVisualizer = com.melodyflow.app.audio.BeatVisualizer(
+            sessionId,
+            onLevel = { level ->
+                galaxyView?.setBeatLevel(level)
+                lyricStageView?.setBeatLevel(level)
+            },
+            onFft = { fft -> spectrumView?.setFft(fft) }
+        )
     }
 
     private fun observeViewModel() {
@@ -377,131 +452,131 @@ class PlayerActivity : AppCompatActivity() {
     private fun updateBackgroundOverlayVisibility() {
         val custom = hasCustomBackground()
         bgBlurImage?.visibility = if (custom) View.GONE else View.VISIBLE
-        bgGradientMask?.visibility = if (custom) View.GONE else View.VISIBLE
     }
 
     private fun initViews() {
         btnClose = findViewById(R.id.btnClose)
         btnFavorite = findViewById(R.id.btnFavorite)
+        // V19: btnLyrics nullable——竖屏布局已无此 ID，findViewById 返回 null
         btnLyrics = findViewById(R.id.btnLyrics)
         btnMore = findViewById(R.id.btnMore)
-        tvCurrentTime = findViewById(R.id.tvCurrentTime)
-        tvTotalTime = findViewById(R.id.tvTotalTime)
-        // Try to find SeekBar (landscape) or Slider (portrait)
-        val seekBarView = findViewById<android.view.View>(R.id.seekBar)
-        if (seekBarView is android.widget.SeekBar) {
-            seekBar = seekBarView
-        } else if (seekBarView is Slider) {
-            slider = seekBarView
-        }
         btnPlayMode = findViewById(R.id.btnPlayMode)
         btnPrevious = findViewById(R.id.btnPrevious)
         btnPlayPause = findViewById(R.id.btnPlayPause)
         btnNext = findViewById(R.id.btnNext)
         btnPlaylist = findViewById(R.id.btnPlaylist)
-        cardContainer = findViewById(R.id.cardContainer)
-        
-        // Cover views
-        coverContainer = findViewById<View>(R.id.coverContainer)
-        coverCard = findViewById<com.google.android.material.card.MaterialCardView>(R.id.coverCard)
-        ivCover = findViewById<ImageView>(R.id.ivCover)
 
-        // Apply circular outline for rotation animation
-        ivCover.outlineProvider = object : ViewOutlineProvider() {
-            override fun getOutline(view: View, outline: Outline) {
-                val size = minOf(view.width, view.height)
-                val left = (view.width - size) / 2
-                val top = (view.height - size) / 2
-                outline.setOval(left, top, left + size, top + size)
-            }
-        }
-        ivCover.clipToOutline = true
-
-        coverPlayOverlay = findViewById(R.id.coverPlayOverlay)
-        btnCoverPlay = findViewById(R.id.btnCoverPlay)
         tvTitle = findViewById(R.id.tvTitle)
         tvArtist = findViewById(R.id.tvArtist)
-        // Background blur / gradient mask (optional, may not exist in portrait)
-        bgBlurImage = findViewById<ImageView>(R.id.bgBlurImage)
-        bgGradientMask = findViewById(R.id.bgGradientMask)
+        // V19: 时间行（竖屏布局存在，横屏无此 ID → null 安全跳过）
+        tvCurrentTime = findViewById(R.id.tvCurrentTime)
+        tvTotalTime = findViewById(R.id.tvTotalTime)
+        // V1: 银河粒子壁纸（竖横屏都有）
+        galaxyView = findViewById(R.id.galaxyView)
+        // V14: 音频频谱（V19 竖屏移除，横屏保留）
+        spectrumView = findViewById(R.id.spectrumView)
+        // V19: 粒子进度条（竖屏布局）
+        particleProgressView = findViewById(R.id.particleProgressView)
+        // V14: 旋转转场目标
+        rootLayout = findViewById(R.id.rootLayout)
+        // V13: bgBlurImage 移除（GalaxySurfaceView 自带封面层），字段保持 null，?. 安全跳过
         updateBackgroundOverlayVisibility()
 
-        // Lyrics preview views (landscape mode)
+        // Lyrics preview container（landscape 仍存在；rvLyricsPreview/tvNoLyricsPreview V13 移除，字段 null 安全跳过）
         lyricsPreviewContainer = findViewById(R.id.lyricsPreviewContainer)
-        rvLyricsPreview = findViewById(R.id.rvLyricsPreview)
-        tvNoLyricsPreview = findViewById(R.id.tvNoLyricsPreview)
+        // V3: 当前行歌词舞台
+        lyricStageView = findViewById(R.id.lyricStageView)
 
         // Lyrics overlay views (fullscreen)
         lyricsFocusOverlay = findViewById(R.id.lyricsFocusOverlay)
         btnCloseLyrics = findViewById(R.id.btnCloseLyrics)
         rvLyricsFocus = findViewById(R.id.rvLyricsFocus)
         tvNoLyricsFocus = findViewById(R.id.tvNoLyricsFocus)
+        // V9: 沉浸式玻璃歌词 header（横屏布局无此 ID，返回 null 安全跳过）
+        lyricsBgBlur = findViewById(R.id.lyricsBgBlur)
+        lyricsMiniCover = findViewById(R.id.lyricsMiniCover)
+        lyricsMiniTitle = findViewById(R.id.lyricsMiniTitle)
+        lyricsMiniArtist = findViewById(R.id.lyricsMiniArtist)
 
-        // Setup cover rotation animation
-        setupCoverAnimation()
-
-        // 封面长按显示播放按钮
-        coverContainer.setOnLongClickListener {
-            showCoverPlayOverlay()
-            true
-        }
-
-        btnCoverPlay.setOnClickListener {
-            togglePlayPause()
-            hideCoverPlayOverlay()
-        }
-    }
-
-    private fun setupCoverAnimation() {
-        rotationAnimator = ValueAnimator.ofFloat(0f, 360f).apply {
-            duration = 16000
-            interpolator = LinearInterpolator()
-            repeatCount = ValueAnimator.INFINITE
-            addUpdateListener { anim ->
-                val value = anim.animatedValue as Float
-                coverContainer.rotation = value
+        // V13: 双击银河空白处唤起悬浮播放队列
+        val doubleTapListener = View.OnClickListener {
+            val now = System.currentTimeMillis()
+            if (now - lastCoverClickTime < DOUBLE_CLICK_INTERVAL_MS) {
+                showCoverQueue()
+                lastCoverClickTime = 0L
+            } else {
+                lastCoverClickTime = now
             }
         }
+        galaxyView?.setOnClickListener(doubleTapListener)
     }
 
-    private fun showCoverPlayOverlay() {
-        coverPlayOverlay.alpha = 0f
-        coverPlayOverlay.visibility = View.VISIBLE
+    private var lastCoverClickTime = 0L
 
-        val fadeIn = ObjectAnimator.ofFloat(coverPlayOverlay, "alpha", 0f, 1f)
-        fadeIn.duration = 200
-        fadeIn.interpolator = DecelerateInterpolator()
-        fadeIn.start()
+    private fun showCoverQueue() {
+        val service = musicService
+        if (service == null) {
+            Toast.makeText(this, "服务未就绪", Toast.LENGTH_SHORT).show()
+            return
+        }
+        val root = rootLayout ?: return
+        val overlay = coverQueueOverlay ?: com.melodyflow.app.ui.view.CoverQueueOverlay(this).also {
+            coverQueueOverlay = it
+        }
+        val contentView = findViewById<ViewGroup>(android.R.id.content)
+        overlay.attach(contentView)
+        overlay.submit(service.playlistFlow.value, service.currentSongFlow.value?.id)
+        overlay.show(root) { idx -> service.playAt(idx) }
+        // V15: 内容元素折叠让位 — rotationY + scale + translationX + alpha（"旋转动画"感，galaxy/按钮不动）
+        foldContent(true)
+        // 持续观察队列/当前歌变化 → 高亮迁移（修旧 FloatingQueueDialog playAt 不刷新隐患）
+        queueObserverJob?.cancel()
+        queueObserverJob = lifecycleScope.launch {
+            kotlinx.coroutines.flow.combine(
+                service.playlistFlow, service.currentSongFlow
+            ) { songs, cur -> songs to cur?.id }
+                .collect { (songs, id) -> coverQueueOverlay?.submit(songs, id) }
+        }
+    }
 
+    private fun hideCoverQueue() {
+        queueObserverJob?.cancel()
+        coverQueueOverlay?.hide()
+        // V15: 内容元素展开恢复 — 反向 rotationY/scale/translationX/alpha
+        foldContent(false)
+        // V19: 修复切歌后退出队列歌词不显示 — loadLyrics 设 visibility=GONE，
+        // 退出队列后需重新评估可见性（等动画结束后再刷新，避免被动画覆盖）
         handler.postDelayed({
-            hideCoverPlayOverlay()
-        }, 1500)
+            musicService?.let { service ->
+                try {
+                    updateLyricsFocusPosition(service.getCurrentPosition())
+                } catch (_: Exception) {}
+            }
+        }, 320L)
     }
 
-    private fun hideCoverPlayOverlay() {
-        val fadeOut = ObjectAnimator.ofFloat(coverPlayOverlay, "alpha", 1f, 0f)
-        fadeOut.duration = 200
-        fadeOut.interpolator = AccelerateDecelerateInterpolator()
-        fadeOut.addListener(object : AnimatorListenerAdapter() {
-            override fun onAnimationEnd(animation: Animator) {
-                coverPlayOverlay.visibility = View.GONE
-            }
-        })
-        fadeOut.start()
-    }
-
-    private fun updateCoverAnimation(playing: Boolean) {
-        isPlaying = playing
-        if (playing) {
-            if (rotationAnimator?.isRunning == false) {
-                rotationAnimator?.start()
-            } else if (rotationAnimator?.isPaused == true) {
-                rotationAnimator?.resume()
-            }
-        } else {
-            rotationAnimator?.pause()
+    /** V15: 内容元素折叠/展开 — rotationY 向左折叠 + 缩放 + 左移 + 淡出（galaxy 粒子与底部按钮不受影响） */
+    private fun foldContent(fold: Boolean) {
+        val duration = if (fold) 450L else 300L
+        val rot = if (fold) -25f else 0f
+        val alpha = if (fold) 0f else 1f
+        val scale = if (fold) 0.8f else 1f
+        val tx = if (fold) -40f * resources.displayMetrics.density else 0f
+        // tvTitle/tvArtist 是 lateinit，调用此方法时已确保初始化（onCreate → initViews 先于任何用户交互）
+        // V19: spectrumView（横屏）或 particleProgressView（竖屏）任一非空即纳入折叠
+        val views: List<View> = listOfNotNull(
+            lyricStageView,
+            spectrumView,
+            particleProgressView,
+            tvCurrentTime,
+            tvTotalTime
+        ) + listOf(tvTitle, tvArtist)
+        views.forEach { v ->
+            v.animate().cancel()
+            v.animate()
+                .rotationY(rot).alpha(alpha).scaleX(scale).scaleY(scale).translationX(tx)
+                .setDuration(duration).start()
         }
-        btnCoverPlay.setImageResource(if (playing) R.drawable.ic_pause else R.drawable.ic_play)
     }
 
     private fun togglePlayPause() {
@@ -515,15 +590,10 @@ class PlayerActivity : AppCompatActivity() {
         tvTitle.text = song.name
         tvArtist.text = song.artist
 
-        // Load cover image - use getCoverUrl() which returns pic field if it's HTTP URL
         val coverUrl = song.getCoverUrl()
-        
+
         Logger.d("PlayerActivity", "updateCoverView: song=${song.name}, pic=${song.pic}, coverUrl=$coverUrl")
 
-        // Clear previous image first
-        Glide.with(this).clear(ivCover)
-        ivCover.setImageDrawable(null)
-        
         // Clear background blur
         bgBlurImage?.let {
             Glide.with(this).clear(it)
@@ -532,42 +602,11 @@ class PlayerActivity : AppCompatActivity() {
 
         if (coverUrl.isBlank()) {
             Logger.w("PlayerActivity", "Cover URL is blank, using placeholder")
-            ivCover.setImageResource(R.drawable.ic_music_note)
             return
         }
 
         try {
-            // Load main cover
-            Glide.with(this)
-                .load(coverUrl)
-                .placeholder(R.drawable.ic_music_note)
-                .error(R.drawable.ic_music_note)
-                .centerCrop()
-                .listener(object : com.bumptech.glide.request.RequestListener<android.graphics.drawable.Drawable> {
-                    override fun onLoadFailed(
-                        e: com.bumptech.glide.load.engine.GlideException?,
-                        model: Any?,
-                        target: com.bumptech.glide.request.target.Target<android.graphics.drawable.Drawable>,
-                        isFirstResource: Boolean
-                    ): Boolean {
-                        Logger.e("PlayerActivity", "Glide load failed: model=$model, error=${e?.message}")
-                        return false
-                    }
-
-                    override fun onResourceReady(
-                        resource: android.graphics.drawable.Drawable,
-                        model: Any,
-                        target: com.bumptech.glide.request.target.Target<android.graphics.drawable.Drawable>,
-                        dataSource: com.bumptech.glide.load.DataSource,
-                        isFirstResource: Boolean
-                    ): Boolean {
-                        Logger.d("PlayerActivity", "Glide load success: model=$model, resource=$resource")
-                        return false
-                    }
-                })
-                .into(ivCover)
-            
-            // Load background blur (for landscape mode) only when no custom background is set
+            // Load background blur only when no custom background is set
             if (!hasCustomBackground()) {
                 bgBlurImage?.let { bgImage ->
                     Glide.with(this)
@@ -579,14 +618,62 @@ class PlayerActivity : AppCompatActivity() {
                         .into(bgImage)
                 }
             }
+
+            // V15: 封面恢复 — 圆形清晰封面 + 进度环（歌词居中叠加在封面之上）
+            galaxyView?.let { gv ->
+                Glide.with(this)
+                    .load(coverUrl)
+                    .centerCrop()
+                    .into(object : com.bumptech.glide.request.target.CustomTarget<android.graphics.drawable.Drawable>() {
+                        override fun onResourceReady(
+                            resource: android.graphics.drawable.Drawable,
+                            transition: com.bumptech.glide.request.transition.Transition<in android.graphics.drawable.Drawable>?
+                        ) {
+                            (resource as? android.graphics.drawable.BitmapDrawable)?.bitmap?.let { bmp ->
+                                gv.setCoverBitmapClear(bmp)
+                                lifecycleScope.launch {
+                                    val (primary, secondary) = com.melodyflow.app.util.CoverPalette.extract(bmp)
+                                    galaxyView?.setTint(primary, secondary)
+                                    lyricStageView?.setGradient(primary, secondary)
+                                    applyTitleGradient(primary, secondary)
+                                    spectrumView?.setGradient(primary, secondary)
+                                    particleProgressView?.setGradient(primary, secondary)
+                                }
+                            }
+                        }
+                        override fun onLoadCleared(placeholder: android.graphics.drawable.Drawable?) {}
+                    })
+            }
         } catch (e: Exception) {
             Logger.e("PlayerActivity", "Error loading cover: ${e.message}", e)
-            ivCover.setImageResource(R.drawable.ic_music_note)
         }
     }
 
+    // V13: 歌曲名渐变（primary→secondary 同步歌词）— brighten 提升暗色封面可读性 + 暗阴影兜底
+    private fun applyTitleGradient(primary: Int, secondary: Int) {
+        val bp = brighten(primary)
+        val bs = brighten(secondary)
+        tvTitle.setTextColor(android.graphics.Color.WHITE)
+        tvTitle.setShadowLayer(6f, 0f, 2f, 0xCC000000.toInt())
+        tvTitle.post {
+            val w = tvTitle.width.toFloat().coerceAtLeast(1f)
+            tvTitle.paint.shader = android.graphics.LinearGradient(
+                0f, 0f, w, 0f, bp, bs, android.graphics.Shader.TileMode.CLAMP
+            )
+            tvTitle.invalidate()
+        }
+    }
+
+    private fun brighten(argb: Int): Int {
+        val hsv = FloatArray(3)
+        android.graphics.Color.colorToHSV(argb, hsv)
+        hsv[2] = hsv[2] * 0.55f + 0.45f
+        hsv[1] = hsv[1] * 0.85f
+        return android.graphics.Color.HSVToColor(argb ushr 24, hsv)
+    }
+
     private fun setupLyricsFocusAdapter() {
-        lyricsFocusAdapter = LyricsFocusAdapter()
+        lyricsFocusAdapter = LyricAdapter()
         rvLyricsFocus.adapter = lyricsFocusAdapter
         rvLyricsFocus.layoutManager = LinearLayoutManager(this)
 
@@ -651,7 +738,7 @@ class PlayerActivity : AppCompatActivity() {
         }
 
         btnPlaylist.setOnClickListener {
-            showPlaylistPage()
+            showCoverQueue()
         }
 
         btnCloseLyrics.setOnClickListener {
@@ -661,9 +748,6 @@ class PlayerActivity : AppCompatActivity() {
 
         // 歌词界面通过左右滑动手势进入/退出
         // 保留关闭按钮作为辅助退出方式
-
-        // Setup progress bar listeners
-        setupProgressBarListeners()
     }
 
     private fun setupSwipeGestures() {
@@ -678,6 +762,8 @@ class PlayerActivity : AppCompatActivity() {
                 velocityY: Float
             ): Boolean {
                 if (e1 == null) return false
+                // V15: 横屏禁用滑动手势（用户反馈"右滑空白页"）
+                if (resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE) return false
                 // Debounce: ignore rapid repeated swipes
                 val now = System.currentTimeMillis()
                 if (now - lastSwipeTime < swipeCooldownMs) return false
@@ -721,17 +807,49 @@ class PlayerActivity : AppCompatActivity() {
         isLyricsTransitioning = true
         isLyricsFocusMode = true
         Logger.d("PlayerActivity", "expandLyricsFocus: entering lyrics mode")
-        val duration = 180L
+        val duration = 350L
 
         lyricsFocusAdapter.setLyrics(lyricsList)
         lyricsFocusAdapter.setCurrentIndex(currentLyricIndex)
         lyricsPreviewAdapter.setLyrics(lyricsList)
         lyricsPreviewAdapter.setCurrentIndex(currentLyricIndex)
 
+        // V9: 填充沉浸式玻璃 header（迷你封面 + 歌名/歌手 + 模糊封面背景）
+        currentSong?.let { song ->
+            lyricsMiniTitle?.text = song.name
+            lyricsMiniArtist?.text = song.artist
+            val coverUrl = song.getCoverUrl()
+            if (coverUrl.isNotBlank()) {
+                lyricsMiniCover?.let { iv ->
+                    Glide.with(this)
+                        .load(coverUrl)
+                        .placeholder(R.drawable.ic_music_note)
+                        .error(R.drawable.ic_music_note)
+                        .centerCrop()
+                        .into(iv)
+                }
+                lyricsBgBlur?.let { bg ->
+                    Glide.with(this)
+                        .load(coverUrl)
+                        .centerCrop()
+                        .transform(jp.wasabeef.glide.transformations.BlurTransformation(25, 3))
+                        .into(bg)
+                }
+            } else {
+                lyricsMiniCover?.setImageResource(R.drawable.ic_music_note)
+            }
+        }
+
+        // V9: 淡入 + 微缩放（从顶部缩放，非 horizontal slide）
+        lyricsFocusOverlay.pivotY = 0f
         lyricsFocusOverlay.visibility = View.VISIBLE
         lyricsFocusOverlay.alpha = 0f
+        lyricsFocusOverlay.scaleX = 0.92f
+        lyricsFocusOverlay.scaleY = 0.92f
         lyricsFocusOverlay.animate()
             .alpha(1f)
+            .scaleX(1f)
+            .scaleY(1f)
             .setDuration(duration)
             .setInterpolator(DecelerateInterpolator())
             .setListener(object : AnimatorListenerAdapter() {
@@ -748,8 +866,6 @@ class PlayerActivity : AppCompatActivity() {
             .setDuration(duration)
             .setInterpolator(DecelerateInterpolator())
             .start()
-
-
     }
 
     private fun collapseLyricsFocus() {
@@ -758,7 +874,7 @@ class PlayerActivity : AppCompatActivity() {
         isLyricsTransitioning = true
         isLyricsFocusMode = false
         Logger.d("PlayerActivity", "collapseLyricsFocus: exiting lyrics mode")
-        val duration = 150L
+        val duration = 250L
 
         btnCloseLyrics.animate()
             .alpha(0f)
@@ -771,13 +887,19 @@ class PlayerActivity : AppCompatActivity() {
             })
             .start()
 
+        // V9: 淡出 + 微缩（从顶部缩放）
+        lyricsFocusOverlay.pivotY = 0f
         lyricsFocusOverlay.animate()
             .alpha(0f)
+            .scaleX(0.95f)
+            .scaleY(0.95f)
             .setDuration(duration)
             .setInterpolator(AccelerateDecelerateInterpolator())
             .setListener(object : AnimatorListenerAdapter() {
                 override fun onAnimationEnd(animation: Animator) {
                     lyricsFocusOverlay.visibility = View.GONE
+                    lyricsFocusOverlay.scaleX = 1f
+                    lyricsFocusOverlay.scaleY = 1f
                     isLyricsTransitioning = false
                 }
             })
@@ -802,6 +924,21 @@ class PlayerActivity : AppCompatActivity() {
             // Also scroll preview lyrics (landscape mode), centered
             rvLyricsPreview?.let { previewRv ->
                 smoothScrollToCenter(previewRv, newIndex)
+            }
+        }
+
+        // V3: 当前行歌词舞台 — 喂当前行 + 进度 + 下一行时间（用于行级线性填充兜底）
+        lyricStageView?.let { stage ->
+            if (newIndex in lyricsList.indices) {
+                val line = lyricsList[newIndex]
+                stage.setLyricLine(line)
+                stage.setProgress(position.toLong())
+                stage.setNextLineTime(
+                    lyricsList.getOrNull(newIndex + 1)?.time ?: (line.time + 5000L)
+                )
+                stage.visibility = View.VISIBLE
+            } else {
+                stage.visibility = View.GONE
             }
         }
     }
@@ -898,6 +1035,8 @@ class PlayerActivity : AppCompatActivity() {
     }
 
     private fun loadLyrics(song: Song) {
+        // V3: 切歌时隐藏歌词舞台，等首行命中再显示
+        lyricStageView?.visibility = View.GONE
         lifecycleScope.launch {
             try {
                 // Check cache first
@@ -1010,7 +1149,6 @@ class PlayerActivity : AppCompatActivity() {
                 loadLyrics(songToDisplay)
             }
 
-            updateCoverAnimation(service.isPlaying())
             // isFavorite is now observed through ViewModel state
         }
     }
@@ -1153,58 +1291,23 @@ class PlayerActivity : AppCompatActivity() {
         val btnEqualizer = view.findViewById<com.google.android.material.button.MaterialButton>(R.id.btnEqualizer)
         btnEqualizer.setOnClickListener {
             val audioSessionId = musicService?.getAudioSessionId() ?: 0
-            EqualizerActivity.start(this, audioSessionId)
+            val overlay = equalizerOverlay ?: com.melodyflow.app.ui.view.EqualizerOverlay(this).also {
+                equalizerOverlay = it
+            }
+            val contentView = findViewById<ViewGroup>(android.R.id.content)
+            overlay.attach(contentView)
+            overlay.show(audioSessionId)
             dialog.dismiss()
         }
 
         dialog.show()
+        // V21: 横屏平板上 BottomSheetDialog 默认折叠到 peekHeight，定时器/倍速等按钮不可见。强制展开。
+        dialog.behavior.state = BottomSheetBehavior.STATE_EXPANDED
+        dialog.behavior.skipCollapsed = true
     }
 
     private fun showPlaylistPage() {
         PlaylistActivity.start(this)
-    }
-
-    private fun formatTime(milliseconds: Int): String {
-        val seconds = (milliseconds / 1000) % 60
-        val minutes = (milliseconds / (1000 * 60)) % 60
-        return String.format("%d:%02d", minutes, seconds)
-    }
-
-    private fun setProgressBarValue(value: Int) {
-        seekBar?.progress = value
-        slider?.value = value.toFloat()
-    }
-
-    private fun setProgressBarMax(max: Int) {
-        seekBar?.max = max
-        slider?.valueTo = max.toFloat()
-    }
-
-    private fun setupProgressBarListeners() {
-        seekBar?.setOnSeekBarChangeListener(object : android.widget.SeekBar.OnSeekBarChangeListener {
-            override fun onProgressChanged(seekBar: android.widget.SeekBar?, progress: Int, fromUser: Boolean) {
-                if (fromUser) {
-                    tvCurrentTime.text = formatTime(progress)
-                }
-            }
-            override fun onStartTrackingTouch(seekBar: android.widget.SeekBar?) {}
-            override fun onStopTrackingTouch(seekBar: android.widget.SeekBar?) {
-                seekBar?.let { musicService?.seekTo(it.progress) }
-            }
-        })
-
-        slider?.addOnChangeListener(Slider.OnChangeListener { _, value, fromUser ->
-            if (fromUser) {
-                tvCurrentTime.text = formatTime(value.toInt())
-            }
-        })
-
-        slider?.addOnSliderTouchListener(object : Slider.OnSliderTouchListener {
-            override fun onStartTrackingTouch(slider: Slider) {}
-            override fun onStopTrackingTouch(slider: Slider) {
-                musicService?.seekTo(slider.value.toInt())
-            }
-        })
     }
 }
 
@@ -1286,3 +1389,6 @@ class LyricsFocusAdapter : RecyclerView.Adapter<LyricsFocusAdapter.LyricViewHold
         }
     }
 }
+
+// ponytail: V6 双击封面唤起 3D 架的间隔阈值
+private const val DOUBLE_CLICK_INTERVAL_MS = 350L

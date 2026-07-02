@@ -98,4 +98,22 @@
     <dimen name="land_control_bar_height">88dp</dimen>
     <dimen name="land_padding">28dp</dimen>
     <dimen name="land_cover_margin">36dp</dimen>
+
+    <!-- ============================================================ -->
+    <!-- MelodyFlow 3.0 — MD3 token（4dp 网格 / Material Type Scale） -->
+    <!-- 注：spacing_* 已存在且为 4dp 网格（4/8/12/16/20/24/32/48），  -->
+    <!--     被布局大量引用，保留原值不动。新增独立 radius_* / text_*。  -->
+    <!-- ============================================================ -->
+    <!-- MD3 圆角 token -->
+    <dimen name="radius_sm">8dp</dimen>
+    <dimen name="radius_md">12dp</dimen>
+    <dimen name="radius_lg">16dp</dimen>
+    <dimen name="radius_xl">28dp</dimen>
+
+    <!-- MD3 字号 token（Material Type Scale） -->
+    <dimen name="text_sm">14sp</dimen>
+    <dimen name="text_md">16sp</dimen>
+    <dimen name="text_lg">22sp</dimen>
+    <dimen name="text_xl">28sp</dimen>
+    <dimen name="text_xxl">36sp</dimen>
 </resources>

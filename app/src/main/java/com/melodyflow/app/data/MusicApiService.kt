@@ -33,22 +33,6 @@ interface MusicApiService {
     ): List<SearchResult>
 
     @GET("meting/")
-    suspend fun searchArtist(
-        @Query("server") server: String = "netease",
-        @Query("type") type: String = "artist",
-        @Query("id") keyword: String,
-        @Query("limit") limit: Int = 30
-    ): List<SearchResult>
-
-    @GET("meting/")
-    suspend fun searchAlbum(
-        @Query("server") server: String = "netease",
-        @Query("type") type: String = "album",
-        @Query("id") keyword: String,
-        @Query("limit") limit: Int = 30
-    ): List<SearchResult>
-
-    @GET("meting/")
     suspend fun getPlaylist(
         @Query("server") server: String = "netease",
         @Query("type") type: String = "playlist",

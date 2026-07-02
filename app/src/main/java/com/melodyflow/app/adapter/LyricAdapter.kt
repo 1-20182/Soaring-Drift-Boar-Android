@@ -3,8 +3,6 @@ package com.melodyflow.app.adapter
 import android.animation.ArgbEvaluator
 import android.animation.ValueAnimator
 import android.content.Context
-import android.content.res.Configuration
-import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.util.TypedValue
@@ -28,18 +26,6 @@ class LyricAdapter : RecyclerView.Adapter<LyricAdapter.LyricViewHolder>() {
     private var alphaAnimator: ValueAnimator? = null
 
     companion object {
-        // Light mode colors
-        val COLOR_ACTIVE_LIGHT = Color.parseColor("#00FF7F")  // Bright green
-        val COLOR_PAST_LIGHT = Color.parseColor("#888888")
-        val COLOR_FUTURE_LIGHT = Color.parseColor("#CCCCCC")
-        val COLOR_ACTIVE_BG_LIGHT = Color.parseColor("#1A00FF7F")
-
-        // Dark mode colors - use brighter/more vivid colors for dark backgrounds
-        val COLOR_ACTIVE_DARK = Color.parseColor("#4CDF7D")   // MD3 dark primary green
-        val COLOR_PAST_DARK = Color.parseColor("#B3B3B3")     // Lighter gray for readability
-        val COLOR_FUTURE_DARK = Color.parseColor("#737373")   // Medium gray
-        val COLOR_ACTIVE_BG_DARK = Color.parseColor("#284CDF7D") // Slightly more opaque highlight
-
         const val SIZE_ACTIVE = 18f
         const val SIZE_INACTIVE = 14f
         const val ALPHA_PAST = 0.6f
@@ -49,40 +35,19 @@ class LyricAdapter : RecyclerView.Adapter<LyricAdapter.LyricViewHolder>() {
     }
 
     /**
-     * Check if the system is currently in dark mode.
+     * ponytail: 歌词 overlay 背景是模糊封面（恒深色），文字强制白色系保证可读性。
+     * - 当前行：纯白
+     * - 已唱/未唱行：白 + alpha（0.6 / 0.4）
+     * - 当前行背景：白 10% alpha
      */
-    private fun isDarkMode(context: Context): Boolean {
-        val currentNightMode = context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK
-        return currentNightMode == Configuration.UI_MODE_NIGHT_YES
-    }
+    private fun withAlpha(color: Int, alpha: Float): Int =
+        (color and 0x00FFFFFF) or ((alpha * 255).toInt().coerceIn(0, 255) shl 24)
 
-    /**
-     * Get the active (current line) color based on the current theme.
-     */
-    private fun getActiveColor(context: Context): Int {
-        return if (isDarkMode(context)) COLOR_ACTIVE_DARK else COLOR_ACTIVE_LIGHT
-    }
-
-    /**
-     * Get the past line color based on the current theme.
-     */
-    private fun getPastColor(context: Context): Int {
-        return if (isDarkMode(context)) COLOR_PAST_DARK else COLOR_PAST_LIGHT
-    }
-
-    /**
-     * Get the future line color based on the current theme.
-     */
-    private fun getFutureColor(context: Context): Int {
-        return if (isDarkMode(context)) COLOR_FUTURE_DARK else COLOR_FUTURE_LIGHT
-    }
-
-    /**
-     * Get the active line background color based on the current theme.
-     */
-    private fun getActiveBgColor(context: Context): Int {
-        return if (isDarkMode(context)) COLOR_ACTIVE_BG_DARK else COLOR_ACTIVE_BG_LIGHT
-    }
+    // ponytail: 歌词 overlay 背景是模糊封面（恒深色），文字强制白色系保证可读性，不跟随主题
+    private fun getActiveColor(context: Context): Int = 0xFFFFFFFF.toInt()
+    private fun getPastColor(context: Context): Int = withAlpha(0xFFFFFFFF.toInt(), ALPHA_PAST)
+    private fun getFutureColor(context: Context): Int = withAlpha(0xFFFFFFFF.toInt(), ALPHA_FUTURE)
+    private fun getActiveBgColor(context: Context): Int = withAlpha(0xFFFFFFFF.toInt(), 0.1f)
 
     fun setLyrics(newLyrics: List<LyricLine>) {
         lyrics.clear()
@@ -132,7 +97,6 @@ class LyricAdapter : RecyclerView.Adapter<LyricAdapter.LyricViewHolder>() {
     private fun animateLyricChange(tvLyric: TextView, position: Int, isCurrent: Boolean) {
         val context = tvLyric.context
 
-        // Cancel any existing animators to prevent stacking
         colorAnimator?.cancel()
         sizeAnimator?.cancel()
         alphaAnimator?.cancel()
@@ -140,26 +104,21 @@ class LyricAdapter : RecyclerView.Adapter<LyricAdapter.LyricViewHolder>() {
         val targetColor: Int
         val targetSize: Float
         val targetAlpha: Float
-        val hasBackground: Boolean
 
         if (isCurrent) {
             targetColor = getActiveColor(context)
             targetSize = SIZE_ACTIVE
             targetAlpha = 1f
-            hasBackground = true
         } else if (position < currentIndex) {
             targetColor = getPastColor(context)
             targetSize = SIZE_INACTIVE
             targetAlpha = ALPHA_PAST
-            hasBackground = false
         } else {
             targetColor = getFutureColor(context)
             targetSize = SIZE_INACTIVE
             targetAlpha = ALPHA_FUTURE
-            hasBackground = false
         }
 
-        // Animate text color
         colorAnimator = ValueAnimator.ofObject(ArgbEvaluator(), tvLyric.currentTextColor, targetColor).apply {
             duration = ANIM_DURATION
             interpolator = INTERPOLATOR
@@ -169,7 +128,6 @@ class LyricAdapter : RecyclerView.Adapter<LyricAdapter.LyricViewHolder>() {
             start()
         }
 
-        // Animate text size
         val currentSize = tvLyric.textSize / context.resources.displayMetrics.scaledDensity
         sizeAnimator = ValueAnimator.ofFloat(currentSize, targetSize).apply {
             duration = ANIM_DURATION
@@ -180,7 +138,6 @@ class LyricAdapter : RecyclerView.Adapter<LyricAdapter.LyricViewHolder>() {
             start()
         }
 
-        // Animate alpha
         alphaAnimator = ValueAnimator.ofFloat(tvLyric.alpha, targetAlpha).apply {
             duration = ANIM_DURATION
             interpolator = INTERPOLATOR
@@ -190,7 +147,6 @@ class LyricAdapter : RecyclerView.Adapter<LyricAdapter.LyricViewHolder>() {
             start()
         }
 
-        // Handle typeface and background immediately
         if (isCurrent) {
             tvLyric.setTypeface(null, Typeface.BOLD)
             tvLyric.background = createRoundedBackground(context)
@@ -233,7 +189,6 @@ class LyricAdapter : RecyclerView.Adapter<LyricAdapter.LyricViewHolder>() {
             tvLyric.setPadding(0, 0, 0, 0)
 
             if (isCurrent) {
-                // Current lyric: active color, bold, 18sp, rounded background
                 tvLyric.setTextColor(getActiveColor(context))
                 tvLyric.textSize = SIZE_ACTIVE
                 tvLyric.setTypeface(null, Typeface.BOLD)
@@ -248,12 +203,10 @@ class LyricAdapter : RecyclerView.Adapter<LyricAdapter.LyricViewHolder>() {
             } else {
                 val pos = adapterPosition
                 if (pos >= 0 && pos < this@LyricAdapter.currentIndex) {
-                    // Past lyric: muted, 14sp, alpha 0.6
                     tvLyric.setTextColor(getPastColor(context))
                     tvLyric.textSize = SIZE_INACTIVE
                     tvLyric.alpha = ALPHA_PAST
                 } else {
-                    // Future lyric: dim, 14sp, alpha 0.4
                     tvLyric.setTextColor(getFutureColor(context))
                     tvLyric.textSize = SIZE_INACTIVE
                     tvLyric.alpha = ALPHA_FUTURE

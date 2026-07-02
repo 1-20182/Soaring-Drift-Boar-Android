@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- AI 推荐页氛围背景：深色底 + 顶部绿色 glow + 右上紫 / 左下橙 点缀 -->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- 底色 -->
+    <item>
+        <shape android:shape="rectangle">
+            <solid android:color="@color/background" />
+        </shape>
+    </item>
+    <!-- 顶部绿色 glow -->
+    <item android:gravity="top|center_horizontal">
+        <shape android:shape="oval">
+            <size android:width="560dp" android:height="380dp" />
+            <gradient
+                android:type="radial"
+                android:gradientRadius="280dp"
+                android:startColor="@color/primary_glow"
+                android:endColor="#001DB954" />
+        </shape>
+    </item>
+    <!-- 右上紫色点缀 -->
+    <item android:gravity="top|right" android:right="-120dp" android:top="-80dp">
+        <shape android:shape="oval">
+            <size android:width="320dp" android:height="320dp" />
+            <gradient
+                android:type="radial"
+                android:gradientRadius="160dp"
+                android:startColor="#20A855F7"
+                android:endColor="#00A855F7" />
+        </shape>
+    </item>
+    <!-- 左下橙色点缀 -->
+    <item android:gravity="bottom|left" android:left="-120dp" android:bottom="-80dp">
+        <shape android:shape="oval">
+            <size android:width="320dp" android:height="320dp" />
+            <gradient
+                android:type="radial"
+                android:gradientRadius="160dp"
+                android:startColor="#14FB923C"
+                android:endColor="#00FB923C" />
+        </shape>
+    </item>
+</layer-list>

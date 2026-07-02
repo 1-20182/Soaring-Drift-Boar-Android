@@ -9,21 +9,24 @@ import androidx.recyclerview.widget.DiffUtil
 import androidx.recyclerview.widget.ListAdapter
 import androidx.recyclerview.widget.RecyclerView
 import com.bumptech.glide.Glide
-import com.bumptech.glide.load.MultiTransformation
-import com.bumptech.glide.load.resource.bitmap.CenterCrop
-import com.bumptech.glide.load.resource.bitmap.RoundedCorners
 import com.melodyflow.app.R
-import com.melodyflow.app.model.Album
+import com.melodyflow.app.model.Song
 
-/**
- * Adapter for displaying album search results with album covers.
- */
+/** 专辑聚合组：同名专辑的歌曲集合，用于专辑搜索 Tab 展示。 */
+data class AlbumGroup(
+    val name: String,
+    val artist: String,
+    val coverUrl: String,
+    val songs: List<Song>
+)
+
 class AlbumAdapter(
-    private val onItemClick: (Album) -> Unit
-) : ListAdapter<Album, AlbumAdapter.AlbumViewHolder>(AlbumDiffCallback()) {
+    private val onItemClick: (AlbumGroup, Int) -> Unit
+) : ListAdapter<AlbumGroup, AlbumAdapter.AlbumViewHolder>(AlbumDiffCallback()) {
 
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): AlbumViewHolder {
-        val view = LayoutInflater.from(parent.context).inflate(R.layout.item_album, parent, false)
+        val view = LayoutInflater.from(parent.context)
+            .inflate(R.layout.item_album_card, parent, false)
         return AlbumViewHolder(view)
     }
 
@@ -31,41 +34,31 @@ class AlbumAdapter(
         holder.bind(getItem(position))
     }
 
-    inner class AlbumViewHolder(itemView: View) : RecyclerView.ViewHolder(itemView) {
-        private val ivCover: ImageView = itemView.findViewById(R.id.ivCover)
-        private val tvName: TextView = itemView.findViewById(R.id.tvName)
-        private val tvArtist: TextView? = itemView.findViewById(R.id.tvArtist)
+    inner class AlbumViewHolder(view: View) : RecyclerView.ViewHolder(view) {
+        private val ivCover: ImageView = view.findViewById(R.id.ivCover)
+        private val tvTitle: TextView = view.findViewById(R.id.tvTitle)
+        private val tvArtist: TextView = view.findViewById(R.id.tvArtist)
 
-        fun bind(album: Album) {
-            tvName.text = album.name
-            tvArtist?.text = album.artist
-
-            // Load album cover with rounded corners
-            if (album.pic.startsWith("http://") || album.pic.startsWith("https://")) {
-                Glide.with(itemView.context)
-                    .load(album.pic)
+        fun bind(album: AlbumGroup) {
+            tvTitle.text = album.name
+            tvArtist.text = "${album.artist} · ${album.songs.size}首"
+            if (album.coverUrl.isNotBlank()) {
+                Glide.with(ivCover).load(album.coverUrl).centerCrop()
                     .placeholder(R.drawable.ic_music_note)
                     .error(R.drawable.ic_music_note)
-                    .transform(
-                        MultiTransformation(
-                            CenterCrop(),
-                            RoundedCorners(12)
-                        )
-                    )
                     .into(ivCover)
             } else {
                 ivCover.setImageResource(R.drawable.ic_music_note)
             }
-
-            itemView.setOnClickListener { onItemClick(album) }
+            itemView.setOnClickListener { onItemClick(album, bindingAdapterPosition) }
         }
     }
+}
 
-    class AlbumDiffCallback : DiffUtil.ItemCallback<Album>() {
-        override fun areItemsTheSame(oldItem: Album, newItem: Album): Boolean =
-            oldItem.name == newItem.name
+private class AlbumDiffCallback : DiffUtil.ItemCallback<AlbumGroup>() {
+    override fun areItemsTheSame(oldItem: AlbumGroup, newItem: AlbumGroup) =
+        oldItem.name == newItem.name && oldItem.artist == newItem.artist
 
-        override fun areContentsTheSame(oldItem: Album, newItem: Album): Boolean =
-            oldItem == newItem
-    }
+    override fun areContentsTheSame(oldItem: AlbumGroup, newItem: AlbumGroup) =
+        oldItem == newItem
 }

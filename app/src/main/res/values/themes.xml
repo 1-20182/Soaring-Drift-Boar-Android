@@ -1,30 +1,71 @@
 <?xml version="1.0" encoding="utf-8"?>
-<resources>
-    <style name="Theme.MelodyFlow" parent="Theme.Material3.DynamicColors.DayNight">
+<resources xmlns:tools="http://schemas.android.com/tools">
+
+    <!-- ============================================================ -->
+    <!-- MelodyFlow 3.0 — MD3 紫色调基底主题                          -->
+    <!-- parent = Theme.Material3.DayNight.NoActionBar                 -->
+    <!--   - DayNight 自动处理 windowLightStatusBar（浅色 true/深色 false） -->
+    <!--   - 系统栏 / 窗口背景跟随 ?attr/colorSurface                  -->
+    <!-- ============================================================ -->
+    <style name="Theme.MelodyFlow" parent="Theme.Material3.DayNight.NoActionBar">
+        <!-- Primary -->
         <item name="colorPrimary">@color/md_theme_primary</item>
         <item name="colorOnPrimary">@color/md_theme_onPrimary</item>
         <item name="colorPrimaryContainer">@color/md_theme_primaryContainer</item>
         <item name="colorOnPrimaryContainer">@color/md_theme_onPrimaryContainer</item>
+        <!-- Secondary -->
         <item name="colorSecondary">@color/md_theme_secondary</item>
         <item name="colorOnSecondary">@color/md_theme_onSecondary</item>
         <item name="colorSecondaryContainer">@color/md_theme_secondaryContainer</item>
         <item name="colorOnSecondaryContainer">@color/md_theme_onSecondaryContainer</item>
+        <!-- Tertiary -->
         <item name="colorTertiary">@color/md_theme_tertiary</item>
         <item name="colorOnTertiary">@color/md_theme_onTertiary</item>
+        <item name="colorTertiaryContainer">@color/md_theme_tertiaryContainer</item>
+        <item name="colorOnTertiaryContainer">@color/md_theme_onTertiaryContainer</item>
+        <!-- Error -->
+        <item name="colorError">@color/md_theme_error</item>
+        <item name="colorOnError">@color/md_theme_onError</item>
+        <item name="colorErrorContainer">@color/md_theme_errorContainer</item>
+        <item name="colorOnErrorContainer">@color/md_theme_onErrorContainer</item>
+        <!-- Background / Surface -->
+        <item name="android:colorBackground">@color/md_theme_background</item>
+        <item name="colorOnBackground">@color/md_theme_onBackground</item>
         <item name="colorSurface">@color/md_theme_surface</item>
         <item name="colorOnSurface">@color/md_theme_onSurface</item>
         <item name="colorSurfaceVariant">@color/md_theme_surfaceVariant</item>
         <item name="colorOnSurfaceVariant">@color/md_theme_onSurfaceVariant</item>
+        <item name="colorSurfaceContainer">@color/md_theme_surfaceContainer</item>
+        <item name="colorSurfaceContainerHigh">@color/md_theme_surfaceContainerHigh</item>
+        <item name="colorSurfaceContainerHighest">@color/md_theme_surfaceContainerHighest</item>
+        <!-- Outline -->
         <item name="colorOutline">@color/md_theme_outline</item>
-        <item name="colorError">@color/md_theme_error</item>
-        <item name="android:windowBackground">@color/background</item>
+        <item name="colorOutlineVariant">@color/md_theme_outlineVariant</item>
+
+        <!-- 系统栏 / 窗口背景跟随 surface -->
+        <item name="android:windowBackground">?attr/colorSurface</item>
+        <item name="android:statusBarColor">?attr/colorSurface</item>
+        <item name="android:navigationBarColor">?attr/colorSurface</item>
+        <item name="android:windowLayoutInDisplayCutoutMode" tools:targetApi="o_mr1">shortEdges</item>
+        <!-- V20: 统一 Activity 进入/退出过渡（淡入微位移） -->
+        <item name="android:windowAnimationStyle">@style/Animation.MelodyFlow.Activity</item>
     </style>
 
+    <!-- V20: Activity 过渡动画（淡入淡出 + 微位移，避免硬切） -->
+    <style name="Animation.MelodyFlow.Activity" parent="@android:style/Animation.Activity">
+        <item name="android:activityOpenEnterAnimation">@anim/activity_enter</item>
+        <item name="android:activityOpenExitAnimation">@anim/activity_exit</item>
+        <item name="android:activityCloseEnterAnimation">@anim/activity_pop_enter</item>
+        <item name="android:activityCloseExitAnimation">@anim/activity_pop_exit</item>
+    </style>
+
+    <!-- NoActionBar 变体：供 setSupportActionBar 的 Activity 使用 -->
     <style name="Theme.MelodyFlow.NoActionBar" parent="Theme.MelodyFlow">
         <item name="windowActionBar">false</item>
         <item name="windowNoTitle">true</item>
     </style>
 
+    <!-- Dialog 变体：供 InfoDialogActivity / CacheProgressActivity 使用 -->
     <style name="Theme.MelodyFlow.Dialog" parent="Theme.Material3.DayNight.Dialog.MinWidth">
         <item name="colorPrimary">@color/md_theme_primary</item>
         <item name="colorOnPrimary">@color/md_theme_onPrimary</item>
@@ -32,12 +73,19 @@
         <item name="colorOnPrimaryContainer">@color/md_theme_onPrimaryContainer</item>
         <item name="colorSecondary">@color/md_theme_secondary</item>
         <item name="colorOnSecondary">@color/md_theme_onSecondary</item>
+        <item name="colorTertiary">@color/md_theme_tertiary</item>
+        <item name="colorOnTertiary">@color/md_theme_onTertiary</item>
+        <item name="colorError">@color/md_theme_error</item>
+        <item name="colorOnError">@color/md_theme_onError</item>
         <item name="colorSurface">@color/md_theme_surface</item>
         <item name="colorOnSurface">@color/md_theme_onSurface</item>
         <item name="colorSurfaceVariant">@color/md_theme_surfaceVariant</item>
         <item name="colorOnSurfaceVariant">@color/md_theme_onSurfaceVariant</item>
+        <item name="colorSurfaceContainer">@color/md_theme_surfaceContainer</item>
+        <item name="colorSurfaceContainerHigh">@color/md_theme_surfaceContainerHigh</item>
+        <item name="colorSurfaceContainerHighest">@color/md_theme_surfaceContainerHighest</item>
         <item name="colorOutline">@color/md_theme_outline</item>
-        <item name="colorError">@color/md_theme_error</item>
+        <item name="colorOutlineVariant">@color/md_theme_outlineVariant</item>
         <item name="android:windowIsFloating">true</item>
         <item name="android:windowMinWidthMajor">80%</item>
         <item name="android:windowMinWidthMinor">80%</item>

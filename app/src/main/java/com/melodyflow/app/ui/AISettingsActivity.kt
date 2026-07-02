@@ -1,6 +1,7 @@
 package com.melodyflow.app.ui
 
 import android.os.Bundle
+import android.view.LayoutInflater
 import android.view.View
 import android.widget.AdapterView
 import android.widget.ArrayAdapter
@@ -9,10 +10,16 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.lifecycle.lifecycleScope
 import com.melodyflow.app.MelodyFlowApp
 import com.melodyflow.app.R
+import com.melodyflow.app.ai.DownloadState
+import com.melodyflow.app.ai.ModelCatalog
+import com.melodyflow.app.ai.ModelMetadata
+import com.melodyflow.app.ai.SimpleModelDownloadManager
 import com.melodyflow.app.databinding.ActivityAiSettingsBinding
+import com.melodyflow.app.databinding.ItemModelDownloadBinding
 import com.melodyflow.app.model.AIConfig
 import com.melodyflow.app.model.AIProvider
 import com.melodyflow.app.service.AIService
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 
 class AISettingsActivity : AppCompatActivity() {
@@ -21,6 +28,8 @@ class AISettingsActivity : AppCompatActivity() {
     private val repository by lazy { (application as MelodyFlowApp).repository }
     private var currentConfig: AIConfig? = null
     private var selectedProvider: AIProvider = AIProvider.CUSTOM
+
+    private val downloadManager by lazy { SimpleModelDownloadManager.getInstance(this) }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -31,6 +40,7 @@ class AISettingsActivity : AppCompatActivity() {
         setupProviderSpinner()
         setupListeners()
         loadConfig()
+        setupOnDeviceModelsSection()
     }
 
     private fun setupToolbar() {
@@ -323,4 +333,157 @@ class AISettingsActivity : AppCompatActivity() {
             isEnabled = binding.switchEnableAI.isChecked
         )
     }
+
+    // ponytail: 端侧 AI 模型区。内嵌模型静态展示；可下载模型用同一布局 inflate，
+    // 收集 getAllStates() 后批量更新。不引入 RecyclerView——项数固定 1+2，YAGNI。
+    private fun setupOnDeviceModelsSection() {
+        // 内嵌嵌入模型（静态）
+        val embedded = ModelCatalog.defaultEmbedding
+        val embeddedBinding = binding.itemEmbeddedModel
+        embeddedBinding.tvModelName.text = embedded.displayName
+        embeddedBinding.tvModelMeta.text = formatModelMeta(embedded)
+        embeddedBinding.tvModelStatus.text = "已内嵌 · 开箱即用"
+        embeddedBinding.progressIndicator.visibility = View.GONE
+        embeddedBinding.btnDownload.visibility = View.GONE
+        embeddedBinding.btnPause.visibility = View.GONE
+        embeddedBinding.btnDelete.visibility = View.GONE
+
+        // 可下载 LLM 列表
+        val inflater = LayoutInflater.from(this)
+        val itemBindings = ModelCatalog.downloadable.associate { meta ->
+            val itemBinding = ItemModelDownloadBinding.inflate(inflater, null, false)
+            itemBinding.tvModelName.text = meta.displayName
+            itemBinding.tvModelMeta.text = formatModelMeta(meta)
+            binding.modelListContainer.addView(itemBinding.root)
+            bindModelButtons(itemBinding, meta)
+            meta.id to itemBinding
+        }
+
+        lifecycleScope.launch {
+            downloadManager.getAllStates().collectLatest { states ->
+                itemBindings.forEach { (id, itemBinding) ->
+                    updateModelItem(itemBinding, states[id] ?: DownloadState.Idle)
+                }
+            }
+        }
+    }
+
+    private fun bindModelButtons(itemBinding: ItemModelDownloadBinding, meta: ModelMetadata) {
+        itemBinding.btnDownload.setOnClickListener {
+            lifecycleScope.launch {
+                val preflight = downloadManager.preflightCheck(meta.id)
+                if (!preflight.canDownload) {
+                    val msg = preflight.blockers.joinToString("\n") { describeBlocker(it) }
+                    android.app.AlertDialog.Builder(this@AISettingsActivity)
+                        .setTitle("无法下载")
+                        .setMessage(msg)
+                        .setPositiveButton(android.R.string.ok, null)
+                        .show()
+                    return@launch
+                }
+                downloadManager.download(meta.id)
+            }
+        }
+        itemBinding.btnPause.setOnClickListener {
+            lifecycleScope.launch { downloadManager.pause(meta.id) }
+        }
+        itemBinding.btnDelete.setOnClickListener {
+            lifecycleScope.launch {
+                downloadManager.deleteDownloaded(meta.id)
+                Toast.makeText(this@AISettingsActivity, "已删除 ${meta.displayName}", Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
+
+    private fun updateModelItem(itemBinding: ItemModelDownloadBinding, state: DownloadState) {
+        when (state) {
+            is DownloadState.Idle -> {
+                itemBinding.tvModelStatus.text = "未下载"
+                itemBinding.progressIndicator.visibility = View.GONE
+                itemBinding.btnDownload.text = "下载"
+                itemBinding.btnDownload.isEnabled = true
+                itemBinding.btnPause.visibility = View.GONE
+                itemBinding.btnDelete.visibility = View.GONE
+            }
+            is DownloadState.Downloading -> {
+                val ratio = if (state.totalBytes > 0)
+                    state.downloadedBytes.toFloat() / state.totalBytes else 0f
+                val speedKb = state.speedBps / 1024
+                itemBinding.tvModelStatus.text = "下载中 %.0f%% · %d KB/s".format(ratio * 100, speedKb)
+                itemBinding.progressIndicator.apply {
+                    visibility = View.VISIBLE
+                    progress = (ratio * 100).toInt()
+                }
+                itemBinding.btnDownload.text = "下载中"
+                itemBinding.btnDownload.isEnabled = false
+                itemBinding.btnPause.visibility = View.VISIBLE
+                itemBinding.btnPause.text = "暂停"
+                itemBinding.btnDelete.visibility = View.GONE
+            }
+            is DownloadState.Paused -> {
+                val ratio = if (state.totalBytes > 0)
+                    state.downloadedBytes.toFloat() / state.totalBytes else 0f
+                itemBinding.tvModelStatus.text = "已暂停 · %.0f%%".format(ratio * 100)
+                itemBinding.progressIndicator.apply {
+                    visibility = View.VISIBLE
+                    progress = (ratio * 100).toInt()
+                }
+                itemBinding.btnDownload.text = "继续"
+                itemBinding.btnDownload.isEnabled = true
+                itemBinding.btnPause.visibility = View.GONE
+                itemBinding.btnDelete.visibility = View.VISIBLE
+            }
+            is DownloadState.Verifying -> {
+                itemBinding.tvModelStatus.text = "校验中..."
+                itemBinding.progressIndicator.apply {
+                    visibility = View.VISIBLE
+                    progress = 100
+                }
+                itemBinding.btnDownload.text = "校验中"
+                itemBinding.btnDownload.isEnabled = false
+                itemBinding.btnPause.visibility = View.GONE
+                itemBinding.btnDelete.visibility = View.GONE
+            }
+            is DownloadState.Completed -> {
+                itemBinding.tvModelStatus.text = "已下载 · 可用"
+                itemBinding.progressIndicator.visibility = View.GONE
+                itemBinding.btnDownload.visibility = View.GONE
+                itemBinding.btnPause.visibility = View.GONE
+                itemBinding.btnDelete.visibility = View.VISIBLE
+            }
+            is DownloadState.Failed -> {
+                itemBinding.tvModelStatus.text = "失败：${state.userMessage}"
+                itemBinding.progressIndicator.visibility = View.GONE
+                itemBinding.btnDownload.text = "重试"
+                itemBinding.btnDownload.isEnabled = true
+                itemBinding.btnPause.visibility = View.GONE
+                itemBinding.btnDelete.visibility = View.VISIBLE
+            }
+            is DownloadState.Cancelled -> {
+                itemBinding.tvModelStatus.text = "已取消"
+                itemBinding.progressIndicator.visibility = View.GONE
+                itemBinding.btnDownload.text = "下载"
+                itemBinding.btnDownload.isEnabled = true
+                itemBinding.btnPause.visibility = View.GONE
+                itemBinding.btnDelete.visibility = View.GONE
+            }
+        }
+    }
+
+    private fun formatModelMeta(meta: ModelMetadata): String {
+        val sizeMb = meta.sizeBytes / 1024 / 1024
+        return "%s · %d MB · 上下文 %d".format(meta.quantization, sizeMb, meta.contextLength)
+    }
+
+    private fun describeBlocker(blocker: com.melodyflow.app.ai.PreflightBlocker): String =
+        when (blocker) {
+            is com.melodyflow.app.ai.PreflightBlocker.InsufficientStorage ->
+                "存储空间不足：需要 ${blocker.requiredMb} MB，可用 ${blocker.availableMb} MB"
+            is com.melodyflow.app.ai.PreflightBlocker.InsufficientRam ->
+                "内存不足：需要 ${blocker.requiredMb} MB，设备 ${blocker.actualMb} MB"
+            is com.melodyflow.app.ai.PreflightBlocker.UnsupportedAbi ->
+                "设备 ABI 不支持：设备 ${blocker.deviceAbis}，模型要求 ${blocker.requiredAbis}"
+            is com.melodyflow.app.ai.PreflightBlocker.NetworkCondition ->
+                "网络条件不满足：${blocker.reason}"
+        }
 }

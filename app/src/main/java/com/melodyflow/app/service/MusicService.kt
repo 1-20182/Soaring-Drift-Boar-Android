@@ -175,6 +175,11 @@ class MusicService : MediaBrowserServiceCompat() {
 
     private var playbackSpeed = 1.0f
 
+    // 预加载：剩余<30s 时预取下一首 URL，切歌秒播（失败静默，零回归）
+    private var enablePreload = true
+    private var prefetchedSongId: String? = null
+    private val prefetchedUrls = ConcurrentHashMap<String, List<String>>()
+
     // Sleep timer
     private var sleepTimerHandler: Handler? = null
     private var sleepTimerRunnable: Runnable? = null
@@ -192,9 +197,46 @@ class MusicService : MediaBrowserServiceCompat() {
             mediaPlayer?.let { player ->
                 if (player.isPlaying) {
                     updatePlaybackState(PlaybackStateCompat.STATE_PLAYING)
+                    maybePreloadNext(player)
                 }
             }
             handler.postDelayed(this, 1000)
+        }
+    }
+
+    /**
+     * 预加载下一首：剩余<30s 时预取下一首的播放 URL 并缓存，
+     * [playCurrentWithSource] 切歌时优先消费该缓存，实现秒播。
+     * 仅 SEQUENCE/LOOP 生效（RANDOM 不可预测，SINGLE 无下一首）。
+     * 全程失败静默，不影响播放。
+     */
+    private fun maybePreloadNext(player: MediaPlayer) {
+        if (!enablePreload) return
+        if (playlist.isEmpty()) return
+        if (playMode == PlayMode.RANDOM || playMode == PlayMode.SINGLE) return
+        val duration = try { player.duration } catch (e: Exception) { return } ?: return
+        val position = try { player.currentPosition } catch (e: Exception) { return } ?: return
+        if (duration - position > 30_000) return
+        val nextIndex = (currentIndex + 1) % playlist.size
+        if (nextIndex == currentIndex) return
+        val nextSong = playlist[nextIndex]
+        if (prefetchedSongId == nextSong.id) return
+        prefetchedSongId = nextSong.id
+        serviceScope.launch(Dispatchers.IO) {
+            try {
+                // 已缓存或本地文件则无需预取 URL
+                val cachedPath = cacheManager.getCachePath(nextSong.id)
+                if (cachedPath != null && java.io.File(cachedPath).exists()) return@launch
+                val nextUrl = nextSong.url
+                if (nextUrl != null && !nextUrl.startsWith("http") && java.io.File(nextUrl).exists()) return@launch
+                val urls = musicRepository.getSongUrlCandidatesWithFallback(nextSong.id)
+                if (urls.isNotEmpty() && urls.any { it.isNotBlank() }) {
+                    prefetchedUrls[nextSong.id] = urls
+                    android.util.Log.d("MusicService", "Preloaded ${urls.size} URLs for next song ${nextSong.id}")
+                }
+            } catch (e: Exception) {
+                android.util.Log.w("MusicService", "Preload next failed: ${e.message}")
+            }
         }
     }
 
@@ -353,8 +395,8 @@ class MusicService : MediaBrowserServiceCompat() {
         if (playlistChanged) {
             _playlist.value = playlist.toList()
         }
-        // Notify UI immediately about song change before starting playback
-        notifySongChanged(getCurrentSong())
+        // notifySongChanged is called synchronously in playCurrentWithSource()
+        // after the old player is stopped, so UI updates immediately.
         playCurrent()
     }
 
@@ -369,6 +411,34 @@ class MusicService : MediaBrowserServiceCompat() {
         }
 
         val song = playlist[currentIndex]
+
+        playbackVersion++
+        val currentVersion = playbackVersion
+
+        playJob?.cancel()
+        playJob = null
+
+        // Stop and clear old player BEFORE any branch that may return early.
+        // ponytail: if stop() throws, catch block still attempts reset()/release()
+        // to prevent player leaks that cause "old song keeps playing" bugs.
+        mediaPlayer?.let { oldPlayer ->
+            try {
+                oldPlayer.setOnPreparedListener(null)
+                oldPlayer.setOnCompletionListener(null)
+                oldPlayer.setOnErrorListener(null)
+                if (oldPlayer.isPlaying) {
+                    oldPlayer.stop()
+                }
+                oldPlayer.reset()
+                oldPlayer.release()
+            } catch (e: Exception) {
+                android.util.Log.w("MusicService", "Error releasing old player: ${e.message}")
+                try { oldPlayer.reset() } catch (_: Exception) {}
+                try { oldPlayer.release() } catch (_: Exception) {}
+            }
+        }
+        mediaPlayer = null
+        isPlayerPrepared = false
 
         // Skip songs that failed recently and haven't passed retry window
         if (failedSongIds.contains(song.id) && !shouldRetrySong(song.id)) {
@@ -387,29 +457,11 @@ class MusicService : MediaBrowserServiceCompat() {
             return
         }
 
-        playbackVersion++
-        val currentVersion = playbackVersion
-
-        playJob?.cancel()
-        playJob = null
-
-        // Stop and clear old player callbacks before releasing
-        mediaPlayer?.let { oldPlayer ->
-            try {
-                oldPlayer.setOnPreparedListener(null)
-                oldPlayer.setOnCompletionListener(null)
-                oldPlayer.setOnErrorListener(null)
-                if (oldPlayer.isPlaying) {
-                    oldPlayer.stop()
-                }
-                oldPlayer.reset()
-                oldPlayer.release()
-            } catch (e: Exception) {
-                android.util.Log.w("MusicService", "Error releasing old player: ${e.message}")
-            }
-        }
-        mediaPlayer = null
-        isPlayerPrepared = false
+        // Notify UI synchronously AFTER old player is stopped and failed-skip paths are past.
+        // ponytail: must be on main thread (this method runs on main thread) so UI updates
+        // immediately, avoiding races where startPlayback's async notifySongChanged fires
+        // after a subsequent playAt() and shows the wrong song.
+        notifySongChanged(song)
 
         startForeground(NOTIFICATION_ID, buildBasicNotification(song))
 
@@ -436,8 +488,9 @@ class MusicService : MediaBrowserServiceCompat() {
                     // Try specific source only
                     musicRepository.getSongUrlFromSource(song.id, forceSource)
                 } else {
-                    // Try all sources
-                    musicRepository.getSongUrlCandidatesWithFallback(song.id)
+                    // 优先消费预加载缓存的 URL（命中则免网络请求，实现秒播），未命中则回退全量获取
+                    prefetchedUrls.remove(song.id)
+                        ?: musicRepository.getSongUrlCandidatesWithFallback(song.id)
                 }
                 android.util.Log.i("MusicService", "Got ${urls.size} URLs for ${song.id}: $urls")
 
@@ -583,7 +636,8 @@ class MusicService : MediaBrowserServiceCompat() {
         }
 
         try {
-            notifySongChanged(song)
+            // notifySongChanged is called synchronously in playCurrentWithSource
+            // (before playJob launches) so UI updates immediately on the main thread.
 
             // Add to playback history
             serviceScope.launch(Dispatchers.IO) {
@@ -641,6 +695,27 @@ class MusicService : MediaBrowserServiceCompat() {
                             } catch (e: Exception) {
                                 e.printStackTrace()
                             }
+                        }
+                    }
+
+                    // 后台提取音频特征（用于 SIMILAR 模式听感相似度），仅本地缓存歌曲
+                    if (isCached) {
+                        try {
+                            val featData = androidx.work.workDataOf(
+                                com.melodyflow.app.recommendation.AudioFeatureExtractionWorker.KEY_SONG_ID to song.id,
+                                com.melodyflow.app.recommendation.AudioFeatureExtractionWorker.KEY_PATH to path,
+                                com.melodyflow.app.recommendation.AudioFeatureExtractionWorker.KEY_IS_CACHED to true
+                            )
+                            val featRequest = androidx.work.OneTimeWorkRequestBuilder<com.melodyflow.app.recommendation.AudioFeatureExtractionWorker>()
+                                .setInputData(featData)
+                                .build()
+                            androidx.work.WorkManager.getInstance(this@MusicService).enqueueUniqueWork(
+                                com.melodyflow.app.recommendation.AudioFeatureExtractionWorker.UNIQUE_PREFIX + song.id,
+                                androidx.work.ExistingWorkPolicy.KEEP,
+                                featRequest
+                            )
+                        } catch (e: Exception) {
+                            android.util.Log.w("MusicService", "enqueue audio feature worker failed: ${e.message}")
                         }
                     }
                 }
@@ -773,16 +848,12 @@ class MusicService : MediaBrowserServiceCompat() {
             }
             else -> currentIndex = (currentIndex + 1) % playlist.size
         }
-        // Notify UI immediately about song change before starting playback
-        notifySongChanged(getCurrentSong())
         playCurrent()
     }
 
     private fun playPrevious() {
         if (playlist.isEmpty()) return
         currentIndex = if (currentIndex > 0) currentIndex - 1 else playlist.size - 1
-        // Notify UI immediately about song change before starting playback
-        notifySongChanged(getCurrentSong())
         playCurrent()
     }
 
@@ -800,8 +871,6 @@ class MusicService : MediaBrowserServiceCompat() {
         if (index in playlist.indices) {
             currentIndex = index
             resetSkipGuard()
-            // Notify UI immediately about song change before starting playback
-            notifySongChanged(getCurrentSong())
             playCurrent()
         }
     }

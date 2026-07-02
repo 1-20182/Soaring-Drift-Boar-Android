@@ -311,6 +311,22 @@ class CacheManager private constructor(context: Context) {
         bitmapLruCache.evictAll()
     }
 
+    /**
+     * Resolve a relative URL (e.g. "/meting/?type=pic&...") to a full HTTP URL
+     * using the MusicRepository BASE_URL. Returns the original string if it's
+     * already an absolute URL or blank.
+     */
+    private fun resolveRelativeUrl(url: String): String {
+        if (url.isBlank()) return url
+        return if (url.startsWith("http://") || url.startsWith("https://")) {
+            url
+        } else if (url.startsWith("/")) {
+            com.melodyflow.app.data.MusicRepository.BASE_URL.trimEnd('/') + url
+        } else {
+            url
+        }
+    }
+
     // ============================================================
     // Song cache
     // ============================================================
@@ -501,12 +517,45 @@ class CacheManager private constructor(context: Context) {
         }
     }
 
+    /**
+     * Execute a request and follow 3xx redirects manually (client has followRedirects=false).
+     * Returns the final response, or null if the request fails or redirect chain exceeds 5 hops.
+     */
+    private fun executeFollowingRedirects(url: String): okhttp3.Response? {
+        var currentUrl = url
+        var hops = 0
+        while (hops < 5) {
+            val request = Request.Builder().url(currentUrl)
+                .header("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36")
+                .header("Accept", "*/*")
+                .build()
+            val response = client.newCall(request).execute()
+            if (response.code == 301 || response.code == 302 || response.code == 307 || response.code == 308) {
+                val location = response.header("Location")
+                response.close()
+                if (location.isNullOrBlank()) return null
+                currentUrl = if (location.startsWith("http://") || location.startsWith("https://")) {
+                    location
+                } else {
+                    // Resolve relative redirect Location against the current URL
+                    val base = currentUrl.substringBefore("://") + "://" +
+                        currentUrl.substringAfter("://").substringBefore("/")
+                    if (location.startsWith("/")) base + location else "$base/$location"
+                }
+                hops++
+                continue
+            }
+            return response
+        }
+        return null
+    }
+
     private suspend fun cachePicture(songId: String, picUrl: String): String {
         return withContext(Dispatchers.IO) {
             try {
-                val request = Request.Builder().url(picUrl).build()
-                val response = client.newCall(request).execute()
+                val response = executeFollowingRedirects(picUrl) ?: return@withContext ""
                 if (!response.isSuccessful || response.body == null) {
+                    response.close()
                     return@withContext ""
                 }
 
@@ -528,9 +577,9 @@ class CacheManager private constructor(context: Context) {
     private suspend fun cacheLyrics(songId: String, lrcUrl: String): String {
         return withContext(Dispatchers.IO) {
             try {
-                val request = Request.Builder().url(lrcUrl).build()
-                val response = client.newCall(request).execute()
+                val response = executeFollowingRedirects(lrcUrl) ?: return@withContext ""
                 if (!response.isSuccessful || response.body == null) {
+                    response.close()
                     return@withContext ""
                 }
 
@@ -824,8 +873,8 @@ class CacheManager private constructor(context: Context) {
                     cacheDao.insert(
                         CacheEntity(
                             songId = songId,
-                            songName = if (isValidNeteaseId) "未知歌曲" else "未知歌曲($songId)",
-                            artist = if (isValidNeteaseId) "未知艺术家" else "未知艺术家",
+                            songName = "未知歌曲",
+                            artist = "未知艺术家",
                             album = "",
                             pic = picPath,
                             lrc = lrcPath,
@@ -880,9 +929,9 @@ class CacheManager private constructor(context: Context) {
                             val newArtist = songDetail.artist.ifBlank { "未知艺术家" }
                             val newAlbum = songDetail.album.ifBlank { cache.album }
                             
-                            // Determine cover URL to use
-                            var coverUrl = songDetail.pic
-                            
+                            // Determine cover URL to use (resolve relative URLs from API)
+                            var coverUrl = resolveRelativeUrl(songDetail.pic)
+
                             // Cache cover if missing
                             var newPicPath = cache.pic
                             if (newPicPath.isBlank() && coverUrl.isNotBlank()) {
@@ -892,11 +941,12 @@ class CacheManager private constructor(context: Context) {
                                     android.util.Log.e("CacheManager", "Failed to cache cover for ${cache.songId}")
                                 }
                             }
-                            
-                            // Cache lyrics if missing
+
+                            // Cache lyrics if missing (resolve relative URLs from API)
                             var newLrcPath = cache.lrc
                             if (newLrcPath.isBlank() && !songDetail.lrc.isNullOrBlank()) {
-                                newLrcPath = cacheLyrics(cache.songId, songDetail.lrc)
+                                val lrcUrl = resolveRelativeUrl(songDetail.lrc)
+                                newLrcPath = cacheLyrics(cache.songId, lrcUrl)
                             }
                             
                             // Update cache entry with infoCompleted = true

@@ -113,7 +113,7 @@ class MusicRepository private constructor(context: Context) {
 
         // 使用公共 Meting API
         retrofit = Retrofit.Builder()
-            .baseUrl("https://api.qijieya.cn/")
+            .baseUrl(BASE_URL)
             .client(client)
             .addConverterFactory(ScalarsConverterFactory.create())
             .addConverterFactory(GsonConverterFactory.create())
@@ -126,6 +126,7 @@ class MusicRepository private constructor(context: Context) {
         @Volatile
         private var INSTANCE: MusicRepository? = null
         private val ID_FROM_URL = Regex("id=(\\d+)")
+        const val BASE_URL = "https://api.qijieya.cn/"
 
         fun getInstance(context: Context): MusicRepository {
             return INSTANCE ?: synchronized(this) {
@@ -217,11 +218,18 @@ class MusicRepository private constructor(context: Context) {
     suspend fun searchArtist(query: String, source: MusicSource? = null): ApiResult<List<Song>> {
         return withContext(Dispatchers.IO) {
             try {
+                // ponytail: Meting API 的 type=artist 需要歌手 ID 而非名字（实测返回 "unknown song"），
+                // 不支持关键词搜索。改用 type=search 搜歌曲，再按 artist 字段过滤包含 query 的结果。
+                // 天花板：依赖 type=search 的 limit（默认 30），若该歌手歌曲超出 limit 会被截断；
+                // 升级路径：接入网易云 cloudsearch type=100 专门搜索歌手。
                 val currentSource = source ?: MusicSourceManager.getCurrentSource()
-                val results = api.searchArtist(
+                val results = api.search(
                     server = currentSource.server,
                     keyword = query
                 ).map { it.toSong(currentSource) }
+                    .filter { song ->
+                        song.artist.contains(query, ignoreCase = true)
+                    }
                 ApiResult.Success(results)
             } catch (e: Exception) {
                 android.util.Log.e("MusicRepo", "Search artist failed", e)
@@ -233,11 +241,17 @@ class MusicRepository private constructor(context: Context) {
     suspend fun searchAlbum(query: String, source: MusicSource? = null): ApiResult<List<Song>> {
         return withContext(Dispatchers.IO) {
             try {
+                // ponytail: 同 searchArtist——Meting API 不支持按关键词搜专辑（无 type=album 关键词搜索）。
+                // 用 type=search 搜歌曲后按 album 字段过滤，再由 UI 层按 album 聚合成专辑卡片。
+                // 天花板：limit=30 截断，专辑歌曲超出 limit 会缺；升级路径：cloudsearch type=10。
                 val currentSource = source ?: MusicSourceManager.getCurrentSource()
-                val results = api.searchAlbum(
+                val results = api.search(
                     server = currentSource.server,
                     keyword = query
                 ).map { it.toSong(currentSource) }
+                    .filter { song ->
+                        song.album.contains(query, ignoreCase = true)
+                    }
                 ApiResult.Success(results)
             } catch (e: Exception) {
                 android.util.Log.e("MusicRepo", "Search album failed", e)

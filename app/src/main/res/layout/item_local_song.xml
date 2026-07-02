@@ -1,16 +1,25 @@
 <?xml version="1.0" encoding="utf-8"?>
-<com.google.android.material.card.MaterialCardView xmlns:android="http://schemas.android.com/apk/res/android"
+<!--
+  MelodyFlow 3.0 — 本地歌曲项（MD3 风格）。
+  封面 + 歌名 + 歌手 + 时长 + 播放按钮。
+  全部使用 MD3 主题 token，圆角 @dimen/radius_lg。
+  保留 LocalSongAdapter 引用的 ID：ivCover / tvTitle / tvArtist /
+  tvDuration / btnPlay。
+-->
+<com.google.android.material.card.MaterialCardView
+    xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
-    android:layout_marginHorizontal="@dimen/spacing_sm"
-    android:layout_marginBottom="4dp"
+    android:layout_marginStart="@dimen/spacing_sm"
+    android:layout_marginEnd="@dimen/spacing_sm"
+    android:layout_marginBottom="@dimen/spacing_xs"
     android:clickable="true"
     android:focusable="true"
     android:foreground="?attr/selectableItemBackground"
-    app:cardBackgroundColor="@color/card_background"
-    app:cardCornerRadius="@dimen/corner_radius_card"
-    app:cardElevation="0dp"
+    app:cardBackgroundColor="?attr/colorSurfaceContainer"
+    app:cardCornerRadius="@dimen/radius_lg"
+    app:cardElevation="@dimen/elevation_none"
     app:strokeWidth="0dp">
 
     <androidx.constraintlayout.widget.ConstraintLayout
@@ -18,13 +27,14 @@
         android:layout_height="wrap_content"
         android:padding="@dimen/spacing_md">
 
-        <!-- Cover thumbnail with rounded corners -->
-        <androidx.cardview.widget.CardView
+        <!-- 封面缩略图（圆角） -->
+        <com.google.android.material.card.MaterialCardView
             android:id="@+id/coverContainer"
-            android:layout_width="@dimen/cover_size_small"
-            android:layout_height="@dimen/cover_size_small"
-            app:cardCornerRadius="@dimen/corner_radius_medium"
-            app:cardElevation="2dp"
+            android:layout_width="@dimen/cover_size_mini"
+            android:layout_height="@dimen/cover_size_mini"
+            app:cardCornerRadius="@dimen/radius_md"
+            app:cardElevation="@dimen/elevation_none"
+            app:strokeWidth="0dp"
             app:layout_constraintBottom_toBottomOf="parent"
             app:layout_constraintStart_toStartOf="parent"
             app:layout_constraintTop_toTopOf="parent">
@@ -33,53 +43,53 @@
                 android:id="@+id/ivCover"
                 android:layout_width="match_parent"
                 android:layout_height="match_parent"
+                android:background="?attr/colorPrimaryContainer"
                 android:contentDescription="封面"
                 android:scaleType="centerCrop"
                 android:src="@drawable/ic_music_note" />
-        </androidx.cardview.widget.CardView>
+        </com.google.android.material.card.MaterialCardView>
 
-        <!-- Song info area -->
+        <!-- 歌名 + 歌手 + 时长 -->
         <LinearLayout
             android:layout_width="0dp"
             android:layout_height="wrap_content"
-            android:layout_marginStart="@dimen/spacing_base"
+            android:layout_marginStart="@dimen/spacing_md"
             android:orientation="vertical"
             app:layout_constraintBottom_toBottomOf="parent"
             app:layout_constraintEnd_toStartOf="@id/btnPlay"
             app:layout_constraintStart_toEndOf="@id/coverContainer"
             app:layout_constraintTop_toTopOf="parent">
 
-            <TextView
+            <com.google.android.material.textview.MaterialTextView
                 android:id="@+id/tvTitle"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:ellipsize="end"
                 android:maxLines="1"
-                android:textColor="@color/text_primary"
-                android:textSize="16sp"
+                android:textColor="?attr/colorOnSurface"
+                android:textSize="@dimen/text_md"
                 android:textStyle="bold" />
 
-            <TextView
+            <com.google.android.material.textview.MaterialTextView
                 android:id="@+id/tvArtist"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="2dp"
+                android:layout_marginTop="@dimen/spacing_xs"
                 android:ellipsize="end"
                 android:maxLines="1"
-                android:textColor="@color/text_secondary"
-                android:textSize="14sp" />
+                android:textColor="?attr/colorOnSurfaceVariant"
+                android:textSize="@dimen/text_sm" />
 
-            <TextView
+            <com.google.android.material.textview.MaterialTextView
                 android:id="@+id/tvDuration"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="2dp"
-                android:textColor="@color/text_disabled"
-                android:textSize="12sp" />
-
+                android:layout_marginTop="@dimen/spacing_xs"
+                android:textColor="?attr/colorOnSurfaceVariant"
+                android:textSize="@dimen/text_sm" />
         </LinearLayout>
 
-        <!-- Play button -->
+        <!-- 播放按钮 -->
         <ImageButton
             android:id="@+id/btnPlay"
             android:layout_width="@dimen/control_button_small"
@@ -90,7 +100,7 @@
             app:layout_constraintBottom_toBottomOf="parent"
             app:layout_constraintEnd_toEndOf="parent"
             app:layout_constraintTop_toTopOf="parent"
-            app:tint="@color/text_secondary" />
+            app:tint="?attr/colorPrimary" />
 
     </androidx.constraintlayout.widget.ConstraintLayout>
 </com.google.android.material.card.MaterialCardView>

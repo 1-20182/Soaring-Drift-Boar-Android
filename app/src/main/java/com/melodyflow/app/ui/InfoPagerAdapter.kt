@@ -118,6 +118,50 @@ class InfoPagerAdapter(
     private fun getChangelog(): String {
         return """更新日志
 
+v3.1.0 (2026-07-02)
+
+✨ 新功能
+- 🔍 专辑搜索：搜索 Tab 从 2 个增至 3 个（歌曲/歌手/专辑），专辑按同名聚合为卡片，点击播放整张专辑
+- 🎬 页面动画优化：Activity 过渡统一淡入微位移，列表项错峰渐入
+
+🎨 界面与体验优化
+- 🔄 搜索三路并行（歌曲/歌手/专辑），总延迟大幅降低
+- 📱 ViewPager 页面切换改为线性交叉淡入，更纯净无穿帮
+- 🎨 背景设计回归纯净白/暗色（跟随系统设置），移除自定义背景/渐变/动态星河
+
+🔧 问题修复
+- ⏰ 修复定时关闭无法使用（横屏平板上更多选项对话框折叠，定时器按钮不可见）
+- 🖼️ 修复横屏首页背景色与其他页面不一致
+- 🔀 修复 ViewPager 相邻页面元素穿透叠加
+
+v3.0.0 (2026-06-29)
+
+✨ 重磅新功能
+- 🎨 全新沉浸式播放页：银河粒子壁纸 + 圆形黑胶封面 + 环形进度条 + 3D 歌词入场动画
+- 🌌 银河粒子完美复刻原版 wallpaper.html：多层远景星点 + 星云径向渐变 + 双色粒子（封面取色）
+- 🎵 歌词/歌名渐变色：根据专辑封面双色取色（CoverPalette），已唱部分应用 LinearGradient
+- 🪐 悬浮玻璃底栏 + 透明系统栏沉浸式（仿 Mineradio #bottom-bar）
+- 📱 cover-flow 队列 overlay：中间大封面详情 + 右侧边缘小封面列表，snap 切换翻牌动画
+- 🤖 AI 推荐合并到首页：三场景切换（每日/相似/电台）+ SmartRouter 三级降级 + CandidateAligner 曲库对齐
+- 🎯 端侧 AI 模型下载管理器：断点续传 + SHA256 校验 + 进度/速度展示
+- 🎛️ 3D 歌单架升级为真 3D 硬件加速（View.rotationY + cameraDistance）
+
+🎨 界面与体验优化
+- 🌓 v3.0 主题基座重写：MD3 token 映射，深浅色自动切换，所有 Activity 统一主题
+- 🏠 首页信息架构重排：AI 推荐上移顶部，最近播放从 charts 占位切换到真实历史记录
+- 💎 辅助 Activity 主题统一收尾（PlaylistActivity Toolbar 升级 MaterialToolbar + 主题属性）
+- 🎚️ 均衡器界面视觉重设计，卡片式分区布局
+- 🔄 底部导航从 4 项精简为 3 项（首页/搜索/库）
+
+🔧 问题修复
+- 🎵 修复首页推荐/最近播放无法播放（playSongById 查完整 Song 后播放）
+- 🔍 修复搜索后 SearchBar 仍显示 hint（searchBar.title = query）
+- 📜 修复已缓存歌曲显示 ID 而非歌名（Meting API 相对路径解析 + 重定向跟随）
+- 🎨 修复银河粒子 ConcurrentModificationException 崩溃（initParticles 移到 surfaceCreated）
+- ⚡ 播放页性能优化：60fps + 粒子密度恢复 + shader 缓存复用
+- 🔄 修复歌曲切换时序：旧播放器在新歌开始前立即停止，避免"换歌后旧歌仍播放"
+- 💾 修复封面/圆环显示问题（恢复 setCoverBitmapClear）
+
 v2.2.0 (2026-06-21)
 
 🎨 界面与体验优化

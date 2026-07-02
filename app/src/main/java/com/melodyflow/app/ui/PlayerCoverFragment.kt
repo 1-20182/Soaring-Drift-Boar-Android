@@ -1,11 +1,9 @@
 package com.melodyflow.app.ui
 
-import android.animation.ValueAnimator
 import android.os.Bundle
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
-import android.view.animation.LinearInterpolator
 import android.widget.ImageButton
 import android.widget.ImageView
 import android.widget.TextView
@@ -22,7 +20,6 @@ class PlayerCoverFragment : Fragment() {
     private lateinit var coverContainer: View
     private lateinit var coverPlayOverlay: View
     private lateinit var btnCoverPlay: ImageButton
-    private var rotationAnimator: ValueAnimator? = null
     private var isPlaying = false
 
     interface OnCoverPlayListener {
@@ -45,16 +42,7 @@ class PlayerCoverFragment : Fragment() {
         coverPlayOverlay = view.findViewById(R.id.coverPlayOverlay)
         btnCoverPlay = view.findViewById(R.id.btnCoverPlay)
 
-        rotationAnimator = ValueAnimator.ofFloat(0f, 360f).apply {
-            duration = 16000
-            interpolator = LinearInterpolator()
-            repeatCount = ValueAnimator.INFINITE
-            addUpdateListener { anim ->
-                val value = anim.animatedValue as Float
-                coverContainer.rotation = value
-            }
-        }
-
+        // v3.0: 封面改为 MD3 圆角卡片，不再旋转（移除 rotationAnimator）。
         coverContainer.setOnClickListener {
             showCoverPlayOverlay()
         }
@@ -74,12 +62,6 @@ class PlayerCoverFragment : Fragment() {
             android.util.Log.i("PlayerCover", "Updating cover for: ${it.name}")
             updateSongView(it)
         }
-    }
-
-    override fun onDestroyView() {
-        super.onDestroyView()
-        rotationAnimator?.cancel()
-        rotationAnimator = null
     }
 
     private fun showCoverPlayOverlay() {
@@ -117,42 +99,26 @@ class PlayerCoverFragment : Fragment() {
     }
 
     fun updateCoverAnimation(playing: Boolean) {
+        // v3.0: 圆角封面卡片不旋转，仅同步封面播放按钮图标。
         isPlaying = playing
-        if (playing) {
-            startRotation()
-        } else {
-            pauseRotation()
-        }
         btnCoverPlay.setImageResource(if (playing) R.drawable.ic_pause else R.drawable.ic_play)
     }
 
-    private fun startRotation() {
-        if (rotationAnimator?.isRunning == false) {
-            rotationAnimator?.start()
-        } else if (rotationAnimator?.isPaused == true) {
-            rotationAnimator?.resume()
-        }
-    }
-
-    private fun pauseRotation() {
-        rotationAnimator?.pause()
-    }
-
     fun stopRotation() {
-        rotationAnimator?.cancel()
+        // v3.0: 保留方法签名以避免破坏外部调用，圆角卡片无旋转动画可停。
     }
 
     private fun updateSongView(s: Song) {
         tvTitle.text = s.name
         tvArtist.text = s.artist
-        
+
         context?.let { ctx ->
             try {
                 Glide.with(ctx)
                     .load(s.getCoverUrl())
                     .placeholder(R.drawable.ic_music_note)
                     .error(R.drawable.ic_music_note)
-                    .circleCrop()
+                    .centerCrop()
                     .into(ivCover)
             } catch (e: Exception) {
                 e.printStackTrace()

@@ -1,45 +1,25 @@
 <?xml version="1.0" encoding="utf-8"?>
-<com.google.android.material.card.MaterialCardView xmlns:android="http://schemas.android.com/apk/res/android"
+<!--
+  MelodyFlow 3.0 — 搜索历史项（InputChip 风格，可删除）。
+  Chip 自身承载文本与 closeIcon，无需子 View。
+  HistoryAdapter（定义于 SearchFragment.kt）将 itemView 转为 Chip，
+  通过 chip.text 设置文本、setOnCloseIconClickListener 处理删除。
+-->
+<com.google.android.material.chip.Chip
+    xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
-    android:layout_width="match_parent"
+    style="@style/Widget.MelodyFlow.Chip.Input"
+    android:layout_width="wrap_content"
     android:layout_height="wrap_content"
-    android:layout_marginBottom="2dp"
+    android:layout_marginEnd="@dimen/spacing_sm"
+    android:layout_marginBottom="@dimen/spacing_xs"
     android:clickable="true"
     android:focusable="true"
-    android:foreground="?attr/selectableItemBackground"
-    app:cardBackgroundColor="@color/glass_background"
-    app:cardCornerRadius="@dimen/corner_radius_medium"
-    app:cardElevation="0dp"
-    app:strokeColor="@color/glass_border"
-    app:strokeWidth="@dimen/stroke_width_default">
-
-    <LinearLayout
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:gravity="center_vertical"
-        android:orientation="horizontal"
-        android:padding="@dimen/spacing_md">
-
-        <!-- Search query text -->
-        <TextView
-            android:id="@+id/tvQuery"
-            android:layout_width="0dp"
-            android:layout_height="wrap_content"
-            android:layout_weight="1"
-            android:ellipsize="end"
-            android:maxLines="1"
-            android:textColor="@color/text_primary"
-            android:textSize="@dimen/text_size_subtitle" />
-
-        <!-- Remove button -->
-        <TextView
-            android:id="@+id/btnRemoveHistory"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:contentDescription="删除"
-            android:padding="@dimen/spacing_xs"
-            android:text="清除"
-            android:textColor="@color/text_secondary"
-            android:textSize="@dimen/text_size_body" />
-    </LinearLayout>
-</com.google.android.material.card.MaterialCardView>
+    android:textColor="?attr/colorOnSurface"
+    android:textSize="@dimen/text_sm"
+    app:chipEndPadding="@dimen/spacing_sm"
+    app:chipIconVisible="false"
+    app:chipStartPadding="@dimen/spacing_sm"
+    app:closeIcon="@drawable/ic_close"
+    app:closeIconSize="16dp"
+    app:closeIconVisible="true" />

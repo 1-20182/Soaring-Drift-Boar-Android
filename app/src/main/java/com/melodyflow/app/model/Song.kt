@@ -75,8 +75,11 @@ data class Song(
     val source: String = "netease"
 ) : Parcelable {
     fun getCoverUrl(): String {
-        // Only return valid HTTP/HTTPS URLs, filter out local paths
+        // Return valid HTTP/HTTPS URLs or local file paths (for cached songs)
         return if (pic.startsWith("http://") || pic.startsWith("https://")) {
+            pic
+        } else if (pic.startsWith("/sdcard/") || pic.startsWith("/storage/") ||
+                   pic.startsWith("/data/")) {
             pic
         } else {
             ""
@@ -108,8 +111,12 @@ data class Chart(
     val name: String,
     val server: String
 ) {
-    // Return empty string to use placeholder - hardcoded CDN URLs are often expired
-    fun getCoverUrl(): String = ""
+    // ponytail: 异步填充——HomeFragmentV3 加载榜单第一首歌封面后写入此处。
+    // 默认 null，getCoverUrl() 返回空串走 ic_music_note 占位，与旧行为兼容。
+    // 字段名避开 coverUrl，否则 Kotlin 自动 getter 与 getCoverUrl() 在 JVM 层签名冲突。
+    var picUrl: String? = null
+
+    fun getCoverUrl(): String = picUrl ?: ""
 }
 
 // ============================================================

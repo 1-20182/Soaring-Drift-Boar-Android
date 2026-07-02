@@ -1,147 +1,114 @@
 <?xml version="1.0" encoding="utf-8"?>
-<com.google.android.material.card.MaterialCardView xmlns:android="http://schemas.android.com/apk/res/android"
+<!--
+  MelodyFlow 3.0 — AI 推荐歌曲卡（合并版，响应式由 RecyclerView LayoutManager 控制）
+
+  结构（MaterialCardView radius_md）：
+  - ShapeableImageView 封面（Glide 加载，48dp，radius_md 圆角）
+  - MaterialTextView 歌名（text_md, colorOnSurface, maxLines=1）
+  - MaterialTextView 歌手（text_sm, colorOnSurfaceVariant, maxLines=1）
+  - MaterialTextView 推荐理由（text_sm, colorOnSurfaceVariant, maxLines=2）
+  - MaterialButton 更多（IconButton，PopupMenu：播放 / 收藏 / 不感兴趣 / 相似推荐）
+
+  设计约定：
+  - 单套布局，COMPACT/MEDIUM/EXPANDED 三种窗口尺寸由 GridLayoutManager 列数控制
+  - 全部 MD3 主题属性，圆角 @dimen/radius_md
+-->
+<com.google.android.material.card.MaterialCardView
+    xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
-    android:layout_marginBottom="12dp"
-    app:cardBackgroundColor="@color/surface"
-    app:cardCornerRadius="16dp"
-    app:cardElevation="2dp">
+    android:layout_margin="@dimen/spacing_xs"
+    android:clickable="true"
+    android:focusable="true"
+    android:foreground="?attr/selectableItemBackground"
+    app:cardBackgroundColor="?attr/colorSurfaceContainerHigh"
+    app:cardCornerRadius="@dimen/radius_md"
+    app:cardElevation="@dimen/elevation_low"
+    app:strokeWidth="0dp">
 
-    <LinearLayout
+    <androidx.constraintlayout.widget.ConstraintLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:orientation="vertical">
+        android:padding="@dimen/spacing_md">
 
-        <!-- 顶部渐变背景区域 -->
-        <FrameLayout
-            android:layout_width="match_parent"
+        <!-- ============ 封面 ============ -->
+        <com.google.android.material.imageview.ShapeableImageView
+            android:id="@+id/ivCover"
+            android:layout_width="56dp"
+            android:layout_height="56dp"
+            android:scaleType="centerCrop"
+            android:src="@drawable/ic_music_note"
+            app:shapeAppearanceOverlay="@style/ShapeAppearance.MelodyFlow.MediumCorner"
+            app:layout_constraintTop_toTopOf="parent"
+            app:layout_constraintStart_toStartOf="parent"
+            app:layout_constraintBottom_toBottomOf="parent" />
+
+        <!-- ============ 歌名 ============ -->
+        <com.google.android.material.textview.MaterialTextView
+            android:id="@+id/tvSongName"
+            android:layout_width="0dp"
             android:layout_height="wrap_content"
-            android:background="@drawable/bg_gradient_card_top"
-            android:padding="16dp">
+            android:layout_marginStart="@dimen/spacing_md"
+            android:layout_marginEnd="@dimen/spacing_sm"
+            android:text=""
+            android:textColor="?attr/colorOnSurface"
+            android:textSize="@dimen/text_md"
+            android:textStyle="bold"
+            android:maxLines="1"
+            android:ellipsize="end"
+            app:layout_constraintTop_toTopOf="@id/ivCover"
+            app:layout_constraintStart_toEndOf="@id/ivCover"
+            app:layout_constraintEnd_toStartOf="@id/btnMore" />
 
-            <LinearLayout
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:orientation="horizontal"
-                android:gravity="center_vertical">
-
-                <!-- AI图标 -->
-                <ImageView
-                    android:layout_width="40dp"
-                    android:layout_height="40dp"
-                    android:src="@drawable/ic_sparkle"
-                    android:background="@drawable/bg_circle_white"
-                    android:padding="8dp" />
-
-                <LinearLayout
-                    android:layout_width="0dp"
-                    android:layout_height="wrap_content"
-                    android:layout_weight="1"
-                    android:orientation="vertical"
-                    android:layout_marginStart="12dp">
-
-                    <!-- 歌单标题 -->
-                    <TextView
-                        android:id="@+id/tvPlaylistName"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:text="AI推荐歌单"
-                        android:textSize="18sp"
-                        android:textColor="@android:color/white"
-                        android:textStyle="bold"
-                        android:maxLines="1"
-                        android:ellipsize="end" />
-
-                    <!-- 时间标签 -->
-                    <TextView
-                        android:id="@+id/tvTimestamp"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:text="刚刚"
-                        android:textSize="12sp"
-                        android:textColor="@android:color/white"
-                        android:alpha="0.8"
-                        android:layout_marginTop="2dp" />
-
-                </LinearLayout>
-
-                <!-- 播放按钮 -->
-                <com.google.android.material.button.MaterialButton
-                    android:id="@+id/btnPlayAll"
-                    android:layout_width="48dp"
-                    android:layout_height="48dp"
-                    android:insetLeft="0dp"
-                    android:insetTop="0dp"
-                    android:insetRight="0dp"
-                    android:insetBottom="0dp"
-                    app:cornerRadius="24dp"
-                    android:backgroundTint="@android:color/white"
-                    app:icon="@drawable/ic_play"
-                    app:iconTint="@color/primary"
-                    app:iconGravity="textStart"
-                    app:iconPadding="0dp" />
-
-            </LinearLayout>
-
-        </FrameLayout>
-
-        <!-- 推荐说明 -->
-        <TextView
-            android:id="@+id/tvExplanation"
-            android:layout_width="match_parent"
+        <!-- ============ 歌手 ============ -->
+        <com.google.android.material.textview.MaterialTextView
+            android:id="@+id/tvArtist"
+            android:layout_width="0dp"
             android:layout_height="wrap_content"
-            android:text="根据你的喜好推荐"
-            android:textSize="14sp"
-            android:textColor="@color/text_secondary"
-            android:lineSpacingMultiplier="1.3"
-            android:padding="16dp" />
+            android:layout_marginStart="@dimen/spacing_md"
+            android:layout_marginEnd="@dimen/spacing_sm"
+            android:layout_marginTop="@dimen/spacing_xs"
+            android:text=""
+            android:textColor="?attr/colorOnSurfaceVariant"
+            android:textSize="@dimen/text_sm"
+            android:maxLines="1"
+            android:ellipsize="end"
+            app:layout_constraintTop_toBottomOf="@id/tvSongName"
+            app:layout_constraintStart_toEndOf="@id/ivCover"
+            app:layout_constraintEnd_toStartOf="@id/btnMore" />
 
-        <!-- 歌曲列表预览 -->
-        <LinearLayout
-            android:id="@+id/songsContainer"
-            android:layout_width="match_parent"
+        <!-- ============ 推荐理由 ============ -->
+        <com.google.android.material.textview.MaterialTextView
+            android:id="@+id/tvReason"
+            android:layout_width="0dp"
             android:layout_height="wrap_content"
-            android:orientation="vertical"
-            android:paddingHorizontal="16dp"
-            android:paddingBottom="16dp" />
+            android:layout_marginStart="@dimen/spacing_md"
+            android:layout_marginEnd="@dimen/spacing_sm"
+            android:layout_marginTop="@dimen/spacing_xs"
+            android:text=""
+            android:textColor="?attr/colorOnSurfaceVariant"
+            android:textSize="@dimen/text_sm"
+            android:maxLines="2"
+            android:ellipsize="end"
+            app:layout_constraintTop_toBottomOf="@id/tvArtist"
+            app:layout_constraintStart_toEndOf="@id/ivCover"
+            app:layout_constraintEnd_toStartOf="@id/btnMore"
+            app:layout_constraintBottom_toBottomOf="@id/ivCover" />
 
-        <!-- 底部操作栏 -->
-        <LinearLayout
-            android:layout_width="match_parent"
+        <!-- ============ 更多按钮（PopupMenu） ============ -->
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/btnMore"
+            style="@style/Widget.Material3.Button.IconButton"
+            android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:orientation="horizontal"
-            android:gravity="center_vertical"
-            android:padding="12dp"
-            android:background="@color/background">
+            android:contentDescription="更多操作"
+            app:icon="@drawable/ic_more"
+            app:iconTint="?attr/colorOnSurfaceVariant"
+            app:layout_constraintTop_toTopOf="parent"
+            app:layout_constraintBottom_toBottomOf="parent"
+            app:layout_constraintEnd_toEndOf="parent" />
 
-            <TextView
-                android:id="@+id/tvSongCount"
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:text="共 10 首歌曲"
-                android:textSize="13sp"
-                android:textColor="@color/text_secondary" />
-
-            <ImageButton
-                android:id="@+id/btnShare"
-                android:layout_width="40dp"
-                android:layout_height="40dp"
-                android:background="?attr/selectableItemBackgroundBorderless"
-                android:src="@drawable/ic_share"
-                android:tint="@color/text_secondary" />
-
-            <ImageButton
-                android:id="@+id/btnDelete"
-                android:layout_width="40dp"
-                android:layout_height="40dp"
-                android:background="?attr/selectableItemBackgroundBorderless"
-                android:src="@drawable/ic_delete"
-                android:tint="@color/text_secondary" />
-
-        </LinearLayout>
-
-    </LinearLayout>
+    </androidx.constraintlayout.widget.ConstraintLayout>
 
 </com.google.android.material.card.MaterialCardView>

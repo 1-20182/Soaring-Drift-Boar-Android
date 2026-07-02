@@ -13,9 +13,9 @@ android {
         applicationId = "com.melodyflow.app"
         minSdk = 21
         targetSdk = 34
-        versionCode = 14
-        versionName = "2.3.4"
-        }
+        versionCode = 17
+        versionName = "3.1.0"
+    }
 
     testOptions {
         unitTests {
@@ -115,6 +115,9 @@ dependencies {
     ksp("com.github.bumptech.glide:compiler:4.16.0")
     implementation("jp.wasabeef:glide-transformations:4.3.0")
 
+    // V4: Palette — 封面取色喂 galaxy/lyricStage
+    implementation("androidx.palette:palette-ktx:1.0.0")
+
     // Kotlin Coroutines
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.8.1")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.8.1")
@@ -123,7 +126,9 @@ dependencies {
     implementation("androidx.work:work-runtime-ktx:2.9.0")
 
     // Test dependencies
+    // mockito 5.x 默认 inline mock maker，支持 final 类 + suspend + JDK 21
     testImplementation("junit:junit:4.13.2")
-    testImplementation("org.mockito:mockito-core:4.11.0")
+    testImplementation("org.mockito:mockito-core:5.11.0")
+    testImplementation("org.mockito.kotlin:mockito-kotlin:5.4.0")
     testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.8.1")
 }

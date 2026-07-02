@@ -99,26 +99,6 @@
                     android:focusable="false"/>
             </FrameLayout>
 
-            <FrameLayout
-                android:id="@+id/navAI"
-                android:layout_width="56dp"
-                android:layout_height="56dp"
-                android:background="?attr/selectableItemBackgroundBorderless"
-                android:layout_marginBottom="8dp"
-                android:clickable="true"
-                android:focusable="true">
-
-                <ImageView
-                    android:id="@+id/navAIIcon"
-                    android:layout_width="24dp"
-                    android:layout_height="24dp"
-                    android:src="@drawable/ic_sparkle"
-                    android:tint="@color/text_secondary"
-                    android:layout_gravity="center"
-                    android:clickable="false"
-                    android:focusable="false"/>
-            </FrameLayout>
-
             <View
                 android:layout_width="0dp"
                 android:layout_height="0dp"
@@ -154,7 +134,7 @@
         android:clickable="false"
         android:focusable="false"
         app:layout_constraintBottom_toTopOf="@id/miniPlayerContainer"
-        app:layout_constraintEnd_toStartOf="@id/rightPanel"
+        app:layout_constraintEnd_toEndOf="parent"
         app:layout_constraintStart_toEndOf="@id/navRail"
         app:layout_constraintTop_toTopOf="parent">
 
@@ -167,46 +147,7 @@
 
     </FrameLayout>
 
-    <!-- 右侧信息区 - 可折叠 -->
-    <com.google.android.material.card.MaterialCardView
-        android:id="@+id/rightPanel"
-        android:layout_width="280dp"
-        android:layout_height="0dp"
-        android:layout_margin="16dp"
-        android:clickable="false"
-        android:focusable="false"
-        app:cardBackgroundColor="@color/surface"
-        app:cardCornerRadius="16dp"
-        app:cardElevation="2dp"
-        app:layout_constraintBottom_toTopOf="@id/miniPlayerContainer"
-        app:layout_constraintEnd_toEndOf="parent"
-        app:layout_constraintTop_toTopOf="parent">
-
-        <LinearLayout
-            android:layout_width="match_parent"
-            android:layout_height="match_parent"
-            android:orientation="vertical">
-
-            <!-- 标题栏 -->
-            <TextView
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:text="播放队列"
-                android:textSize="18sp"
-                android:textStyle="bold"
-                android:textColor="@color/text_primary"
-                android:padding="16dp"/>
-
-            <!-- 播放队列列表 -->
-            <androidx.recyclerview.widget.RecyclerView
-                android:id="@+id/rvPlaylist"
-                android:layout_width="match_parent"
-                android:layout_height="0dp"
-                android:layout_weight="1"
-                android:paddingHorizontal="12dp"/>
-
-        </LinearLayout>
-    </com.google.android.material.card.MaterialCardView>
+    <!-- ponytail: V7-3 取消横屏右侧播放队列面板（rightPanel 已删除），mainContent 占满全宽 -->
 
     <!-- 底部迷你播放器 -->
     <FrameLayout

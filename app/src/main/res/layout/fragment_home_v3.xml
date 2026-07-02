@@ -1,0 +1,263 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  MelodyFlow 3.0 响应式 HomeFragment 生产级布局（单套布局，无 layout-land 副本）。
+
+  结构（自上而下）：
+  1. 顶部 Greeting 区：tvGreeting（时辰问候）+ tvDate（日期）
+  2. 「最近播放」横滑区：rvRecent（Horizontal LinearLayoutManager），展示最近若干首
+  3. 「每日推荐」区：rvRecommend（GridLayoutManager），列数运行时由
+     ResponsiveUtils.recommendedColumns() 决定（COMPACT=1 / MEDIUM=2 / EXPANDED=3）
+  4. 「排行榜」区：rvCharts（纵向 LinearLayoutManager），复用现有 ChartAdapter
+  5. 加载/空/错误态：layoutState 居中覆盖，由 HomeFragmentV3 根据 ViewModel 状态切换
+  6. 底部 mini player 占位：56dp（实际 mini player 由 MainActivity 嵌入，此处仅占位防遮挡）
+  7. 下拉刷新：SwipeRefreshLayout 包裹内容滚动区
+
+  设计约定：
+  - 全部使用 MD3 主题属性（?attr/colorSurface 等），不引用任何旧色值名
+  - 圆角用 @dimen/radius_md / @dimen/radius_lg
+  - 间距用 @dimen/spacing_*，字号用 @dimen/text_*
+  - ConstraintLayout 单套布局，横竖屏由 ResponsiveUtils 运行时适配，无需 layout-land 副本
+-->
+<androidx.constraintlayout.widget.ConstraintLayout
+    xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="?attr/colorSurface">
+
+    <!-- ============ 下拉刷新 + 内容滚动区 ============ -->
+    <androidx.swiperefreshlayout.widget.SwipeRefreshLayout
+        android:id="@+id/swipeRefresh"
+        android:layout_width="0dp"
+        android:layout_height="0dp"
+        app:layout_constraintTop_toTopOf="parent"
+        app:layout_constraintBottom_toTopOf="@id/miniPlayerPlaceholder"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintEnd_toEndOf="parent">
+
+        <androidx.core.widget.NestedScrollView
+            android:id="@+id/contentScroll"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:fillViewport="true">
+
+            <androidx.constraintlayout.widget.ConstraintLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:paddingStart="@dimen/spacing_base"
+                android:paddingEnd="@dimen/spacing_base"
+                android:paddingTop="@dimen/spacing_xl"
+                android:paddingBottom="@dimen/spacing_xxl">
+
+                <!-- ============ 顶部 Greeting ============ -->
+                <com.google.android.material.textview.MaterialTextView
+                    android:id="@+id/tvGreeting"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:text="你好"
+                    android:textColor="?attr/colorOnSurface"
+                    android:textSize="@dimen/text_xl"
+                    android:textStyle="bold"
+                    app:layout_constraintTop_toTopOf="parent"
+                    app:layout_constraintStart_toStartOf="parent"
+                    app:layout_constraintEnd_toStartOf="@id/tvDate" />
+
+                <com.google.android.material.textview.MaterialTextView
+                    android:id="@+id/tvDate"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text=""
+                    android:textColor="?attr/colorOnSurfaceVariant"
+                    android:textSize="@dimen/text_sm"
+                    app:layout_constraintTop_toTopOf="@id/tvGreeting"
+                    app:layout_constraintBottom_toBottomOf="@id/tvGreeting"
+                    app:layout_constraintEnd_toEndOf="parent" />
+
+                <!-- ============ 「最近播放」标题 ============ -->
+                <!-- ponytail: 视觉顺序 = greeting → AI 推荐 → 最近播放 → 排行榜。
+                     AI 推荐块在 XML 中位于 rvRecent 之后，但通过 constraint 上移到顶部。 -->
+                <com.google.android.material.textview.MaterialTextView
+                    android:id="@+id/tvRecentTitle"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="@dimen/spacing_xxl"
+                    android:text="最近播放"
+                    android:textColor="?attr/colorOnSurface"
+                    android:textSize="@dimen/text_lg"
+                    android:textStyle="bold"
+                    app:layout_constraintTop_toBottomOf="@id/rvRecommend"
+                    app:layout_constraintStart_toStartOf="parent"
+                    app:layout_constraintEnd_toEndOf="parent" />
+
+                <!-- ============ 「最近播放」横滑 RecyclerView ============ -->
+                <!-- nestedScrollingEnabled=false 让纵向滚动交给 NestedScrollView，横向仍可滑动 -->
+                <androidx.recyclerview.widget.RecyclerView
+                    android:id="@+id/rvRecent"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="@dimen/spacing_md"
+                    android:clipToPadding="false"
+                    android:nestedScrollingEnabled="false"
+                    android:overScrollMode="never"
+                    app:layout_constraintTop_toBottomOf="@id/tvRecentTitle"
+                    app:layout_constraintStart_toStartOf="parent"
+                    app:layout_constraintEnd_toEndOf="parent" />
+
+                <!-- ============ AI 推荐三场景切换（合并自旧 AI 推荐 Tab） ============ -->
+                <com.google.android.material.button.MaterialButtonToggleGroup
+                    android:id="@+id/toggleRecommendMode"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="@dimen/spacing_xl"
+                    app:singleSelection="true"
+                    app:selectionRequired="true"
+                    app:checkedButton="@id/btnModeDaily"
+                    app:layout_constraintTop_toBottomOf="@id/tvGreeting"
+                    app:layout_constraintStart_toStartOf="parent"
+                    app:layout_constraintEnd_toEndOf="parent">
+
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/btnModeDaily"
+                        style="@style/Widget.Material3.Button.OutlinedButton"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:text="每日推荐"
+                        android:textSize="12sp" />
+
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/btnModeSimilar"
+                        style="@style/Widget.Material3.Button.OutlinedButton"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:text="相似歌曲"
+                        android:textSize="12sp" />
+
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/btnModeRadio"
+                        style="@style/Widget.Material3.Button.OutlinedButton"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:text="场景电台"
+                        android:textSize="12sp" />
+
+                </com.google.android.material.button.MaterialButtonToggleGroup>
+
+                <!-- 推荐来源标签（云端/本地/规则） -->
+                <com.google.android.material.textview.MaterialTextView
+                    android:id="@+id/tvRecommendSource"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="@dimen/spacing_sm"
+                    android:text=""
+                    android:textAppearance="?attr/textAppearanceLabelSmall"
+                    android:textColor="?attr/colorOnSurfaceVariant"
+                    app:layout_constraintTop_toBottomOf="@id/toggleRecommendMode"
+                    app:layout_constraintStart_toStartOf="parent"
+                    app:layout_constraintEnd_toEndOf="parent" />
+
+                <!-- ============ 「AI 推荐」网格 RecyclerView ============ -->
+                <!-- 列数由 HomeFragmentV3 运行时通过 GridLayoutManager 设置 -->
+                <androidx.recyclerview.widget.RecyclerView
+                    android:id="@+id/rvRecommend"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="@dimen/spacing_md"
+                    android:clipToPadding="false"
+                    android:layoutAnimation="@anim/layout_galaxy_enter"
+                    android:nestedScrollingEnabled="false"
+                    android:overScrollMode="never"
+                    app:layout_constraintTop_toBottomOf="@id/tvRecommendSource"
+                    app:layout_constraintStart_toStartOf="parent"
+                    app:layout_constraintEnd_toEndOf="parent" />
+
+                <!-- ============ 「排行榜」标题 ============ -->
+                <!-- ponytail: 修复 V7-2 元素重叠 — tvChartsTitle 原错误锚定到 rvRecommend，
+                     与 tvRecentTitle 叠在同一位置；改为锚定到 rvRecent 之后形成正确顺序链：
+                     greeting → AI推荐 → 最近播放 → 排行榜 -->
+                <com.google.android.material.textview.MaterialTextView
+                    android:id="@+id/tvChartsTitle"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="@dimen/spacing_xxl"
+                    android:text="排行榜"
+                    android:textColor="?attr/colorOnSurface"
+                    android:textSize="@dimen/text_lg"
+                    android:textStyle="bold"
+                    app:layout_constraintTop_toBottomOf="@id/rvRecent"
+                    app:layout_constraintStart_toStartOf="parent"
+                    app:layout_constraintEnd_toEndOf="parent" />
+
+                <!-- ============ 「排行榜」纵向 RecyclerView（复用 ChartAdapter） ============ -->
+                <androidx.recyclerview.widget.RecyclerView
+                    android:id="@+id/rvCharts"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="@dimen/spacing_md"
+                    android:clipToPadding="false"
+                    android:layoutAnimation="@anim/layout_galaxy_enter"
+                    android:nestedScrollingEnabled="false"
+                    android:overScrollMode="never"
+                    app:layout_constraintTop_toBottomOf="@id/tvChartsTitle"
+                    app:layout_constraintStart_toStartOf="parent"
+                    app:layout_constraintEnd_toEndOf="parent"
+                    app:layout_constraintBottom_toBottomOf="parent" />
+
+                <!-- ============ 加载 / 空 / 错误态（居中覆盖） ============ -->
+                <LinearLayout
+                    android:id="@+id/layoutState"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical"
+                    android:gravity="center"
+                    android:visibility="gone"
+                    android:layout_marginTop="@dimen/spacing_xxl"
+                    app:layout_constraintTop_toBottomOf="@id/tvChartsTitle"
+                    app:layout_constraintStart_toStartOf="parent"
+                    app:layout_constraintEnd_toEndOf="parent">
+
+                    <com.google.android.material.progressindicator.CircularProgressIndicator
+                        android:id="@+id/progressBar"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:indeterminate="true"
+                        android:visibility="gone" />
+
+                    <com.google.android.material.textview.MaterialTextView
+                        android:id="@+id/tvState"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="@dimen/spacing_md"
+                        android:gravity="center"
+                        android:text=""
+                        android:textColor="?attr/colorOnSurfaceVariant"
+                        android:textSize="@dimen/text_md" />
+                </LinearLayout>
+
+            </androidx.constraintlayout.widget.ConstraintLayout>
+        </androidx.core.widget.NestedScrollView>
+    </androidx.swiperefreshlayout.widget.SwipeRefreshLayout>
+
+    <!-- ============ 底部 mini player 占位（56dp） ============ -->
+    <!-- 实际 mini player 由 MainActivity 嵌入，此处仅占位避免内容被遮挡 -->
+    <com.google.android.material.card.MaterialCardView
+        android:id="@+id/miniPlayerPlaceholder"
+        android:layout_width="0dp"
+        android:layout_height="56dp"
+        app:cardBackgroundColor="?attr/colorSurfaceContainer"
+        app:cardCornerRadius="0dp"
+        app:cardElevation="@dimen/elevation_medium"
+        app:strokeWidth="0dp"
+        app:layout_constraintBottom_toBottomOf="parent"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintEnd_toEndOf="parent">
+
+        <com.google.android.material.textview.MaterialTextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_gravity="center"
+            android:text="Mini Player 占位"
+            android:textColor="?attr/colorOnSurfaceVariant"
+            android:textSize="@dimen/text_sm" />
+    </com.google.android.material.card.MaterialCardView>
+
+</androidx.constraintlayout.widget.ConstraintLayout>

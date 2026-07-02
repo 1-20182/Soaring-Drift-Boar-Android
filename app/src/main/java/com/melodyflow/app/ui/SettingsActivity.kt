@@ -128,17 +128,11 @@ class SettingsActivity : AppCompatActivity() {
         btnResetBackground = findViewById(R.id.btnResetBackground)
         gradientPresetGroup = findViewById(R.id.gradientPresetGroup)
 
-        // --- Startup Page ---
-        rgStartupPage = findViewById(R.id.rgStartupPage)
-        rbStartupHome = findViewById(R.id.rbStartupHome)
-        rbStartupAI = findViewById(R.id.rbStartupAI)
-
         // Initialize data
         updateCacheSize()
         setupCacheLimitSlider()
         loadBackgroundPreview()
         setupGradientPresets()
-        setupStartupPageSettings()
         setupVersionDisplay()
         setupBackupSettings()
         setupScanDirectoryManagement()
@@ -175,6 +169,11 @@ class SettingsActivity : AppCompatActivity() {
         // Check Update button
         findViewById<com.google.android.material.button.MaterialButton>(R.id.btnCheckUpdate)?.setOnClickListener {
             checkForUpdate()
+        }
+
+        // Donate button (v3.0 LibraryFragment rewrite removed the original entry; restored here)
+        findViewById<com.google.android.material.button.MaterialButton>(R.id.btnDonate)?.setOnClickListener {
+            startActivity(Intent(this, DonateActivity::class.java))
         }
 
         observeViewModel()
@@ -296,26 +295,6 @@ class SettingsActivity : AppCompatActivity() {
         }
     }
 
-    private fun setupStartupPageSettings() {
-        val prefs = getSharedPreferences("MelodyFlow", MODE_PRIVATE)
-        val startupPage = prefs.getString("startup_page", "home") ?: "home"
-
-        // 设置初始选中状态
-        when (startupPage) {
-            "ai" -> rbStartupAI.isChecked = true
-            else -> rbStartupHome.isChecked = true
-        }
-
-        // 监听选择变化
-        rgStartupPage.setOnCheckedChangeListener { _, checkedId ->
-            val selectedPage = when (checkedId) {
-                R.id.rbStartupAI -> "ai"
-                else -> "home"
-            }
-            prefs.edit().putString("startup_page", selectedPage).apply()
-            Toast.makeText(this, "启动页面已设置", Toast.LENGTH_SHORT).show()
-        }
-    }
 
     private fun setupVersionDisplay() {
         val tvVersion = findViewById<TextView>(R.id.tvVersion)

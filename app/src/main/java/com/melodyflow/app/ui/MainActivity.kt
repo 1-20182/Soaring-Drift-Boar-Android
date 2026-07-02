@@ -78,9 +78,8 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    // 播放队列相关
-    private var rvPlaylist: RecyclerView? = null
-    private var playlistAdapter: PlaylistAdapter? = null
+    // ponytail: V7-3 横屏右侧播放队列面板已删除，相关字段/方法/调用点同步移除；
+    // 竖屏 showMiniPlaylistDialog() 用局部 rvPlaylist，不依赖这些字段。
 
     var musicService: MusicService? = null
     private var serviceBound = false
@@ -107,8 +106,6 @@ class MainActivity : AppCompatActivity() {
                 launch {
                     musicService?.currentSongFlow?.collect { song ->
                         updateMiniPlayer()
-                        updatePlaylistData()
-                        updatePlaylistHighlight()
                     }
                 }
                 launch {
@@ -121,7 +118,8 @@ class MainActivity : AppCompatActivity() {
                 }
                 launch {
                     musicService?.playlistFlow?.collect {
-                        updatePlaylistData()
+                        // playlistFlow 仅供已删除的横屏播放队列面板使用，保留订阅以触发 mini player 更新
+                        updateMiniPlayer()
                     }
                 }
             }
@@ -135,8 +133,6 @@ class MainActivity : AppCompatActivity() {
             // Observe StateFlow for real-time updates
             observeMusicServiceStateFlow()
             updateMiniPlayer()
-            initPlaylistRecyclerView()
-            updatePlaylistData()
             startMiniPlayerProgressUpdate()
         }
 
@@ -215,8 +211,9 @@ class MainActivity : AppCompatActivity() {
         val prefs = getSharedPreferences("MelodyFlow", MODE_PRIVATE)
         val startupPage = prefs.getString("startup_page", "home") ?: "home"
         val startPosition = when {
-            navTo == "ai" -> 3
-            startupPage == "ai" -> 3
+            // ponytail: AI 推荐 Tab 已合并到首页，旧值 "ai" 映射到 0
+            navTo == "ai" -> 0
+            startupPage == "ai" -> 0
             else -> 0
         }
         viewPager.setCurrentItem(startPosition, false)
@@ -225,7 +222,6 @@ class MainActivity : AppCompatActivity() {
             0 -> R.id.nav_home
             1 -> R.id.nav_search
             2 -> R.id.nav_library
-            3 -> R.id.nav_ai
             else -> R.id.nav_home
         }
 
@@ -278,10 +274,6 @@ class MainActivity : AppCompatActivity() {
         // Handle landscape: bottom nav may be replaced by Navigation Rail in layout
         // Update mini player visibility for landscape
         updateMiniPlayer()
-        // Re-initialize playlist RecyclerView for landscape layout
-        initPlaylistRecyclerView()
-        updatePlaylistData()
-        updatePlaylistHighlight()
     }
 
     override fun onResume() {
@@ -338,9 +330,8 @@ class MainActivity : AppCompatActivity() {
         val navHome = findViewById<View?>(R.id.navHome)
         val navSearch = findViewById<View?>(R.id.navSearch)
         val navLibrary = findViewById<View?>(R.id.navLibrary)
-        val navAI = findViewById<View?>(R.id.navAI)
         val navSettings = findViewById<View?>(R.id.navSettings)
-        
+
         navHome?.setOnClickListener {
             viewPager.setCurrentItem(0, true)
             updateNavSelection(0)
@@ -353,10 +344,6 @@ class MainActivity : AppCompatActivity() {
             viewPager.setCurrentItem(2, true)
             updateNavSelection(2)
         }
-        navAI?.setOnClickListener {
-            viewPager.setCurrentItem(3, true)
-            updateNavSelection(3)
-        }
         navSettings?.setOnClickListener {
             startActivity(Intent(this, SettingsActivity::class.java))
         }
@@ -367,7 +354,6 @@ class MainActivity : AppCompatActivity() {
         val navHome = findViewById<View?>(R.id.navHome)
         val navSearch = findViewById<View?>(R.id.navSearch)
         val navLibrary = findViewById<View?>(R.id.navLibrary)
-        val navAI = findViewById<View?>(R.id.navAI)
         val navSettings = findViewById<View?>(R.id.navSettings)
 
         // Get colors
@@ -387,11 +373,6 @@ class MainActivity : AppCompatActivity() {
         // Update navLibrary
         navLibrary?.findViewById<ImageView>(R.id.navLibraryIcon)?.let {
             it.setColorFilter(if (position == 2) primaryColor else textSecondaryColor)
-        }
-
-        // Update navAI
-        navAI?.findViewById<ImageView>(R.id.navAIIcon)?.let {
-            it.setColorFilter(if (position == 3) primaryColor else textSecondaryColor)
         }
 
         // Update navSettings
@@ -476,50 +457,16 @@ class MainActivity : AppCompatActivity() {
         viewPager.isUserInputEnabled = true
         viewPager.offscreenPageLimit = 4
 
-        // 优化的页面堆叠切换动画 - 视差效果
+        // ponytail: 原 pageTransformer 让相邻页 alpha=0.5 半透明同屏可见（堆叠视差），
+        // V20 Fragment 改透明后相邻页元素穿透叠加。改为线性交叉淡入：当前页 1.0，
+        // 相邻页 0.0，滑动时平滑过渡。天花板：失去堆叠视差纵深感，但换来纯净无穿帮。
         viewPager.setPageTransformer { page, position ->
             val absPos = kotlin.math.abs(position)
-            when {
-                position < -1.5 -> {
-                    page.alpha = 0f
-                    page.translationX = 0f
-                }
-                position <= 1.5 -> {
-                    // 当前页面的视差效果
-                    val parallaxFactor = 0.8f
-                    val pageWidth = page.width.toFloat()
-                    val currentPageTranslation = if (position > 0) {
-                        pageWidth * -position * parallaxFactor
-                    } else {
-                        pageWidth * -position * 0.1f
-                    }
-
-                    page.apply {
-                        // 透明度渐变：当前页1.0，相邻页0.6，更远的页0.3
-                        alpha = when {
-                            absPos < 0.5f -> 1f
-                            absPos < 1f -> 0.7f - (absPos - 0.5f) * 0.4f
-                            else -> 0.4f - (absPos - 1f) * 0.4f
-                        }.coerceIn(0.3f, 1f)
-
-                        // 水平位移 - 堆叠效果的核心
-                        translationX = currentPageTranslation
-
-                        // 缩放效果 - 相邻页面稍小
-                        scaleX = (1f - absPos * 0.12f).coerceAtLeast(0.88f)
-                        scaleY = (1f - absPos * 0.12f).coerceAtLeast(0.88f)
-
-                        // Z轴深度效果
-                        translationZ = -absPos * 10f
-
-                        // 卡片阴影模拟（通过scale和alpha组合）
-                        val shadowAlpha = (1f - absPos * 0.5f).coerceAtLeast(0.5f)
-                    }
-                }
-                else -> {
-                    page.alpha = 0f
-                    page.translationX = 0f
-                }
+            page.apply {
+                alpha = (1f - absPos).coerceIn(0f, 1f)
+                translationX = page.width.toFloat() * -position * 0.3f
+                scaleX = (1f - absPos * 0.05f).coerceAtLeast(0.95f)
+                scaleY = (1f - absPos * 0.05f).coerceAtLeast(0.95f)
             }
         }
 
@@ -530,7 +477,6 @@ class MainActivity : AppCompatActivity() {
                     0 -> R.id.nav_home
                     1 -> R.id.nav_search
                     2 -> R.id.nav_library
-                    3 -> R.id.nav_ai
                     else -> R.id.nav_home
                 }
                 bottomNav?.selectedItemId = itemId
@@ -546,7 +492,6 @@ class MainActivity : AppCompatActivity() {
                 R.id.nav_home -> 0
                 R.id.nav_search -> 1
                 R.id.nav_library -> 2
-                R.id.nav_ai -> 3
                 else -> 0
             }
             viewPager.setCurrentItem(position, true)
@@ -988,41 +933,5 @@ class MainActivity : AppCompatActivity() {
 
     fun navigateToPlayer() {
         startActivity(Intent(this, PlayerActivity::class.java))
-    }
-
-    // 初始化播放队列RecyclerView
-    private fun initPlaylistRecyclerView() {
-        rvPlaylist = findViewById(R.id.rvPlaylist)
-        rvPlaylist?.let { recyclerView ->
-            recyclerView.layoutManager = LinearLayoutManager(this)
-            playlistAdapter = PlaylistAdapter(
-                currentSongId = musicService?.getCurrentSong()?.id,
-                onItemClick = { song ->
-                    val service = musicService
-                    if (service != null) {
-                        service.playSong(song)
-                    } else {
-                        android.widget.Toast.makeText(this, "播放服务未就绪", android.widget.Toast.LENGTH_SHORT).show()
-                    }
-                }
-            )
-            recyclerView.adapter = playlistAdapter
-        }
-    }
-
-    // 更新播放队列数据
-    private fun updatePlaylistData() {
-        musicService?.let { service ->
-            val playlist = service.getPlaylist()
-            playlistAdapter?.submitList(playlist.toList())
-        }
-    }
-
-    // 更新播放队列高亮
-    private fun updatePlaylistHighlight() {
-        val currentSong = musicService?.getCurrentSong()
-        val playlist = musicService?.getPlaylist() ?: emptyList()
-        val position = playlist.indexOfFirst { it.id == currentSong?.id }
-        playlistAdapter?.updateHighlight(position)
     }
 }

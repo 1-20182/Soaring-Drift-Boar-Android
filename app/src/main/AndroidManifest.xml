@@ -8,6 +8,8 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
     <uses-permission android:name="android.permission.MANAGE_EXTERNAL_STORAGE"
         tools:ignore="ScopedStorage" />
     <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE"
@@ -97,20 +99,10 @@
             android:theme="@style/Theme.MelodyFlow.Dialog" />
 
         <activity
-            android:name=".ui.EqualizerActivity"
-            android:exported="false"
-            android:screenOrientation="unspecified" />
-
-        <activity
             android:name=".ui.AISettingsActivity"
             android:exported="true"
             android:screenOrientation="unspecified"
             android:theme="@style/Theme.MelodyFlow.NoActionBar" />
-
-        <activity
-            android:name=".ui.AIRecommendationActivity"
-            android:exported="false"
-            android:screenOrientation="unspecified" />
 
         <activity
             android:name=".ui.PlaylistActivity"

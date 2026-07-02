@@ -27,7 +27,8 @@
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:orientation="vertical">
+            android:orientation="vertical"
+            android:layoutAnimation="@anim/layout_galaxy_enter">
 
             <!-- ========== Cache Management Card ========== -->
             <com.google.android.material.card.MaterialCardView
@@ -354,61 +355,6 @@
                 </LinearLayout>
             </com.google.android.material.card.MaterialCardView>
 
-            <!-- Startup Page Card -->
-            <com.google.android.material.card.MaterialCardView
-                style="@style/Widget.MelodyFlow.GlassCard"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="@dimen/spacing_md">
-
-                <LinearLayout
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:orientation="vertical"
-                    android:padding="@dimen/spacing_base">
-
-                    <TextView
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:text="启动页面"
-                        android:textColor="@color/text_primary"
-                        android:textSize="@dimen/text_size_section"
-                        android:textStyle="bold" />
-
-                    <TextView
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="@dimen/spacing_sm"
-                        android:text="选择启动应用时默认显示的页面"
-                        android:textColor="@color/text_secondary"
-                        android:textSize="@dimen/text_size_subtitle" />
-
-                    <RadioGroup
-                        android:id="@+id/rgStartupPage"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="@dimen/spacing_md"
-                        android:orientation="vertical">
-
-                        <RadioButton
-                            android:id="@+id/rbStartupHome"
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:text="主页（推荐、排行榜）"
-                            android:textColor="@color/text_primary"
-                            android:textSize="@dimen/text_size_subtitle" />
-
-                        <RadioButton
-                            android:id="@+id/rbStartupAI"
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:text="AI音乐推荐"
-                            android:textColor="@color/text_primary"
-                            android:textSize="@dimen/text_size_subtitle" />
-                    </RadioGroup>
-                </LinearLayout>
-            </com.google.android.material.card.MaterialCardView>
-
             <!-- AI Recommendation Card -->
             <com.google.android.material.card.MaterialCardView
                 style="@style/Widget.MelodyFlow.GlassCard"
@@ -448,12 +394,13 @@
                 </LinearLayout>
             </com.google.android.material.card.MaterialCardView>
 
-            <!-- Gradient Preset Card -->
+            <!-- Gradient Preset Card (V21: 自定义背景已取消，隐藏) -->
             <com.google.android.material.card.MaterialCardView
                 style="@style/Widget.MelodyFlow.GlassCard"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="@dimen/spacing_md">
+                android:layout_marginTop="@dimen/spacing_md"
+                android:visibility="gone">
 
                 <LinearLayout
                     android:layout_width="match_parent"
@@ -487,12 +434,13 @@
                 </LinearLayout>
             </com.google.android.material.card.MaterialCardView>
 
-            <!-- Custom Background Card -->
+            <!-- Custom Background Card (V21: 自定义背景已取消，隐藏) -->
             <com.google.android.material.card.MaterialCardView
                 style="@style/Widget.MelodyFlow.GlassCard"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="@dimen/spacing_md">
+                android:layout_marginTop="@dimen/spacing_md"
+                android:visibility="gone">
 
                 <LinearLayout
                     android:layout_width="match_parent"
@@ -589,6 +537,14 @@
                         android:layout_height="40dp"
                         android:layout_marginTop="@dimen/spacing_sm"
                         android:text="检查更新" />
+
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/btnDonate"
+                        style="@style/Widget.MelodyFlow.Button.Outline"
+                        android:layout_width="wrap_content"
+                        android:layout_height="40dp"
+                        android:layout_marginTop="@dimen/spacing_sm"
+                        android:text="赞赏支持" />
                 </LinearLayout>
             </com.google.android.material.card.MaterialCardView>
 

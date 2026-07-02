@@ -37,6 +37,13 @@ interface AIRecommendationDao {
 
     @Query("DELETE FROM ai_recommendations")
     suspend fun clearAllRecommendations()
+
+    /**
+     * 拉取近 [since] 之后的所有推荐会话（含 songsJson），供 BehaviorReRanker 解析 songId 做去重过滤。
+     * songsJson 是 Gson 序列化的 List<AIRecommendedSong>，需调用方自行解析。
+     */
+    @Query("SELECT * FROM ai_recommendations WHERE timestamp >= :since ORDER BY timestamp DESC")
+    suspend fun getRecentRecommendations(since: Long): List<AIRecommendationEntity>
 }
 
 @Dao

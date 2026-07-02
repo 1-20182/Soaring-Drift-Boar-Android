@@ -53,6 +53,10 @@ data class AIRecommendationResponse(
 
 /**
  * AI推荐的单曲
+ *
+ * songId/url/pic/genre/playable 为 CandidateAligner 对齐曲库后回填的字段：
+ * - playable=true 表示已在曲库中校验，可直接播放
+ * - playable=false 表示未校验或校验失败，需降级处理
  */
 @Parcelize
 data class AIRecommendedSong(
@@ -60,7 +64,12 @@ data class AIRecommendedSong(
     val artist: String,
     val album: String? = null,
     val reason: String? = null,
-    val coverUrl: String? = null
+    val coverUrl: String? = null,
+    val songId: String? = null,
+    val url: String? = null,
+    val pic: String? = null,
+    val genre: String? = null,
+    val playable: Boolean = false
 ) : Parcelable
 
 /**

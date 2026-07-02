@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- V20: Activity 退出（被新页覆盖）——淡出 + 轻微上移。 -->
+<set xmlns:android="http://schemas.android.com/apk/res/android"
+    android:interpolator="@android:interpolator/accelerate_quad">
+    <alpha android:fromAlpha="1" android:toAlpha="0.7" android:duration="280" />
+    <translate android:fromYDelta="0" android:toYDelta="-2%" android:duration="280" />
+</set>

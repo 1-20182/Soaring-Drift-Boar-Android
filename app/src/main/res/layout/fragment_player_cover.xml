@@ -1,14 +1,18 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- ============================================================ -->
+<!-- MelodyFlow 3.0 — PlayerCoverFragment                         -->
+<!-- MD3 圆角封面卡片 + 歌名/歌手，供 ViewPager2 复用              -->
+<!-- 保留现有 ID：coverContainer / coverCard / ivCover /           -->
+<!--   coverPlayOverlay / btnCoverPlay / tvTitle / tvArtist        -->
+<!-- ============================================================ -->
 <androidx.constraintlayout.widget.ConstraintLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:background="@android:color/transparent"
-    android:gravity="center"
-    android:orientation="vertical"
     android:padding="@dimen/spacing_xxl">
 
-    <!-- Vinyl record container -->
+    <!-- Cover card (MD3 radius_xl 28dp, replaces vinyl record) -->
     <FrameLayout
         android:id="@+id/coverContainer"
         android:layout_width="@dimen/cover_size_player"
@@ -20,58 +24,24 @@
         app:layout_constraintTop_toTopOf="parent"
         app:layout_constraintVertical_chainStyle="packed">
 
-        <!-- Vinyl record background with grooves -->
         <com.google.android.material.card.MaterialCardView
+            android:id="@+id/coverCard"
             android:layout_width="match_parent"
             android:layout_height="match_parent"
             android:layout_gravity="center"
-            app:cardBackgroundColor="@color/vinyl_center_inner"
-            app:cardCornerRadius="@dimen/cover_size_player"
-            app:cardElevation="16dp"
-            app:strokeColor="@color/vinyl_groove"
-            app:strokeWidth="2dp">
-            
-            <View
-                android:layout_width="match_parent"
-                android:layout_height="match_parent"
-                android:layout_gravity="center"
-                android:background="@drawable/vinyl_grooves" />
-        </com.google.android.material.card.MaterialCardView>
+            app:cardBackgroundColor="?attr/colorSurfaceVariant"
+            app:cardCornerRadius="@dimen/radius_xl"
+            app:cardElevation="@dimen/elevation_medium"
+            app:strokeWidth="0dp">
 
-        <!-- Album cover - displayed in the center with margin for vinyl border -->
-        <com.google.android.material.card.MaterialCardView
-            android:id="@+id/coverCard"
-            android:layout_width="200dp"
-            android:layout_height="200dp"
-            android:layout_gravity="center"
-            app:cardCornerRadius="100dp"
-            app:cardElevation="4dp">
-            
             <ImageView
                 android:id="@+id/ivCover"
                 android:layout_width="match_parent"
                 android:layout_height="match_parent"
+                android:background="?attr/colorSurfaceVariant"
                 android:contentDescription="专辑封面"
                 android:scaleType="centerCrop"
                 android:src="@drawable/ic_music_note" />
-        </com.google.android.material.card.MaterialCardView>
-
-        <!-- Center hole -->
-        <com.google.android.material.card.MaterialCardView
-            android:layout_width="32dp"
-            android:layout_height="32dp"
-            android:layout_gravity="center"
-            app:cardBackgroundColor="@color/vinyl_record_center"
-            app:cardCornerRadius="16dp"
-            app:cardElevation="4dp"
-            app:strokeColor="@color/vinyl_center_inner"
-            app:strokeWidth="1dp">
-            
-            <View
-                android:layout_width="match_parent"
-                android:layout_height="match_parent"
-                android:layout_gravity="center"
-                android:background="@drawable/vinyl_center" />
         </com.google.android.material.card.MaterialCardView>
 
         <!-- Play/Pause overlay -->
@@ -95,11 +65,11 @@
                 android:elevation="8dp"
                 android:padding="20dp"
                 android:src="@drawable/ic_play"
-                app:tint="@color/background" />
+                app:tint="?attr/colorOnPrimary" />
         </FrameLayout>
     </FrameLayout>
 
-    <!-- Song title -->
+    <!-- Song title (MD3 type scale) -->
     <TextView
         android:id="@+id/tvTitle"
         android:layout_width="0dp"
@@ -109,7 +79,7 @@
         android:ellipsize="end"
         android:gravity="center"
         android:maxLines="1"
-        android:textColor="@color/text_primary"
+        android:textColor="?attr/colorOnSurface"
         android:textSize="@dimen/text_size_player_title"
         android:textStyle="bold"
         app:layout_constraintBottom_toTopOf="@id/tvArtist"
@@ -127,7 +97,7 @@
         android:ellipsize="end"
         android:gravity="center"
         android:maxLines="1"
-        android:textColor="@color/text_secondary"
+        android:textColor="?attr/colorOnSurfaceVariant"
         android:textSize="@dimen/text_size_player_artist"
         app:layout_constraintBottom_toBottomOf="parent"
         app:layout_constraintEnd_toEndOf="parent"

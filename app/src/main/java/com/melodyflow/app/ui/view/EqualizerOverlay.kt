@@ -1,41 +1,48 @@
-package com.melodyflow.app.ui
+package com.melodyflow.app.ui.view
 
-import android.animation.ValueAnimator
+import android.animation.Animator
+import android.animation.AnimatorListenerAdapter
+import android.animation.ObjectAnimator
 import android.content.Context
-import android.content.Intent
 import android.content.SharedPreferences
+import android.graphics.Color
 import android.media.audiofx.BassBoost
 import android.media.audiofx.Equalizer
 import android.media.audiofx.Virtualizer
-import android.os.Bundle
+import android.view.LayoutInflater
 import android.view.View
+import android.view.ViewGroup
+import android.view.animation.AccelerateDecelerateInterpolator
 import android.view.animation.DecelerateInterpolator
-import android.widget.AdapterView
-import android.widget.ArrayAdapter
+import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.Spinner
+import android.widget.ArrayAdapter
 import android.widget.TextView
 import android.widget.Toast
-import androidx.appcompat.app.AppCompatActivity
+import android.widget.AdapterView
+import androidx.core.content.ContextCompat
 import com.google.android.material.appbar.MaterialToolbar
 import com.google.android.material.card.MaterialCardView
 import com.google.android.material.slider.Slider
 import com.google.android.material.switchmaterial.SwitchMaterial
 import com.melodyflow.app.R
 
-class EqualizerActivity : AppCompatActivity() {
+/**
+ * ponytail: V19 均衡器悬浮 overlay — 替代 EqualizerActivity 的独立 Activity 跳转。
+ *
+ * 设计：挂在 android.R.id.content 上的 FrameLayout，从底部滑入 + 淡入。
+ * scrim 80% 黑（比 CoverQueueOverlay 的 5% 更暗，因 EQ 需要专注操作）。
+ * toolbar 返回键 → hide()。音频效果在 show() 时建、hide() 时释放。
+ *
+ * 天花板：复用 activity_equalizer.xml 布局（卡片实色背景保可读性）；
+ * 升级路径：专用 overlay 布局 + 毛玻璃卡片（RenderEffect API31+）。
+ */
+class EqualizerOverlay(
+    context: Context
+) : FrameLayout(context) {
 
-    companion object {
-        private const val EXTRA_AUDIO_SESSION_ID = "audio_session_id"
-        private const val ANIM_DURATION = 300L
-
-        fun start(context: Context, audioSessionId: Int = 0) {
-            val intent = Intent(context, EqualizerActivity::class.java).apply {
-                putExtra(EXTRA_AUDIO_SESSION_ID, audioSessionId)
-            }
-            context.startActivity(intent)
-        }
-    }
+    private val density = resources.displayMetrics.density
 
     private lateinit var toolbar: MaterialToolbar
     private lateinit var spinnerPreset: Spinner
@@ -60,22 +67,17 @@ class EqualizerActivity : AppCompatActivity() {
     private lateinit var prefs: SharedPreferences
     private var audioSessionId = 0
 
-    override fun onCreate(savedInstanceState: Bundle?) {
-        super.onCreate(savedInstanceState)
-        setContentView(R.layout.activity_equalizer)
+    @Volatile private var isShowing = false
+    private var currentEnterAnim: ObjectAnimator? = null
+    private var currentExitAnim: ObjectAnimator? = null
 
-        com.melodyflow.app.util.BackgroundManager.applyToActivity(this)
+    init {
+        // 80% 黑 scrim — 比 CoverQueueOverlay 暗，因 EQ 需要专注操作
+        setBackgroundColor((0xCC000000).toInt())
+        isClickable = true
 
-        audioSessionId = intent.getIntExtra(EXTRA_AUDIO_SESSION_ID, 0)
-        if (audioSessionId == 0) {
-            android.util.Log.w("EqualizerActivity", "No valid audio session ID, using default (0)")
-        }
-
-        prefs = getSharedPreferences("MelodyFlow", MODE_PRIVATE)
-
+        LayoutInflater.from(context).inflate(R.layout.activity_equalizer, this, true)
         initViews()
-        initAudioEffects()
-        loadSettings()
     }
 
     private fun initViews() {
@@ -90,7 +92,7 @@ class EqualizerActivity : AppCompatActivity() {
         tvBandRange = findViewById(R.id.tvBandRange)
         cardEnable = findViewById(R.id.cardEnable)
 
-        toolbar.setNavigationOnClickListener { finish() }
+        toolbar.setNavigationOnClickListener { hide() }
 
         switchEnable.setOnCheckedChangeListener { _, isChecked ->
             setEqualizerEnabled(isChecked)
@@ -112,41 +114,127 @@ class EqualizerActivity : AppCompatActivity() {
                 tvVirtualizerValue.text = "${value.toInt() / 10}%"
             }
         }
+
+        // 点击 scrim 空白区域关闭（toolbar 外的区域）
+        setOnClickListener { if (isShowing) hide() }
+        // 但点击内容区域不关闭
+        toolbar.setOnClickListener { /* consume, don't close */ }
     }
+
+    fun attach(parent: ViewGroup) {
+        if (parent !== this.parent) {
+            (this.parent as? ViewGroup)?.removeView(this)
+            parent.addView(this, ViewGroup.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT
+            ))
+        }
+        visibility = GONE
+        alpha = 0f
+        translationY = height.toFloat()
+    }
+
+    fun detach() {
+        currentEnterAnim?.cancel()
+        currentExitAnim?.cancel()
+        releaseAudioEffects()
+        (parent as? ViewGroup)?.removeView(this)
+        isShowing = false
+    }
+
+    fun show(audioSessionId: Int) {
+        this.audioSessionId = audioSessionId
+        prefs = context.getSharedPreferences("MelodyFlow", Context.MODE_PRIVATE)
+
+        // 每次显示重建音频效果（sessionId 可能变化）
+        releaseAudioEffects()
+        initAudioEffects()
+        loadSettings()
+
+        visibility = VISIBLE
+        alpha = 0f
+        translationY = (height.toFloat().coerceAtLeast(800f * density))
+
+        currentEnterAnim?.cancel()
+        currentExitAnim?.cancel()
+        val enter = ObjectAnimator.ofFloat(this, "translationY", translationY, 0f).apply {
+            duration = ENTER_DURATION
+            interpolator = DecelerateInterpolator()
+        }
+        val fade = ObjectAnimator.ofFloat(this, "alpha", 0f, 1f).apply {
+            duration = ENTER_DURATION
+            interpolator = DecelerateInterpolator()
+        }
+        isShowing = true
+        currentEnterAnim = enter
+        enter.start()
+        fade.start()
+    }
+
+    fun hide() {
+        if (!isShowing) return
+        currentEnterAnim?.cancel()
+        currentExitAnim?.cancel()
+        val exit = ObjectAnimator.ofFloat(this, "translationY", 0f, height.toFloat()).apply {
+            duration = EXIT_DURATION
+            interpolator = AccelerateDecelerateInterpolator()
+            addListener(object : AnimatorListenerAdapter() {
+                override fun onAnimationEnd(animation: Animator) {
+                    visibility = GONE
+                    isShowing = false
+                    releaseAudioEffects()
+                }
+            })
+        }
+        val fade = ObjectAnimator.ofFloat(this, "alpha", 1f, 0f).apply {
+            duration = EXIT_DURATION
+            interpolator = AccelerateDecelerateInterpolator()
+        }
+        currentExitAnim = exit
+        exit.start()
+        fade.start()
+    }
+
+    fun isShowing(): Boolean = isShowing
 
     private fun initAudioEffects() {
         try {
             val sessionId = if (audioSessionId != 0) audioSessionId else 0
-
             equalizer = try {
                 Equalizer(0, sessionId)
             } catch (e: Exception) {
-                android.util.Log.w("EqualizerActivity", "Failed to create Equalizer: ${e.message}")
-                Toast.makeText(this, "无法初始化均衡器", Toast.LENGTH_SHORT).show()
+                android.util.Log.w("EqualizerOverlay", "Failed to create Equalizer: ${e.message}")
+                Toast.makeText(context, "无法初始化均衡器", Toast.LENGTH_SHORT).show()
                 null
             }
-
             if (equalizer != null) {
                 setupEqualizerBands()
             }
-
             try {
                 bassBoost = BassBoost(0, sessionId)
                 bassBoost?.enabled = false
             } catch (e: Exception) {
-                android.util.Log.w("EqualizerActivity", "BassBoost not supported: ${e.message}")
+                android.util.Log.w("EqualizerOverlay", "BassBoost not supported: ${e.message}")
             }
-
             try {
                 virtualizer = Virtualizer(0, sessionId)
                 virtualizer?.enabled = false
             } catch (e: Exception) {
-                android.util.Log.w("EqualizerActivity", "Virtualizer not supported: ${e.message}")
+                android.util.Log.w("EqualizerOverlay", "Virtualizer not supported: ${e.message}")
             }
         } catch (e: Exception) {
             e.printStackTrace()
-            Toast.makeText(this, "均衡器功能暂不可用", Toast.LENGTH_SHORT).show()
+            Toast.makeText(context, "均衡器功能暂不可用", Toast.LENGTH_SHORT).show()
         }
+    }
+
+    private fun releaseAudioEffects() {
+        try { equalizer?.enabled = false; equalizer?.release() } catch (_: Exception) {}
+        try { bassBoost?.enabled = false; bassBoost?.release() } catch (_: Exception) {}
+        try { virtualizer?.enabled = false; virtualizer?.release() } catch (_: Exception) {}
+        equalizer = null
+        bassBoost = null
+        virtualizer = null
     }
 
     private fun setupEqualizerBands() {
@@ -156,40 +244,21 @@ class EqualizerActivity : AppCompatActivity() {
             val minLevel = range[0]
             val maxLevel = range[1]
 
-            // Update band range text
             val firstFreq = formatFrequency(eq.getCenterFreq(0.toShort()) / 1000)
             val lastFreq = formatFrequency(eq.getCenterFreq((numBands - 1).toShort()) / 1000)
             tvBandRange.text = "${firstFreq} ~ ${lastFreq}"
 
-            // 预设名称中英文映射
             val nameTranslation = mapOf(
-                "Normal" to "标准",
-                "Classical" to "古典",
-                "Dance" to "舞曲",
-                "Flat" to "平坦",
-                "Folk" to "民谣",
-                "Heavy Metal" to "重金属",
-                "Hip Hop" to "嘻哈",
-                "Jazz" to "爵士",
-                "Pop" to "流行",
-                "Rock" to "摇滚",
-                "Bass Booster" to "低音增强",
-                "Treble Booster" to "高音增强",
-                "Vocal Booster" to "人声增强",
-                "Acoustic" to "原声",
-                "Country" to "乡村",
-                "Latin" to "拉丁",
-                "Party" to "派对",
-                "Piano" to "钢琴",
-                "R&B" to "节奏蓝调",
-                "Ska" to "斯卡",
-                "Soft Rock" to "轻摇滚",
-                "Soul" to "灵魂",
-                "Reggae" to "雷鬼",
-                "Blues" to "布鲁斯",
-                "Electronic" to "电子",
-                "Default" to "默认",
-                "Custom" to "自定义"
+                "Normal" to "标准", "Classical" to "古典", "Dance" to "舞曲",
+                "Flat" to "平坦", "Folk" to "民谣", "Heavy Metal" to "重金属",
+                "Hip Hop" to "嘻哈", "Jazz" to "爵士", "Pop" to "流行",
+                "Rock" to "摇滚", "Bass Booster" to "低音增强",
+                "Treble Booster" to "高音增强", "Vocal Booster" to "人声增强",
+                "Acoustic" to "原声", "Country" to "乡村", "Latin" to "拉丁",
+                "Party" to "派对", "Piano" to "钢琴", "R&B" to "节奏蓝调",
+                "Ska" to "斯卡", "Soft Rock" to "轻摇滚", "Soul" to "灵魂",
+                "Reggae" to "雷鬼", "Blues" to "布鲁斯", "Electronic" to "电子",
+                "Default" to "默认", "Custom" to "自定义"
             )
 
             presets.clear()
@@ -204,7 +273,7 @@ class EqualizerActivity : AppCompatActivity() {
                 presetNamesMap[systemName] = chineseName
             }
 
-            val adapter = ArrayAdapter(this, android.R.layout.simple_spinner_item, presets)
+            val adapter = ArrayAdapter(context, android.R.layout.simple_spinner_item, presets)
             adapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item)
             spinnerPreset.adapter = adapter
 
@@ -227,22 +296,20 @@ class EqualizerActivity : AppCompatActivity() {
             layoutBands.removeAllViews()
 
             for (i in 0 until numBands) {
-                val bandLayout = LinearLayout(this).apply {
+                val bandLayout = LinearLayout(context).apply {
                     orientation = LinearLayout.VERTICAL
                     layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 1f)
                     gravity = android.view.Gravity.CENTER
                 }
 
-                val slider = Slider(this).apply {
+                val slider = Slider(context).apply {
                     layoutParams = LinearLayout.LayoutParams(
-                        LinearLayout.LayoutParams.MATCH_PARENT,
-                        0, 1f
+                        LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f
                     )
                     stepSize = 1f
                     valueFrom = minLevel.toFloat()
                     valueTo = maxLevel.toFloat()
                     value = eq.getBandLevel(i.toShort()).toFloat()
-
                     addOnChangeListener { _, value, fromUser ->
                         if (fromUser) {
                             eq.setBandLevel(i.toShort(), value.toInt().toShort())
@@ -253,20 +320,16 @@ class EqualizerActivity : AppCompatActivity() {
                         }
                     }
                 }
-
-                // Apply custom slider style via code
-                slider.setThumbRadius(resources.getDimensionPixelSize(R.dimen.corner_radius_small))
-                slider.trackHeight = resources.getDimensionPixelSize(R.dimen.spacing_xs)
+                slider.thumbRadius = context.resources.getDimensionPixelSize(R.dimen.corner_radius_small)
+                slider.trackHeight = context.resources.getDimensionPixelSize(R.dimen.spacing_xs)
 
                 val freqText = formatFrequency(eq.getCenterFreq(i.toShort()) / 1000)
-
-                val label = TextView(this).apply {
+                val label = TextView(context).apply {
                     text = freqText
-                    setTextColor(getColor(R.color.text_secondary))
+                    setTextColor(ContextCompat.getColor(context, R.color.text_secondary))
                     textSize = 10f
                     gravity = android.view.Gravity.CENTER
                 }
-
                 bandLayout.addView(label)
                 bandLayout.addView(slider)
                 layoutBands.addView(bandLayout)
@@ -275,17 +338,9 @@ class EqualizerActivity : AppCompatActivity() {
         }
     }
 
-    private fun formatFrequency(freq: Int): String {
-        return if (freq >= 1000) {
-            "${freq / 1000}K"
-        } else {
-            "$freq"
-        }
-    }
+    private fun formatFrequency(freq: Int): String =
+        if (freq >= 1000) "${freq / 1000}K" else "$freq"
 
-    /**
-     * Animate all band sliders to their current equalizer levels smoothly
-     */
     private fun animatePresetChange() {
         equalizer?.let { eq ->
             for (i in bandSliders.indices) {
@@ -298,26 +353,11 @@ class EqualizerActivity : AppCompatActivity() {
         }
     }
 
-    /**
-     * Smoothly animate a slider from start to end value using ValueAnimator
-     */
     private fun animateSliderValue(slider: Slider, start: Float, end: Float, duration: Long) {
-        val animator = ValueAnimator.ofFloat(start, end).apply {
+        ObjectAnimator.ofFloat(slider, "value", start, end).apply {
             this.duration = duration
             interpolator = DecelerateInterpolator()
-            addUpdateListener { animation ->
-                slider.value = animation.animatedValue as Float
-            }
-        }
-        animator.start()
-    }
-
-    private fun updateBandLevels() {
-        equalizer?.let { eq ->
-            for (i in bandSliders.indices) {
-                val level = eq.getBandLevel(i.toShort())
-                bandSliders[i].value = level.toFloat()
-            }
+            start()
         }
     }
 
@@ -329,30 +369,17 @@ class EqualizerActivity : AppCompatActivity() {
         sliderVirtualizer.isEnabled = enabled
         bandSliders.forEach { it.isEnabled = enabled }
         spinnerPreset.isEnabled = enabled
-
-        // Fade animation for the enable card
         val alpha = if (enabled) 1f else 0.5f
-        cardEnable.animate()
-            .alpha(alpha)
-            .setDuration(200)
-            .setInterpolator(DecelerateInterpolator())
-            .start()
+        cardEnable.animate().alpha(alpha).setDuration(200)
+            .setInterpolator(DecelerateInterpolator()).start()
     }
 
     private fun setBassBoost(strength: Int) {
-        try {
-            bassBoost?.setStrength(strength.toShort())
-        } catch (e: Exception) {
-            e.printStackTrace()
-        }
+        try { bassBoost?.setStrength(strength.toShort()) } catch (e: Exception) { e.printStackTrace() }
     }
 
     private fun setVirtualizer(strength: Int) {
-        try {
-            virtualizer?.setStrength(strength.toShort())
-        } catch (e: Exception) {
-            e.printStackTrace()
-        }
+        try { virtualizer?.setStrength(strength.toShort()) } catch (e: Exception) { e.printStackTrace() }
     }
 
     private fun loadSettings() {
@@ -365,19 +392,19 @@ class EqualizerActivity : AppCompatActivity() {
             spinnerPreset.setSelection(preset)
         }
 
-        val bass = prefs.getInt("eq_bass", 0)
+        // ponytail: clamp 到 stepSize(100) 倍数，防止旧版存了非整百值导致 Slider 崩溃
+        val bass = (prefs.getInt("eq_bass", 0) / 100 * 100).coerceIn(0, 1000)
         sliderBass.value = bass.toFloat()
         tvBassValue.text = "${bass / 10}%"
 
-        val virtualizerStrength = prefs.getInt("eq_virtualizer", 0)
+        val virtualizerStrength = (prefs.getInt("eq_virtualizer", 0) / 100 * 100).coerceIn(0, 1000)
         sliderVirtualizer.value = virtualizerStrength.toFloat()
         tvVirtualizerValue.text = "${virtualizerStrength / 10}%"
     }
 
-    override fun onDestroy() {
-        super.onDestroy()
-        equalizer?.release()
-        bassBoost?.release()
-        virtualizer?.release()
+    companion object {
+        private const val ENTER_DURATION = 350L
+        private const val EXIT_DURATION = 250L
+        private const val ANIM_DURATION = 300L
     }
 }
