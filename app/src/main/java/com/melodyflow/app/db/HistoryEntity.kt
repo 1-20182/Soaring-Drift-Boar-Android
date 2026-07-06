@@ -16,5 +16,8 @@ data class HistoryEntity(
     val url: String? = null,
     val playedAt: Long = System.currentTimeMillis(),
     val playCount: Int = 1,
-    val lastPlayedAt: Long = System.currentTimeMillis()
+    val lastPlayedAt: Long = System.currentTimeMillis(),
+    val vid: String? = null, // ponytail: 汽水音乐 video_id
+    val source: String = "netease", // ponytail: 歌曲来源（netease/tencent/qishui），播放历史需要正确路由
+    val mid: String? = null // ponytail: QQ音乐 songmid
 )

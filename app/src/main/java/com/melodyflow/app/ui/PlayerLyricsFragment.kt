@@ -70,11 +70,11 @@ class PlayerLyricsFragment : Fragment() {
         tvNoLyrics?.visibility = View.GONE
     }
 
-    fun loadLyrics(songId: String, repository: MusicRepository) {
+    fun loadLyrics(songId: String, repository: MusicRepository, mid: String? = null) {
         lifecycleScope.launch {
             try {
                 showLoadingState()
-                val lrcText = withContext(Dispatchers.IO) { repository.getLyrics(songId) }
+                val lrcText = withContext(Dispatchers.IO) { repository.getLyrics(songId, mid = mid) }
                 if (!lrcText.isNullOrBlank()) {
                     val parsed = LyricParser.parse(lrcText)
                     if (parsed.isNotEmpty()) {

@@ -120,10 +120,10 @@
         android:clickable="false"
         android:focusable="false"
         android:visibility="gone"
-        app:layout_constraintBottom_toBottomOf="parent"
+        app:layout_constraintBottom_toTopOf="@id/particleProgressView"
         app:layout_constraintEnd_toEndOf="parent"
         app:layout_constraintStart_toStartOf="parent"
-        app:layout_constraintTop_toTopOf="parent" />
+        app:layout_constraintTop_toBottomOf="@id/tvArtist" />
 
     <!-- ============================================================ -->
     <!-- V19: 粒子进度条 + 时间行（替换 V14 频谱——进度更直观，不遮挡银河） -->
@@ -294,12 +294,13 @@
             app:layout_constraintStart_toStartOf="parent"
             app:layout_constraintTop_toTopOf="parent">
 
-            <ImageView
+            <com.google.android.material.imageview.ShapeableImageView
                 android:id="@+id/lyricsMiniCover"
                 android:layout_width="40dp"
                 android:layout_height="40dp"
                 android:contentDescription="专辑封面"
-                android:scaleType="centerCrop" />
+                android:scaleType="centerCrop"
+                app:shapeAppearanceOverlay="@style/ShapeAppearance.MelodyFlow.SmallCorner" />
 
             <LinearLayout
                 android:layout_width="0dp"

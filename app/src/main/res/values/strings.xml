@@ -4,6 +4,7 @@
 
     <string name="nav_home">首页</string>
     <string name="nav_search">搜索</string>
+    <string name="nav_radio">电台</string>
     <string name="nav_library">我的</string>
     <string name="nav_ai">AI推荐</string>
 

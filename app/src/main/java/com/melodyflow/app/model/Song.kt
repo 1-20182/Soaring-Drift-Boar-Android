@@ -28,11 +28,8 @@ data class Album(
     val description: String = ""
 ) : Parcelable {
     fun getCoverUrl(): String {
-        return if (pic.startsWith("http://") || pic.startsWith("https://")) {
-            pic
-        } else {
-            ""
-        }
+        val safePic = if (pic.startsWith("http://")) pic.replace("http://", "https://") else pic
+        return if (safePic.startsWith("https://")) safePic else ""
     }
 }
 
@@ -49,11 +46,8 @@ data class Artist(
     val description: String = ""
 ) : Parcelable {
     fun getCoverUrl(): String {
-        return if (pic.startsWith("http://") || pic.startsWith("https://")) {
-            pic
-        } else {
-            ""
-        }
+        val safePic = if (pic.startsWith("http://")) pic.replace("http://", "https://") else pic
+        return if (safePic.startsWith("https://")) safePic else ""
     }
 }
 
@@ -72,15 +66,18 @@ data class Song(
     val lrc: String? = null,
     val duration: Long = 0,
     val isCached: Boolean = false,
-    val source: String = "netease"
+    val source: String = "netease",
+    val vid: String? = null, // ponytail: 汽水音乐 video_id
+    val mid: String? = null // ponytail: QQ音乐 songmid，getSongUrl 需要 mid 而非数字 id
 ) : Parcelable {
     fun getCoverUrl(): String {
-        // Return valid HTTP/HTTPS URLs or local file paths (for cached songs)
-        return if (pic.startsWith("http://") || pic.startsWith("https://")) {
-            pic
-        } else if (pic.startsWith("/sdcard/") || pic.startsWith("/storage/") ||
-                   pic.startsWith("/data/")) {
-            pic
+        // ponytail: Android 9+ 禁止明文 HTTP，网易云等 API 返回 http:// 封面统一转 https
+        val safePic = if (pic.startsWith("http://")) pic.replace("http://", "https://") else pic
+        return if (safePic.startsWith("https://")) {
+            safePic
+        } else if (safePic.startsWith("/sdcard/") || safePic.startsWith("/storage/") ||
+                   safePic.startsWith("/data/")) {
+            safePic
         } else {
             ""
         }
@@ -109,7 +106,8 @@ data class SearchResult(
 data class Chart(
     val id: String,
     val name: String,
-    val server: String
+    val server: String,
+    var isPlaylist: Boolean = false
 ) {
     // ponytail: 异步填充——HomeFragmentV3 加载榜单第一首歌封面后写入此处。
     // 默认 null，getCoverUrl() 返回空串走 ic_music_note 占位，与旧行为兼容。
@@ -123,9 +121,9 @@ data class Chart(
 // UnplayableSongsHolder - tracks songs that failed to play
 // ============================================================
 object UnplayableSongsHolder {
-    private val unplayableIds = mutableSetOf<String>()
+    private val unplayableIds = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
     private var prefs: android.content.SharedPreferences? = null
-    private val listeners = mutableListOf<() -> Unit>()
+    private val listeners = java.util.concurrent.CopyOnWriteArrayList<() -> Unit>()
     private const val RETRY_DELAY_MS = 30 * 60 * 1000L // 30 minutes
     private const val TIMESTAMP_SUFFIX = "_ts"  // Shorter suffix to avoid conflicts
 

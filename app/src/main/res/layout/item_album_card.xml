@@ -21,26 +21,18 @@
         android:layout_height="wrap_content"
         android:padding="@dimen/spacing_md">
 
-        <com.google.android.material.card.MaterialCardView
-            android:id="@+id/coverContainer"
+        <com.google.android.material.imageview.ShapeableImageView
+            android:id="@+id/ivCover"
             android:layout_width="@dimen/cover_size_mini"
             android:layout_height="@dimen/cover_size_mini"
-            app:cardCornerRadius="@dimen/radius_md"
-            app:cardElevation="@dimen/elevation_none"
-            app:strokeWidth="0dp"
+            android:background="?attr/colorPrimaryContainer"
+            android:contentDescription="封面"
+            android:scaleType="centerCrop"
+            android:src="@drawable/ic_music_note"
+            app:shapeAppearanceOverlay="@style/ShapeAppearance.MelodyFlow.MediumCorner"
             app:layout_constraintBottom_toBottomOf="parent"
             app:layout_constraintStart_toStartOf="parent"
-            app:layout_constraintTop_toTopOf="parent">
-
-            <ImageView
-                android:id="@+id/ivCover"
-                android:layout_width="match_parent"
-                android:layout_height="match_parent"
-                android:background="?attr/colorPrimaryContainer"
-                android:contentDescription="封面"
-                android:scaleType="centerCrop"
-                android:src="@drawable/ic_music_note" />
-        </com.google.android.material.card.MaterialCardView>
+            app:layout_constraintTop_toTopOf="parent" />
 
         <LinearLayout
             android:layout_width="0dp"
@@ -49,7 +41,7 @@
             android:orientation="vertical"
             app:layout_constraintBottom_toBottomOf="parent"
             app:layout_constraintEnd_toEndOf="parent"
-            app:layout_constraintStart_toEndOf="@id/coverContainer"
+            app:layout_constraintStart_toEndOf="@id/ivCover"
             app:layout_constraintTop_toTopOf="parent">
 
             <com.google.android.material.textview.MaterialTextView

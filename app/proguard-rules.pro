@@ -1,0 +1,60 @@
+# MelodyFlow ProGuard Rules
+
+# ============================================================
+# Gson — keep @SerializedName fields and data classes used as JSON models
+# ============================================================
+-keepattributes *Annotation*, Signature
+-keep class com.melodyflow.app.model.SearchResult { *; }
+-keep class com.melodyflow.app.model.SongUrlResponse { *; }
+-keep class com.melodyflow.app.model.LyricResponse { *; }
+-keep class com.melodyflow.app.model.NeteaseLyricWrapper { *; }
+-keep class com.melodyflow.app.model.NeteaseLyricInner { *; }
+-keepclassmembers class * {
+    @com.google.gson.annotations.SerializedName <fields>;
+}
+
+# ============================================================
+# Retrofit — keep interface methods and response wrappers
+# ============================================================
+-keep,allowobfuscation interface * extends retrofit2.Call
+-keepclassmembers,allowshrinking interface * {
+    @retrofit2.http.* <methods>;
+}
+
+# ============================================================
+# Room — keep Entity classes and DAO methods
+# ============================================================
+-keep class * extends androidx.room.RoomDatabase
+-keep @androidx.room.Entity class *
+-dontwarn androidx.room.paging.**
+
+# ============================================================
+# Parcelable — keep CREATOR and writeToParcel
+# ============================================================
+-keepclassmembers class * implements android.os.Parcelable {
+    public static final ** CREATOR;
+}
+
+# ============================================================
+# Kotlin & Coroutines
+# ============================================================
+-dontwarn kotlinx.coroutines.**
+
+# ============================================================
+# Glide
+# ============================================================
+-dontwarn com.bumptech.glide.**
+-keep public class * implements com.bumptech.glide.module.GlideModule
+
+# ============================================================
+# OkHttp
+# ============================================================
+-dontwarn okhttp3.**
+-dontwarn okio.**
+
+# ============================================================
+# Android components — keep ViewBinding-generated classes
+# ============================================================
+-keepclassmembers class * extends android.app.Service {
+    void onServiceConnected(android.content.ComponentName, android.os.IBinder);
+}

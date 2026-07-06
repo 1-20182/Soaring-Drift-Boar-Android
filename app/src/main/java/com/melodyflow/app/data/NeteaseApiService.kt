@@ -1,0 +1,152 @@
+package com.melodyflow.app.data
+
+import okhttp3.RequestBody
+import okhttp3.ResponseBody
+import retrofit2.http.*
+
+/**
+ * ponytail: 网易云音乐 163api Retrofit 接口。
+ * 全用 ResponseBody 返回——163api JSON 嵌套格式不统一（data.dailyRecommend / data.list / result.songs），
+ * 按需 Gson 解析比维护 20 个 data class 省。
+ * 天花板：无类型安全，解析出错在运行时暴露。升级路径：为高频接口定义 typed response class。
+ */
+interface NeteaseApiService {
+
+    // ===== 登录 =====
+    // ponytail: 改 GET + Query——163api login/cellphone 接受 query params，密码须 MD5
+    @GET("login/cellphone")
+    suspend fun loginByPhone(
+        @Query("phone") phone: String,
+        @Query("password") password: String,
+        @Query("countrycode") countrycode: String = "86",
+        @Query("timestamp") timestamp: Long
+    ): ResponseBody
+
+    // ponytail: 验证码登录——绕过密码登录风控(10004)
+    @GET("login/cellphone")
+    suspend fun loginByPhoneCaptcha(
+        @Query("phone") phone: String,
+        @Query("captcha") captcha: String,
+        @Query("countrycode") countrycode: String = "86",
+        @Query("timestamp") timestamp: Long
+    ): ResponseBody
+
+    @GET("captcha/sent")
+    suspend fun sendCaptcha(
+        @Query("phone") phone: String,
+        @Query("ctcode") ctcode: Int = 86,
+        @Query("timestamp") timestamp: Long
+    ): ResponseBody
+
+    @GET("captcha/verify")
+    suspend fun verifyCaptcha(
+        @Query("phone") phone: String,
+        @Query("ctcode") ctcode: Int = 86,
+        @Query("captcha") captcha: String,
+        @Query("timestamp") timestamp: Long
+    ): ResponseBody
+
+    @GET("login/qr/key")
+    suspend fun getQrKey(@Query("timestamp") timestamp: Long): ResponseBody
+
+    @GET("login/qr/create")
+    suspend fun getQrImage(
+        @Query("key") key: String,
+        @Query("qrimg") qrimg: Boolean = true,
+        @Query("timestamp") timestamp: Long
+    ): ResponseBody
+
+    @GET("login/qr/check")
+    suspend fun checkQrLogin(
+        @Query("key") key: String,
+        @Query("timestamp") timestamp: Long
+    ): ResponseBody
+
+    @GET("register/anonimous")
+    suspend fun loginAnonymous(@Query("timestamp") timestamp: Long): ResponseBody
+
+    @GET("login/status")
+    suspend fun checkLoginStatus(@Query("timestamp") timestamp: Long): ResponseBody
+
+    @GET("logout")
+    suspend fun logout(): ResponseBody
+
+    // ===== 推荐 =====
+    @GET("recommend/songs")
+    suspend fun getRecommendSongs(@Query("timestamp") timestamp: Long): ResponseBody
+
+    @GET("recommend/resource")
+    suspend fun getRecommendPlaylists(@Query("timestamp") timestamp: Long): ResponseBody
+
+    @GET("personalized")
+    suspend fun getPersonalized(@Query("limit") limit: Int = 12): ResponseBody
+
+    // ===== 用户 =====
+    @GET("user/account")
+    suspend fun getUserAccount(): ResponseBody
+
+    @GET("user/playlist")
+    suspend fun getUserPlaylists(
+        @Query("uid") uid: Long,
+        @Query("limit") limit: Int = 30,
+        @Query("timestamp") timestamp: Long
+    ): ResponseBody
+
+    @GET("user/record")
+    suspend fun getUserRecord(
+        @Query("uid") uid: Long,
+        @Query("type") type: Int = 1,
+        @Query("timestamp") timestamp: Long
+    ): ResponseBody
+
+    // ===== 搜索 =====
+    @GET("cloudsearch")
+    suspend fun cloudSearch(
+        @Query("keywords") keywords: String,
+        @Query("type") type: Int = 1,
+        @Query("limit") limit: Int = 30,
+        @Query("offset") offset: Int = 0
+    ): ResponseBody
+
+    // ===== 歌曲 =====
+    @GET("song/url")
+    suspend fun getSongUrl(
+        @Query("id") id: String,
+        @Query("level") level: String = "exhigh"
+    ): ResponseBody
+
+    @GET("song/detail")
+    suspend fun getSongDetail(@Query("ids") ids: String): ResponseBody
+
+    @GET("lyric")
+    suspend fun getLyric(@Query("id") id: String): ResponseBody
+
+    @GET("lyric/new")
+    suspend fun getLyricNew(@Query("id") id: String): ResponseBody
+
+    // ===== 喜欢 =====
+    @GET("like")
+    suspend fun likeSong(
+        @Query("id") id: String,
+        @Query("like") like: Boolean,
+        @Query("timestamp") timestamp: Long
+    ): ResponseBody
+
+    // ===== 歌单 =====
+    @GET("playlist/detail")
+    suspend fun getPlaylistDetail(
+        @Query("id") id: String,
+        @Query("timestamp") timestamp: Long
+    ): ResponseBody
+
+    @GET("playlist/track/all")
+    suspend fun getPlaylistTracks(
+        @Query("id") id: String,
+        @Query("limit") limit: Int = 100,
+        @Query("offset") offset: Int = 0
+    ): ResponseBody
+
+    companion object {
+        const val BASE_URL = "https://163api.qijieya.cn/"
+    }
+}

@@ -48,21 +48,16 @@ class SearchViewModel(application: Application) : AndroidViewModel(application) 
 
         viewModelScope.launch {
             try {
-                // V20: 三路并行搜索（歌曲/歌手/专辑），总延迟 ≈ max 而非 sum
-                val songsDeferred = async { repository.search(query) }
-                val artistsDeferred = async { runCatching { repository.searchArtist(query) } }
-                val albumsDeferred = async { runCatching { repository.searchAlbum(query) } }
-                val songs = songsDeferred.await().let { result ->
-                    if (result is ApiResult.Success) result.data else emptyList()
-                }
-                val artists = artistsDeferred.await()
-                    .getOrNull()
-                    ?.let { if (it is ApiResult.Success) it.data else emptyList() }
-                    ?: emptyList()
-                val albums = albumsDeferred.await()
-                    .getOrNull()
-                    ?.let { if (it is ApiResult.Success) it.data else emptyList() }
-                    ?: emptyList()
+                // ponytail: 并行搜索网易云+QQ音乐，合并结果确保总能有内容
+                val neteaseDeferred = async { repository.search(query, com.melodyflow.app.model.MusicSource.NETEASE) }
+                val qqDeferred = async { repository.search(query, com.melodyflow.app.model.MusicSource.QQ) }
+                val neteaseSongs = (neteaseDeferred.await() as? ApiResult.Success)?.data ?: emptyList()
+                val qqSongs = (qqDeferred.await() as? ApiResult.Success)?.data ?: emptyList()
+                val songs = neteaseSongs + qqSongs
+                val artists = songs.groupBy { it.artist.lowercase() }
+                    .mapNotNull { (_, group) -> group.firstOrNull { it.artist.isNotBlank() } }
+                val albums = songs.groupBy { it.album.lowercase() }
+                    .mapNotNull { (_, group) -> group.firstOrNull { it.album.isNotBlank() } }
                 _state.update {
                     it.copy(
                         results = songs,
@@ -72,7 +67,7 @@ class SearchViewModel(application: Application) : AndroidViewModel(application) 
                         error = null
                     )
                 }
-                Logger.d(TAG, "search '$query' -> songs=${songs.size} artists=${artists.size} albums=${albums.size}")
+                Logger.d(TAG, "search '$query' -> songs=${songs.size} (netease=${neteaseSongs.size}, qq=${qqSongs.size})")
             } catch (e: Exception) {
                 _state.update { it.copy(error = e.message, isLoading = false) }
                 Logger.e(TAG, "search failed: ${e.message}", e)

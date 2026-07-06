@@ -256,9 +256,10 @@ class CacheManager private constructor(context: Context) {
             try {
                 val request = Request.Builder().url(url).build()
                 val response = client.newCall(request).execute()
-                if (!response.isSuccessful || response.body == null) return@withContext null
+                if (!response.isSuccessful) return@withContext null
+                val body = response.body ?: return@withContext null
 
-                val bytes = response.body!!.bytes()
+                val bytes = body.bytes()
 
                 // First decode with inJustDecodeBounds=true to read dimensions
                 val options = BitmapFactory.Options().apply { inJustDecodeBounds = true }
@@ -273,7 +274,7 @@ class CacheManager private constructor(context: Context) {
                 bitmap?.let { bitmapLruCache.put(cacheKey, it) }
                 bitmap
             } catch (e: Exception) {
-                e.printStackTrace()
+                android.util.Log.e("CacheManager", "load sampled bitmap failed", e)
                 null
             }
         }
@@ -290,14 +291,15 @@ class CacheManager private constructor(context: Context) {
             try {
                 val request = Request.Builder().url(url).build()
                 val response = client.newCall(request).execute()
-                if (!response.isSuccessful || response.body == null) return@withContext null
+                if (!response.isSuccessful) return@withContext null
+                val body = response.body ?: return@withContext null
 
-                val bytes = response.body!!.bytes()
+                val bytes = body.bytes()
                 val bitmap = BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
                 bitmap?.let { bitmapLruCache.put(cacheKey, it) }
                 bitmap
             } catch (e: Exception) {
-                e.printStackTrace()
+                android.util.Log.e("CacheManager", "load bitmap failed", e)
                 null
             }
         }
@@ -367,7 +369,7 @@ class CacheManager private constructor(context: Context) {
                     android.util.Log.i("CacheManager", "Song ${song.id} has no URL, trying to resolve via API")
                     try {
                         val repository = MusicRepository.getInstance(appContext)
-                        url = repository.getSongUrl(song.id)
+                        url = repository.getSongUrl(song.id, mid = song.mid)
                         if (url.isNullOrBlank()) {
                             android.util.Log.w("CacheManager", "Could not resolve URL for song ${song.id}, skipping")
                             return@withContext false
@@ -426,7 +428,7 @@ class CacheManager private constructor(context: Context) {
                 if (contentType.contains("application/json") || contentType.contains("text/")) {
                     android.util.Log.e("CacheManager", "Received JSON/text instead of audio data")
                     // Try to parse the URL from the response
-                    val bodyText = response.body!!.string()
+                    val bodyText = response.body?.string() ?: ""
                     android.util.Log.i("CacheManager", "Response body: ${bodyText.take(200)}")
                     return@withContext false
                 }
@@ -446,7 +448,7 @@ class CacheManager private constructor(context: Context) {
     ): Boolean {
         return withContext(Dispatchers.IO) {
             try {
-                val body = response.body!!
+                val body = response.body ?: return@withContext false
                 val contentLength = body.contentLength()
                 android.util.Log.i("CacheManager", "Content length: $contentLength bytes")
                 
@@ -561,14 +563,14 @@ class CacheManager private constructor(context: Context) {
 
                 val outputFile = File(picCacheDir, "${songId}.jpg")
                 val outputStream = FileOutputStream(outputFile)
-                response.body!!.byteStream().use { input ->
+                response.body?.byteStream()?.use { input ->
                     outputStream.use { output ->
                         input.copyTo(output)
                     }
                 }
                 outputFile.absolutePath
             } catch (e: Exception) {
-                e.printStackTrace()
+                android.util.Log.e("CacheManager", "cache picture failed", e)
                 ""
             }
         }
@@ -585,14 +587,14 @@ class CacheManager private constructor(context: Context) {
 
                 val outputFile = File(lrcCacheDir, "${songId}.lrc")
                 val outputStream = FileOutputStream(outputFile)
-                response.body!!.byteStream().use { input ->
+                response.body?.byteStream()?.use { input ->
                     outputStream.use { output ->
                         input.copyTo(output)
                     }
                 }
                 outputFile.absolutePath
             } catch (e: Exception) {
-                e.printStackTrace()
+                android.util.Log.e("CacheManager", "cache lyrics failed", e)
                 ""
             }
         }
@@ -660,7 +662,7 @@ class CacheManager private constructor(context: Context) {
                 }
                 cacheDao.clearAll()
             } catch (e: Exception) {
-                e.printStackTrace()
+                android.util.Log.e("CacheManager", "clear all cache failed", e)
             }
         }
     }
@@ -710,7 +712,7 @@ class CacheManager private constructor(context: Context) {
                     }.awaitAll()
                 }
             } catch (e: Exception) {
-                e.printStackTrace()
+                android.util.Log.e("CacheManager", "parallel cleanup failed", e)
             }
         }
     }
@@ -888,7 +890,7 @@ class CacheManager private constructor(context: Context) {
                 
                 restoredCount
             } catch (e: Exception) {
-                e.printStackTrace()
+                android.util.Log.e("CacheManager", "restore cached files from disk failed", e)
                 0
             }
         }
@@ -966,7 +968,7 @@ class CacheManager private constructor(context: Context) {
                             android.util.Log.w("CacheManager", "Could not fetch details for song: ${cache.songId}")
                         }
                     } catch (e: Exception) {
-                        e.printStackTrace()
+                        android.util.Log.e("CacheManager", "complete cache info failed for ${cache.songId}", e)
                     }
                     
                     // Small delay to avoid overwhelming the API
@@ -975,7 +977,7 @@ class CacheManager private constructor(context: Context) {
                 
                 completedCount
             } catch (e: Exception) {
-                e.printStackTrace()
+                android.util.Log.e("CacheManager", "complete missing cache info failed", e)
                 0
             }
         }
@@ -1021,7 +1023,7 @@ class CacheManager private constructor(context: Context) {
                 android.util.Log.i("CacheManager", "Backup saved to: ${backupFile.absolutePath}")
                 backupFile.absolutePath
             } catch (e: Exception) {
-                e.printStackTrace()
+                android.util.Log.e("CacheManager", "backup cache metadata failed", e)
                 null
             }
         }
@@ -1111,7 +1113,7 @@ class CacheManager private constructor(context: Context) {
                 
                 restoredCount
             } catch (e: Exception) {
-                e.printStackTrace()
+                android.util.Log.e("CacheManager", "restore from backup failed", e)
                 0
             }
         }
@@ -1137,7 +1139,7 @@ class CacheManager private constructor(context: Context) {
                 
                 totalRestored
             } catch (e: Exception) {
-                e.printStackTrace()
+                android.util.Log.e("CacheManager", "scan and restore backups failed", e)
                 0
             }
         }
@@ -1153,7 +1155,7 @@ class CacheManager private constructor(context: Context) {
                 it.name.startsWith("melodyflow_cache_backup_") && it.name.endsWith(".json")
             }?.sortedByDescending { it.lastModified() }?.map { it.absolutePath } ?: emptyList()
         } catch (e: Exception) {
-            e.printStackTrace()
+            android.util.Log.e("CacheManager", "get available backups failed", e)
             emptyList()
         }
     }

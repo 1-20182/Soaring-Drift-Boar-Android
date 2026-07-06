@@ -19,15 +19,14 @@
         android:padding="@dimen/spacing_md">
 
         <!-- Chart icon/cover -->
-        <ImageView
+        <com.google.android.material.imageview.ShapeableImageView
             android:id="@+id/ivIcon"
             android:layout_width="@dimen/cover_size_small"
             android:layout_height="@dimen/cover_size_small"
-            android:background="@drawable/bg_gradient_primary"
             android:contentDescription="排行榜封面"
-            android:padding="@dimen/spacing_md"
             android:scaleType="centerCrop"
             android:src="@drawable/ic_music_note"
+            app:shapeAppearanceOverlay="@style/ShapeAppearance.MelodyFlow.MediumCorner"
             app:layout_constraintBottom_toBottomOf="parent"
             app:layout_constraintStart_toStartOf="parent"
             app:layout_constraintTop_toTopOf="parent" />

@@ -10,9 +10,7 @@ import androidx.recyclerview.widget.DiffUtil
 import androidx.recyclerview.widget.ListAdapter
 import androidx.recyclerview.widget.RecyclerView
 import com.bumptech.glide.Glide
-import com.bumptech.glide.load.MultiTransformation
 import com.bumptech.glide.load.resource.bitmap.CenterCrop
-import com.bumptech.glide.load.resource.bitmap.RoundedCorners
 import com.melodyflow.app.R
 import com.melodyflow.app.model.Chart
 
@@ -42,12 +40,7 @@ class ChartAdapter(
                     .load(coverUrl)
                     .placeholder(R.drawable.ic_music_note)
                     .error(R.drawable.ic_music_note)
-                    .transform(
-                        MultiTransformation(
-                            CenterCrop(),
-                            RoundedCorners(16)
-                        )
-                    )
+                    .centerCrop()
                     .into(ivIcon)
             } else {
                 ivIcon.setImageResource(R.drawable.ic_music_note)

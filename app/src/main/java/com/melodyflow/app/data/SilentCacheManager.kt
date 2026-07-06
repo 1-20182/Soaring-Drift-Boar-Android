@@ -45,7 +45,7 @@ object SilentCacheManager {
 
             // 获取歌曲 URL
             val pairResult = withContext(Dispatchers.IO) {
-                musicRepository.getSongUrlWithFallback(song.id)
+                musicRepository.getSongUrlWithFallback(song.id, song.mid)
             }
             val url = pairResult.first
             val source = pairResult.second
@@ -121,7 +121,7 @@ object SilentCacheManager {
 
                 // 获取歌曲 URL
                 val pairResult = withContext(Dispatchers.IO) {
-                    musicRepository.getSongUrlWithFallback(song.id)
+                    musicRepository.getSongUrlWithFallback(song.id, song.mid)
                 }
                 val url = pairResult.first
                 val source = pairResult.second
@@ -165,7 +165,7 @@ object SilentCacheManager {
             Snackbar.make(rootView, message, duration).show()
         } catch (e: Exception) {
             // Snackbar 可能因为视图不可用而失败
-            e.printStackTrace()
+            android.util.Log.e("SilentCacheManager", "show snackbar failed", e)
         }
     }
 }

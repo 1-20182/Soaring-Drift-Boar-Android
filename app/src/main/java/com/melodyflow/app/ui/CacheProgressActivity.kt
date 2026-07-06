@@ -199,7 +199,7 @@ class CacheProgressViewModel : ViewModel() {
                 android.util.Log.i("CacheProgress", "Attempting to get URL for song: ${song.name} (ID: ${song.id})")
 
                 try {
-                    val pairResult = musicRepository.getSongUrlWithFallback(song.id)
+                    val pairResult = musicRepository.getSongUrlWithFallback(song.id, song.mid)
                     url = pairResult.first
                     source = pairResult.second
                     android.util.Log.i("CacheProgress", "Got URL: $url from source: ${source?.server}")

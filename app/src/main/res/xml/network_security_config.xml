@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<network-security-config>
+    <!-- 默认禁止明文 HTTP -->
+    <base-config cleartextTrafficPermitted="false">
+        <trust-anchors>
+            <certificates src="system" />
+        </trust-anchors>
+    </base-config>
+
+    <!-- 仅对以下域名允许明文（如有 HTTP CDN 需求） -->
+    <domain-config cleartextTrafficPermitted="true">
+        <domain includeSubdomains="true">douyincdn.com</domain>
+        <domain includeSubdomains="true">douyinpic.com</domain>
+    </domain-config>
+</network-security-config>

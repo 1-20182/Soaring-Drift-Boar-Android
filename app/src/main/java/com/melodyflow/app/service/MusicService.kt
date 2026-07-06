@@ -1,5 +1,6 @@
 package com.melodyflow.app.service
 
+import android.app.AlarmManager
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -50,6 +51,7 @@ class MusicService : MediaBrowserServiceCompat() {
         const val ACTION_SONG_CHANGED = "action_song_changed"
         const val ACTION_SET_SLEEP_TIMER = "action_set_sleep_timer"
         const val ACTION_CANCEL_SLEEP_TIMER = "action_cancel_sleep_timer"
+        const val ACTION_SLEEP_TIMER_FIRED = "action_sleep_timer_fired"
         const val EXTRA_TIMER_MINUTES = "timer_minutes"
         const val EXTRA_TIMER_MODE = "timer_mode"
         const val EXTRA_TIMER_SONGS = "timer_songs"
@@ -181,8 +183,6 @@ class MusicService : MediaBrowserServiceCompat() {
     private val prefetchedUrls = ConcurrentHashMap<String, List<String>>()
 
     // Sleep timer
-    private var sleepTimerHandler: Handler? = null
-    private var sleepTimerRunnable: Runnable? = null
     private var sleepTimerEndTime: Long = 0
     private var isSleepTimerActive = false
     private var sleepTimerMode: SleepTimerMode = SleepTimerMode.OFF
@@ -229,7 +229,19 @@ class MusicService : MediaBrowserServiceCompat() {
                 if (cachedPath != null && java.io.File(cachedPath).exists()) return@launch
                 val nextUrl = nextSong.url
                 if (nextUrl != null && !nextUrl.startsWith("http") && java.io.File(nextUrl).exists()) return@launch
-                val urls = musicRepository.getSongUrlCandidatesWithFallback(nextSong.id)
+                // ponytail: Qishui 歌曲走 vid→douyin 预加载，vid 失败走 Meting fallback
+                val urls = if (nextSong.source == com.melodyflow.app.model.MusicSource.QISHUI.name.lowercase()) {
+                    val vidUrl = if (!nextSong.vid.isNullOrBlank()) musicRepository.getQishuiSongUrl(nextSong.vid!!) else null
+                    if (!vidUrl.isNullOrBlank()) {
+                        listOf(vidUrl)
+                    } else {
+                        val query = "${nextSong.name} ${nextSong.artist}".trim()
+                        val fallbackUrl = if (query.isNotBlank()) musicRepository.getQishuiFallbackUrl(query, nextSong.artist) else null
+                        if (!fallbackUrl.isNullOrBlank()) listOf(fallbackUrl) else emptyList()
+                    }
+                } else {
+                    musicRepository.getSongUrlCandidatesWithFallback(nextSong.id, nextSong.mid)
+                }
                 if (urls.isNotEmpty() && urls.any { it.isNotBlank() }) {
                     prefetchedUrls[nextSong.id] = urls
                     android.util.Log.d("MusicService", "Preloaded ${urls.size} URLs for next song ${nextSong.id}")
@@ -359,6 +371,13 @@ class MusicService : MediaBrowserServiceCompat() {
                 }
             }
             ACTION_CANCEL_SLEEP_TIMER -> cancelSleepTimer()
+            ACTION_SLEEP_TIMER_FIRED -> {
+                android.util.Log.d("MusicService", "sleep timer alarm fired!")
+                if (isSleepTimerActive && sleepTimerMode == SleepTimerMode.FIXED_TIME) {
+                    pause()
+                    cancelSleepTimer()
+                }
+            }
         }
         return START_STICKY
     }
@@ -440,12 +459,7 @@ class MusicService : MediaBrowserServiceCompat() {
         mediaPlayer = null
         isPlayerPrepared = false
 
-        // Skip songs that failed recently and haven't passed retry window
-        if (failedSongIds.contains(song.id) && !shouldRetrySong(song.id)) {
-            android.util.Log.i("MusicService", "Skipping failed song $song.id, retry window not passed")
-            playNext()
-            return
-        }
+        // ponytail: 不自动跳过失败歌曲——已移除 onError 自动 playNext，用户手动切歌时 resetSkipGuard 清除失败记录
 
         if (songFailCount >= playlist.size) {
             resetPlayback()
@@ -465,6 +479,11 @@ class MusicService : MediaBrowserServiceCompat() {
 
         startForeground(NOTIFICATION_ID, buildBasicNotification(song))
 
+        // ponytail: 歌曲有明确来源时不跨源重试——网易云 ID 在 QQ 源必然找不到
+        val hasExplicitSource = song.source.let { src ->
+            com.melodyflow.app.model.MusicSource.entries.any { it.server == src || it.name.lowercase() == src }
+        } && forceSource == null
+
         playJob = serviceScope.launch {
             try {
                 // First check if song is already cached
@@ -482,25 +501,58 @@ class MusicService : MediaBrowserServiceCompat() {
                     return@launch
                 }
 
+                // ponytail: 汽水音乐走 vid→douyin 解析路径；vid 失败时用歌名+歌手搜 Meting fallback
+                if (song.source == com.melodyflow.app.model.MusicSource.QISHUI.name.lowercase()) {
+                    if (!song.vid.isNullOrBlank()) {
+                        android.util.Log.i("MusicService", "Resolving Qishui vid=${song.vid} for ${song.id}")
+                        val qishuiUrl = musicRepository.getQishuiSongUrl(song.vid!!)
+                        if (!qishuiUrl.isNullOrBlank()) {
+                            startPlayback(song, qishuiUrl, false)
+                            return@launch
+                        }
+                    }
+                    // vid 解析失败或为空，用歌名+歌手在 Meting 搜索同名歌曲
+                    android.util.Log.i("MusicService", "Qishui vid failed for ${song.id}, searching Meting by name: ${song.name} ${song.artist}")
+                    val query = "${song.name} ${song.artist}".trim()
+                    if (query.isNotBlank()) {
+                        val metingUrl = musicRepository.getQishuiFallbackUrl(query, song.artist)
+                        if (!metingUrl.isNullOrBlank()) {
+                            android.util.Log.i("MusicService", "Found Meting fallback URL for ${song.id}")
+                            startPlayback(song, metingUrl, false)
+                            return@launch
+                        }
+                    }
+                    android.util.Log.w("MusicService", "All Qishui playback methods failed for ${song.id}")
+                    markSongFailed(song.id)
+                    notifyError("无法获取汽水音乐播放链接")
+                    return@launch
+                }
+
                 // Get song URLs - try specific source or fallback to all sources
-                android.util.Log.i("MusicService", "Fetching song URLs for ${song.id}...")
+                // ponytail: 根据歌曲 source 字段直接选源，避免网易云源超时后再回退 QQ 源（7分钟延迟）
+                val songSource = song.source.let { src ->
+                    com.melodyflow.app.model.MusicSource.entries.find { it.server == src || it.name.lowercase() == src }
+                }
+                android.util.Log.i("MusicService", "Fetching song URLs for ${song.id}, source=${song.source}, songSource=$songSource, hasExplicitSource=$hasExplicitSource")
                 val urls = if (forceSource != null) {
-                    // Try specific source only
-                    musicRepository.getSongUrlFromSource(song.id, forceSource)
+                    musicRepository.getSongUrlFromSource(song.id, forceSource, song.mid)
+                } else if (songSource != null) {
+                    // 歌曲有明确来源，直接用该源（避免跨源超时）
+                    prefetchedUrls.remove(song.id)
+                        ?: musicRepository.getSongUrlFromSource(song.id, songSource, song.mid)
                 } else {
                     // 优先消费预加载缓存的 URL（命中则免网络请求，实现秒播），未命中则回退全量获取
                     prefetchedUrls.remove(song.id)
-                        ?: musicRepository.getSongUrlCandidatesWithFallback(song.id)
+                        ?: musicRepository.getSongUrlCandidatesWithFallback(song.id, song.mid)
                 }
                 android.util.Log.i("MusicService", "Got ${urls.size} URLs for ${song.id}: $urls")
 
                 if (urls.isEmpty() || urls.all { it.isBlank() }) {
-                    // If we haven't tried other sources yet, try switching
-                    if (forceSource == null) {
+                    // ponytail: 歌曲有明确来源时不再跨源重试——网易云 ID 在 QQ 源必然找不到
+                    if (!hasExplicitSource && forceSource == null) {
                         val currentSource = com.melodyflow.app.model.MusicSourceManager.getCurrentSource()
                         val otherSource = com.melodyflow.app.model.MusicSourceManager.getOtherSource(currentSource)
-                        android.util.Log.i("MusicService", "Trying other source: ${otherSource.server}")
-                        // Retry with other source
+                        android.util.Log.i("MusicService", "No source specified, trying other source: ${otherSource.server}")
                         playCurrentWithSource(otherSource)
                         return@launch
                     }
@@ -508,19 +560,17 @@ class MusicService : MediaBrowserServiceCompat() {
                     android.util.Log.w("MusicService", "No URLs available for ${song.id}")
                     markSongFailed(song.id)
                     notifyError("无法获取歌曲链接")
-                    // Don't call playNext() to avoid infinite loop
                     return@launch
                 }
 
-                // Try to stream directly from each URL until one succeeds (fast path)
                 var selectedUrl = urls.firstOrNull() ?: ""
                 
                 if (selectedUrl.isBlank()) {
-                    // If we haven't tried other sources yet, try switching
-                    if (forceSource == null) {
+                    // ponytail: 同上，有明确来源时不跨源
+                    if (!hasExplicitSource && forceSource == null) {
                         val currentSource = com.melodyflow.app.model.MusicSourceManager.getCurrentSource()
                         val otherSource = com.melodyflow.app.model.MusicSourceManager.getOtherSource(currentSource)
-                        android.util.Log.i("MusicService", "Trying other source: ${otherSource.server}")
+                        android.util.Log.i("MusicService", "Blank URL, trying other source: ${otherSource.server}")
                         playCurrentWithSource(otherSource)
                         return@launch
                     }
@@ -528,7 +578,6 @@ class MusicService : MediaBrowserServiceCompat() {
                     android.util.Log.e("MusicService", "No valid URL for ${song.id}")
                     markSongFailed(song.id)
                     notifyError("无法播放: 没有可用链接")
-                    // Don't call playNext() to avoid infinite loop
                     return@launch
                 }
 
@@ -539,12 +588,11 @@ class MusicService : MediaBrowserServiceCompat() {
                 android.util.Log.i("MusicService", "Playback cancelled (version change)")
             } catch (e: Exception) {
                 android.util.Log.e("MusicService", "playCurrent exception for ${song.id}", e)
-                // Try other source on exception
-                if (forceSource == null) {
+                // ponytail: 有明确来源时不跨源重试，避免网易云歌曲去 QQ 源白跑
+                if (!hasExplicitSource && forceSource == null) {
                     val currentSource = com.melodyflow.app.model.MusicSourceManager.getCurrentSource()
                     val otherSource = com.melodyflow.app.model.MusicSourceManager.getOtherSource(currentSource)
                     android.util.Log.i("MusicService", "Exception occurred, trying other source: ${otherSource.server}")
-                    markSongFailed(song.id)
                     playCurrentWithSource(otherSource)
                 } else {
                     markSongFailed(song.id)
@@ -693,29 +741,8 @@ class MusicService : MediaBrowserServiceCompat() {
                                     android.util.Log.d("MusicService", "Skipping cache for non-favorite song: ${song.name}")
                                 }
                             } catch (e: Exception) {
-                                e.printStackTrace()
+                                android.util.Log.e("MusicService", "auto-cache favorite song failed", e)
                             }
-                        }
-                    }
-
-                    // 后台提取音频特征（用于 SIMILAR 模式听感相似度），仅本地缓存歌曲
-                    if (isCached) {
-                        try {
-                            val featData = androidx.work.workDataOf(
-                                com.melodyflow.app.recommendation.AudioFeatureExtractionWorker.KEY_SONG_ID to song.id,
-                                com.melodyflow.app.recommendation.AudioFeatureExtractionWorker.KEY_PATH to path,
-                                com.melodyflow.app.recommendation.AudioFeatureExtractionWorker.KEY_IS_CACHED to true
-                            )
-                            val featRequest = androidx.work.OneTimeWorkRequestBuilder<com.melodyflow.app.recommendation.AudioFeatureExtractionWorker>()
-                                .setInputData(featData)
-                                .build()
-                            androidx.work.WorkManager.getInstance(this@MusicService).enqueueUniqueWork(
-                                com.melodyflow.app.recommendation.AudioFeatureExtractionWorker.UNIQUE_PREFIX + song.id,
-                                androidx.work.ExistingWorkPolicy.KEEP,
-                                featRequest
-                            )
-                        } catch (e: Exception) {
-                            android.util.Log.w("MusicService", "enqueue audio feature worker failed: ${e.message}")
                         }
                     }
                 }
@@ -757,8 +784,7 @@ class MusicService : MediaBrowserServiceCompat() {
                     isPlayerPrepared = false
                     notifyError("播放错误 (what=$what, extra=$extra)")
                     markSongFailed(song.id)
-                    // Try to play next song after error
-                    handler.postDelayed({ playNext() }, 500)
+                    // ponytail: 不自动跳下一首，避免无限跳歌循环；用户手动点击下一首
                     true
                 }
                 setAudioAttributes(
@@ -915,18 +941,26 @@ class MusicService : MediaBrowserServiceCompat() {
         cancelSleepTimer()
 
         sleepTimerMode = SleepTimerMode.FIXED_TIME
-        sleepTimerHandler = Handler(Looper.getMainLooper())
         sleepTimerEndTime = System.currentTimeMillis() + (minutes * 60 * 1000L)
         isSleepTimerActive = true
 
-        sleepTimerRunnable = Runnable {
-            android.util.Log.d("MusicService", "sleepTimerRunnable: timer triggered!")
-            pause()
-            cancelSleepTimer()
+        // ponytail: AlarmManager 替代 Handler.postDelayed，Doze 模式下也能准时触发
+        val alarmManager = getSystemService(Context.ALARM_SERVICE) as AlarmManager
+        val intent = Intent(this, MusicService::class.java).apply {
+            action = ACTION_SLEEP_TIMER_FIRED
         }
-
-        sleepTimerHandler?.postDelayed(sleepTimerRunnable!!, minutes * 60 * 1000L)
-        android.util.Log.d("MusicService", "setSleepTimer: timer scheduled for $minutes minutes")
+        val pendingIntent = PendingIntent.getService(
+            this, 0, intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+            alarmManager.setExactAndAllowWhileIdle(
+                AlarmManager.RTC_WAKEUP, sleepTimerEndTime, pendingIntent
+            )
+        } else {
+            alarmManager.setExact(AlarmManager.RTC_WAKEUP, sleepTimerEndTime, pendingIntent)
+        }
+        android.util.Log.d("MusicService", "setSleepTimer: alarm scheduled via AlarmManager for $minutes minutes")
     }
 
     fun setSleepTimerEndOfSong() {
@@ -947,9 +981,16 @@ class MusicService : MediaBrowserServiceCompat() {
 
     fun cancelSleepTimer() {
         android.util.Log.d("MusicService", "cancelSleepTimer")
-        sleepTimerRunnable?.let { sleepTimerHandler?.removeCallbacks(it) }
-        sleepTimerHandler = null
-        sleepTimerRunnable = null
+        // ponytail: 用和 set 相同的 flag 构造 PendingIntent 以确保能 cancel
+        val alarmManager = getSystemService(Context.ALARM_SERVICE) as? AlarmManager
+        val intent = Intent(this, MusicService::class.java).apply {
+            action = ACTION_SLEEP_TIMER_FIRED
+        }
+        val pendingIntent = PendingIntent.getService(
+            this, 0, intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        alarmManager?.cancel(pendingIntent)
         isSleepTimerActive = false
         sleepTimerEndTime = 0
         sleepTimerMode = SleepTimerMode.OFF

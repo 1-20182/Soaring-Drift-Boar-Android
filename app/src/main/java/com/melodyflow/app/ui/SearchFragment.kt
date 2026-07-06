@@ -103,19 +103,22 @@ class SearchFragment : Fragment() {
             }
         }
 
-        searchEditText.setOnKeyListener { _, _, event ->
-            if (event.action == android.view.KeyEvent.ACTION_DOWN) {
+        // ponytail: setOnKeyListener 只响应硬件键盘，软键盘不触发——改用 TextWatcher
+        searchEditText.addTextChangedListener(object : android.text.TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
+            override fun afterTextChanged(s: android.text.Editable?) {
                 searchDebounceJob?.cancel()
+                val query = s?.toString()?.trim() ?: ""
+                if (query.isEmpty()) return
                 searchDebounceJob = lifecycleScope.launch {
                     delay(SEARCH_DEBOUNCE_MS)
-                    val query = searchEditText.text.toString().trim()
-                    if (query.isNotEmpty()) {
+                    if (searchEditText.text?.toString()?.trim() == query) {
                         performSearchInternal(query)
                     }
                 }
             }
-            false
-        }
+        })
     }
 
     private fun setupHistory() {
@@ -217,7 +220,7 @@ class SearchFragment : Fragment() {
             progressBar.visibility = View.VISIBLE
             tvState.text = getString(R.string.loading)
         } else {
-            val total = state.results.size + state.artistResults.size
+            val total = state.results.size + state.artistResults.size + state.albumResults.size
             if (total == 0) {
                 tabLayout.visibility = View.GONE
                 viewPager.visibility = View.GONE
@@ -274,15 +277,10 @@ class SearchFragment : Fragment() {
 
     fun playSong(song: Song, position: Int, playlist: List<Song>) {
         repository.setPendingPlaylist(playlist)
-        val serviceIntent = Intent(requireContext(), MusicService::class.java).apply {
-            action = MusicService.ACTION_PLAY_SONG
-            putExtra("song", song)
-            putExtra("position", position)
-        }
-        requireContext().startService(serviceIntent)
         startActivity(Intent(requireContext(), PlayerActivity::class.java).apply {
             putExtra("song", song)
             putExtra("clickIndex", position)
+            addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP)
         })
     }
 

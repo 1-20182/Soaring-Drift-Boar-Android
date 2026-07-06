@@ -19,8 +19,7 @@ data class BackupData(
     val history: List<HistoryBackup> = emptyList(),
     val calendarEvents: List<CalendarEventBackup> = emptyList(),
     val eventSongs: List<EventSongBackup> = emptyList(),
-    val diaries: List<DiaryBackup> = emptyList(),
-    val aiConfig: AiConfigBackup? = null
+    val diaries: List<DiaryBackup> = emptyList()
 )
 
 data class FavoriteBackup(
@@ -40,7 +39,9 @@ data class HistoryBackup(
     val album: String,
     val pic: String,
     val playCount: Int = 1,
-    val lastPlayedAt: Long = 0
+    val lastPlayedAt: Long = 0,
+    val source: String = "netease",
+    val mid: String? = null
 )
 
 data class CalendarEventBackup(
@@ -74,14 +75,6 @@ data class DiaryBackup(
     val songId: String? = null,
     val moodBefore: String? = null,
     val moodAfter: String? = null
-)
-
-data class AiConfigBackup(
-    val provider: String,
-    val model: String,
-    val apiKey: String,
-    val apiUrl: String,
-    val isEnabled: Boolean = true
 )
 
 class BackupManager private constructor(context: Context) {
@@ -147,7 +140,6 @@ class BackupManager private constructor(context: Context) {
         val calendarEventDao = db.calendarEventDao()
         val eventSongDao = db.eventSongDao()
         val musicDiaryDao = db.musicDiaryDao()
-        val aiConfigDao = db.aiConfigDao()
 
         // Favorites
         val favorites = favoriteDao.getAllOnce().map { entity ->
@@ -171,7 +163,9 @@ class BackupManager private constructor(context: Context) {
                 album = entity.album,
                 pic = entity.pic,
                 playCount = entity.playCount,
-                lastPlayedAt = entity.lastPlayedAt
+                lastPlayedAt = entity.lastPlayedAt,
+                source = entity.source,
+                mid = entity.mid
             )
         }
 
@@ -223,26 +217,12 @@ class BackupManager private constructor(context: Context) {
             }
         } catch (e: Exception) { emptyList() }
 
-        // AI Config
-        val aiConfig = try {
-            aiConfigDao.getConfig()?.let { entity ->
-                AiConfigBackup(
-                    provider = entity.provider,
-                    model = entity.model,
-                    apiKey = entity.apiKey,
-                    apiUrl = entity.apiUrl,
-                    isEnabled = entity.isEnabled
-                )
-            }
-        } catch (e: Exception) { null }
-
         return BackupData(
             favorites = favorites,
             history = history,
             calendarEvents = calendarEvents,
             eventSongs = eventSongs,
-            diaries = diaries,
-            aiConfig = aiConfig
+            diaries = diaries
         )
     }
 
@@ -255,7 +235,6 @@ class BackupManager private constructor(context: Context) {
         val historyCount: Int,
         val calendarEventCount: Int,
         val diaryCount: Int,
-        val hasAiConfig: Boolean,
         val exportDate: Long
     )
 
@@ -268,7 +247,6 @@ class BackupManager private constructor(context: Context) {
                 historyCount = data.history.size,
                 calendarEventCount = data.calendarEvents.size,
                 diaryCount = data.diaries.size,
-                hasAiConfig = data.aiConfig != null,
                 exportDate = data.exportDate
             )
         } catch (e: Exception) {
@@ -280,8 +258,7 @@ class BackupManager private constructor(context: Context) {
         val importFavorites: Boolean = true,
         val importHistory: Boolean = true,
         val importCalendar: Boolean = true,
-        val importDiaries: Boolean = true,
-        val importAiConfig: Boolean = true
+        val importDiaries: Boolean = true
     )
 
     suspend fun importBackup(file: File, options: ImportOptions): Boolean = withContext(Dispatchers.IO) {
@@ -294,7 +271,6 @@ class BackupManager private constructor(context: Context) {
             val calendarEventDao = db.calendarEventDao()
             val eventSongDao = db.eventSongDao()
             val musicDiaryDao = db.musicDiaryDao()
-            val aiConfigDao = db.aiConfigDao()
 
             // Import favorites (merge - add if not exist)
             if (options.importFavorites) {
@@ -327,7 +303,9 @@ class BackupManager private constructor(context: Context) {
                             pic = hist.pic,
                             playedAt = hist.lastPlayedAt,
                             playCount = hist.playCount,
-                            lastPlayedAt = hist.lastPlayedAt
+                            lastPlayedAt = hist.lastPlayedAt,
+                            source = hist.source,
+                            mid = hist.mid
                         ))
                     } else {
                         // Merge: update playCount if backup has more plays
@@ -381,20 +359,6 @@ class BackupManager private constructor(context: Context) {
                         ))
                     }
                 } catch (e: Exception) { /* Diary table may not exist */ }
-            }
-
-            // Import AI config
-            if (options.importAiConfig && data.aiConfig != null) {
-                try {
-                    val config = data.aiConfig
-                    aiConfigDao.saveConfig(AIConfigEntity(
-                        provider = config.provider,
-                        model = config.model,
-                        apiKey = config.apiKey,
-                        apiUrl = config.apiUrl,
-                        isEnabled = config.isEnabled
-                    ))
-                } catch (e: Exception) { /* AI config table may not exist */ }
             }
 
             true

@@ -154,9 +154,28 @@ class SettingsActivity : AppCompatActivity() {
             applyGradientPreset(checkedId)
         }
 
-        // AI Settings button
-        findViewById<com.google.android.material.button.MaterialButton>(R.id.btnAISettings)?.setOnClickListener {
-            startActivity(Intent(this, AISettingsActivity::class.java))
+        val mainPrefs = getSharedPreferences("MelodyFlow", MODE_PRIVATE)
+
+        // Default platform toggle
+        val togglePlatform = findViewById<com.google.android.material.button.MaterialButtonToggleGroup>(R.id.togglePlatform)
+        val btnPlatformNetease = findViewById<com.google.android.material.button.MaterialButton>(R.id.btnPlatformNetease)
+        val btnPlatformQq = findViewById<com.google.android.material.button.MaterialButton>(R.id.btnPlatformQq)
+        val currentPlatform = mainPrefs.getString("default_platform", "netease") ?: "netease"
+        if (currentPlatform == "qq") {
+            togglePlatform?.check(R.id.btnPlatformQq)
+        } else {
+            togglePlatform?.check(R.id.btnPlatformNetease)
+        }
+        togglePlatform?.addOnButtonCheckedListener { _, checkedId, isChecked ->
+            if (isChecked) {
+                val platform = if (checkedId == R.id.btnPlatformQq) "qq" else "netease"
+                mainPrefs.edit().putString("default_platform", platform).apply()
+                // 同步到 MusicSourceManager
+                com.melodyflow.app.model.MusicSourceManager.setCurrentSource(
+                    if (platform == "qq") com.melodyflow.app.model.MusicSource.QQ
+                    else com.melodyflow.app.model.MusicSource.NETEASE
+                )
+            }
         }
 
         // View Changelog button
@@ -365,8 +384,7 @@ class SettingsActivity : AppCompatActivity() {
                     append("收藏: ${preview.favoriteCount} 首\n")
                     append("播放历史: ${preview.historyCount} 条\n")
                     append("日历事件: ${preview.calendarEventCount} 个\n")
-                    append("日记: ${preview.diaryCount} 篇\n")
-                    append("AI配置: ${if (preview.hasAiConfig) "有" else "无"}\n\n")
+                    append("日记: ${preview.diaryCount} 篇\n\n")
                     append("确定要导入此备份吗？")
                 }
 
@@ -619,7 +637,7 @@ class SettingsActivity : AppCompatActivity() {
             loadBackgroundPreview()
             Toast.makeText(this, "背景已设置", Toast.LENGTH_SHORT).show()
         } catch (e: Exception) {
-            e.printStackTrace()
+            android.util.Log.e("SettingsActivity", "save background failed", e)
             Toast.makeText(this, "设置失败", Toast.LENGTH_SHORT).show()
         }
     }

@@ -1,0 +1,1000 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>MelodyFlow 3.0 — Android Hi-Fi Prototype</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@20..48,100..700,0..1,-50..200&display=block" />
+<script src="https://unpkg.com/react@18/umd/react.production.min.js" crossorigin></script>
+<script src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js" crossorigin></script>
+<script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body {
+    font-family: 'Roboto', -apple-system, 'Segoe UI', 'Microsoft YaHei', sans-serif;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+  body { background: #f0f0f0; }
+  .material-symbols-outlined {
+    font-family: 'Material Symbols Outlined';
+    font-weight: normal;
+    font-style: normal;
+    line-height: 1;
+    letter-spacing: normal;
+    text-transform: none;
+    display: inline-block;
+    white-space: nowrap;
+    word-wrap: normal;
+    direction: ltr;
+    font-variation-settings: 'FILL' 0, 'wght' 400, 'GRAD' 0, 'opsz' 24;
+    user-select: none;
+  }
+  .material-symbols-outlined.fill { font-variation-settings: 'FILL' 1, 'wght' 400, 'GRAD' 0, 'opsz' 24; }
+  ::-webkit-scrollbar { width: 0; height: 0; display: none; }
+  * { scrollbar-width: none; -ms-overflow-style: none; }
+  .section-light { background: #f0f0f0; padding: 56px 40px 64px; }
+  .section-dark { background: #0a0a0a; padding: 56px 40px 64px; }
+  .section-header {
+    font-size: 12px;
+    font-weight: 600;
+    letter-spacing: 0.18em;
+    text-transform: uppercase;
+    margin-bottom: 28px;
+  }
+  .section-light .section-header { color: #666; }
+  .section-dark .section-header { color: #777; }
+  .row { display: flex; flex-wrap: wrap; gap: 44px 40px; align-items: flex-start; }
+  .phone-cell { display: flex; flex-direction: column; align-items: center; }
+  .phone-label {
+    font-size: 13px;
+    font-style: italic;
+    margin-bottom: 14px;
+    letter-spacing: 0.02em;
+    text-align: center;
+  }
+  .section-light .phone-label { color: #777; }
+  .section-dark .phone-label { color: #888; }
+</style>
+</head>
+<body>
+<div id="root"></div>
+<script type="text/babel">
+const { useState } = React;
+
+// ============================================================
+// MD3 Tonal Palette Tokens (purple-based, wallpaper-derived)
+// ============================================================
+const md3Light = {
+  primary: '#6750A4', onPrimary: '#FFFFFF',
+  primaryContainer: '#EADDFF', onPrimaryContainer: '#21005D',
+  surface: '#FEF7FF', onSurface: '#1D1B20',
+  surfaceVariant: '#E7E0EC', onSurfaceVariant: '#49454F',
+  outline: '#79747E', outlineVariant: '#CAC4D0',
+  surfaceContainer: '#F3EDF7', surfaceContainerHigh: '#ECE6F0', surfaceContainerHighest: '#E6E0E9',
+  secondary: '#625B71', onSecondary: '#FFFFFF',
+  secondaryContainer: '#E8DEF8', onSecondaryContainer: '#1D192B',
+  tertiary: '#7D5260', onTertiary: '#FFFFFF',
+  tertiaryContainer: '#FFD8E4', onTertiaryContainer: '#31111D',
+  error: '#B3261E', onError: '#FFFFFF',
+  scrim: '#000000',
+};
+
+const md3Dark = {
+  primary: '#D0BCFF', onPrimary: '#381E72',
+  primaryContainer: '#4F378B', onPrimaryContainer: '#EADDFF',
+  surface: '#141218', onSurface: '#E6E0E9',
+  surfaceVariant: '#49454F', onSurfaceVariant: '#CAC4D0',
+  outline: '#938F99', outlineVariant: '#49454F',
+  surfaceContainer: '#211F26', surfaceContainerHigh: '#2B2930', surfaceContainerHighest: '#36343B',
+  secondary: '#CCC2DC', onSecondary: '#332D41',
+  secondaryContainer: '#4A4458', onSecondaryContainer: '#E8DEF8',
+  tertiary: '#EFB8C8', onTertiary: '#492532',
+  tertiaryContainer: '#633B48', onTertiaryContainer: '#FFD8E4',
+  error: '#F2B8B5', onError: '#601410',
+  scrim: '#000000',
+};
+
+// ============================================================
+// AndroidFrame (inline — asset not bundled in this install)
+// Bezel + status bar + gesture nav pill. Children render inside.
+// ============================================================
+const androidFrameStyles = {
+  bezel: {
+    width: 360, height: 780,
+    backgroundColor: '#0c0c0c',
+    borderRadius: 44, padding: 6,
+    boxShadow: '0 18px 48px rgba(0,0,0,0.28), 0 4px 12px rgba(0,0,0,0.18)',
+    position: 'relative',
+    display: 'flex', flexDirection: 'column',
+    overflow: 'hidden', flexShrink: 0,
+  },
+  screen: {
+    flex: 1, borderRadius: 38,
+    overflow: 'hidden', position: 'relative',
+    display: 'flex', flexDirection: 'column',
+  },
+  statusBar: {
+    height: 32, display: 'flex', alignItems: 'center',
+    justifyContent: 'space-between',
+    padding: '0 22px', fontSize: 13, fontWeight: 600,
+    flexShrink: 0, letterSpacing: '0.02em',
+  },
+  statusRight: { display: 'flex', alignItems: 'center', gap: 4 },
+  navPill: {
+    position: 'absolute', bottom: 6, left: '50%',
+    transform: 'translateX(-50%)',
+    width: 120, height: 4, borderRadius: 2,
+    flexShrink: 0, pointerEvents: 'none',
+  },
+  content: {
+    flex: 1, overflow: 'hidden',
+    position: 'relative',
+    display: 'flex', flexDirection: 'column',
+  },
+};
+
+function AndroidFrame({ children, theme = 'light' }) {
+  const isDark = theme === 'dark';
+  const t = isDark ? md3Dark : md3Light;
+  const pillColor = isDark ? 'rgba(230,224,233,0.5)' : 'rgba(29,27,32,0.5)';
+  return (
+    <div style={androidFrameStyles.bezel}>
+      <div style={{ ...androidFrameStyles.screen, backgroundColor: t.surface, color: t.onSurface }}>
+        <div style={{ ...androidFrameStyles.statusBar, color: t.onSurface }}>
+          <div>9:41</div>
+          <div style={androidFrameStyles.statusRight}>
+            <span className="material-symbols-outlined" style={{ fontSize: 16 }}>signal_cellular_alt</span>
+            <span className="material-symbols-outlined" style={{ fontSize: 16 }}>wifi</span>
+            <span className="material-symbols-outlined" style={{ fontSize: 18 }}>battery_full</span>
+          </div>
+        </div>
+        <div style={androidFrameStyles.content}>{children}</div>
+        <div style={{ ...androidFrameStyles.navPill, backgroundColor: pillColor }} />
+      </div>
+    </div>
+  );
+}
+
+// ============================================================
+// Shared MD3 Components
+// ============================================================
+function TopAppBar({ title, tokens, leadingIcon, onLeading, trailingIcons = [], height = 56 }) {
+  return (
+    <div style={{
+      minHeight: height, display: 'flex', alignItems: 'center', gap: 4,
+      padding: `8px ${leadingIcon ? 4 : 16}px 8px ${leadingIcon ? 4 : 16}px`,
+      backgroundColor: tokens.surface, color: tokens.onSurface,
+      flexShrink: 0, zIndex: 2,
+    }}>
+      {leadingIcon && (
+        <span className="material-symbols-outlined" onClick={onLeading} style={{
+          color: tokens.onSurfaceVariant, cursor: 'pointer', fontSize: 24,
+          width: 44, height: 44, display: 'flex', alignItems: 'center', justifyContent: 'center', borderRadius: 22,
+        }}>{leadingIcon}</span>
+      )}
+      <div style={{
+        fontSize: 22, fontWeight: 500, flex: 1,
+        marginLeft: leadingIcon ? 0 : 4,
+        whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis',
+      }}>{title}</div>
+      {trailingIcons.map((ic, i) => (
+        <span key={i} className={`material-symbols-outlined ${ic.fill ? 'fill' : ''}`} onClick={ic.onClick} style={{
+          color: tokens.onSurfaceVariant, cursor: 'pointer', fontSize: 24,
+          width: 44, height: 44, display: 'flex', alignItems: 'center', justifyContent: 'center', borderRadius: 22,
+        }}>{ic.icon}</span>
+      ))}
+    </div>
+  );
+}
+
+function NavigationBar({ active, onChange, tokens }) {
+  const tabs = [
+    { id: 'home', icon: 'home', label: '首页' },
+    { id: 'search', icon: 'search', label: '搜索' },
+    { id: 'ai', icon: 'auto_awesome', label: 'AI' },
+    { id: 'library', icon: 'library_music', label: '我的' },
+  ];
+  return (
+    <div style={{
+      height: 80, display: 'flex',
+      backgroundColor: tokens.surfaceContainer, flexShrink: 0,
+    }}>
+      {tabs.map(tab => {
+        const isActive = active === tab.id;
+        return (
+          <div key={tab.id} onClick={() => onChange(tab.id)} style={{
+            flex: 1, display: 'flex', flexDirection: 'column',
+            alignItems: 'center', justifyContent: 'flex-start', gap: 4,
+            cursor: 'pointer', paddingTop: 12, position: 'relative',
+          }}>
+            <div style={{
+              width: 64, height: 32, borderRadius: 16,
+              backgroundColor: isActive ? tokens.secondaryContainer : 'transparent',
+              display: 'flex', alignItems: 'center', justifyContent: 'center',
+              transition: 'background-color 0.15s',
+            }}>
+              <span className={`material-symbols-outlined ${isActive ? 'fill' : ''}`} style={{
+                color: isActive ? tokens.onSecondaryContainer : tokens.onSurfaceVariant,
+                fontSize: 24,
+              }}>{tab.icon}</span>
+            </div>
+            <span style={{
+              fontSize: 12, fontWeight: isActive ? 600 : 500,
+              color: isActive ? tokens.onSurface : tokens.onSurfaceVariant,
+            }}>{tab.label}</span>
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
+function FilterChip({ label, selected, onClick, tokens, leadingIcon }) {
+  return (
+    <div onClick={onClick} style={{
+      display: 'inline-flex', alignItems: 'center', gap: 6,
+      height: 32, padding: '0 12px', borderRadius: 8,
+      border: `1px solid ${selected ? 'transparent' : tokens.outline}`,
+      backgroundColor: selected ? tokens.secondaryContainer : 'transparent',
+      color: selected ? tokens.onSecondaryContainer : tokens.onSurfaceVariant,
+      fontSize: 14, fontWeight: 500, cursor: 'pointer', flexShrink: 0, userSelect: 'none',
+    }}>
+      {selected && <span className="material-symbols-outlined" style={{ fontSize: 18 }}>check</span>}
+      {leadingIcon && !selected && <span className="material-symbols-outlined" style={{ fontSize: 16 }}>{leadingIcon}</span>}
+      {label}
+    </div>
+  );
+}
+
+function InputChip({ label, onRemove, tokens }) {
+  return (
+    <div style={{
+      display: 'inline-flex', alignItems: 'center', gap: 4,
+      height: 32, padding: '0 4px 0 12px', borderRadius: 8,
+      backgroundColor: tokens.surfaceContainerHigh,
+      color: tokens.onSurface, fontSize: 14, fontWeight: 500,
+      cursor: 'pointer', flexShrink: 0, userSelect: 'none',
+    }}>
+      {label}
+      <span className="material-symbols-outlined" onClick={onRemove} style={{
+        fontSize: 18, color: tokens.onSurfaceVariant, cursor: 'pointer',
+        width: 24, height: 24, display: 'flex', alignItems: 'center', justifyContent: 'center',
+      }}>close</span>
+    </div>
+  );
+}
+
+function SegmentedButton({ options, value, onChange, tokens }) {
+  return (
+    <div style={{
+      display: 'flex', border: `1px solid ${tokens.outline}`,
+      borderRadius: 20, overflow: 'hidden', width: '100%',
+    }}>
+      {options.map((opt, i) => {
+        const isActive = value === opt.id;
+        return (
+          <div key={opt.id} onClick={() => onChange(opt.id)} style={{
+            flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 4,
+            height: 36, padding: '0 8px',
+            backgroundColor: isActive ? tokens.secondaryContainer : 'transparent',
+            color: isActive ? tokens.onSecondaryContainer : tokens.onSurfaceVariant,
+            fontSize: 13, fontWeight: 500, cursor: 'pointer',
+            borderRight: i < options.length - 1 ? `1px solid ${tokens.outline}` : 'none',
+            userSelect: 'none', whiteSpace: 'nowrap',
+          }}>
+            {isActive && <span className="material-symbols-outlined" style={{ fontSize: 18 }}>check</span>}
+            {opt.label}
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
+function Slider({ progress = 0.3, tokens }) {
+  return (
+    <div style={{
+      width: '100%', height: 4, position: 'relative',
+      backgroundColor: tokens.surfaceContainerHighest, borderRadius: 2,
+    }}>
+      <div style={{
+        width: `${progress * 100}%`, height: '100%',
+        backgroundColor: tokens.primary, borderRadius: 2,
+      }} />
+      <div style={{
+        position: 'absolute', left: `${progress * 100}%`, top: '50%',
+        transform: 'translate(-50%, -50%)', width: 16, height: 16, borderRadius: 8,
+        backgroundColor: tokens.primary,
+      }} />
+    </div>
+  );
+}
+
+function Switch({ checked, onChange, tokens }) {
+  return (
+    <div onClick={() => onChange(!checked)} style={{
+      width: 52, height: 32, borderRadius: 16,
+      backgroundColor: checked ? tokens.primary : tokens.surfaceContainerHighest,
+      border: `2px solid ${checked ? tokens.primary : tokens.outline}`,
+      position: 'relative', cursor: 'pointer', transition: 'all 0.15s', flexShrink: 0,
+    }}>
+      <div style={{
+        position: 'absolute', top: '50%',
+        left: checked ? 'calc(100% - 14px)' : '14px',
+        transform: 'translate(-50%, -50%)',
+        width: checked ? 24 : 16, height: checked ? 24 : 16, borderRadius: '50%',
+        backgroundColor: checked ? tokens.onPrimary : tokens.outline,
+        transition: 'all 0.15s',
+      }} />
+    </div>
+  );
+}
+
+function IconBtn({ name, color, size = 24, fill = false, onClick, style }) {
+  return (
+    <span className={`material-symbols-outlined ${fill ? 'fill' : ''}`} onClick={onClick} style={{
+      color, fontSize: size, cursor: onClick ? 'pointer' : 'default',
+      userSelect: 'none', display: 'inline-flex', ...style,
+    }}>{name}</span>
+  );
+}
+
+function Cover({ src, size, radius = 12, alt = '', style }) {
+  return (
+    <img src={src} alt={alt} style={{
+      width: size, height: size, borderRadius: radius,
+      objectFit: 'cover', display: 'block', flexShrink: 0,
+      backgroundColor: 'rgba(128,128,128,0.15)', ...style,
+    }} />
+  );
+}
+
+// ============================================================
+// Screen 1: Home
+// ============================================================
+function HomeScreen({ tokens }) {
+  const [activeTab, setActiveTab] = useState('home');
+  const daily = [
+    { seed: 'qingtian', title: '晴天', artist: '周杰伦' },
+    { seed: 'daoxiang', title: '稻香', artist: '周杰伦' },
+    { seed: 'yequ', title: '夜曲', artist: '周杰伦' },
+  ];
+  const recent = [
+    { seed: 'qilixiang', title: '七里香', artist: '周杰伦', dur: '4:02' },
+    { seed: 'qinghuaci', title: '青花瓷', artist: '周杰伦', dur: '3:58' },
+    { seed: 'jiandanai', title: '简单爱', artist: '周杰伦', dur: '3:31' },
+    { seed: 'anjing', title: '安静', artist: '周杰伦', dur: '4:15' },
+  ];
+  const charts = [
+    { name: '飙升榜', desc: '热度上升最快', icon: 'trending_up' },
+    { name: '新歌榜', desc: '本周新发', icon: 'new_releases' },
+    { name: '热歌榜', desc: '最热门单曲', icon: 'whatshot' },
+    { name: '原创榜', desc: '独立音乐人', icon: 'brush' },
+  ];
+  const homeStyles = {
+    page: { flex: 1, overflowY: 'auto', display: 'flex', flexDirection: 'column' },
+    heroSection: { padding: '12px 0 4px' },
+    sectionLabel: { fontSize: 14, fontWeight: 600, color: tokens.onSurfaceVariant, padding: '0 20px', marginBottom: 12, letterSpacing: '0.04em' },
+    sectionTitle: { fontSize: 22, fontWeight: 500, color: tokens.onSurface, padding: '0 20px', marginBottom: 12 },
+    dailyRow: { display: 'flex', gap: 12, overflowX: 'auto', padding: '0 20px 8px', scrollSnapType: 'x mandatory' },
+    dailyCard: { flexShrink: 0, width: 168, scrollSnapAlign: 'start', cursor: 'pointer' },
+    dailyCover: { width: 168, height: 168, borderRadius: 16, marginBottom: 10, boxShadow: '0 4px 12px rgba(0,0,0,0.12)' },
+    dailyTitle: { fontSize: 16, fontWeight: 600, color: tokens.onSurface, lineHeight: 1.3 },
+    dailyArtist: { fontSize: 13, color: tokens.onSurfaceVariant, marginTop: 2 },
+    recentList: { display: 'flex', flexDirection: 'column' },
+    recentItem: { display: 'flex', alignItems: 'center', gap: 12, padding: '8px 20px', cursor: 'pointer' },
+    recentMeta: { flex: 1, minWidth: 0 },
+    recentTitle: { fontSize: 15, fontWeight: 500, color: tokens.onSurface, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' },
+    recentArtist: { fontSize: 13, color: tokens.onSurfaceVariant, marginTop: 2 },
+    recentDur: { fontSize: 13, color: tokens.onSurfaceVariant },
+    chartGrid: { display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10, padding: '0 20px 16px' },
+    chartCard: {
+      backgroundColor: tokens.surfaceContainer, borderRadius: 16, padding: 16,
+      cursor: 'pointer', position: 'relative', overflow: 'hidden', height: 96,
+      display: 'flex', flexDirection: 'column', justifyContent: 'space-between',
+    },
+    chartName: { fontSize: 17, fontWeight: 600, color: tokens.onSurface },
+    chartDesc: { fontSize: 12, color: tokens.onSurfaceVariant },
+    chartIconBg: {
+      position: 'absolute', right: -14, bottom: -14,
+      width: 76, height: 76, borderRadius: 38,
+      backgroundColor: tokens.secondaryContainer,
+      display: 'flex', alignItems: 'center', justifyContent: 'center',
+    },
+  };
+  return (
+    <React.Fragment>
+      <TopAppBar title="MelodyFlow" tokens={tokens} trailingIcons={[{ icon: 'search' }]} />
+      <div style={homeStyles.page}>
+        <div style={homeStyles.heroSection}>
+          <div style={homeStyles.sectionLabel}>每日推荐</div>
+          <div style={homeStyles.dailyRow}>
+            {daily.map(d => (
+              <div key={d.seed} style={homeStyles.dailyCard}>
+                <Cover src={`https://picsum.photos/seed/${d.seed}/360/360`} size={168} radius={16} style={homeStyles.dailyCover} />
+                <div style={homeStyles.dailyTitle}>{d.title}</div>
+                <div style={homeStyles.dailyArtist}>{d.artist}</div>
+              </div>
+            ))}
+          </div>
+        </div>
+        <div style={{ height: 24 }} />
+        <div style={homeStyles.sectionTitle}>最近播放</div>
+        <div style={homeStyles.recentList}>
+          {recent.map(r => (
+            <div key={r.seed} style={homeStyles.recentItem}>
+              <Cover src={`https://picsum.photos/seed/${r.seed}/120/120`} size={48} radius={8} />
+              <div style={homeStyles.recentMeta}>
+                <div style={homeStyles.recentTitle}>{r.title}</div>
+                <div style={homeStyles.recentArtist}>{r.artist}</div>
+              </div>
+              <div style={homeStyles.recentDur}>{r.dur}</div>
+            </div>
+          ))}
+        </div>
+        <div style={{ height: 24 }} />
+        <div style={homeStyles.sectionTitle}>热门榜单</div>
+        <div style={homeStyles.chartGrid}>
+          {charts.map(c => (
+            <div key={c.name} style={homeStyles.chartCard}>
+              <div>
+                <div style={homeStyles.chartName}>{c.name}</div>
+                <div style={homeStyles.chartDesc}>{c.desc}</div>
+              </div>
+              <div style={homeStyles.chartIconBg}>
+                <span className="material-symbols-outlined" style={{ color: tokens.onSecondaryContainer, fontSize: 32 }}>{c.icon}</span>
+              </div>
+            </div>
+          ))}
+        </div>
+      </div>
+      <NavigationBar active={activeTab} onChange={setActiveTab} tokens={tokens} />
+    </React.Fragment>
+  );
+}
+
+// ============================================================
+// Screen 2: Player
+// ============================================================
+function PlayerScreen({ tokens }) {
+  const [playing, setPlaying] = useState(true);
+  const [fav, setFav] = useState(false);
+  const playerStyles = {
+    page: { flex: 1, display: 'flex', flexDirection: 'column', padding: '8px 24px 0' },
+    coverWrap: { display: 'flex', justifyContent: 'center', marginTop: 8, marginBottom: 20 },
+    cover: {
+      width: 296, height: 296, borderRadius: 24, objectFit: 'cover',
+      boxShadow: '0 12px 32px rgba(0,0,0,0.20)',
+    },
+    songMeta: { textAlign: 'center', marginBottom: 20 },
+    songTitle: { fontSize: 26, fontWeight: 700, color: tokens.onSurface, lineHeight: 1.2 },
+    songArtist: { fontSize: 14, color: tokens.onSurfaceVariant, marginTop: 6 },
+    sliderWrap: { marginBottom: 8 },
+    timesRow: { display: 'flex', justifyContent: 'space-between', marginTop: 8, fontSize: 12, color: tokens.onSurfaceVariant },
+    controls: {
+      display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 20, marginTop: 16,
+    },
+    secondaryControls: {
+      display: 'flex', alignItems: 'center', justifyContent: 'space-around', marginTop: 24, padding: '0 8px',
+    },
+    playBtn: {
+      width: 72, height: 72, borderRadius: 36,
+      backgroundColor: tokens.primary, color: tokens.onPrimary,
+      border: 'none', cursor: 'pointer',
+      display: 'flex', alignItems: 'center', justifyContent: 'center',
+      boxShadow: '0 4px 16px rgba(0,0,0,0.18)',
+    },
+    lyricBar: {
+      margin: '20px 0 12px', padding: '14px 16px',
+      backgroundColor: tokens.surfaceContainerHigh, borderRadius: 12,
+      fontSize: 14, color: tokens.onSurfaceVariant, textAlign: 'center',
+      lineHeight: 1.4,
+    },
+  };
+  return (
+    <React.Fragment>
+      <TopAppBar title="晴天" tokens={tokens} leadingIcon="arrow_back" trailingIcons={[{ icon: 'more_vert' }]} />
+      <div style={playerStyles.page}>
+        <div style={playerStyles.coverWrap}>
+          <Cover src="https://picsum.photos/seed/qingtian/600/600" size={296} radius={24} style={playerStyles.cover} />
+        </div>
+        <div style={playerStyles.songMeta}>
+          <div style={playerStyles.songTitle}>晴天</div>
+          <div style={playerStyles.songArtist}>周杰伦 · 叶惠美</div>
+        </div>
+        <div style={playerStyles.sliderWrap}>
+          <Slider progress={0.31} tokens={tokens} />
+          <div style={playerStyles.timesRow}>
+            <span>1:23</span>
+            <span>4:29</span>
+          </div>
+        </div>
+        <div style={playerStyles.controls}>
+          <IconBtn name="shuffle" color={tokens.onSurfaceVariant} size={24} onClick={() => {}} />
+          <IconBtn name="skip_previous" color={tokens.onSurface} size={40} fill onClick={() => {}} />
+          <button style={playerStyles.playBtn} onClick={() => setPlaying(!playing)}>
+            <span className="material-symbols-outlined" style={{ fontSize: 40 }}>{playing ? 'pause' : 'play_arrow'}</span>
+          </button>
+          <IconBtn name="skip_next" color={tokens.onSurface} size={40} fill onClick={() => {}} />
+          <IconBtn name="repeat" color={tokens.onSurfaceVariant} size={24} onClick={() => {}} />
+        </div>
+        <div style={playerStyles.secondaryControls}>
+          <IconBtn name="favorite" color={fav ? tokens.primary : tokens.onSurfaceVariant} size={26} fill={fav} onClick={() => setFav(!fav)} />
+          <IconBtn name="queue_music" color={tokens.onSurfaceVariant} size={26} onClick={() => {}} />
+          <IconBtn name="lyrics" color={tokens.onSurfaceVariant} size={26} onClick={() => {}} />
+        </div>
+        <div style={playerStyles.lyricBar}>故事的小黄花 从出生那年就飘着</div>
+      </div>
+    </React.Fragment>
+  );
+}
+
+// ============================================================
+// Screen 3: AI Recommend
+// ============================================================
+function AIRecommendScreen({ tokens }) {
+  const [activeTab, setActiveTab] = useState('ai');
+  const [segment, setSegment] = useState('daily');
+  const [scenes, setScenes] = useState({ work: true, relax: false, sport: false, sleep: false, study: false });
+  const recs = [
+    { seed: 'anhao', title: '暗号', artist: '周杰伦', reason: '基于你常听《晴天》' },
+    { seed: 'pugongying', title: '蒲公英的约定', artist: '周杰伦', reason: '相似旋律走向' },
+    { seed: 'heiseyoumo', title: '黑色幽默', artist: '周杰伦', reason: '同一专辑延伸' },
+  ];
+  const aiStyles = {
+    page: { flex: 1, overflowY: 'auto', padding: '12px 20px 16px' },
+    segmentedWrap: { marginBottom: 16 },
+    chipsRow: { display: 'flex', gap: 8, overflowX: 'auto', paddingBottom: 4, marginBottom: 20 },
+    sectionLabel: { fontSize: 14, fontWeight: 600, color: tokens.onSurfaceVariant, letterSpacing: '0.04em', marginBottom: 12 },
+    listWrap: { display: 'flex', flexDirection: 'column', gap: 10 },
+    card: {
+      backgroundColor: tokens.surfaceContainerHigh, borderRadius: 16, padding: 12,
+      display: 'flex', gap: 12, alignItems: 'center',
+      boxShadow: '0 1px 3px rgba(0,0,0,0.10)',
+    },
+    cover: { width: 56, height: 56, borderRadius: 10 },
+    meta: { flex: 1, minWidth: 0 },
+    title: { fontSize: 15, fontWeight: 600, color: tokens.onSurface, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' },
+    artist: { fontSize: 13, color: tokens.onSurfaceVariant, marginTop: 2, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' },
+    reason: { fontSize: 12, color: tokens.primary, marginTop: 4, fontWeight: 500 },
+    playBtn: {
+      width: 40, height: 40, borderRadius: 20, backgroundColor: tokens.primary, color: tokens.onPrimary,
+      border: 'none', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0,
+    },
+  };
+  return (
+    <React.Fragment>
+      <TopAppBar title="AI 推荐" tokens={tokens} trailingIcons={[{ icon: 'tune' }]} />
+      <div style={aiStyles.page}>
+        <div style={aiStyles.segmentedWrap}>
+          <SegmentedButton
+            options={[
+              { id: 'daily', label: '每日推荐' },
+              { id: 'similar', label: '相似歌曲' },
+              { id: 'scene', label: '场景电台' },
+            ]}
+            value={segment}
+            onChange={setSegment}
+            tokens={tokens}
+          />
+        </div>
+        <div style={aiStyles.chipsRow}>
+          {[
+            { id: 'work', label: '工作' },
+            { id: 'relax', label: '放松' },
+            { id: 'sport', label: '运动' },
+            { id: 'sleep', label: '助眠' },
+            { id: 'study', label: '学习' },
+          ].map(c => (
+            <FilterChip
+              key={c.id}
+              label={c.label}
+              selected={scenes[c.id]}
+              onClick={() => setScenes({ ...scenes, [c.id]: !scenes[c.id] })}
+              tokens={tokens}
+            />
+          ))}
+        </div>
+        <div style={aiStyles.sectionLabel}>今日为你推荐</div>
+        <div style={aiStyles.listWrap}>
+          {recs.map(r => (
+            <div key={r.seed} style={aiStyles.card}>
+              <Cover src={`https://picsum.photos/seed/${r.seed}/120/120`} size={56} radius={10} style={aiStyles.cover} />
+              <div style={aiStyles.meta}>
+                <div style={aiStyles.title}>{r.title}</div>
+                <div style={aiStyles.artist}>{r.artist}</div>
+                <div style={aiStyles.reason}>{r.reason}</div>
+              </div>
+              <button style={aiStyles.playBtn}>
+                <span className="material-symbols-outlined fill" style={{ fontSize: 22 }}>play_arrow</span>
+              </button>
+              <IconBtn name="block" color={tokens.onSurfaceVariant} size={22} onClick={() => {}} />
+            </div>
+          ))}
+        </div>
+      </div>
+      <NavigationBar active={activeTab} onChange={setActiveTab} tokens={tokens} />
+    </React.Fragment>
+  );
+}
+
+// ============================================================
+// Screen 4: Search
+// ============================================================
+function SearchScreen({ tokens }) {
+  const [activeTab, setActiveTab] = useState('search');
+  const [history, setHistory] = useState(['晴天', '周杰伦', '稻香', '夜曲']);
+  const hot = [
+    { rank: 1, title: '青花瓷', artist: '周杰伦' },
+    { rank: 2, title: '七里香', artist: '周杰伦' },
+    { rank: 3, title: '稻香', artist: '周杰伦' },
+    { rank: 4, title: '夜曲', artist: '周杰伦' },
+    { rank: 5, title: '简单爱', artist: '周杰伦' },
+    { rank: 6, title: '蒲公英的约定', artist: '周杰伦' },
+  ];
+  const rankColors = [tokens.primary, tokens.tertiary, tokens.secondary];
+  const searchStyles = {
+    page: { flex: 1, overflowY: 'auto', padding: '12px 20px 16px' },
+    searchBar: {
+      display: 'flex', alignItems: 'center', gap: 10,
+      height: 48, padding: '0 16px', borderRadius: 24,
+      backgroundColor: tokens.surfaceContainerHigh, color: tokens.onSurfaceVariant,
+      marginBottom: 20,
+    },
+    searchText: { fontSize: 15, flex: 1 },
+    sectionLabel: { fontSize: 14, fontWeight: 600, color: tokens.onSurfaceVariant, letterSpacing: '0.04em', marginBottom: 12 },
+    chipsRow: { display: 'flex', gap: 8, overflowX: 'auto', paddingBottom: 4, marginBottom: 28 },
+    hotList: { display: 'flex', flexDirection: 'column' },
+    hotItem: {
+      display: 'flex', alignItems: 'center', gap: 14, padding: '10px 0', cursor: 'pointer',
+    },
+    rankBadge: {
+      width: 28, textAlign: 'center', fontSize: 16, fontWeight: 700, flexShrink: 0,
+    },
+    hotMeta: { flex: 1, minWidth: 0 },
+    hotTitle: { fontSize: 15, fontWeight: 500, color: tokens.onSurface, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' },
+    hotArtist: { fontSize: 13, color: tokens.onSurfaceVariant, marginTop: 2 },
+    hotArrow: { color: tokens.onSurfaceVariant, fontSize: 20 },
+  };
+  return (
+    <React.Fragment>
+      <div style={{ paddingTop: 12, paddingInline: 20, backgroundColor: tokens.surface, flexShrink: 0 }}>
+        <div style={searchStyles.searchBar}>
+          <span className="material-symbols-outlined" style={{ fontSize: 22 }}>search</span>
+          <div style={searchStyles.searchText}>搜索歌曲、歌手、专辑</div>
+          <span className="material-symbols-outlined" style={{ fontSize: 20, color: tokens.onSurfaceVariant }}>mic</span>
+        </div>
+      </div>
+      <div style={searchStyles.page}>
+        <div style={searchStyles.sectionLabel}>搜索历史</div>
+        <div style={searchStyles.chipsRow}>
+          {history.length === 0 && <div style={{ fontSize: 14, color: tokens.onSurfaceVariant }}>暂无历史</div>}
+          {history.map((h, i) => (
+            <InputChip
+              key={h}
+              label={h}
+              tokens={tokens}
+              onRemove={() => setHistory(history.filter((_, idx) => idx !== i))}
+            />
+          ))}
+        </div>
+        <div style={searchStyles.sectionLabel}>热门搜索</div>
+        <div style={searchStyles.hotList}>
+          {hot.map(item => (
+            <div key={item.rank} style={searchStyles.hotItem}>
+              <div style={{ ...searchStyles.rankBadge, color: item.rank <= 3 ? rankColors[item.rank - 1] : tokens.onSurfaceVariant }}>
+                {item.rank}
+              </div>
+              <div style={searchStyles.hotMeta}>
+                <div style={searchStyles.hotTitle}>{item.title}</div>
+                <div style={searchStyles.hotArtist}>{item.artist}</div>
+              </div>
+              <span className="material-symbols-outlined" style={searchStyles.hotArrow}>chevron_right</span>
+            </div>
+          ))}
+        </div>
+      </div>
+      <NavigationBar active={activeTab} onChange={setActiveTab} tokens={tokens} />
+    </React.Fragment>
+  );
+}
+
+// ============================================================
+// Screen 5: Library
+// ============================================================
+function LibraryScreen({ tokens }) {
+  const [activeTab, setActiveTab] = useState('library');
+  const [tab, setTab] = useState('fav');
+  const stats = [
+    { label: '收藏', value: 128, icon: 'favorite' },
+    { label: '历史', value: 456, icon: 'history' },
+    { label: '本地', value: 32, icon: 'download' },
+  ];
+  const songs = [
+    { seed: 'qingtian', title: '晴天', artist: '周杰伦', dur: '4:29' },
+    { seed: 'daoxiang', title: '稻香', artist: '周杰伦', dur: '3:42' },
+    { seed: 'yequ', title: '夜曲', artist: '周杰伦', dur: '3:48' },
+    { seed: 'qilixiang', title: '七里香', artist: '周杰伦', dur: '4:02' },
+    { seed: 'qinghuaci', title: '青花瓷', artist: '周杰伦', dur: '3:58' },
+  ];
+  const libStyles = {
+    page: { flex: 1, overflowY: 'auto', padding: '12px 20px 16px' },
+    statsRow: { display: 'flex', gap: 10, marginBottom: 20 },
+    statCard: {
+      flex: 1, backgroundColor: tokens.surfaceContainer, borderRadius: 16, padding: 14,
+      display: 'flex', flexDirection: 'column', alignItems: 'flex-start', gap: 6,
+    },
+    statValue: { fontSize: 22, fontWeight: 700, color: tokens.onSurface },
+    statLabel: { fontSize: 12, color: tokens.onSurfaceVariant, display: 'flex', alignItems: 'center', gap: 4 },
+    tabsRow: {
+      display: 'flex', borderBottom: `1px solid ${tokens.outlineVariant}`, marginBottom: 8,
+    },
+    tab: {
+      flex: 1, textAlign: 'center', padding: '12px 0', fontSize: 14, fontWeight: 500,
+      color: tokens.onSurfaceVariant, cursor: 'pointer', position: 'relative',
+    },
+    tabActive: { color: tokens.primary, fontWeight: 600 },
+    tabIndicator: {
+      position: 'absolute', bottom: -1, left: '50%', transform: 'translateX(-50%)',
+      width: 32, height: 3, backgroundColor: tokens.primary, borderRadius: 2,
+    },
+    songList: { display: 'flex', flexDirection: 'column' },
+    songItem: { display: 'flex', alignItems: 'center', gap: 12, padding: '10px 0', cursor: 'pointer' },
+    songCover: { width: 48, height: 48, borderRadius: 8 },
+    songMeta: { flex: 1, minWidth: 0 },
+    songTitle: { fontSize: 15, fontWeight: 500, color: tokens.onSurface, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' },
+    songArtist: { fontSize: 13, color: tokens.onSurfaceVariant, marginTop: 2 },
+    songDur: { fontSize: 13, color: tokens.onSurfaceVariant },
+  };
+  return (
+    <React.Fragment>
+      <TopAppBar title="我的" tokens={tokens} trailingIcons={[{ icon: 'tune' }]} />
+      <div style={libStyles.page}>
+        <div style={libStyles.statsRow}>
+          {stats.map(s => (
+            <div key={s.label} style={libStyles.statCard}>
+              <div style={libStyles.statValue}>{s.value}</div>
+              <div style={libStyles.statLabel}>
+                <span className="material-symbols-outlined" style={{ fontSize: 14, color: tokens.onSurfaceVariant }}>{s.icon}</span>
+                {s.label}
+              </div>
+            </div>
+          ))}
+        </div>
+        <div style={libStyles.tabsRow}>
+          {[
+            { id: 'fav', label: '收藏' },
+            { id: 'local', label: '本地' },
+            { id: 'history', label: '历史' },
+          ].map(t => (
+            <div key={t.id} onClick={() => setTab(t.id)} style={{
+              ...libStyles.tab,
+              ...(tab === t.id ? libStyles.tabActive : {}),
+            }}>
+              {t.label}
+              {tab === t.id && <div style={libStyles.tabIndicator} />}
+            </div>
+          ))}
+        </div>
+        <div style={libStyles.songList}>
+          {songs.map(s => (
+            <div key={s.seed} style={libStyles.songItem}>
+              <Cover src={`https://picsum.photos/seed/${s.seed}/120/120`} size={48} radius={8} style={libStyles.songCover} />
+              <div style={libStyles.songMeta}>
+                <div style={libStyles.songTitle}>{s.title}</div>
+                <div style={libStyles.songArtist}>{s.artist}</div>
+              </div>
+              <div style={libStyles.songDur}>{s.dur}</div>
+              <IconBtn name="more_vert" color={tokens.onSurfaceVariant} size={20} onClick={() => {}} />
+            </div>
+          ))}
+        </div>
+      </div>
+      <NavigationBar active={activeTab} onChange={setActiveTab} tokens={tokens} />
+    </React.Fragment>
+  );
+}
+
+// ============================================================
+// Screen 6: Settings
+// ============================================================
+function SettingsScreen({ tokens }) {
+  const [followSystem, setFollowSystem] = useState(true);
+  const [dynamicColor, setDynamicColor] = useState(true);
+  const groups = [
+    {
+      label: '播放', items: [
+        { icon: 'graphic_eq', title: '音质选择', trailing: 'high_quality' },
+        { icon: 'equalizer', title: '均衡器', trailing: 'arrow' },
+        { icon: 'replay', title: '播放模式', trailing: 'arrow' },
+      ],
+    },
+    {
+      label: '缓存', items: [
+        { icon: 'storage', title: '缓存管理', trailing: 'arrow' },
+        { icon: 'download', title: '下载设置', trailing: 'arrow' },
+      ],
+    },
+    {
+      label: 'AI', items: [
+        { icon: 'auto_awesome', title: 'AI 设置', trailing: 'arrow' },
+        { icon: 'model_training', title: '模型管理', trailing: 'arrow', badge: '端侧 AI' },
+        { icon: 'tune', title: '推荐偏好', trailing: 'arrow' },
+      ],
+    },
+  ];
+  const setStyles = {
+    page: { flex: 1, overflowY: 'auto', padding: '8px 0 16px' },
+    groupLabel: {
+      fontSize: 13, fontWeight: 600, color: tokens.primary,
+      padding: '16px 20px 8px', letterSpacing: '0.04em',
+    },
+    groupCard: {
+      backgroundColor: tokens.surfaceContainer, margin: '0 20px 8px', borderRadius: 16, overflow: 'hidden',
+    },
+    item: {
+      display: 'flex', alignItems: 'center', gap: 16, padding: '14px 16px',
+      cursor: 'pointer', position: 'relative',
+    },
+    itemIconWrap: {
+      width: 40, height: 40, borderRadius: 20, backgroundColor: tokens.surfaceContainerHigh,
+      display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0,
+    },
+    itemTitle: { fontSize: 15, fontWeight: 500, color: tokens.onSurface, display: 'flex', alignItems: 'center', gap: 8 },
+    itemTrailing: { color: tokens.onSurfaceVariant },
+    badge: {
+      fontSize: 11, fontWeight: 600, padding: '2px 8px', borderRadius: 6,
+      backgroundColor: tokens.primaryContainer, color: tokens.onPrimaryContainer, letterSpacing: '0.02em',
+    },
+    divider: { height: 1, backgroundColor: tokens.outlineVariant, margin: '0 16px 0 56px' },
+    switchGroup: {
+      backgroundColor: tokens.surfaceContainer, margin: '0 20px 8px', borderRadius: 16, overflow: 'hidden',
+    },
+    otherGroup: {
+      backgroundColor: tokens.surfaceContainer, margin: '0 20px 8px', borderRadius: 16, overflow: 'hidden',
+    },
+  };
+  const switchItems = [
+    { icon: 'dark_mode', title: '跟随系统主题', checked: followSystem, setter: setFollowSystem },
+    { icon: 'palette', title: '动态取色', checked: dynamicColor, setter: setDynamicColor },
+  ];
+  const otherItems = [
+    { icon: 'backup', title: '备份与恢复' },
+    { icon: 'info', title: '关于' },
+    { icon: 'favorite', title: '赞助开发者', fill: true },
+  ];
+  return (
+    <React.Fragment>
+      <TopAppBar title="设置" tokens={tokens} leadingIcon="arrow_back" />
+      <div style={setStyles.page}>
+        {groups.map(g => (
+          <div key={g.label}>
+            <div style={setStyles.groupLabel}>{g.label}</div>
+            <div style={setStyles.groupCard}>
+              {g.items.map((it, i) => (
+                <div key={it.title}>
+                  <div style={setStyles.item}>
+                    <div style={setStyles.itemIconWrap}>
+                      <span className="material-symbols-outlined" style={{ color: tokens.onSurfaceVariant, fontSize: 20 }}>{it.icon}</span>
+                    </div>
+                    <div style={{ flex: 1 }}>
+                      <div style={setStyles.itemTitle}>
+                        {it.title}
+                        {it.badge && <span style={setStyles.badge}>{it.badge}</span>}
+                      </div>
+                    </div>
+                    {it.trailing === 'arrow' && (
+                      <span className="material-symbols-outlined" style={setStyles.itemTrailing}>chevron_right</span>
+                    )}
+                    {it.trailing === 'high_quality' && (
+                      <span style={{ fontSize: 13, color: tokens.onSurfaceVariant }}>高品质</span>
+                    )}
+                  </div>
+                  {i < g.items.length - 1 && <div style={setStyles.divider} />}
+                </div>
+              ))}
+            </div>
+          </div>
+        ))}
+        <div style={setStyles.groupLabel}>外观</div>
+        <div style={setStyles.switchGroup}>
+          {switchItems.map((sw, i) => (
+            <div key={sw.title}>
+              <div style={setStyles.item}>
+                <div style={setStyles.itemIconWrap}>
+                  <span className="material-symbols-outlined" style={{ color: tokens.onSurfaceVariant, fontSize: 20 }}>{sw.icon}</span>
+                </div>
+                <div style={{ flex: 1 }}>
+                  <div style={setStyles.itemTitle}>{sw.title}</div>
+                </div>
+                <Switch checked={sw.checked} onChange={sw.setter} tokens={tokens} />
+              </div>
+              {i < switchItems.length - 1 && <div style={setStyles.divider} />}
+            </div>
+          ))}
+        </div>
+        <div style={setStyles.groupLabel}>其他</div>
+        <div style={setStyles.otherGroup}>
+          {otherItems.map((it, i) => (
+            <div key={it.title}>
+              <div style={setStyles.item}>
+                <div style={setStyles.itemIconWrap}>
+                  <span className={`material-symbols-outlined ${it.fill ? 'fill' : ''}`} style={{ color: tokens.onSurfaceVariant, fontSize: 20 }}>{it.icon}</span>
+                </div>
+                <div style={{ flex: 1 }}>
+                  <div style={setStyles.itemTitle}>{it.title}</div>
+                </div>
+                <span className="material-symbols-outlined" style={setStyles.itemTrailing}>chevron_right</span>
+              </div>
+              {i < otherItems.length - 1 && <div style={setStyles.divider} />}
+            </div>
+          ))}
+        </div>
+      </div>
+    </React.Fragment>
+  );
+}
+
+// ============================================================
+// Phone wrapper
+// ============================================================
+function Phone({ screen, theme, label }) {
+  const tokens = theme === 'dark' ? md3Dark : md3Light;
+  const ScreenComp = {
+    home: HomeScreen,
+    player: PlayerScreen,
+    ai: AIRecommendScreen,
+    search: SearchScreen,
+    library: LibraryScreen,
+    settings: SettingsScreen,
+  }[screen];
+  return (
+    <div className="phone-cell">
+      <div className="phone-label">{label}</div>
+      <AndroidFrame theme={theme}>
+        <ScreenComp tokens={tokens} />
+      </AndroidFrame>
+    </div>
+  );
+}
+
+function App() {
+  const lightScreens = [
+    { screen: 'home', label: '主页 · 浅色' },
+    { screen: 'player', label: '播放器 · 浅色' },
+    { screen: 'ai', label: 'AI 推荐 · 浅色' },
+    { screen: 'search', label: '搜索 · 浅色' },
+    { screen: 'library', label: '我的 · 浅色' },
+    { screen: 'settings', label: '设置 · 浅色' },
+  ];
+  const darkScreens = [
+    { screen: 'home', label: '主页 · 深色' },
+    { screen: 'player', label: '播放器 · 深色' },
+    { screen: 'ai', label: 'AI 推荐 · 深色' },
+    { screen: 'search', label: '搜索 · 深色' },
+    { screen: 'library', label: '我的 · 深色' },
+    { screen: 'settings', label: '设置 · 深色' },
+  ];
+  return (
+    <div>
+      <section className="section-light">
+        <div className="section-header">MelodyFlow 3.0 · Material You · Light · 6 Screens</div>
+        <div className="row">
+          {lightScreens.map(s => <Phone key={s.label} screen={s.screen} theme="light" label={s.label} />)}
+        </div>
+      </section>
+      <section className="section-dark">
+        <div className="section-header">MelodyFlow 3.0 · Material You · Dark · 6 Screens</div>
+        <div className="row">
+          {darkScreens.map(s => <Phone key={s.label} screen={s.screen} theme="dark" label={s.label} />)}
+        </div>
+      </section>
+    </div>
+  );
+}
+
+ReactDOM.createRoot(document.getElementById('root')).render(<App />);
+</script>
+</body>
+</html>

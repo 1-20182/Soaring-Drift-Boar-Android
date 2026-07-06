@@ -5,93 +5,122 @@
 格式基于 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.0.0/)，
 并且本项目遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
-## [Unreleased]
+## [3.2.1] - 2026-07-06
+
+### Changed
+- 移除 AI 推荐功能（SmartRouter、RecommendationEngine 等 26 个文件），精简项目体积
+- 首页布局重新设计：问候 → 个性电台 → 最近播放 → 排行榜，去除 AI 推荐区
+- 横屏首页双栏布局：左栏（个性电台 + 最近播放）| 右栏（排行榜），解决留白问题
+- 数据库 v10→v11 迁移，自动清理 ai_config、ai_recommendations、user_conversations 表
+- 设置页移除 AI 推荐开关和 AI 设置入口
+- MusicService 移除后台音频特征提取逻辑
+- 定时关闭改用 AlarmManager 替代 Handler，Doze 模式下也能准时触发
+- 电台数据5分钟内存缓存，减少重复 API 调用；排行榜封面 URL 内存缓存
+- MainActivity 添加 configChanges 属性，横竖屏切换不再闪退
+
+### Fixed
+- 修复搜索功能在新设备上无法使用（键盘监听方式修正）
+- 修复横屏首页上下内容分布不均（上方空白、下方拥挤）
+- 修复横竖屏切换时应用闪退
+- 修复定时关闭功能在应用后台时不生效
+
+## [3.1.0] - 2026-07-02
 
 ### Added
-- 端侧 AI 模型下载管理器（阶段 3）：
-  - 新增 `SimpleModelDownloadManager`：OkHttp Range 请求断点续传 + StateFlow 状态聚合，支持下载 / 暂停 / 取消 / 删除 / SHA256 校验（当前阶段降级为大小校验，待 release 填值后启用真实校验）；进程重启从 `.part` 文件大小自动恢复
-  - 故意省略的复杂度（YAGNI）：不用 WorkManager（用户主动触发的前台操作）、不用 Room 持久化（从文件大小恢复足够可靠），升级路径已在源码注释中标注
-  - `AISettingsActivity` 新增「端侧 AI 模型」区：展示内嵌嵌入模型（开箱即用）+ 可下载 LLM 列表（Qwen2.5-0.5B Q4_K_M / Q8_0），实时显示下载进度 / 速度 / 暂停 / 校验状态，预检失败（存储/RAM/ABI 不达标）弹框提示
-- AI 推荐合并到首页（阶段 3-A）：
-  - 新增 `DefaultSmartRouter`：SmartRouter 接口的最小可用实现，按优先级路由云端 API（CLOUD_LLM）→ 本地 LLM（LOCAL_LLM，stub）→ 规则降级（RULE_FALLBACK，取榜单歌曲占位）
-  - 移除底部「AI 推荐」Tab，三场景切换（每日推荐 / 相似歌曲 / 场景电台）合并到首页 `HomeFragmentV3` 顶部 `MaterialButtonToggleGroup`
-  - 首页推荐区数据源从 charts 占位切换到 `SmartRouter.recommend()` Flow，流式更新列表，显示来源标签（云端/本地/规则/已降级）
-  - 接入 `CandidateAligner`：CLOUD_LLM 路径 LLM 返回结果先经对齐器校验曲库存在性并回填 `songId`/`url`/`pic`/`playable=true`，让推荐歌曲真正可播放；三级降级（歌名+歌手 → 仅歌名 → 仅歌手首首）+ 缺位补全（同歌手 → 风格）由对齐器负责；对齐 0 命中时自动降级到 RULE_FALLBACK
 - V20 专辑搜索补全：
   - `MusicRepository.searchAlbum()` 新增：Meting API 不支持按关键词搜专辑（无 type=album 关键词搜索），用 type=search 搜歌曲后按 `album` 字段过滤（同 searchArtist 模式）；天花板：limit=30 截断，升级路径 cloudsearch type=10
   - `SearchViewModel.search()` 改三路并行（歌曲/歌手/专辑 async），总延迟 ≈ max 而非 sum；`SearchState` 加 `albumResults`
   - 搜索 Tab 从 2 个（歌曲/歌手）增至 3 个（歌曲/歌手/专辑）；专辑 Tab 按 `album` 字段 `groupBy` 聚合成 `AlbumGroup`（封面+专辑名+歌手·N首），点击播放整张专辑
   - 新增 `AlbumAdapter` + `item_album_card.xml`（复用 item_song 视觉语言，无收藏/缓存按钮）
-- V20 全局轻量动态星河背景：
-  - 新增 `AnimatedGalaxyDrawable`：自定义 Drawable，线性渐变背景 + 径向星云呼吸 + 64 星点闪烁，`scheduleSelf` 自驱动 ~24fps，View 不可见时不 draw 自动停止（零独立线程，零 RenderThread 常驻开销，不影响列表滚动）；支持明暗双套配色
-  - `BackgroundManager.applyDefaultBackground()` 默认背景分支改用 `AnimatedGalaxyDrawable`（custom bg / gradient 分支保留）
-  - 6 个 Fragment 布局根背景从 `?attr/colorSurface`（不透明）改 `@android:color/transparent`，让动态背景透出；item 卡片保持 `?attr/colorSurfaceContainer` 不透明保证文字可读
 
 ### Changed
-- V20 页面动画大批量优化（UI/UX）：
-  - 新增 `Animation.MelodyFlow.Activity` windowAnimationStyle + 4 个过渡 anim（enter/exit/pop_enter/pop_exit），所有 Activity 统一淡入微位移过渡，告别硬切
-  - 新增 `layout_galaxy_enter` LayoutAnimation（alpha + translate Y 错峰渐入），应用于 6 个 RecyclerView/ViewGroup（搜索结果/本地歌曲/收藏/首页推荐/首页榜单/设置卡片），列表首次布局 item 错峰渐入
-  - ViewPager2 已有视差切换动画（MainActivity），无需改动
+- V20 页面动画优化（UI/UX）：
+  - 新增 `Animation.MelodyFlow.Activity` windowAnimationStyle + 4 个过渡 anim（enter/exit/pop_enter/pop_exit），所有 Activity 统一淡入微位移过渡
+  - 新增 `layout_galaxy_enter` LayoutAnimation（alpha + translate Y 错峰渐入），应用于 6 个 RecyclerView/ViewGroup（搜索结果/本地歌曲/收藏/首页推荐/首页榜单/设置卡片）
+- V21 背景设计回归纯净白/暗色（跟随系统设置）：
+  - `BackgroundManager` 从 240 行简化为 13 行 no-op stub（保留公共 API 避免 21 处调用编译失败）
+  - 删除 `AnimatedGalaxyDrawable`（V20 创建，V21 因取消自定义背景已删除）
+  - 7 个 Fragment 布局（含横屏变体）恢复 `?attr/colorSurface` 不透明背景，由 MD3 DayNight 主题自动处理亮/暗色切换
+  - 设置页隐藏「渐变预设」「自定义背景图片」卡片
+- V21 ViewPager 页面切换改为线性交叉淡入 `(1f - absPos).coerceIn(0f, 1f)`，避免相邻页元素穿透叠加（原 pageTransformer alpha=0.5 堆叠视差 + 透明 Fragment 导致穿帮）
 - `Chart` 模型新增 `var picUrl: String?` 字段，`getCoverUrl()` 返回 `picUrl ?: ""`，支持异步填充封面 URL
-- `HomeFragmentV3` 异步加载每个榜单第一首歌的封面填入 `chart.picUrl`，修复首页推荐/最近播放只显示默认图标的问题
-- 搜索界面 `fragment_search.xml` 的 `contentContainer` 加 `paddingTop="?attr/actionBarSize"`，修复热搜榜被顶部 SearchBar 遮挡的问题
-- `item_home_card.xml` 卡片 padding 从 8dp 改 12dp，marginBottom 从 8dp 改 12dp，歌名 marginTop 从 8dp 改 12dp，缓解整体过于紧凑
+- `HomeFragmentV3` 异步加载每个榜单第一首歌的封面填入 `chart.picUrl`，修复首页推荐/最近播放只显示默认图标
+- 搜索界面 `fragment_search.xml` 的 `contentContainer` 加 `paddingTop="?attr/actionBarSize"`，修复热搜榜被顶部 SearchBar 遮挡
+- `item_home_card.xml` 卡片 padding/margin 从 8dp 改 12dp，缓解整体过于紧凑
 - 底部导航从 4 项（首页/搜索/库/AI推荐）改为 3 项（首页/搜索/库），横屏 NavigationRail 同步移除 navAI
 - 首页信息架构重排（修复「看不见 AI 推荐」「最近播放显示成榜单名」问题）：
-  - AI 推荐三场景切换区（每日/相似/电台）+ 推荐网格从首页中部上移到顶部（紧跟 greeting），让用户一进来就看到 AI 推荐
-  - 「最近播放」区数据源从 charts 占位切换到 `repository.getHistory()` Flow，显示真实最近播放的歌曲（之前显示「热歌榜/新歌榜/飙升榜/原创榜」等榜单名是占位假数据）
-  - `RECENT_MAX` 从 8 改为 5（横滑卡片更紧凑，避免一屏显示过多榜单名卡片造成滑动错觉）
-  - `HistoryEntity.toChart()` 扩展函数把历史记录映射成 Chart 复用 HomeCardAdapter，不新建 Adapter
+  - AI 推荐三场景切换区（每日/相似/电台）+ 推荐网格从首页中部上移到顶部（紧跟 greeting）
+  - 「最近播放」区数据源从 charts 占位切换到 `repository.getHistory()` Flow，显示真实最近播放的歌曲
+  - `RECENT_MAX` 从 8 改为 5；`HistoryEntity.toChart()` 扩展函数复用 HomeCardAdapter
 - 辅助 Activity 主题统一收尾（阶段 2-E）：
-  - 删除死代码：`AIRecommendationActivity` + `AIRecommendationFragment` + 2 个对应布局 + Manifest 注册（已被合并到首页，无任何引用方启动）
-  - `SettingsActivity` 移除已失效的「启动页面」卡片（AI Tab 已删，单选项无意义；保留 prefs 读取兼容性，旧值 `"ai"` 仍映射到首页）
-  - `activity_playlist.xml` 工具栏从 `androidx.appcompat.widget.Toolbar` 升级为 `MaterialToolbar`，硬编码 `@color/surface` / `@color/text_primary` / `@color/text_secondary` 改为主题属性 `?attr/colorSurface` / `?attr/colorOnSurface` / `?attr/colorOnSurfaceVariant`
-  - **结论**：13 个辅助 Activity 主题切换已自动完成（v3.0 主题基座重写时，所有 `@color/*` 旧 token 已映射到 MD3 等价值并支持深浅色双套，所有 Activity 均在 `Theme.MelodyFlow` 下，无硬编码十六进制颜色），无需逐个重写布局
+  - 删除死代码：`AIRecommendationActivity` + `AIRecommendationFragment` + 2 个对应布局 + Manifest 注册
+  - `SettingsActivity` 移除已失效的「启动页面」卡片
+  - `activity_playlist.xml` 工具栏升级为 `MaterialToolbar`，硬编码颜色改为主题属性
 
 ### Fixed
-- V19 进入播放列表后歌词有时不显示修复（用户反馈"进入播放列表他这个歌词就自动隐藏了"）：
-  - **根因**：`loadLyrics()` 立即设 `lyricStageView.visibility = GONE`；切歌后退出播放列表时 `foldContent(false)` 恢复 alpha 但不恢复 visibility，需等 `updateLyricsFocusPosition` 重评 visibility（受歌词加载状态影响），存在时序窗口导致歌词不显示
-  - **修复**：`hideCoverQueue()` 在 `foldContent(false)` 后 postDelayed 320ms 调用 `updateLyricsFocusPosition(service.getCurrentPosition())` 强制重评 visibility（等动画结束后再刷新，避免被动画覆盖）
+- V21 修复定时关闭无法使用（用户反馈"定时关闭音乐无法使用"）：
+  - **根因**：横屏平板上 `BottomSheetDialog` 默认折叠到 peekHeight（112px），定时器/倍速/均衡器按钮全部不可见
+  - **修复**：`showMoreDialog()` 在 `dialog.show()` 后强制 `dialog.behavior.state = STATE_EXPANDED` + `skipCollapsed = true`
+- V21 修复横屏首页背景色与其他页面不一致：`layout-land/fragment_home_v3.xml` 遗漏未更新背景
+- V21 修复 ViewPager 相邻页面元素穿透叠加（用户反馈"好几个页面元素相互重叠"）：
+  - **根因**：pageTransformer 让相邻页 alpha=0.5 同屏可见 + Fragment 透明背景
+  - **修复**：alpha 改为线性交叉淡入
 
-- V18 歌曲切换 UI 更新延迟修复（用户反馈"播放列表更新不及时/播放一首歌却播放成另一首/歌曲固定性不高"）：
-  - **根因**：V16 修复把 `notifySongChanged` 从 `playAt`/`playSong` 等方法移到了 `startPlayback` 内部（异步协程），导致 UI 要等网络请求（获取 URL）完成才更新；这期间用户若再次点击切歌，异步的 `notifySongChanged(A)` 可能在 `playAt(B)` 之后才触发，UI 显示 A 但实际播放 B
-  - **修复**：`notifySongChanged(song)` 移到 `playCurrentWithSource` 旧播放器清理后、失败跳过路径之后、`playJob` 启动前（主线程同步调用）；删除 `startPlayback` 内部的 `notifySongChanged`（避免异步竞态）；UI 现在在旧播放器停止后立即更新到新歌曲，无需等网络请求
+## [3.0.0] - 2026-06-29
 
-- V17 搜索"歌手/专辑/歌单"tab 全部空结果修复（用户反馈"点击歌手、专辑、歌单都显示未找到相关的歌曲"）：
-  - **根因**：Meting API 的 `type=artist&id=关键词` 实测返回 `{"error":"unknown song"}`（需要歌手 ID 而非名字），`type=album` 返回 `{"error":"unknown type"}`（完全不支持）；`MusicRepository.searchArtist`/`searchAlbum` 调用的 API 端点本身就是错的，永远返回空
-  - **修复 searchArtist**：改用 `type=search` 搜歌曲后按 `artist` 字段过滤包含 query 的结果（实测搜"周杰伦"返回 30 首全部匹配）；同时修复 `CandidateAligner` 的歌手对齐路径（AI 推荐降级的潜在根因之一）
-  - **移除"专辑/歌单"tab**：Meting API 不支持按关键词搜索专辑/歌单（无对应 type），保留只会永远空结果；搜索 Tab 从 4 个精简为 2 个（歌曲/歌手）
-  - **移除 dead code**：`MusicApiService.searchArtist`/`searchAlbum` + `MusicRepository.searchAlbum` + `SearchState.albumResults` 全部删除（YAGNI）
+### Added
+- 端侧 AI 模型下载管理器（阶段 3）：
+  - 新增 `SimpleModelDownloadManager`：OkHttp Range 请求断点续传 + StateFlow 状态聚合，支持下载 / 暂停 / 取消 / 删除 / SHA256 校验；进程重启从 `.part` 文件大小自动恢复
+  - `AISettingsActivity` 新增「端侧 AI 模型」区：展示内嵌嵌入模型 + 可下载 LLM 列表，实时显示下载进度 / 速度 / 暂停 / 校验状态
+- AI 推荐合并到首页（阶段 3-A）：
+  - 新增 `DefaultSmartRouter`：SmartRouter 接口的最小可用实现，按优先级路由云端 API → 本地 LLM → 规则降级
+  - 移除底部「AI 推荐」Tab，三场景切换（每日推荐 / 相似歌曲 / 场景电台）合并到首页 `HomeFragmentV3` 顶部 `MaterialButtonToggleGroup`
+  - 接入 `CandidateAligner`：CLOUD_LLM 路径 LLM 返回结果先经对齐器校验曲库存在性并回填 `songId`/`url`/`pic`/`playable=true`；三级降级（歌名+歌手 → 仅歌名 → 仅歌手首首）+ 缺位补全由对齐器负责；对齐 0 命中时自动降级到 RULE_FALLBACK
 
-- V16 歌曲切换时序 + 更新日志 + 赞赏入口修复（用户反馈"换歌后旧歌仍播放/更新日志没更新/赞赏码没有了"）：
-  - **歌曲切换时序**：`MusicService.playCurrentWithSource` 将旧播放器清理（stop/reset/release）移到方法最前，在失败跳过路径之前执行，避免旧音频在新歌失败时继续播放；`playSong`/`playAt`/`playNext`/`playPrevious` 四处删除过早的 `notifySongChanged` 调用（startPlayback 内部已有），UI 只在新播放器开始准备时才更新；stop() 抛异常时 catch 块仍尝试 reset()/release() 防止播放器泄漏（偶发播放错误的潜在根因）
-  - **更新日志**：`InfoPagerAdapter.getChangelog()` 补充 v3.0.0 区块（沉浸式播放页/银河粒子复刻/AI 推荐合并首页/主题重写/3D 歌单架/歌曲切换时序修复等），原停在 v2.2.0
-  - **赞赏入口恢复**：`activity_settings.xml` About 卡片新增"赞赏支持"按钮（Outline 样式），`SettingsActivity.kt` 添加点击启动 `DonateActivity` 处理器；DonateActivity + 布局 + QR 图片 + Manifest 声明均完好，仅 v3.0 LibraryFragment 重写删除了原入口
+### Changed
+- 沉浸式播放页重写（仿 Mineradio）：银河粒子壁纸 + 圆形黑胶封面 + 环形进度条 + 3D 歌词入场动画
+- 银河粒子完美复刻原版 `wallpaper.html`：多层远景星点 + 星云径向渐变 + 双色粒子（封面取色）
+- 歌词/歌名渐变色：`CoverPalette` 双色取色 + `LinearGradient` shader（已唱部分渐变文字）
+- 悬浮玻璃底栏 + 透明系统栏沉浸式（仿 Mineradio `#bottom-bar`）
+- cover-flow 队列 overlay：中间大封面详情 + 右侧边缘小封面列表，snap 切换翻牌动画
+- 3D 歌单架升级为真 3D 硬件加速（`View.rotationY` + `cameraDistance`）
+- v3.0 主题基座重写：MD3 token 映射，深浅色自动切换，所有 Activity 统一主题
+- 均衡器改为悬浮 overlay（不再跳独立 Activity，`EqualizerOverlay` attach/show/hide/detach）
+- V19 竖屏布局：移除 btnLyrics（歌词入口由滑动手势承担），`SpectrumView` 替换为 `ParticleProgressView`（线性渐变 + 脉冲点）+ 时间行
+- V19 `GalaxySurfaceView` 新增流星层（8-15s 随机生成，渐变尾迹，~1.2s 生命）增强浩瀚星海感
 
+### Fixed
+- V19 进入播放列表后歌词有时不显示（用户反馈"进入播放列表他这个歌词就自动隐藏了"）：
+  - **根因**：`loadLyrics()` 立即设 `lyricStageView.visibility = GONE`；切歌后退出播放列表时 `foldContent(false)` 恢复 alpha 但不恢复 visibility，存在时序窗口
+  - **修复**：`hideCoverQueue()` 在 `foldContent(false)` 后 postDelayed 320ms 调用 `updateLyricsFocusPosition` 强制重评 visibility
+- V18 歌曲切换 UI 更新延迟（用户反馈"播放列表更新不及时/播放一首歌却播放成另一首"）：
+  - **根因**：V16 修复把 `notifySongChanged` 移到 `startPlayback` 内部（异步协程），UI 要等网络请求完成才更新，存在异步竞态
+  - **修复**：`notifySongChanged(song)` 移到 `playCurrentWithSource` 旧播放器清理后、`playJob` 启动前（主线程同步调用）
+- V17 搜索"歌手/专辑/歌单"tab 全部空结果（用户反馈"点击歌手、专辑、歌单都显示未找到相关的歌曲"）：
+  - **根因**：Meting API 的 `type=artist&id=关键词` 返回 `{"error":"unknown song"}`（需歌手 ID 而非名字），`type=album` 返回 `{"error":"unknown type"}`（完全不支持）
+  - **修复 searchArtist**：改用 `type=search` 搜歌曲后按 `artist` 字段过滤；移除永远空结果的"专辑/歌单"tab，搜索 Tab 从 4 个精简为 2 个
+- V16 歌曲切换时序 + 更新日志 + 赞赏入口修复：
+  - `MusicService.playCurrentWithSource` 将旧播放器清理移到方法最前，避免旧音频在新歌失败时继续播放
+  - `InfoPagerAdapter.getChangelog()` 补充 v3.0.0 区块
+  - `activity_settings.xml` About 卡片新增"赞赏支持"按钮恢复赞赏入口
 - V15 沉浸式播放页纯净重排（用户反馈"不做封面/歌词正中间/按钮独立/要旋转动画/侧列表太小"）：
-  - **主页不做封面**：`GalaxySurfaceView` 新增 `setCoverVisible(false)` 跳过封面模糊层+清晰黑胶+进度环绘制，galaxy 纯净粒子全景；`PlayerActivity.updateCoverView` 仍加载封面用于 CoverPalette 取色（歌词/标题/频谱渐变不变），但不再喂 galaxy 显示
-  - **歌名/歌手顶部居中**：横竖屏 `activity_player.xml` 的 `tvTitle`/`tvArtist` 从底部上移到 topBar 下方居中；`lyricStageView` 约束改为 top/bottom→parent 居中（屏幕正中央），`clickable=false` 让触摸穿透到 galaxy 双击唤起队列
-  - **旋转折叠动画**：`foldContent()` 对 lyricStageView/tvTitle/tvArtist/spectrumView 施加 rotationY(-25°)+scale(0.8)+translationX+alpha 折叠/展开（"旋转动画"感），galaxy 粒子与底部按钮不受影响保持全屏/独立
-  - **overlay 交互修正**：点击中间专辑 → 切换播放（`ivDetailCover.setOnClickListener`→`onPickCallback`），点击空白处才退出；snap 切换时 `ivDetailCover` 翻牌动画（rotationY 0→90→0）
-  - **侧列表放大**：`item_cover_card.xml` 90→130dp，overlay rv 宽 110→140dp（用户反馈"太小了"）
-  - **横屏禁用滑动手势**：`setupSwipeGestures.onFling` 横屏直接 return false（用户反馈"右滑空白页"）
-
+  - `GalaxySurfaceView` 新增 `setCoverVisible(false)` 跳过封面绘制，galaxy 纯净粒子全景
+  - 歌名/歌手顶部居中；`lyricStageView` 约束改为 top/bottom→parent 居中
+  - `foldContent()` 施加 rotationY(-25°)+scale+translationX+alpha 折叠/展开
+  - 点击中间专辑 → 切换播放，点击空白处才退出；snap 切换翻牌动画
+  - `item_cover_card.xml` 90→130dp，overlay rv 宽 110→140dp
+  - 横屏禁用滑动手势（用户反馈"右滑空白页"）
 - V14 cover-flow 队列布局重设计（用户反馈"边缘显示封面 + 中间显示详细信息"）：
-  - 背景特效丢失修复：scrim 从 30% 降到 5%，去掉 rootLayout alpha 动画（旧值 0.85 + 30% dim 叠加导致银河粒子"完全没有特效"）
-  - 布局改为"中间大封面详情 + 右侧边缘小封面列表"：中间 220dp 大封面（圆角）+ 歌名/歌手，右侧 110dp 宽 90dp 方形封面 cover-flow 列表
-  - `item_cover_card.xml` 从 200dp 宽长方形（封面+文本）缩为 90dp 方形纯封面（详情移至中间区）
-  - 加 `LinearSnapHelper.findSnapView` 监听滚动停止 → 实时更新中间详情区封面/歌名/歌手
-  - `submit` 后自动滚动到当前播放歌曲位置 + 更新详情
-  - 去掉 rootLayout 旋转转场（用户反馈"粒子动画应全屏/全景、按钮应独立、页面单一化"）：`CoverQueueOverlay.show/hide` 改为纯 overlay translationX + alpha 滑入/滑出，galaxy（SurfaceView）与底部播放按钮留在 rootLayout 中保持全屏不动；淡出范围从仅 `lyricStageView` 扩展到 `tvTitle`/`tvArtist`/`spectrumView`，让位更彻底
+  - scrim 从 30% 降到 5%，去掉 rootLayout alpha 动画，银河粒子特效恢复
+  - 中间 220dp 大封面（圆角）+ 歌名/歌手，右侧 110dp 宽 90dp 方形封面 cover-flow 列表
+  - `LinearSnapHelper.findSnapView` 监听滚动停止实时更新中间详情区
+  - `CoverQueueOverlay.show/hide` 改为纯 overlay translationX + alpha 滑入/滑出
+- 修复「已缓存歌曲」列表显示歌曲 ID 而非歌名（issue #2）：
+  - `CacheManager.restoreCachedFilesFromDisk()` 占位条目不再把 songId 拼入 songName
+  - 新增 `executeFollowingRedirects()` 手动跟随重定向，修复 pic/lrc 接口 302 导致封面与歌词缓存失败
+  - `Song.getCoverUrl()` 支持返回本地缓存文件路径
 
-
-- 修复「已缓存歌曲」列表显示歌曲 ID 而非歌名的问题（issue #2）：
-  - `CacheManager.restoreCachedFilesFromDisk()` 占位条目不再把 songId 拼入 songName，避免在补全失败时把 ID 当歌名展示
-  - `completeMissingCacheInfo()` 对 Meting API 返回的相对路径（如 `/meting/?type=pic&...`）调用 `resolveRelativeUrl()` 拼成绝对地址后再缓存封面/歌词
-  - 新增 `executeFollowingRedirects()` 手动跟随 301/302/307/308 重定向（client 配置 `followRedirects(false)`），修复 `cachePicture()` / `cacheLyrics()` 因 pic/lrc 接口 302 重定向导致封面与歌词缓存失败的问题
-  - `Song.getCoverUrl()` 支持返回本地缓存文件路径（/sdcard、/storage、/data 前缀），让已缓存歌曲在断网或 API 失败时仍能展示本地封面
-
-### Mineradio 视觉移植（V3-V7）
+### Mineradio 视觉移植（V3-V13）
 - V3: 词级 LRC 解析修复尾随空格；PlayerActivity 接入 LyricStageView 当前行逐字填充舞台 + 鼓点发光
 - V4: 接入 androidx.palette 动态取色，封面加载后喂银河粒子与歌词舞台主色调（vibrantSwatch → mutedSwatch → dominantSwatch 三档兜底）
 - V5: LyricAdapter 改用主题属性（?attr/colorPrimary / colorOnSurfaceVariant）替代硬编码绿色，自动适配深浅色

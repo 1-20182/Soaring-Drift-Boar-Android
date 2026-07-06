@@ -85,6 +85,7 @@ class FavoritesTabFragment : Fragment() {
         }
         rvSongs.adapter = songAdapter
         rvSongs.layoutManager = LinearLayoutManager(requireContext())
+        rvSongs.isNestedScrollingEnabled = false
 
         setupSwipeToDelete()
         setupBatchOps(view)
@@ -211,12 +212,6 @@ class FavoritesTabFragment : Fragment() {
         if (selectedSongs.isEmpty()) return
         lifecycleScope.launch {
             repository.setPendingPlaylist(selectedSongs)
-            val intent = Intent(requireContext(), MusicService::class.java).apply {
-                action = MusicService.ACTION_PLAY_SONG
-                putExtra("song", selectedSongs.first())
-                putExtra("position", 0)
-            }
-            requireContext().startService(intent)
             Logger.d(TAG, "added ${selectedSongs.size} songs to queue")
             viewModel.exitMultiSelect()
         }
@@ -234,15 +229,10 @@ class FavoritesTabFragment : Fragment() {
 
     private fun playSong(song: Song, position: Int) {
         repository.setPendingPlaylist(currentSongs.toList())
-        val serviceIntent = Intent(requireContext(), MusicService::class.java).apply {
-            action = MusicService.ACTION_PLAY_SONG
-            putExtra("song", song)
-            putExtra("position", position)
-        }
-        requireContext().startService(serviceIntent)
         startActivity(Intent(requireContext(), PlayerActivity::class.java).apply {
             putExtra("song", song)
             putExtra("clickIndex", position)
+            addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP)
         })
     }
 

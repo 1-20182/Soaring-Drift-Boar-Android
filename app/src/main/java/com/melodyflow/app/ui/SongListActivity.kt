@@ -124,15 +124,10 @@ class SongListActivity : AppCompatActivity() {
 
     private fun playSong(song: Song, position: Int) {
         (application as MelodyFlowApp).repository.setPendingPlaylist(currentSongs.toList())
-        val serviceIntent = Intent(this, MusicService::class.java).apply {
-            action = MusicService.ACTION_PLAY_SONG
-            putExtra("song", song)
-            putExtra("position", position)
-        }
-        startService(serviceIntent)
         val playerIntent = Intent(this, PlayerActivity::class.java).apply {
             putExtra("song", song)
             putExtra("clickIndex", position)
+            addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP)
         }
         startActivity(playerIntent)
     }
@@ -161,7 +156,7 @@ class SongListActivity : AppCompatActivity() {
                     rootView = rootView
                 )
             } catch (e: Exception) {
-                e.printStackTrace()
+                android.util.Log.e("SongListActivity", "cache song failed", e)
             } finally {
                 downloadingSongIds.remove(song.id)
                 refreshCacheState()

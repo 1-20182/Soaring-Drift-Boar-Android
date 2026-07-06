@@ -1,15 +1,4 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!--
-  MelodyFlow 3.0 横屏 HomeFragment 双栏布局（V7）。
-  左栏 40% AI 推荐 + 右栏 60% 最近播放/排行榜，复用所有竖屏 ID。
-
-  设计：
-  - 顶部跨栏：tvGreeting + tvDate
-  - 左栏：toggleRecommendMode + tvRecommendSource + rvRecommend（GridLayoutManager 列数由 Kotlin 设定）
-  - 右栏：tvRecentTitle + rvRecent（横滑）+ tvChartsTitle + rvCharts（纵向滚动）
-  - 底部 miniPlayerPlaceholder 占位
-  - 不用 NestedScrollView：横屏两栏各自滚动，避免冲突
--->
 <androidx.constraintlayout.widget.ConstraintLayout
     xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
@@ -58,68 +47,153 @@
                 app:layout_constraintBottom_toBottomOf="@id/tvGreeting"
                 app:layout_constraintEnd_toEndOf="parent" />
 
-            <!-- 40% 分栏 guideline -->
+            <!-- 50% 分栏 -->
             <androidx.constraintlayout.widget.Guideline
                 android:id="@+id/guidColumnSplit"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:orientation="vertical"
-                app:layout_constraintGuide_percent="0.40" />
+                app:layout_constraintGuide_percent="0.50" />
 
-            <!-- ============ 左栏：AI 推荐 ============ -->
-            <com.google.android.material.button.MaterialButtonToggleGroup
-                android:id="@+id/toggleRecommendMode"
+            <!-- ============ 左栏：个性电台 + 最近播放 ============ -->
+
+            <!-- 个性电台标题 -->
+            <com.google.android.material.textview.MaterialTextView
+                android:id="@+id/tvRadioTitle"
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="@dimen/spacing_md"
                 android:layout_marginEnd="@dimen/spacing_md"
-                app:singleSelection="true"
-                app:selectionRequired="true"
-                app:checkedButton="@id/btnModeDaily"
+                android:text="个性电台"
+                android:textColor="?attr/colorOnSurface"
+                android:textSize="@dimen/text_lg"
+                android:textStyle="bold"
                 app:layout_constraintTop_toBottomOf="@id/tvGreeting"
+                app:layout_constraintStart_toStartOf="parent"
+                app:layout_constraintEnd_toStartOf="@id/btnRadioRefresh" />
+
+            <com.google.android.material.textview.MaterialTextView
+                android:id="@+id/btnRadioRefresh"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="@dimen/spacing_md"
+                android:layout_marginEnd="@dimen/spacing_md"
+                android:text="换一批"
+                android:textColor="?attr/colorPrimary"
+                android:textSize="@dimen/text_sm"
+                android:padding="@dimen/spacing_sm"
+                android:clickable="true"
+                android:focusable="true"
+                app:layout_constraintTop_toBottomOf="@id/tvGreeting"
+                app:layout_constraintEnd_toStartOf="@id/guidColumnSplit" />
+
+            <!-- 网易云电台 -->
+            <FrameLayout
+                android:id="@+id/radioNetease"
+                android:layout_width="0dp"
+                android:layout_height="96dp"
+                android:layout_marginTop="@dimen/spacing_sm"
+                android:layout_marginEnd="@dimen/spacing_xs"
+                android:clickable="true"
+                android:focusable="true"
+                app:layout_constraintTop_toBottomOf="@id/tvRadioTitle"
+                app:layout_constraintStart_toStartOf="parent"
+                app:layout_constraintEnd_toStartOf="@id/radioQq" />
+
+            <com.google.android.material.textview.MaterialTextView
+                android:id="@+id/tvRadioNetease"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_marginEnd="@dimen/spacing_xs"
+                android:text="网易云电台"
+                android:textColor="?attr/colorOnSurfaceVariant"
+                android:textSize="10sp"
+                android:gravity="center"
+                app:layout_constraintTop_toBottomOf="@id/radioNetease"
+                app:layout_constraintStart_toStartOf="@id/radioNetease"
+                app:layout_constraintEnd_toEndOf="@id/radioNetease" />
+
+            <!-- QQ音乐电台 -->
+            <FrameLayout
+                android:id="@+id/radioQq"
+                android:layout_width="0dp"
+                android:layout_height="96dp"
+                android:layout_marginTop="@dimen/spacing_sm"
+                android:layout_marginStart="@dimen/spacing_xs"
+                android:layout_marginEnd="@dimen/spacing_md"
+                android:clickable="true"
+                android:focusable="true"
+                app:layout_constraintTop_toBottomOf="@id/tvRadioTitle"
+                app:layout_constraintStart_toEndOf="@id/radioNetease"
+                app:layout_constraintEnd_toStartOf="@id/guidColumnSplit" />
+
+            <com.google.android.material.textview.MaterialTextView
+                android:id="@+id/tvRadioQq"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="@dimen/spacing_xs"
+                android:layout_marginEnd="@dimen/spacing_md"
+                android:text="QQ音乐电台"
+                android:textColor="?attr/colorOnSurfaceVariant"
+                android:textSize="10sp"
+                android:gravity="center"
+                app:layout_constraintTop_toBottomOf="@id/radioQq"
+                app:layout_constraintStart_toEndOf="@id/radioNetease"
+                app:layout_constraintEnd_toStartOf="@id/guidColumnSplit" />
+
+            <com.google.android.material.card.MaterialCardView
+                android:id="@+id/cardRadioLogin"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="@dimen/spacing_sm"
+                android:layout_marginEnd="@dimen/spacing_md"
+                android:visibility="gone"
+                app:cardCornerRadius="@dimen/radius_md"
+                app:cardBackgroundColor="?attr/colorSurfaceVariant"
+                app:layout_constraintTop_toBottomOf="@id/tvRadioTitle"
                 app:layout_constraintStart_toStartOf="parent"
                 app:layout_constraintEnd_toStartOf="@id/guidColumnSplit">
 
-                <com.google.android.material.button.MaterialButton
-                    android:id="@+id/btnModeDaily"
-                    style="@style/Widget.Material3.Button.OutlinedButton"
-                    android:layout_width="0dp"
+                <LinearLayout
+                    android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:text="每日"
-                    android:textSize="11sp" />
+                    android:orientation="vertical"
+                    android:gravity="center"
+                    android:padding="@dimen/spacing_xl">
 
-                <com.google.android.material.button.MaterialButton
-                    android:id="@+id/btnModeSimilar"
-                    style="@style/Widget.Material3.Button.OutlinedButton"
-                    android:layout_width="0dp"
-                    android:layout_height="wrap_content"
-                    android:text="相似"
-                    android:textSize="11sp" />
+                    <com.google.android.material.textview.MaterialTextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="登录后解锁个性电台"
+                        android:textColor="?attr/colorOnSurface"
+                        android:textSize="@dimen/text_md" />
 
-                <com.google.android.material.button.MaterialButton
-                    android:id="@+id/btnModeRadio"
-                    style="@style/Widget.Material3.Button.OutlinedButton"
-                    android:layout_width="0dp"
-                    android:layout_height="wrap_content"
-                    android:text="电台"
-                    android:textSize="11sp" />
-            </com.google.android.material.button.MaterialButtonToggleGroup>
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/btnRadioLogin"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="@dimen/spacing_md"
+                        android:text="去登录" />
+                </LinearLayout>
+            </com.google.android.material.card.MaterialCardView>
 
+            <!-- 左栏下半：最近播放 -->
             <com.google.android.material.textview.MaterialTextView
-                android:id="@+id/tvRecommendSource"
+                android:id="@+id/tvRecentTitle"
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="@dimen/spacing_xs"
+                android:layout_marginTop="@dimen/spacing_lg"
                 android:layout_marginEnd="@dimen/spacing_md"
-                android:text=""
-                android:textAppearance="?attr/textAppearanceLabelSmall"
-                android:textColor="?attr/colorOnSurfaceVariant"
-                app:layout_constraintTop_toBottomOf="@id/toggleRecommendMode"
+                android:text="最近播放"
+                android:textColor="?attr/colorOnSurface"
+                android:textSize="@dimen/text_lg"
+                android:textStyle="bold"
+                app:layout_constraintTop_toBottomOf="@id/tvRadioNetease"
                 app:layout_constraintStart_toStartOf="parent"
                 app:layout_constraintEnd_toStartOf="@id/guidColumnSplit" />
 
             <androidx.recyclerview.widget.RecyclerView
-                android:id="@+id/rvRecommend"
+                android:id="@+id/rvRecent"
                 android:layout_width="0dp"
                 android:layout_height="0dp"
                 android:layout_marginTop="@dimen/spacing_sm"
@@ -127,47 +201,24 @@
                 android:clipToPadding="false"
                 android:layoutAnimation="@anim/layout_galaxy_enter"
                 android:overScrollMode="never"
-                app:layout_constraintTop_toBottomOf="@id/tvRecommendSource"
+                app:layout_constraintTop_toBottomOf="@id/tvRecentTitle"
                 app:layout_constraintBottom_toBottomOf="parent"
                 app:layout_constraintStart_toStartOf="parent"
                 app:layout_constraintEnd_toStartOf="@id/guidColumnSplit" />
 
-            <!-- ============ 右栏：最近播放 + 排行榜 ============ -->
-            <com.google.android.material.textview.MaterialTextView
-                android:id="@+id/tvRecentTitle"
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="@dimen/spacing_md"
-                android:text="最近播放"
-                android:textColor="?attr/colorOnSurface"
-                android:textSize="@dimen/text_lg"
-                android:textStyle="bold"
-                app:layout_constraintTop_toBottomOf="@id/tvGreeting"
-                app:layout_constraintStart_toStartOf="@id/guidColumnSplit"
-                app:layout_constraintEnd_toEndOf="parent" />
-
-            <androidx.recyclerview.widget.RecyclerView
-                android:id="@+id/rvRecent"
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="@dimen/spacing_sm"
-                android:clipToPadding="false"
-                android:layoutAnimation="@anim/layout_galaxy_enter"
-                android:overScrollMode="never"
-                app:layout_constraintTop_toBottomOf="@id/tvRecentTitle"
-                app:layout_constraintStart_toStartOf="@id/guidColumnSplit"
-                app:layout_constraintEnd_toEndOf="parent" />
+            <!-- ============ 右栏：排行榜 ============ -->
 
             <com.google.android.material.textview.MaterialTextView
                 android:id="@+id/tvChartsTitle"
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="@dimen/spacing_lg"
+                android:layout_marginTop="@dimen/spacing_md"
+                android:layout_marginStart="@dimen/spacing_md"
                 android:text="排行榜"
                 android:textColor="?attr/colorOnSurface"
                 android:textSize="@dimen/text_lg"
                 android:textStyle="bold"
-                app:layout_constraintTop_toBottomOf="@id/rvRecent"
+                app:layout_constraintTop_toBottomOf="@id/tvGreeting"
                 app:layout_constraintStart_toStartOf="@id/guidColumnSplit"
                 app:layout_constraintEnd_toEndOf="parent" />
 
@@ -176,6 +227,7 @@
                 android:layout_width="0dp"
                 android:layout_height="0dp"
                 android:layout_marginTop="@dimen/spacing_sm"
+                android:layout_marginStart="@dimen/spacing_md"
                 android:clipToPadding="false"
                 android:layoutAnimation="@anim/layout_galaxy_enter"
                 android:overScrollMode="never"
@@ -184,7 +236,7 @@
                 app:layout_constraintStart_toStartOf="@id/guidColumnSplit"
                 app:layout_constraintEnd_toEndOf="parent" />
 
-            <!-- 加载/空/错误态（在左栏底部居中显示） -->
+            <!-- 加载/空/错误态 -->
             <LinearLayout
                 android:id="@+id/layoutState"
                 android:layout_width="0dp"
@@ -192,11 +244,10 @@
                 android:orientation="vertical"
                 android:gravity="center"
                 android:visibility="gone"
-                android:layout_marginEnd="@dimen/spacing_md"
-                app:layout_constraintTop_toBottomOf="@id/tvRecommendSource"
-                app:layout_constraintBottom_toBottomOf="parent"
-                app:layout_constraintStart_toStartOf="parent"
-                app:layout_constraintEnd_toStartOf="@id/guidColumnSplit">
+                android:layout_marginTop="@dimen/spacing_xxl"
+                app:layout_constraintTop_toBottomOf="@id/tvChartsTitle"
+                app:layout_constraintStart_toStartOf="@id/guidColumnSplit"
+                app:layout_constraintEnd_toEndOf="parent">
 
                 <com.google.android.material.progressindicator.CircularProgressIndicator
                     android:id="@+id/progressBar"
@@ -219,25 +270,12 @@
         </androidx.constraintlayout.widget.ConstraintLayout>
     </androidx.swiperefreshlayout.widget.SwipeRefreshLayout>
 
-    <com.google.android.material.card.MaterialCardView
+    <View
         android:id="@+id/miniPlayerPlaceholder"
         android:layout_width="0dp"
         android:layout_height="56dp"
-        app:cardBackgroundColor="?attr/colorSurfaceContainer"
-        app:cardCornerRadius="0dp"
-        app:cardElevation="@dimen/elevation_medium"
-        app:strokeWidth="0dp"
         app:layout_constraintBottom_toBottomOf="parent"
         app:layout_constraintStart_toStartOf="parent"
-        app:layout_constraintEnd_toEndOf="parent">
-
-        <com.google.android.material.textview.MaterialTextView
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_gravity="center"
-            android:text="Mini Player 占位"
-            android:textColor="?attr/colorOnSurfaceVariant"
-            android:textSize="@dimen/text_sm" />
-    </com.google.android.material.card.MaterialCardView>
+        app:layout_constraintEnd_toEndOf="parent" />
 
 </androidx.constraintlayout.widget.ConstraintLayout>

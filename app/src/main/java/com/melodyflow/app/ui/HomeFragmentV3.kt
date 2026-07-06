@@ -1,39 +1,40 @@
 package com.melodyflow.app.ui
 
 import android.content.Intent
-import android.content.res.Configuration
 import android.os.Bundle
+import android.view.Gravity
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
+import android.widget.FrameLayout
 import android.widget.ImageView
+import android.widget.Toast
 import androidx.core.content.ContextCompat
 import androidx.fragment.app.Fragment
 import androidx.fragment.app.viewModels
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
-import androidx.recyclerview.widget.GridLayoutManager
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.ListAdapter
 import androidx.recyclerview.widget.RecyclerView
 import com.bumptech.glide.Glide
-import com.google.android.material.button.MaterialButtonToggleGroup
+import com.google.android.material.card.MaterialCardView
 import com.google.android.material.textview.MaterialTextView
 import com.melodyflow.app.R
-import com.melodyflow.app.ai.DefaultSmartRouter
-import com.melodyflow.app.ai.RecommendationRequest
-import com.melodyflow.app.ai.RecommendationSource
 import com.melodyflow.app.adapter.ChartAdapter
+import com.melodyflow.app.data.ApiResult
+import com.melodyflow.app.data.NeteaseAuthManager
+import com.melodyflow.app.data.QqAuthManager
 import com.melodyflow.app.databinding.FragmentHomeV3Binding
 import com.melodyflow.app.db.HistoryEntity
 import com.melodyflow.app.model.Chart
-import com.melodyflow.app.recommendation.RecommendationMode
-import com.melodyflow.app.recommendation.RecommendationResult
+import com.melodyflow.app.model.MusicSource
+import com.melodyflow.app.model.Song
 import com.melodyflow.app.util.Logger
-import com.melodyflow.app.util.ResponsiveUtils
 import com.melodyflow.app.viewmodel.HomeViewModel
-import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
@@ -41,94 +42,58 @@ import java.util.Calendar
 import java.util.Date
 import java.util.Locale
 
-/**
- * v3.0 响应式 HomeFragment 生产级实现。
- *
- * 关键差异（vs 旧 [HomeFragment]）：
- * - 使用 `fragment_home_v3.xml` 单套布局，无 layout-land 副本
- * - 通过 [ResponsiveUtils] 在运行时调整「每日推荐」网格列数
- * - 全部使用 MD3 主题 token，无硬编码色值
- * - 接入 [HomeViewModel] 的 StateFlow，统一处理加载 / 空 / 错误态
- *
- * 数据说明：
- * - 「排行榜」区使用现有 [ChartAdapter] + `state.charts`（真实数据）
- * - 「最近播放」「每日推荐」区暂复用 `state.charts` 作为视觉占位内容
- *   （[HomeViewModel] 当前未提供 recentPlayed / dailyRecommendations 字段，
- *   且受阶段约束不修改 ViewModel；待阶段 2-F 接入时扩展 ViewModel 数据源）
- *
- * **本类暂不接入 [com.melodyflow.app.adapter.MainPagerAdapter]**——
- * 阶段 2-F 统一替换旧 [HomeFragment] 时再切换。
- */
 class HomeFragmentV3 : Fragment() {
 
     private var _binding: FragmentHomeV3Binding? = null
     private val binding get() = _binding!!
 
     private val viewModel: HomeViewModel by viewModels()
-    private val smartRouter by lazy { DefaultSmartRouter.getInstance(requireContext()) }
     private val repository by lazy { (requireActivity().application as com.melodyflow.app.MelodyFlowApp).repository }
 
     private lateinit var chartAdapter: ChartAdapter
     private lateinit var recentAdapter: HomeCardAdapter
-    private lateinit var recommendAdapter: HomeCardAdapter
-    private var currentRecommendMode: RecommendationMode = RecommendationMode.DAILY
+    private var neteaseRadioSongs: List<Song> = emptyList()
+    private var qqRadioSongs: List<Song> = emptyList()
 
-    override fun onCreateView(
-        inflater: LayoutInflater,
-        container: ViewGroup?,
-        savedInstanceState: Bundle?
-    ): View {
+    // ponytail: 内存缓存，避免重复 API 调用
+    private val chartCoverCache = mutableMapOf<String, String>()
+    private var radioCacheTime: Long = 0
+    private val RADIO_CACHE_TTL = 5 * 60 * 1000L // 5 分钟
+
+    override fun onCreateView(inflater: LayoutInflater, container: ViewGroup?, savedInstanceState: Bundle?): View {
         _binding = FragmentHomeV3Binding.inflate(inflater, container, false)
         return binding.root
     }
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
-        Logger.d(TAG, "onViewCreated")
-
         updateGreeting()
         setupSwipeRefresh()
         setupRecyclerViews()
-        setupRecommendModeToggle()
-        applyResponsiveLayout()
         observeViewModel()
         observeRecentPlayed()
 
-        // 首次加载数据
         viewModel.loadCharts()
-        // 首次加载 AI 推荐（每日推荐场景）
-        loadAiRecommendations(RecommendationMode.DAILY)
-    }
+        loadRadio()
 
-    override fun onConfigurationChanged(newConfig: Configuration) {
-        super.onConfigurationChanged(newConfig)
-        Logger.d(TAG, "onConfigurationChanged: orientation=${newConfig.orientation}")
-        applyResponsiveLayout()
+        NeteaseAuthManager.addListener(neteaseAuthListener)
+        QqAuthManager.addListener(qqAuthListener)
     }
 
     override fun onDestroyView() {
         super.onDestroyView()
+        NeteaseAuthManager.removeListener(neteaseAuthListener)
+        QqAuthManager.removeListener(qqAuthListener)
         _binding = null
     }
 
-    // ============ 响应式布局 ============
-
-    /**
-     * 根据 [ResponsiveUtils] 重新设置「每日推荐」网格列数。
-     * COMPACT=1 / MEDIUM=2 / EXPANDED=3。
-     */
-    private fun applyResponsiveLayout() {
-        val ctx = requireContext()
-        val sizeClass = ResponsiveUtils.getWindowSizeClass(ctx)
-        val columns = ResponsiveUtils.recommendedColumns(ctx)
-        // ponytail: V7-2 横屏左栏仅 40% 宽，固定 2 列避免卡片过窄；竖屏沿用响应式列数
-        val spanCount = if (ResponsiveUtils.isLandscape(ctx)) 2 else columns
-        Logger.d(
-            TAG,
-            "applyResponsiveLayout: sizeClass=$sizeClass, columns=$columns, spanCount=$spanCount, " +
-                "landscape=${ResponsiveUtils.isLandscape(ctx)}, tablet=${ResponsiveUtils.isTablet(ctx)}"
-        )
-        (binding.rvRecommend.layoutManager as? GridLayoutManager)?.spanCount = spanCount
+    private val neteaseAuthListener: (Boolean) -> Unit = { _ ->
+        radioCacheTime = 0 // 登录状态变化，强制刷新
+        loadRadio()
+    }
+    private val qqAuthListener: (Boolean) -> Unit = { _ ->
+        radioCacheTime = 0
+        loadRadio()
     }
 
     // ============ RecyclerView 配置 ============
@@ -136,7 +101,6 @@ class HomeFragmentV3 : Fragment() {
     private fun setupRecyclerViews() {
         val ctx = requireContext()
 
-        // 排行榜：纵向列表，复用现有 ChartAdapter
         chartAdapter = ChartAdapter { chart ->
             Logger.d(TAG, "chart clicked: ${chart.name}")
             openChartSongs(chart)
@@ -147,7 +111,6 @@ class HomeFragmentV3 : Fragment() {
             setHasFixedSize(false)
         }
 
-        // 最近播放：横向滑动，固定宽度卡片
         recentAdapter = HomeCardAdapter(
             fixedWidthDp = RECENT_CARD_WIDTH_DP,
             onItemClick = { chart ->
@@ -161,25 +124,25 @@ class HomeFragmentV3 : Fragment() {
             setHasFixedSize(false)
         }
 
-        // 每日推荐：网格，列数由 applyResponsiveLayout 动态设置
-        recommendAdapter = HomeCardAdapter(
-            fixedWidthDp = 0, // 0 = match_parent，填满网格 cell
-            onItemClick = { chart ->
-                Logger.d(TAG, "recommend card clicked: ${chart.name}")
-                playSongById(chart.id, chart.name)
+        binding.radioNetease?.setOnClickListener { playRadioSource(neteaseRadioSongs) }
+        binding.radioQq?.setOnClickListener { playRadioSource(qqRadioSongs) }
+        binding.btnRadioRefresh?.setOnClickListener {
+            radioCacheTime = 0
+            loadRadio()
+        }
+        binding.btnRadioLogin?.setOnClickListener {
+            val intent = if (NeteaseAuthManager.isLoggedIn()) {
+                Intent(requireContext(), QqLoginActivity::class.java)
+            } else {
+                Intent(requireContext(), NeteaseLoginActivity::class.java)
             }
-        )
-        binding.rvRecommend.apply {
-            layoutManager = GridLayoutManager(ctx, ResponsiveUtils.recommendedColumns(ctx))
-            adapter = recommendAdapter
-            setHasFixedSize(false)
+            startActivity(intent)
         }
     }
 
     // ============ 下拉刷新 ============
 
     private fun setupSwipeRefresh() {
-        // 刷新指示器颜色跟随 MD3 colorPrimary
         val typedValue = android.util.TypedValue()
         requireContext().theme.resolveAttribute(android.R.attr.colorPrimary, typedValue, true)
         val primaryColor = if (typedValue.resourceId != 0) {
@@ -191,70 +154,10 @@ class HomeFragmentV3 : Fragment() {
 
         binding.swipeRefresh.setOnRefreshListener {
             Logger.d(TAG, "swipe refresh triggered")
+            radioCacheTime = 0
+            chartCoverCache.clear()
             viewModel.loadCharts()
-            loadAiRecommendations(currentRecommendMode)
-        }
-    }
-
-    // ============ AI 推荐三场景切换 ============
-
-    private fun setupRecommendModeToggle() {
-        binding.toggleRecommendMode.addOnButtonCheckedListener { _, checkedId, isChecked ->
-            if (!isChecked) return@addOnButtonCheckedListener
-            val mode = when (checkedId) {
-                R.id.btnModeDaily -> RecommendationMode.DAILY
-                R.id.btnModeSimilar -> RecommendationMode.SIMILAR
-                R.id.btnModeRadio -> RecommendationMode.RADIO
-                else -> RecommendationMode.DAILY
-            }
-            currentRecommendMode = mode
-            loadAiRecommendations(mode)
-        }
-    }
-
-    private fun loadAiRecommendations(mode: RecommendationMode) {
-        val request = RecommendationRequest(
-            mode = mode,
-            limit = RECOMMEND_MAX,
-            taskType = com.melodyflow.app.ai.TaskType.RECOMMENDATION_GENERATION
-        )
-        viewLifecycleOwner.lifecycleScope.launch {
-            // 先显示来源标签
-            val source = smartRouter.previewSource(request)
-            binding.tvRecommendSource.text = "来源：${source.displayLabel}"
-
-            val results = mutableListOf<RecommendationResult>()
-            try {
-                smartRouter.recommend(request).collect { routed ->
-                    results.add(routed.result)
-                    // 实时更新来源标签（降级时反映真实来源）
-                    if (routed.fellBack) {
-                        binding.tvRecommendSource.text =
-                            "来源：${routed.source.displayLabel}（已降级）"
-                    }
-                    // 流式更新列表
-                    recommendAdapter.submitList(results.toChartList())
-                }
-                if (results.isEmpty()) {
-                    binding.tvRecommendSource.text = "暂无推荐，下拉刷新重试"
-                }
-            } catch (e: Exception) {
-                Logger.e(TAG, "loadAiRecommendations failed: ${e.message}")
-                binding.tvRecommendSource.text = "推荐加载失败：${e.message}"
-            } finally {
-                binding.swipeRefresh.isRefreshing = false
-            }
-        }
-    }
-
-    /** ponytail: RecommendationResult 转 Chart 复用 HomeCardAdapter，避免新建 Adapter。 */
-    private fun List<RecommendationResult>.toChartList(): List<Chart> {
-        return map { r ->
-            Chart(
-                id = r.songId.ifBlank { r.songName },
-                name = r.songName,
-                server = ""
-            ).apply { picUrl = r.coverUrl }
+            loadRadio()
         }
     }
 
@@ -264,9 +167,7 @@ class HomeFragmentV3 : Fragment() {
         viewLifecycleOwner.lifecycleScope.launch {
             viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
                 viewModel.state.collect { state ->
-                    // 数据返回后停止下拉刷新动画
                     binding.swipeRefresh.isRefreshing = false
-
                     val charts = state.charts
                     when {
                         charts.isNotEmpty() -> showContent(charts)
@@ -279,13 +180,7 @@ class HomeFragmentV3 : Fragment() {
         }
     }
 
-    /**
-     * ponytail: 「最近播放」区订阅真实播放历史 Flow，HistoryEntity → Chart 复用 HomeCardAdapter。
-     * 之前用 charts 占位导致用户看到「热歌榜/新歌榜」等榜单名而非真实最近播放的歌曲。
-     * 复用现有 repository.getHistory() + Chart 模型，不引入新依赖、不新建 Adapter。
-     */
     private fun observeRecentPlayed() {
-        val repository = (requireActivity().application as com.melodyflow.app.MelodyFlowApp).repository
         viewLifecycleOwner.lifecycleScope.launch {
             viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
                 repository.getHistory().collectLatest { history ->
@@ -300,51 +195,50 @@ class HomeFragmentV3 : Fragment() {
     }
 
     private fun HistoryEntity.toChart(): Chart =
-        Chart(id = id, name = "$name - $artist", server = "").apply { picUrl = pic }
+        Chart(id = id, name = "$name - $artist", server = source).apply { picUrl = pic }
 
     // ============ 状态切换 ============
 
     private fun showContent(charts: List<Chart>) {
         binding.layoutState.visibility = View.GONE
         binding.rvRecent.visibility = View.VISIBLE
-        binding.rvRecommend.visibility = View.VISIBLE
         binding.rvCharts.visibility = View.VISIBLE
-
-        chartAdapter.submitList(charts)
-        // 最近播放数据源已切换到 repository.getHistory()（见 observeRecentPlayed），此处不再用 charts 占位
-        // 每日推荐数据源已切换到 SmartRouter（见 loadAiRecommendations），此处不再覆盖
-
-        // ponytail: Chart 模型无封面字段，异步加载每个榜单第一首歌的封面填入 chart.picUrl。
-        // 复用 repository.getPlaylist()，不引入新依赖；填回后刷新对应 Adapter。
+        // ponytail: 先用缓存封面填入，再异步补全缺失的
+        charts.forEach { chart ->
+            chartCoverCache[chart.id]?.let { chart.picUrl = it }
+        }
+        chartAdapter.submitList(charts.toList())
         loadChartCovers(charts)
     }
 
     private fun loadChartCovers(charts: List<Chart>) {
-        val repository = (requireActivity().application as com.melodyflow.app.MelodyFlowApp).repository
+        val missing = charts.filter { !chartCoverCache.containsKey(it.id) && it.picUrl.isNullOrBlank() }
+        if (missing.isEmpty()) return
         viewLifecycleOwner.lifecycleScope.launch {
-            charts.forEach { chart ->
-                launch {
+            val results = missing.map { chart ->
+                async {
                     try {
-                        val songs = repository.getPlaylist(chart.id)
+                        val source = MusicSource.entries.find { it.server == chart.server }
+                        val songs = repository.getPlaylist(chart.id, source)
                         val firstCover = songs.firstOrNull()?.getCoverUrl()
                         if (!firstCover.isNullOrEmpty()) {
+                            chartCoverCache[chart.id] = firstCover
                             chart.picUrl = firstCover
-                            // 重新提交以触发 Glide 加载封面
-                            // ponytail: recentAdapter 数据源已切换到 getHistory()，此处不刷新
-                            chartAdapter.submitList(charts.toList())
                         }
                     } catch (e: Exception) {
                         Logger.e(TAG, "loadChartCovers failed for ${chart.id}: ${e.message}")
                     }
                 }
             }
+            results.awaitAll()
+            // ponytail: 合并为一次提交，避免 N 次全量 diff
+            chartAdapter.submitList(charts.toList())
         }
     }
 
     private fun showLoading() {
         binding.rvRecent.visibility = View.GONE
         binding.rvCharts.visibility = View.GONE
-        // ponytail: rvRecommend 数据源独立（SmartRouter），不随 charts 状态隐藏
         binding.layoutState.visibility = View.VISIBLE
         binding.progressBar.visibility = View.VISIBLE
         binding.tvState.text = "加载中…"
@@ -384,7 +278,6 @@ class HomeFragmentV3 : Fragment() {
 
     // ============ 点击跳转 ============
 
-    /** 跳转到榜单歌曲列表，与旧 [HomeFragment] 行为一致。 */
     private fun openChartSongs(chart: Chart) {
         Logger.d(TAG, "openChartSongs: ${chart.name}")
         val intent = Intent(requireContext(), SongListActivity::class.java).apply {
@@ -395,37 +288,25 @@ class HomeFragmentV3 : Fragment() {
         startActivity(intent)
     }
 
-    /**
-     * ponytail: 推荐/最近播放卡片是单曲，用 songId 查 Song 直接播放。
-     * 不能复用 openChartSongs（那会用 songId 当榜单 ID 查 API，必然空）。
-     */
     private fun playSongById(songId: String, songName: String) {
         viewLifecycleOwner.lifecycleScope.launch {
-            val song = repository.getSongDetailById(songId)
+            val song = repository.getHistorySongById(songId)
+                ?: repository.getSongDetailById(songId)
             if (song != null) {
                 repository.setPendingPlaylist(listOf(song))
-                val serviceIntent = Intent(requireContext(), com.melodyflow.app.service.MusicService::class.java).apply {
-                    action = com.melodyflow.app.service.MusicService.ACTION_PLAY_SONG
-                    putExtra("song", song)
-                    putExtra("position", 0)
-                }
-                requireContext().startService(serviceIntent)
                 startActivity(Intent(requireContext(), PlayerActivity::class.java).apply {
                     putExtra("song", song)
                     putExtra("clickIndex", 0)
+                    addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP)
                 })
             } else {
-                android.widget.Toast.makeText(requireContext(), "无法播放：$songName", android.widget.Toast.LENGTH_SHORT).show()
+                Toast.makeText(requireContext(), "无法播放：$songName", Toast.LENGTH_SHORT).show()
             }
         }
     }
 
-    // ============ 紧凑卡片 Adapter（最近播放 / 每日推荐共用） ============
+    // ============ 紧凑卡片 Adapter ============
 
-    /**
-     * 紧凑卡片 Adapter：展示封面 + 歌名。
-     * @param fixedWidthDp 固定宽度（dp），>0 时用于横滑场景；=0 时 match_parent 填满网格 cell
-     */
     private inner class HomeCardAdapter(
         private val fixedWidthDp: Int,
         private val onItemClick: (Chart) -> Unit
@@ -468,10 +349,104 @@ class HomeFragmentV3 : Fragment() {
         }
     }
 
+    // ============ 个性电台 ============
+
+    private fun loadRadio() {
+        val radioNetease = binding.radioNetease ?: return
+        val radioQq = binding.radioQq ?: return
+        val cardRadioLogin = binding.cardRadioLogin
+        val neteaseLoggedIn = NeteaseAuthManager.isLoggedIn()
+        val qqLoggedIn = QqAuthManager.isLoggedIn()
+
+        if (!neteaseLoggedIn && !qqLoggedIn) {
+            radioNetease.visibility = View.GONE
+            radioQq.visibility = View.GONE
+            binding.tvRadioNetease?.visibility = View.GONE
+            binding.tvRadioQq?.visibility = View.GONE
+            cardRadioLogin?.visibility = View.VISIBLE
+            return
+        }
+        cardRadioLogin?.visibility = View.GONE
+        radioNetease.visibility = if (neteaseLoggedIn) View.VISIBLE else View.GONE
+        binding.tvRadioNetease?.visibility = if (neteaseLoggedIn) View.VISIBLE else View.GONE
+        radioQq.visibility = if (qqLoggedIn) View.VISIBLE else View.GONE
+        binding.tvRadioQq?.visibility = if (qqLoggedIn) View.VISIBLE else View.GONE
+
+        // ponytail: 5分钟内使用缓存，避免频繁 API 调用
+        val cacheValid = System.currentTimeMillis() - radioCacheTime < RADIO_CACHE_TTL
+        if (cacheValid && (neteaseRadioSongs.isNotEmpty() || qqRadioSongs.isNotEmpty())) {
+            if (neteaseLoggedIn) renderStackedCovers(radioNetease, neteaseRadioSongs.take(3))
+            if (qqLoggedIn) renderStackedCovers(radioQq, qqRadioSongs.take(3))
+            return
+        }
+
+        viewLifecycleOwner.lifecycleScope.launch {
+            val neteaseSongs = mutableListOf<Song>()
+            val qqSongs = mutableListOf<Song>()
+            if (neteaseLoggedIn) {
+                try {
+                    val result = repository.getPersonalFmWeapi()
+                    if (result is ApiResult.Success) neteaseSongs.addAll(result.data)
+                } catch (_: Exception) {}
+            }
+            if (qqLoggedIn) {
+                try {
+                    val result = repository.getQqRadio()
+                    if (result is ApiResult.Success) qqSongs.addAll(result.data)
+                } catch (_: Exception) {}
+            }
+            neteaseRadioSongs = neteaseSongs
+            qqRadioSongs = qqSongs
+            radioCacheTime = System.currentTimeMillis()
+            if (neteaseLoggedIn) renderStackedCovers(radioNetease, neteaseSongs.take(3))
+            if (qqLoggedIn) renderStackedCovers(radioQq, qqSongs.take(3))
+        }
+    }
+
+    private fun renderStackedCovers(container: FrameLayout, songs: List<Song>) {
+        container.removeAllViews()
+        if (songs.isEmpty()) return
+        val dp = container.resources.displayMetrics.density
+        val coverSizePx = (72 * dp).toInt()
+        val covers = songs.mapIndexed { i, song ->
+            MaterialCardView(container.context).apply {
+                radius = 10f * dp
+                cardElevation = (3 - i) * dp
+                layoutParams = FrameLayout.LayoutParams(coverSizePx, coverSizePx).apply {
+                    gravity = Gravity.CENTER
+                    marginStart = (i * 10 * dp).toInt()
+                    topMargin = (i * 5 * dp).toInt()
+                }
+                rotation = (i - 1) * 5f
+                val iv = ImageView(context).apply {
+                    scaleType = ImageView.ScaleType.CENTER_CROP
+                    layoutParams = FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT)
+                }
+                val url = song.getCoverUrl()
+                if (url.isNotBlank()) {
+                    Glide.with(context).load(url).centerCrop().into(iv)
+                } else {
+                    iv.setImageResource(R.drawable.ic_music_note)
+                }
+                addView(iv)
+            }
+        }
+        covers.reversed().forEach { container.addView(it) }
+    }
+
+    private fun playRadioSource(songs: List<Song>) {
+        if (songs.isEmpty()) return
+        repository.setPendingPlaylist(songs)
+        startActivity(Intent(requireContext(), PlayerActivity::class.java).apply {
+            putExtra("song", songs.first())
+            putExtra("clickIndex", 0)
+            addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP)
+        })
+    }
+
     companion object {
         private const val TAG = "HomeFragmentV3"
         private const val RECENT_MAX = 5
-        private const val RECOMMEND_MAX = 10
-        private const val RECENT_CARD_WIDTH_DP = 160
+        private const val RECENT_CARD_WIDTH_DP = 130
     }
 }

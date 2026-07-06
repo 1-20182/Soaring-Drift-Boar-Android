@@ -314,15 +314,10 @@ class CachedSongsActivity : AppCompatActivity() {
 
     private fun playSong(song: Song, position: Int) {
         (application as MelodyFlowApp).repository.setPendingPlaylist(currentSongs.toList())
-        val serviceIntent = Intent(this, MusicService::class.java).apply {
-            action = com.melodyflow.app.service.MusicService.ACTION_PLAY_SONG
-            putExtra("song", song)
-            putExtra("position", position)
-        }
-        startService(serviceIntent)
         startActivity(Intent(this, PlayerActivity::class.java).apply {
             putExtra("song", song)
             putExtra("clickIndex", position)
+            addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP)
         })
     }
 

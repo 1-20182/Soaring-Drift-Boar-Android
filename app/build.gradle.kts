@@ -1,3 +1,5 @@
+import java.util.Properties
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
@@ -13,8 +15,8 @@ android {
         applicationId = "com.melodyflow.app"
         minSdk = 21
         targetSdk = 34
-        versionCode = 17
-        versionName = "3.1.0"
+        versionCode = 19
+        versionName = "3.2.1"
     }
 
     testOptions {
@@ -31,17 +33,20 @@ android {
             keyPassword = "android"
         }
         create("release") {
-            storeFile = file(System.getProperty("user.home") + "/.android/debug.keystore")
-            storePassword = "android"
-            keyAlias = "androiddebugkey"
-            keyPassword = "android"
+            // ponytail: 独立 release keystore，密码从 local.properties 读取
+            val localProps = Properties()
+            val localPropsFile = rootProject.file("local.properties")
+            if (localPropsFile.exists()) localProps.load(localPropsFile.inputStream())
+            storeFile = file("release.keystore")
+            storePassword = (localProps.getProperty("RELEASE_STORE_PASSWORD") ?: "melodyflow2026")
+            keyAlias = (localProps.getProperty("RELEASE_KEY_ALIAS") ?: "melodyflow")
+            keyPassword = (localProps.getProperty("RELEASE_KEY_PASSWORD") ?: "melodyflow2026")
         }
     }
 
     buildTypes {
         debug {
             isMinifyEnabled = false
-            buildConfigField("boolean", "DEBUG", "true")
         }
         release {
             isMinifyEnabled = true
@@ -50,7 +55,6 @@ android {
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
             )
-            buildConfigField("boolean", "DEBUG", "false")
         }
     }
 

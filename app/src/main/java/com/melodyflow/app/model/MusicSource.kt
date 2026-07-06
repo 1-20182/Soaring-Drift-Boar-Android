@@ -2,11 +2,13 @@ package com.melodyflow.app.model
 
 import android.content.Context
 import android.content.SharedPreferences
+import java.util.concurrent.CopyOnWriteArrayList
 
 // 音乐源枚举
 enum class MusicSource(val server: String, val displayName: String) {
     NETEASE("netease", "网易云音乐"),
-    QQ("tencent", "QQ音乐")
+    QQ("tencent", "QQ音乐"),
+    QISHUI("qishui", "汽水音乐")
 }
 
 // 音乐源管理器
@@ -15,7 +17,7 @@ object MusicSourceManager {
     private const val KEY_CURRENT_SOURCE = "current_source"
     
     private var prefs: SharedPreferences? = null
-    private val listeners = mutableListOf<(MusicSource) -> Unit>()
+    private val listeners = CopyOnWriteArrayList<(MusicSource) -> Unit>()
     
     fun init(context: Context) {
         prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
@@ -49,6 +51,11 @@ object MusicSourceManager {
     }
     
     fun getOtherSource(source: MusicSource): MusicSource {
-        return if (source == MusicSource.NETEASE) MusicSource.QQ else MusicSource.NETEASE
+        // ponytail: 三源时 getOtherSource 语义不明，只在 URL fallback 时调用，保留 NETEASE<->QQ 互切
+        return when (source) {
+            MusicSource.NETEASE -> MusicSource.QQ
+            MusicSource.QQ -> MusicSource.NETEASE
+            MusicSource.QISHUI -> MusicSource.NETEASE // 汽水无 fallback，回退网易云
+        }
     }
 }

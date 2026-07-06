@@ -121,7 +121,7 @@ class PlayerCoverFragment : Fragment() {
                     .centerCrop()
                     .into(ivCover)
             } catch (e: Exception) {
-                e.printStackTrace()
+                android.util.Log.e("PlayerCover", "load cover failed", e)
             }
         }
     }

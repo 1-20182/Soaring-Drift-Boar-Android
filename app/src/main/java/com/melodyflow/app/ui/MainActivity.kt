@@ -206,6 +206,9 @@ class MainActivity : AppCompatActivity() {
         setupMiniPlayer()
         setupAnimations()
 
+        // ponytail: 初始显示占位 MiniPlayer（service 绑定后 updateMiniPlayer 会自动切换为真实数据）
+        updateMiniPlayer()
+
         // 检查启动页面设置 或 外部跳转
         val navTo = intent.getStringExtra("nav_to")
         val prefs = getSharedPreferences("MelodyFlow", MODE_PRIVATE)
@@ -221,7 +224,8 @@ class MainActivity : AppCompatActivity() {
         bottomNav?.selectedItemId = when (startPosition) {
             0 -> R.id.nav_home
             1 -> R.id.nav_search
-            2 -> R.id.nav_library
+            2 -> R.id.nav_radio
+            3 -> R.id.nav_library
             else -> R.id.nav_home
         }
 
@@ -329,6 +333,7 @@ class MainActivity : AppCompatActivity() {
         // Initialize landscape navigation buttons if they exist
         val navHome = findViewById<View?>(R.id.navHome)
         val navSearch = findViewById<View?>(R.id.navSearch)
+        val navQishui = findViewById<View?>(R.id.navQishui)
         val navLibrary = findViewById<View?>(R.id.navLibrary)
         val navSettings = findViewById<View?>(R.id.navSettings)
 
@@ -340,9 +345,13 @@ class MainActivity : AppCompatActivity() {
             viewPager.setCurrentItem(1, true)
             updateNavSelection(1)
         }
-        navLibrary?.setOnClickListener {
+        navQishui?.setOnClickListener {
             viewPager.setCurrentItem(2, true)
             updateNavSelection(2)
+        }
+        navLibrary?.setOnClickListener {
+            viewPager.setCurrentItem(3, true)
+            updateNavSelection(3)
         }
         navSettings?.setOnClickListener {
             startActivity(Intent(this, SettingsActivity::class.java))
@@ -353,6 +362,7 @@ class MainActivity : AppCompatActivity() {
         // Update landscape nav icons color
         val navHome = findViewById<View?>(R.id.navHome)
         val navSearch = findViewById<View?>(R.id.navSearch)
+        val navQishui = findViewById<View?>(R.id.navQishui)
         val navLibrary = findViewById<View?>(R.id.navLibrary)
         val navSettings = findViewById<View?>(R.id.navSettings)
 
@@ -370,9 +380,14 @@ class MainActivity : AppCompatActivity() {
             it.setColorFilter(if (position == 1) primaryColor else textSecondaryColor)
         }
 
+        // Update navQishui
+        navQishui?.findViewById<ImageView>(R.id.navQishuiIcon)?.let {
+            it.setColorFilter(if (position == 2) primaryColor else textSecondaryColor)
+        }
+
         // Update navLibrary
         navLibrary?.findViewById<ImageView>(R.id.navLibraryIcon)?.let {
-            it.setColorFilter(if (position == 2) primaryColor else textSecondaryColor)
+            it.setColorFilter(if (position == 3) primaryColor else textSecondaryColor)
         }
 
         // Update navSettings
@@ -455,7 +470,7 @@ class MainActivity : AppCompatActivity() {
     private fun setupViewPager() {
         viewPager.adapter = MainPagerAdapter(this)
         viewPager.isUserInputEnabled = true
-        viewPager.offscreenPageLimit = 4
+        viewPager.offscreenPageLimit = 5
 
         // ponytail: 原 pageTransformer 让相邻页 alpha=0.5 半透明同屏可见（堆叠视差），
         // V20 Fragment 改透明后相邻页元素穿透叠加。改为线性交叉淡入：当前页 1.0，
@@ -476,7 +491,8 @@ class MainActivity : AppCompatActivity() {
                 val itemId = when (position) {
                     0 -> R.id.nav_home
                     1 -> R.id.nav_search
-                    2 -> R.id.nav_library
+                    2 -> R.id.nav_radio
+                    3 -> R.id.nav_library
                     else -> R.id.nav_home
                 }
                 bottomNav?.selectedItemId = itemId
@@ -491,7 +507,8 @@ class MainActivity : AppCompatActivity() {
             val position = when (item.itemId) {
                 R.id.nav_home -> 0
                 R.id.nav_search -> 1
-                R.id.nav_library -> 2
+                R.id.nav_radio -> 2
+                R.id.nav_library -> 3
                 else -> 0
             }
             viewPager.setCurrentItem(position, true)
@@ -808,7 +825,6 @@ class MainActivity : AppCompatActivity() {
                 if (preview.historyCount > 0) infoBuilder.appendLine("历史: ${preview.historyCount} 条")
                 if (preview.calendarEventCount > 0) infoBuilder.appendLine("日历事件: ${preview.calendarEventCount} 个")
                 if (preview.diaryCount > 0) infoBuilder.appendLine("日记: ${preview.diaryCount} 篇")
-                if (preview.hasAiConfig) infoBuilder.appendLine("AI 配置: 已包含")
 
                 // Show restore dialog with custom view
                 val dialogView = layoutInflater.inflate(R.layout.dialog_backup_restore, null)
@@ -880,7 +896,8 @@ class MainActivity : AppCompatActivity() {
     }
 
     fun updateMiniPlayer() {
-        musicService?.let { service ->
+        val service = musicService
+        if (service != null) {
             val song = service.getCurrentSong()
             if (song != null) {
                 if (miniPlayer.visibility != View.VISIBLE) {
@@ -903,7 +920,7 @@ class MainActivity : AppCompatActivity() {
                     song.getCoverUrl()
                 }
                 android.util.Log.i("MainActivity", "Cover source for ${song.name}: $coverSource")
-                
+
                 Glide.with(this)
                     .load(coverSource)
                     .placeholder(R.drawable.ic_music_note)
@@ -917,18 +934,39 @@ class MainActivity : AppCompatActivity() {
 
                 updateMiniCoverAnimation(service.isPlaying())
 
+                // 启用控制按钮
+                btnMiniPlay.isEnabled = true
+                btnMiniPrevious.isEnabled = true
+                btnMiniNext.isEnabled = true
+
                 // 更新迷你播放器进度条
                 updateMiniPlayerProgress()
             } else {
-                if (miniPlayer.visibility == View.VISIBLE) {
-                    animateMiniPlayerHide()
-                    miniPlayer.postDelayed({
-                        miniPlayer.visibility = View.GONE
-                    }, 250)
-                }
-                miniCoverRotationAnimator?.cancel()
+                // ponytail: 无歌时显示占位文案而非隐藏，播放后自动切换为真实数据
+                showMiniPlayerPlaceholder()
             }
+        } else {
+            // ponytail: service 未绑定时也显示占位
+            showMiniPlayerPlaceholder()
         }
+    }
+
+    private fun showMiniPlayerPlaceholder() {
+        if (miniPlayer.visibility != View.VISIBLE) {
+            miniPlayer.visibility = View.VISIBLE
+            animateMiniPlayerShow()
+        }
+        tvMiniTitle.text = "MelodyFlow"
+        tvMiniArtist.text = "点击选择歌曲"
+        Glide.with(this)
+            .load(R.drawable.ic_music_note)
+            .centerCrop()
+            .into(ivMiniCover)
+        btnMiniPlay.setImageResource(R.drawable.ic_play)
+        btnMiniPlay.isEnabled = false
+        btnMiniPrevious.isEnabled = false
+        btnMiniNext.isEnabled = false
+        miniCoverRotationAnimator?.cancel()
     }
 
     fun navigateToPlayer() {

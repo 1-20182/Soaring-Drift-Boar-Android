@@ -171,17 +171,13 @@ class CoverQueueOverlay @JvmOverloads constructor(
 
     fun submit(songs: List<Song>, currentId: String?) {
         adapter.submit(songs, currentId)
-        val pos = songs.indexOfFirst { it.id == currentId }
         lastDetailPos = -1  // 重置，强制下次 updateDetailFromSnap 触发
         post {
-            if (pos >= 0) {
-                // ponytail: scrollToPosition 把 item 滚到顶部而非居中，与 LinearSnapHelper 的居中 snap 冲突，
-                // 导致"默认从第三首开始"。改用 scrollToPositionWithOffset 让目标 item 居中，snap 即对齐到它。
-                val lm = rv.layoutManager as? LinearLayoutManager ?: return@post
-                val itemHeight = (130 * density).toInt()
-                val offset = ((rv.height - itemHeight) / 2).coerceAtLeast(0)
-                lm.scrollToPositionWithOffset(pos, offset)
-            }
+            // ponytail: 列表已旋转使当前歌在 index 0，滚动到 0 即可
+            val lm = rv.layoutManager as? LinearLayoutManager ?: return@post
+            val itemHeight = (130 * density).toInt()
+            val offset = ((rv.height - itemHeight) / 2).coerceAtLeast(0)
+            lm.scrollToPositionWithOffset(0, offset)
             updateDetailFromSnap()
         }
     }
@@ -295,11 +291,20 @@ class CoverQueueOverlay @JvmOverloads constructor(
 
         private val items = mutableListOf<Song>()
         private var currentId: String? = null
+        // ponytail: 旋转偏移——adapter position → 原始 playlist index 的映射
+        private var rotationOffset = 0
 
         fun submit(songs: List<Song>, currentId: String?) {
             items.clear()
-            items.addAll(songs)
             this.currentId = currentId
+            val pos = songs.indexOfFirst { it.id == currentId }
+            rotationOffset = pos.coerceAtLeast(0)
+            if (pos > 0) {
+                items.addAll(songs.subList(pos, songs.size))
+                items.addAll(songs.subList(0, pos))
+            } else {
+                items.addAll(songs)
+            }
             notifyDataSetChanged()
         }
 
@@ -321,7 +326,9 @@ class CoverQueueOverlay @JvmOverloads constructor(
             val song = items[position]
             val isNow = song.id == currentId
             holder.bind(song, isNow)
-            holder.itemView.setOnClickListener { onClick(position) }
+            // ponytail: 映射回原始 playlist index（旋转后 adapter[0] = original[rotationOffset]）
+            val originalIndex = if (items.size > 0) (position + rotationOffset) % items.size else position
+            holder.itemView.setOnClickListener { onClick(originalIndex) }
         }
 
         override fun getItemCount() = items.size

@@ -223,7 +223,7 @@ class EqualizerOverlay(
                 android.util.Log.w("EqualizerOverlay", "Virtualizer not supported: ${e.message}")
             }
         } catch (e: Exception) {
-            e.printStackTrace()
+            android.util.Log.e("EqualizerOverlay", "init audio effects failed", e)
             Toast.makeText(context, "均衡器功能暂不可用", Toast.LENGTH_SHORT).show()
         }
     }
@@ -375,11 +375,11 @@ class EqualizerOverlay(
     }
 
     private fun setBassBoost(strength: Int) {
-        try { bassBoost?.setStrength(strength.toShort()) } catch (e: Exception) { e.printStackTrace() }
+        try { bassBoost?.setStrength(strength.toShort()) } catch (e: Exception) { android.util.Log.e("EqualizerOverlay", "set bass boost failed", e) }
     }
 
     private fun setVirtualizer(strength: Int) {
-        try { virtualizer?.setStrength(strength.toShort()) } catch (e: Exception) { e.printStackTrace() }
+        try { virtualizer?.setStrength(strength.toShort()) } catch (e: Exception) { android.util.Log.e("EqualizerOverlay", "set virtualizer failed", e) }
     }
 
     private fun loadSettings() {

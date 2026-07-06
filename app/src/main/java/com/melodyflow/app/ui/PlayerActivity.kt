@@ -292,9 +292,40 @@ class PlayerActivity : AppCompatActivity() {
             bindService(serviceIntent, serviceConnection, Context.BIND_AUTO_CREATE)
             startService(serviceIntent)
         } catch (e: Exception) {
-            e.printStackTrace()
+            Logger.e("PlayerActivity", "player init failed", e)
             Toast.makeText(this, "播放器初始化失败: ${e.message}", Toast.LENGTH_LONG).show()
             finish()
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        val song = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            intent.getParcelableExtra("song", Song::class.java)
+        } else {
+            @Suppress("DEPRECATION")
+            intent.getParcelableExtra("song") as? Song
+        }
+        val clickIndex = intent.getIntExtra("clickIndex", -1)
+        if (song != null) {
+            currentSong = song
+            retainedSong = song
+            updateCoverView(song)
+            loadLyrics(song)
+        }
+        if (clickIndex >= 0) {
+            pendingPlaylist = (application as MelodyFlowApp).repository.getPendingPlaylist()
+        }
+        clickIndexExtra = clickIndex
+        // ponytail: 已绑 Service 时直接切换，不等 onServiceConnected
+        musicService?.let { service ->
+            if (pendingPlaylist != null && clickIndex >= 0) {
+                service.setPlaylist(pendingPlaylist!!, clickIndex)
+                service.playCurrent()
+            } else if (song != null) {
+                service.playSong(song)
+            }
         }
     }
 
@@ -312,15 +343,19 @@ class PlayerActivity : AppCompatActivity() {
     }
 
     private fun setupPlayerUI() {
-        setContentView(R.layout.activity_player)
+        try {
+            setContentView(R.layout.activity_player)
 
-        BackgroundManager.applyToActivity(this)
+            BackgroundManager.applyToActivity(this)
 
-        initViews()
-        setupLyricsFocusAdapter()
-        setupListeners()
-        setupSwipeGestures()
-        observeViewModel()
+            initViews()
+            setupLyricsFocusAdapter()
+            setupListeners()
+            setupSwipeGestures()
+            observeViewModel()
+        } catch (e: Exception) {
+            Logger.e("PlayerActivity", "setupPlayerUI failed on rotation", e)
+        }
     }
 
     override fun onConfigurationChanged(newConfig: Configuration) {
@@ -329,11 +364,21 @@ class PlayerActivity : AppCompatActivity() {
         // Update background for dark/light mode switch
         BackgroundManager.updateForDarkMode(this)
 
+        // ponytail: 防御性清理——setContentView 会销毁旧 View 树，必须先停掉所有旧回调/动画
+        handler.removeCallbacks(updateProgressRunnable)
+        listOfNotNull(
+            lyricStageView, spectrumView, particleProgressView,
+            tvCurrentTime, tvTotalTime
+        ).forEach { it.animate().cancel() }
+        listOf(tvTitle, tvArtist).forEach { it.animate().cancel() }
+        beatVisualizer?.release()
+        beatVisualizer = null
+
         // 保存当前歌词模式状态，切换布局后恢复
         val wasLyricsFocusMode = isLyricsFocusMode
-        if (isLyricsFocusMode) {
-            collapseLyricsFocus()
-        }
+        // ponytail: 不调用 collapseLyricsFocus()——旧 View 树即将被 setContentView 销毁
+        isLyricsFocusMode = false
+        isLyricsTransitioning = false
         // V14: 旋转队列 overlay 重建（setContentView 后 rootLayout 引用刷新）
         coverQueueOverlay?.detach()
         coverQueueOverlay = null
@@ -509,6 +554,16 @@ class PlayerActivity : AppCompatActivity() {
             }
         }
         galaxyView?.setOnClickListener(doubleTapListener)
+
+        // ponytail: 旋转重建后重置 3D 歌词舞台残留属性
+        lyricStageView?.let {
+            it.rotationX = 0f
+            it.rotationY = 0f
+            it.scaleX = 1f
+            it.scaleY = 1f
+            it.alpha = 1f
+            it.translationX = 0f
+        }
     }
 
     private var lastCoverClickTime = 0L
@@ -575,7 +630,18 @@ class PlayerActivity : AppCompatActivity() {
             v.animate().cancel()
             v.animate()
                 .rotationY(rot).alpha(alpha).scaleX(scale).scaleY(scale).translationX(tx)
-                .setDuration(duration).start()
+                .setDuration(duration)
+                .withEndAction {
+                    // ponytail: 展开完成后强制归位（防止 cancel 残留中间值）
+                    if (!fold) {
+                        v.alpha = 1f
+                        v.rotationY = 0f
+                        v.scaleX = 1f
+                        v.scaleY = 1f
+                        v.translationX = 0f
+                    }
+                }
+                .start()
         }
     }
 
@@ -738,7 +804,11 @@ class PlayerActivity : AppCompatActivity() {
         }
 
         btnPlaylist.setOnClickListener {
-            showCoverQueue()
+            if (coverQueueOverlay?.isQueueShowing() == true) {
+                hideCoverQueue()
+            } else {
+                showCoverQueue()
+            }
         }
 
         btnCloseLyrics.setOnClickListener {
@@ -927,15 +997,15 @@ class PlayerActivity : AppCompatActivity() {
             }
         }
 
-        // V3: 当前行歌词舞台 — 喂当前行 + 进度 + 下一行时间（用于行级线性填充兜底）
+        // V3: 当前行歌词舞台 — 先设 nextLineTime（animate3DEntrance 需要用），再设 lyricLine
         lyricStageView?.let { stage ->
             if (newIndex in lyricsList.indices) {
                 val line = lyricsList[newIndex]
-                stage.setLyricLine(line)
-                stage.setProgress(position.toLong())
                 stage.setNextLineTime(
                     lyricsList.getOrNull(newIndex + 1)?.time ?: (line.time + 5000L)
                 )
+                stage.setLyricLine(line)
+                stage.setProgress(position.toLong())
                 stage.visibility = View.VISIBLE
             } else {
                 stage.visibility = View.GONE
@@ -1049,7 +1119,7 @@ class PlayerActivity : AppCompatActivity() {
                 }
 
                 // Load from network with retry
-                val lrcText = loadLyricsWithRetry(song.id)
+                val lrcText = loadLyricsWithRetry(song.id, song.mid)
                 if (!lrcText.isNullOrBlank()) {
                     val parsed = LyricParser.parse(lrcText)
                     if (parsed.isNotEmpty()) {
@@ -1072,12 +1142,12 @@ class PlayerActivity : AppCompatActivity() {
         }
     }
 
-    private suspend fun loadLyricsWithRetry(songId: String, maxRetries: Int = 3): String? {
+    private suspend fun loadLyricsWithRetry(songId: String, mid: String? = null, maxRetries: Int = 3): String? {
         val repo = (application as MelodyFlowApp).repository
         var lastException: Exception? = null
         for (attempt in 1..maxRetries) {
             try {
-                val result = withContext(Dispatchers.IO) { repo.getLyrics(songId) }
+                val result = withContext(Dispatchers.IO) { repo.getLyrics(songId, mid = mid) }
                 if (!result.isNullOrBlank()) return result
                 Logger.d("PlayerActivity", "loadLyrics attempt $attempt: empty result for $songId")
             } catch (e: Exception) {
@@ -1118,19 +1188,14 @@ class PlayerActivity : AppCompatActivity() {
 
     private fun initPlayer() {
         musicService?.let { service ->
-            val autoPlay = intent.getBooleanExtra("autoPlay", false)
-
             if (pendingPlaylist != null && clickIndexExtra >= 0) {
                 service.setPlaylist(pendingPlaylist!!, clickIndexExtra)
-                // 如果设置了自动播放，则开始播放
-                if (autoPlay && !service.isPlaying()) {
-                    service.playCurrent()
-                }
+                // ponytail: 用户点击歌曲就应该播放，不能依赖 autoPlay 标志
+                service.playCurrent()
             } else if (currentSong != null) {
                 if (service.getCurrentSong()?.id != currentSong?.id) {
                     service.playSong(currentSong!!)
-                } else if (autoPlay && !service.isPlaying()) {
-                    // 同一首歌但要求自动播放且当前未播放
+                } else if (!service.isPlaying()) {
                     service.playCurrent()
                 }
             }
@@ -1242,6 +1307,31 @@ class PlayerActivity : AppCompatActivity() {
             musicService?.setSleepTimer(60)
             dialog.dismiss()
             Toast.makeText(this, "已设置 60 分钟后关闭", Toast.LENGTH_SHORT).show()
+        }
+
+        // ponytail: 自定义定时——NumberPicker 1-180 分钟，记忆上次值
+        val btnCustomTimer = view.findViewById<com.google.android.material.button.MaterialButton>(R.id.btnCustomTimer)
+        val prefs = getSharedPreferences("MelodyFlow", Context.MODE_PRIVATE)
+        val lastCustomMinutes = prefs.getInt("sleep_timer_custom_minutes", 30)
+        btnCustomTimer.setOnClickListener {
+            val picker = android.widget.NumberPicker(this).apply {
+                minValue = 1
+                maxValue = 180
+                value = lastCustomMinutes
+                wrapSelectorWheel = false
+            }
+            androidx.appcompat.app.AlertDialog.Builder(this)
+                .setTitle("自定义定时（分钟）")
+                .setView(picker)
+                .setPositiveButton("确定") { _, _ ->
+                    val minutes = picker.value
+                    prefs.edit().putInt("sleep_timer_custom_minutes", minutes).apply()
+                    musicService?.setSleepTimer(minutes)
+                    dialog.dismiss()
+                    Toast.makeText(this, "已设置 $minutes 分钟后关闭", Toast.LENGTH_SHORT).show()
+                }
+                .setNegativeButton("取消", null)
+                .show()
         }
 
         // 取消定时

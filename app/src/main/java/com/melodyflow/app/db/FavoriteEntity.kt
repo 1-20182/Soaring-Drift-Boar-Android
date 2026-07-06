@@ -12,5 +12,8 @@ data class FavoriteEntity(
     val album: String,
     val pic: String,
     val url: String? = null,
-    val addedAt: Long = System.currentTimeMillis()
+    val addedAt: Long = System.currentTimeMillis(),
+    val vid: String? = null, // ponytail: 汽水音乐 video_id
+    val source: String = "netease", // ponytail: 歌曲来源
+    val mid: String? = null // ponytail: QQ音乐 songmid
 )

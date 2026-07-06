@@ -18,13 +18,14 @@
         android:padding="@dimen/spacing_sm">
 
         <!-- Album cover -->
-        <ImageView
+        <com.google.android.material.imageview.ShapeableImageView
             android:id="@+id/ivCover"
             android:layout_width="@dimen/cover_size_mini"
             android:layout_height="@dimen/cover_size_mini"
             android:contentDescription="专辑封面"
             android:scaleType="centerCrop"
             android:src="@drawable/ic_music_note"
+            app:shapeAppearanceOverlay="@style/ShapeAppearance.MelodyFlow.MediumCorner"
             app:layout_constraintBottom_toBottomOf="parent"
             app:layout_constraintStart_toStartOf="parent"
             app:layout_constraintTop_toTopOf="parent" />

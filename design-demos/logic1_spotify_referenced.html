@@ -1,0 +1,173 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>MelodyFlow AI 推荐 · 逻辑一 Spotify 参照</title>
+<style>
+  /* === 设计 token（从项目 colors.xml 抽取） === */
+  :root{
+    --bg:#090909; --surface:#121212; --surface-variant:#1A1A1A; --surface-elevated:#202020;
+    --primary:#1DB954; --primary-glow:rgba(29,185,84,.25); --primary-soft:#2DDA6A;
+    --text-primary:#FFFFFF; --text-secondary:#B3B3B3; --text-tertiary:#737373;
+    --divider:#262626; --glass-bg:rgba(18,18,18,.83); --glass-border:rgba(255,255,255,.1);
+    --accent-blue:#4FACFE; --accent-purple:#A855F7; --accent-orange:#FB923C;
+  }
+  *{margin:0;padding:0;box-sizing:border-box;-webkit-font-smoothing:antialiased}
+  body{font-family:-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;background:#000;display:flex;justify-content:center;align-items:flex-start;padding:32px 12px;gap:24px;flex-wrap:wrap}
+  .phone{width:390px;height:844px;background:var(--bg);border-radius:44px;overflow:hidden;position:relative;box-shadow:0 30px 80px rgba(0,0,0,.6),0 0 0 11px #1a1a1a,0 0 0 12px #2a2a2a;color:var(--text-primary)}
+  /* Android status bar */
+  .statusbar{height:36px;display:flex;align-items:center;justify-content:space-between;padding:0 22px;font-size:13px;font-weight:600;position:relative;z-index:5}
+  .statusbar .icons{display:flex;gap:6px;align-items:center}
+  .statusbar .icons span{width:14px;height:10px;background:var(--text-primary);border-radius:2px}
+  .statusbar .icons .bat{width:22px;height:11px;border:1.5px solid var(--text-primary);border-radius:3px;position:relative}
+  .statusbar .icons .bat::after{content:"";position:absolute;right:-3px;top:3px;width:2px;height:5px;background:var(--text-primary);border-radius:0 2px 2px 0}
+  .scroll{height:calc(100% - 36px);overflow-y:auto;scrollbar-width:none}
+  .scroll::-webkit-scrollbar{display:none}
+
+  /* === Header: 大封面沉浸式（Spotify Enhance 风） === */
+  .hero{position:relative;height:300px;overflow:hidden}
+  .hero-bg{position:absolute;inset:0;background:linear-gradient(135deg,#1a3d2a 0%,#0d1f15 60%,#000 100%)}
+  .hero-bg::before{content:"";position:absolute;inset:0;background:radial-gradient(circle at 30% 20%,rgba(29,185,84,.5),transparent 55%);opacity:.7}
+  .hero-content{position:relative;z-index:2;padding:8px 20px 20px;display:flex;flex-direction:column;height:100%;justify-content:flex-end}
+  .hero-tag{display:inline-flex;align-items:center;gap:6px;align-self:flex-start;font-size:11px;letter-spacing:.12em;color:var(--primary);font-weight:700;text-transform:uppercase;margin-bottom:10px}
+  .hero-tag::before{content:"";width:6px;height:6px;border-radius:50%;background:var(--primary);box-shadow:0 0 12px var(--primary)}
+  .hero-title{font-size:30px;font-weight:800;line-height:1.1;letter-spacing:-.02em;margin-bottom:8px}
+  .hero-sub{font-size:13px;color:var(--text-secondary);line-height:1.5;max-width:80%}
+  .hero-meta{display:flex;gap:14px;margin-top:14px;font-size:11px;color:var(--text-tertiary)}
+  .hero-meta b{color:var(--text-primary);font-weight:600}
+
+  /* === Tabs（胶囊式，Spotify pill） === */
+  .tabs{display:flex;gap:8px;padding:18px 20px 14px;overflow-x:auto;scrollbar-width:none}
+  .tabs::-webkit-scrollbar{display:none}
+  .tab{flex:0 0 auto;padding:9px 18px;border-radius:999px;font-size:13px;font-weight:600;color:var(--text-secondary);background:var(--surface-variant);border:1px solid transparent;cursor:pointer;transition:.2s}
+  .tab.active{background:var(--primary);color:#000;border-color:var(--primary)}
+  .tab .dot{display:inline-block;width:5px;height:5px;border-radius:50%;background:currentColor;margin-right:6px;opacity:.6}
+
+  /* === 用户画像条（窄横条，非大卡） === */
+  .profile{margin:0 20px 16px;padding:12px 14px;background:var(--surface);border-radius:14px;display:flex;align-items:center;gap:10px;border:1px solid var(--divider)}
+  .profile-avatar{width:36px;height:36px;border-radius:50%;background:linear-gradient(135deg,var(--primary),#0a5c2c);display:flex;align-items:center;justify-content:center;font-size:16px}
+  .profile-info{flex:1;min-width:0}
+  .profile-info .name{font-size:12px;color:var(--text-secondary)}
+  .profile-info .name b{color:var(--text-primary)}
+  .profile-stats{display:flex;gap:12px;font-size:11px;color:var(--text-tertiary);margin-top:2px}
+  .profile-stats span b{color:var(--primary);font-weight:700}
+
+  /* === 输入条（Spotify SearchBar 风格紧凑） === */
+  .input-row{margin:0 20px 18px;display:flex;gap:10px}
+  .input{flex:1;height:46px;background:var(--surface);border:1px solid var(--divider);border-radius:23px;padding:0 18px 0 44px;color:var(--text-primary);font-size:13px;position:relative;display:flex;align-items:center}
+  .input::before{content:"✨";position:absolute;left:16px;font-size:14px}
+  .input .ph{color:var(--text-tertiary)}
+  .go-btn{width:46px;height:46px;border-radius:50%;background:var(--primary);color:#000;border:none;font-size:18px;font-weight:700;cursor:pointer;flex:0 0 auto}
+
+  /* === 场景 chips（横滑） === */
+  .chips{display:flex;gap:8px;padding:0 20px 18px;overflow-x:auto;scrollbar-width:none}
+  .chips::-webkit-scrollbar{display:none}
+  .chip{flex:0 0 auto;padding:7px 14px;border-radius:999px;font-size:12px;color:var(--text-secondary);background:var(--surface-variant);border:1px solid var(--divider);cursor:pointer}
+  .chip.active{background:rgba(29,185,84,.15);color:var(--primary);border-color:var(--primary)}
+
+  /* === 推荐列表（大封面横排，Spotify track row） === */
+  .section-head{display:flex;align-items:center;justify-content:space-between;padding:0 20px 12px}
+  .section-head h3{font-size:16px;font-weight:700}
+  .section-head .clear{font-size:12px;color:var(--text-tertiary);cursor:pointer}
+  .tracks{padding:0 20px 100px}
+  .track{display:flex;align-items:center;gap:12px;padding:9px 10px;border-radius:10px;cursor:pointer;position:relative;transition:.15s}
+  .track:hover{background:var(--surface-variant)}
+  .track:hover .dislike{opacity:1}
+  .track-cover{width:52px;height:52px;border-radius:8px;flex:0 0 auto;object-fit:cover;background:linear-gradient(135deg,var(--accent-purple),var(--accent-blue))}
+  .track-info{flex:1;min-width:0}
+  .track-title{font-size:14px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .track-title .playable{display:inline-block;width:6px;height:6px;border-radius:50%;background:var(--primary);margin-right:6px;vertical-align:middle}
+  .track-artist{font-size:12px;color:var(--text-secondary);margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .track-reason{font-size:11px;color:var(--text-tertiary);margin-top:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .track-reason::before{content:"♪ ";color:var(--primary)}
+  .dislike{width:28px;height:28px;border-radius:50%;background:transparent;border:none;color:var(--text-tertiary);font-size:14px;cursor:pointer;opacity:0;transition:.2s;flex:0 0 auto}
+  .dislike:hover{color:var(--accent-orange);background:var(--surface-elevated)}
+
+  /* mini player 底部 */
+  .mini{position:absolute;bottom:0;left:0;right:0;height:64px;background:var(--glass-bg);backdrop-filter:blur(20px);border-top:1px solid var(--glass-border);display:flex;align-items:center;padding:0 14px;gap:10px;z-index:10}
+  .mini-cover{width:42px;height:42px;border-radius:6px;background:linear-gradient(135deg,var(--accent-orange),var(--accent-purple))}
+  .mini-info{flex:1;min-width:0}
+  .mini-title{font-size:12px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .mini-artist{font-size:11px;color:var(--text-secondary)}
+  .mini-ctrl{display:flex;gap:14px;color:var(--text-primary)}
+
+  .label{position:absolute;top:-28px;left:0;font-size:11px;color:#888;font-style:italic;letter-spacing:.05em}
+  .wrap{position:relative}
+</style>
+</head>
+<body>
+
+<div class="wrap"><div class="label">逻辑一 · Spotify Enhance/Daylist 参照（大封面沉浸 + pill tabs + track row）</div>
+<div class="phone">
+  <div class="statusbar"><span>9:41</span><div class="icons"><span></span><span></span><div class="bat"></div></div></div>
+  <div class="scroll">
+
+    <!-- Hero 沉浸头 -->
+    <div class="hero">
+      <div class="hero-bg"></div>
+      <div class="hero-content">
+        <div class="hero-tag">AI 每日推荐 · 已对齐曲库</div>
+        <div class="hero-title">为你定制的<br>周三夜晚</div>
+        <div class="hero-sub">基于你近 30 天常听的华语流行与轻电子，混入 20% 你没听过的城市民谣。</div>
+        <div class="hero-meta"><span><b>10</b> 首</span><span><b>38</b> 分钟</span><span>已可播放 <b>10/10</b></span></div>
+      </div>
+    </div>
+
+    <!-- Tabs -->
+    <div class="tabs">
+      <div class="tab active"><span class="dot"></span>每日推荐</div>
+      <div class="tab">相似歌曲</div>
+      <div class="tab">场景电台</div>
+    </div>
+
+    <!-- 用户画像条 -->
+    <div class="profile">
+      <div class="profile-avatar">🎵</div>
+      <div class="profile-info">
+        <div class="name">你的音乐画像 · <b>华语流行 / 城市民谣</b></div>
+        <div class="profile-stats">
+          <span>收藏 <b>128</b></span><span>近 30 天 <b>56</b></span><span>推荐 <b>23</b></span>
+        </div>
+      </div>
+    </div>
+
+    <!-- 输入 -->
+    <div class="input-row">
+      <div class="input"><span class="ph">描述心情，或留空让 AI 自由发挥…</span></div>
+      <button class="go-btn">→</button>
+    </div>
+
+    <!-- 场景 chips -->
+    <div class="chips">
+      <div class="chip active">全部</div>
+      <div class="chip">💼 工作专注</div>
+      <div class="chip">☕ 休闲放松</div>
+      <div class="chip">🏃 运动健身</div>
+      <div class="chip">🌙 睡前助眠</div>
+      <div class="chip">📚 学习阅读</div>
+    </div>
+
+    <!-- 列表 -->
+    <div class="section-head"><h3>今日为你</h3><div class="clear">清空历史</div></div>
+    <div class="tracks">
+      <div class="track"><img class="track-cover" src="https://trae-api-cn.mchost.guru/api/ide/v1/text_to_image?prompt=moody%20city%20night%20album%20cover%20blue%20purple%20minimal&image_size=square"><div class="track-info"><div class="track-title"><span class="playable"></span>晴天</div><div class="track-artist">周杰伦 · 叶惠美</div><div class="track-reason">你常听华语流行，这首是同风格经典</div></div><button class="dislike">✕</button></div>
+      <div class="track"><img class="track-cover" src="https://trae-api-cn.mchost.guru/api/ide/v1/text_to_image?prompt=warm%20acoustic%20album%20cover%20orange%20sunset&image_size=square"><div class="track-info"><div class="track-title"><span class="playable"></span>江南</div><div class="track-artist">林俊杰 · 第二天堂</div><div class="track-reason">与你收藏的《江南》风格一致</div></div><button class="dislike">✕</button></div>
+      <div class="track"><img class="track-cover" src="https://trae-api-cn.mchost.guru/api/ide/v1/text_to_image?prompt=vinyl%20record%20album%20cover%20green%20dark&image_size=square"><div class="track-info"><div class="track-title"><span class="playable"></span>富士山下</div><div class="track-artist">陈奕迅 · What's Going On...?</div><div class="track-reason">陈奕迅是你近 7 天 TOP 听歌歌手</div></div><button class="dislike">✕</button></div>
+      <div class="track"><img class="track-cover" src="https://trae-api-cn.mchost.guru/api/ide/v1/text_to_image?prompt=cosmic%20nebula%20album%20cover%20purple%20blue&image_size=square"><div class="track-info"><div class="track-title"><span class="playable"></span>光年之外</div><div class="track-artist">邓紫棋 · 光年之外</div><div class="track-reason">探索位 · 你没听过的流行电子</div></div><button class="dislike">✕</button></div>
+      <div class="track"><img class="track-cover" src="https://trae-api-cn.mchost.guru/api/ide/v1/text_to_image?prompt=forest%20fog%20album%20cover%20teal%20green&image_size=square"><div class="track-info"><div class="track-title"><span class="playable"></span>消愁</div><div class="track-artist">毛不易 · 平凡的一天</div><div class="track-reason">城市民谣 · 与你的轻电子听感互补</div></div><button class="dislike">✕</button></div>
+      <div class="track"><img class="track-cover" src="https://trae-api-cn.mchost.guru/api/ide/v1/text_to_image?prompt=geometric%20album%20cover%20pink%20yellow&image_size=square"><div class="track-info"><div class="track-title"><span class="playable"></span>小幸运</div><div class="track-artist">田馥甄 · 小幸运</div><div class="track-reason">同年代华语女声推荐</div></div><button class="dislike">✕</button></div>
+    </div>
+  </div>
+
+  <!-- mini player -->
+  <div class="mini">
+    <div class="mini-cover"></div>
+    <div class="mini-info"><div class="mini-title">晴天</div><div class="mini-artist">周杰伦</div></div>
+    <div class="mini-ctrl"><span>⏮</span><span>▶</span><span>⏭</span></div>
+  </div>
+</div>
+</div>
+
+</body>
+</html>

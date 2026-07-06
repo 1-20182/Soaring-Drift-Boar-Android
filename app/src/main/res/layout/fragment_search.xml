@@ -122,26 +122,13 @@
         </LinearLayout>
 
         <!-- 底部 mini player 占位 -->
-        <com.google.android.material.card.MaterialCardView
+        <View
             android:id="@+id/miniPlayerPlaceholder"
             android:layout_width="0dp"
             android:layout_height="56dp"
-            app:cardBackgroundColor="?attr/colorSurfaceContainer"
-            app:cardCornerRadius="0dp"
-            app:cardElevation="@dimen/elevation_medium"
-            app:strokeWidth="0dp"
             app:layout_constraintBottom_toBottomOf="parent"
             app:layout_constraintEnd_toEndOf="parent"
-            app:layout_constraintStart_toStartOf="parent">
-
-            <com.google.android.material.textview.MaterialTextView
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_gravity="center"
-                android:text="Mini Player 占位"
-                android:textColor="?attr/colorOnSurfaceVariant"
-                android:textSize="@dimen/text_sm" />
-        </com.google.android.material.card.MaterialCardView>
+            app:layout_constraintStart_toStartOf="parent" />
 
     </androidx.constraintlayout.widget.ConstraintLayout>
 

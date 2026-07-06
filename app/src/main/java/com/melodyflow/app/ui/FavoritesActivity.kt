@@ -143,7 +143,7 @@ class FavoritesActivity : AppCompatActivity() {
                         rootView = findViewById(android.R.id.content)
                     )
                 } catch (e: Exception) {
-                    e.printStackTrace()
+                    android.util.Log.e("FavoritesActivity", "cache selected songs failed", e)
                 }
             }
             Toast.makeText(this@FavoritesActivity, "缓存任务已提交", Toast.LENGTH_SHORT).show()
@@ -237,15 +237,10 @@ class FavoritesActivity : AppCompatActivity() {
     private fun playSong(song: Song, position: Int) {
         android.util.Log.d("FavoritesActivity", "playSong: id=${song.id}, name=${song.name}, pic=${song.pic}, coverUrl=${song.getCoverUrl()}")
         (application as MelodyFlowApp).repository.setPendingPlaylist(currentSongs.toList())
-        val serviceIntent = Intent(this, MusicService::class.java).apply {
-            action = MusicService.ACTION_PLAY_SONG
-            putExtra("song", song)
-            putExtra("position", position)
-        }
-        startService(serviceIntent)
         startActivity(Intent(this, PlayerActivity::class.java).apply {
             putExtra("song", song)
             putExtra("clickIndex", position)
+            addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP)
         })
     }
 
@@ -264,7 +259,7 @@ class FavoritesActivity : AppCompatActivity() {
                     rootView = findViewById(android.R.id.content)
                 )
             } catch (e: Exception) {
-                e.printStackTrace()
+                android.util.Log.e("FavoritesActivity", "cache song failed", e)
             }
         }
     }

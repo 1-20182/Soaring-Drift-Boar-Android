@@ -12,34 +12,24 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         FavoriteEntity::class,
         HistoryEntity::class,
         CacheEntity::class,
-        AIConfigEntity::class,
-        AIRecommendationEntity::class,
-        UserConversationEntity::class,
         CalendarEvent::class,
         EventSong::class,
         MusicDiary::class,
         ListeningLog::class,
-        LocalSongEntity::class,
-        FeedbackEntity::class,
-        AudioFeatureEntity::class
+        LocalSongEntity::class
     ],
-    version = 8,
+    version = 12,
     exportSchema = true
 )
 abstract class MusicDatabase : RoomDatabase() {
     abstract fun favoriteDao(): FavoriteDao
     abstract fun historyDao(): HistoryDao
     abstract fun cacheDao(): CacheDao
-    abstract fun aiConfigDao(): AIConfigDao
-    abstract fun aiRecommendationDao(): AIRecommendationDao
-    abstract fun userConversationDao(): UserConversationDao
     abstract fun calendarEventDao(): CalendarEventDao
     abstract fun eventSongDao(): EventSongDao
     abstract fun musicDiaryDao(): MusicDiaryDao
     abstract fun listeningLogDao(): ListeningLogDao
     abstract fun localSongDao(): LocalSongDao
-    abstract fun feedbackDao(): FeedbackDao
-    abstract fun audioFeatureDao(): AudioFeatureDao
 
     companion object {
         @Volatile
@@ -179,7 +169,6 @@ abstract class MusicDatabase : RoomDatabase() {
 
         val MIGRATION_7_8 = object : Migration(7, 8) {
             override fun migrate(db: SupportSQLiteDatabase) {
-                // 负反馈表（不感兴趣闭环）
                 db.execSQL("""
                     CREATE TABLE IF NOT EXISTS feedbacks (
                         id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
@@ -195,7 +184,6 @@ abstract class MusicDatabase : RoomDatabase() {
                 db.execSQL("CREATE INDEX IF NOT EXISTS index_feedbacks_artist ON feedbacks(artist)")
                 db.execSQL("CREATE INDEX IF NOT EXISTS index_feedbacks_createdAt ON feedbacks(createdAt)")
 
-                // 音频特征表（TarsosDSP 提取）
                 db.execSQL("""
                     CREATE TABLE IF NOT EXISTS audio_features (
                         songId TEXT NOT NULL PRIMARY KEY,
@@ -209,13 +197,54 @@ abstract class MusicDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_8_9 = object : Migration(8, 9) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                try { db.execSQL("ALTER TABLE favorites ADD COLUMN vid TEXT") } catch (_: Exception) {}
+                try { db.execSQL("ALTER TABLE history ADD COLUMN vid TEXT") } catch (_: Exception) {}
+            }
+        }
+
+        val MIGRATION_9_10 = object : Migration(9, 10) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                try { db.execSQL("ALTER TABLE history ADD COLUMN source TEXT NOT NULL DEFAULT 'netease'") } catch (_: Exception) {}
+                try { db.execSQL("ALTER TABLE history ADD COLUMN mid TEXT") } catch (_: Exception) {}
+                try { db.execSQL("ALTER TABLE favorites ADD COLUMN source TEXT NOT NULL DEFAULT 'netease'") } catch (_: Exception) {}
+                try { db.execSQL("ALTER TABLE favorites ADD COLUMN mid TEXT") } catch (_: Exception) {}
+            }
+        }
+
+        // ponytail: v10→v11 移除 AI 相关表
+        val MIGRATION_10_11 = object : Migration(10, 11) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                try { db.execSQL("DROP TABLE IF EXISTS ai_config") } catch (_: Exception) {}
+                try { db.execSQL("DROP TABLE IF EXISTS ai_recommendations") } catch (_: Exception) {}
+                try { db.execSQL("DROP TABLE IF EXISTS user_conversations") } catch (_: Exception) {}
+                try { db.execSQL("DROP TABLE IF EXISTS feedbacks") } catch (_: Exception) {}
+                try { db.execSQL("DROP TABLE IF EXISTS audio_features") } catch (_: Exception) {}
+            }
+        }
+
+        // ponytail: v11→v12 确保 feedbacks/audio_features 已删除（修复 identity hash 不匹配闪退）
+        val MIGRATION_11_12 = object : Migration(11, 12) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                try { db.execSQL("DROP TABLE IF EXISTS feedbacks") } catch (_: Exception) {}
+                try { db.execSQL("DROP TABLE IF EXISTS audio_features") } catch (_: Exception) {}
+            }
+        }
+
         fun getInstance(context: Context): MusicDatabase {
             return INSTANCE ?: synchronized(this) {
                 INSTANCE ?: Room.databaseBuilder(
                     context.applicationContext,
                     MusicDatabase::class.java,
                     "melodyflow_db"
-                ).addMigrations(MIGRATION_5_6, MIGRATION_5_7, MIGRATION_6_7, MIGRATION_7_8).build().also { INSTANCE = it }
+                ).addMigrations(
+                    MIGRATION_5_6, MIGRATION_5_7, MIGRATION_6_7,
+                    MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10,
+                    MIGRATION_10_11, MIGRATION_11_12
+                )
+                    .fallbackToDestructiveMigration()
+                    .build().also { INSTANCE = it }
             }
         }
     }

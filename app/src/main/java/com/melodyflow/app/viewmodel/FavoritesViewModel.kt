@@ -39,7 +39,10 @@ class FavoritesViewModel(application: Application) : AndroidViewModel(applicatio
                             artist = entity.artist,
                             album = entity.album,
                             pic = entity.pic,
-                            url = entity.url
+                            url = entity.url,
+                            vid = entity.vid,
+                            source = entity.source,
+                            mid = entity.mid
                         )
                     })
                 }

@@ -27,7 +27,7 @@
         android:layout_height="wrap_content"
         android:padding="@dimen/spacing_md">
 
-        <!-- 封面占位（Chart 无真实封面，走 ic_music_note 占位；圆角由 Glide 处理，与 ChartAdapter 一致） -->
+        <!-- 封面：最大96dp，1:1 比例 -->
         <ImageView
             android:id="@+id/ivCardCover"
             android:layout_width="0dp"
@@ -36,6 +36,7 @@
             android:contentDescription="封面"
             android:scaleType="centerCrop"
             android:src="@drawable/ic_music_note"
+            app:layout_constraintWidth_max="96dp"
             app:layout_constraintDimensionRatio="1:1"
             app:layout_constraintTop_toTopOf="parent"
             app:layout_constraintStart_toStartOf="parent"

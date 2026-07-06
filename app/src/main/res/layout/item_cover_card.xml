@@ -2,14 +2,16 @@
 <!-- ponytail: V14 cover-flow 卡片 — 仅封面缩略图（歌名/歌手详情在 overlay 中间区域显示） -->
 <!-- V15: 90→130dp 放大（用户反馈"太小了"） -->
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="130dp"
     android:layout_height="130dp"
     android:padding="4dp">
 
-    <ImageView
+    <com.google.android.material.imageview.ShapeableImageView
         android:id="@+id/ivCover"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
         android:contentDescription="封面"
-        android:scaleType="centerCrop" />
+        android:scaleType="centerCrop"
+        app:shapeAppearanceOverlay="@style/ShapeAppearance.MelodyFlow.MediumCorner" />
 </FrameLayout>

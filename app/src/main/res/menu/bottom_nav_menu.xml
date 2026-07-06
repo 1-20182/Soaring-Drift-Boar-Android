@@ -1,5 +1,4 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- MelodyFlow 3.0 — AI 推荐已合并到首页，底部导航 3 项 -->
 <menu xmlns:android="http://schemas.android.com/apk/res/android">
     <item
         android:id="@+id/nav_home"
@@ -9,6 +8,10 @@
         android:id="@+id/nav_search"
         android:icon="@drawable/ic_search"
         android:title="@string/nav_search" />
+    <item
+        android:id="@+id/nav_radio"
+        android:icon="@drawable/ic_radio"
+        android:title="发现" />
     <item
         android:id="@+id/nav_library"
         android:icon="@drawable/ic_library"

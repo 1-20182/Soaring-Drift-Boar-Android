@@ -19,7 +19,7 @@
 
     <application
         android:name=".MelodyFlowApp"
-        android:allowBackup="true"
+        android:allowBackup="false"
         android:requestLegacyExternalStorage="true"
         android:dataExtractionRules="@xml/data_extraction_rules"
         android:fullBackupContent="@xml/backup_rules"
@@ -28,7 +28,7 @@
         android:roundIcon="@drawable/app_icon"
         android:supportsRtl="true"
         android:theme="@style/Theme.MelodyFlow"
-        android:usesCleartextTraffic="true"
+        android:networkSecurityConfig="@xml/network_security_config"
         tools:targetApi="34">
 
         <activity
@@ -36,6 +36,7 @@
             android:exported="true"
             android:launchMode="singleTask"
             android:screenOrientation="unspecified"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden"
             android:windowSoftInputMode="adjustResize">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
@@ -46,8 +47,21 @@
         <activity
             android:name=".ui.PlayerActivity"
             android:exported="false"
+            android:launchMode="singleTop"
             android:screenOrientation="unspecified"
             android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden"
+            android:theme="@style/Theme.MelodyFlow.NoActionBar" />
+
+        <activity
+            android:name=".ui.NeteaseLoginActivity"
+            android:exported="false"
+            android:screenOrientation="unspecified"
+            android:theme="@style/Theme.MelodyFlow.NoActionBar" />
+
+        <activity
+            android:name=".ui.QqLoginActivity"
+            android:exported="false"
+            android:screenOrientation="unspecified"
             android:theme="@style/Theme.MelodyFlow.NoActionBar" />
 
         <activity
@@ -76,6 +90,11 @@
             android:screenOrientation="unspecified" />
 
         <activity
+            android:name=".ui.LocalSongsActivity"
+            android:exported="false"
+            android:screenOrientation="unspecified" />
+
+        <activity
             android:name=".ui.DonateActivity"
             android:exported="false"
             android:screenOrientation="unspecified" />
@@ -97,12 +116,6 @@
             android:exported="false"
             android:screenOrientation="unspecified"
             android:theme="@style/Theme.MelodyFlow.Dialog" />
-
-        <activity
-            android:name=".ui.AISettingsActivity"
-            android:exported="true"
-            android:screenOrientation="unspecified"
-            android:theme="@style/Theme.MelodyFlow.NoActionBar" />
 
         <activity
             android:name=".ui.PlaylistActivity"

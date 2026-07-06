@@ -166,6 +166,14 @@ class LyricStageView @JvmOverloads constructor(
         scaleX = 0.7f
         scaleY = 0.7f
         alpha = 0f
+        // ponytail: 动态时长——取当前行可用时间（nextLineTime - 当前行 time）的 50%，上限 900ms，下限 200ms
+        val currentLineTime = currentLine?.time ?: 0L
+        val availableMs = max(0L, nextLineTimeMs - currentLineTime)
+        val durationMs = if (availableMs > 0) {
+            (availableMs * 0.5).toLong().coerceIn(200L, 900L)
+        } else {
+            900L // ponytail: 无下一行信息时退回固定值
+        }
         AnimatorSet().apply {
             playTogether(
                 ObjectAnimator.ofFloat(this@LyricStageView, "rotationX", 28f, 0f),
@@ -174,7 +182,7 @@ class LyricStageView @JvmOverloads constructor(
                 ObjectAnimator.ofFloat(this@LyricStageView, "scaleY", 0.7f, 1f),
                 ObjectAnimator.ofFloat(this@LyricStageView, "alpha", 0f, 1f)
             )
-            duration = 900
+            duration = durationMs
             interpolator = AccelerateDecelerateInterpolator()
             start()
         }

@@ -49,6 +49,11 @@
         <item name="android:windowLayoutInDisplayCutoutMode" tools:targetApi="o_mr1">shortEdges</item>
         <!-- V20: 统一 Activity 进入/退出过渡（淡入微位移） -->
         <item name="android:windowAnimationStyle">@style/Animation.MelodyFlow.Activity</item>
+        <!-- 共享元素转场 -->
+        <item name="android:windowActivityTransitions">true</item>
+        <item name="android:windowSharedElementEnterTransition">@transition/shared_cover</item>
+        <item name="android:windowSharedElementExitTransition">@transition/shared_cover</item>
+        <item name="android:windowAllowEnterTransitionOverlap">true</item>
     </style>
 
     <!-- V20: Activity 过渡动画（淡入淡出 + 微位移，避免硬切） -->
