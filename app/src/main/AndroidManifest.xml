@@ -117,6 +117,7 @@
             android:screenOrientation="unspecified"
             android:theme="@style/Theme.MelodyFlow.Dialog" />
 
+
         <activity
             android:name=".ui.PlaylistActivity"
             android:exported="false"

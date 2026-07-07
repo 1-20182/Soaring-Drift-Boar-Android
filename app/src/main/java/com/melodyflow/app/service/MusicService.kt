@@ -501,7 +501,7 @@ class MusicService : MediaBrowserServiceCompat() {
                     return@launch
                 }
 
-                // ponytail: 汽水音乐走 vid→douyin 解析路径；vid 失败时用歌名+歌手搜 Meting fallback
+                // ponytail: 汽水音乐走 vid→douyin 解析路径，不串源到网易云/QQ
                 if (song.source == com.melodyflow.app.model.MusicSource.QISHUI.name.lowercase()) {
                     if (!song.vid.isNullOrBlank()) {
                         android.util.Log.i("MusicService", "Resolving Qishui vid=${song.vid} for ${song.id}")
@@ -511,18 +511,7 @@ class MusicService : MediaBrowserServiceCompat() {
                             return@launch
                         }
                     }
-                    // vid 解析失败或为空，用歌名+歌手在 Meting 搜索同名歌曲
-                    android.util.Log.i("MusicService", "Qishui vid failed for ${song.id}, searching Meting by name: ${song.name} ${song.artist}")
-                    val query = "${song.name} ${song.artist}".trim()
-                    if (query.isNotBlank()) {
-                        val metingUrl = musicRepository.getQishuiFallbackUrl(query, song.artist)
-                        if (!metingUrl.isNullOrBlank()) {
-                            android.util.Log.i("MusicService", "Found Meting fallback URL for ${song.id}")
-                            startPlayback(song, metingUrl, false)
-                            return@launch
-                        }
-                    }
-                    android.util.Log.w("MusicService", "All Qishui playback methods failed for ${song.id}")
+                    android.util.Log.w("MusicService", "Qishui playback failed for ${song.id}, vid=${song.vid}")
                     markSongFailed(song.id)
                     notifyError("无法获取汽水音乐播放链接")
                     return@launch

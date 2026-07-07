@@ -561,6 +561,14 @@
                         android:layout_height="40dp"
                         android:layout_marginTop="@dimen/spacing_sm"
                         android:text="赞赏支持" />
+
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/btnOnboarding"
+                        style="@style/Widget.MelodyFlow.Button.Outline"
+                        android:layout_width="wrap_content"
+                        android:layout_height="40dp"
+                        android:layout_marginTop="@dimen/spacing_sm"
+                        android:text="新手引导" />
                 </LinearLayout>
             </com.google.android.material.card.MaterialCardView>
 

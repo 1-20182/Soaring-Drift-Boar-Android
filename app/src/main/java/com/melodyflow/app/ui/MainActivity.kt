@@ -48,6 +48,8 @@ import com.melodyflow.app.data.BackupManager
 import com.melodyflow.app.data.LocalScanService
 import com.melodyflow.app.model.Song
 import com.melodyflow.app.service.MusicService
+import com.melodyflow.app.ui.onboarding.OnboardingManager
+import com.melodyflow.app.ui.onboarding.OnboardingOverlay
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 
@@ -224,13 +226,34 @@ class MainActivity : AppCompatActivity() {
         bottomNav?.selectedItemId = when (startPosition) {
             0 -> R.id.nav_home
             1 -> R.id.nav_search
-            2 -> R.id.nav_radio
-            3 -> R.id.nav_library
+            2 -> R.id.nav_library
             else -> R.id.nav_home
         }
 
         checkPermissions()
         checkAndShowInfoDialog()
+        checkAndShowOnboarding()
+    }
+
+    private var onboardingOverlay: OnboardingOverlay? = null
+
+    private fun checkAndShowOnboarding() {
+        if (!OnboardingManager.isCompleted(this)) {
+            onboardingOverlay = OnboardingOverlay.show(this)
+            onboardingOverlay?.onPageChange = { page ->
+                viewPager.setCurrentItem(page, true)
+                bottomNav?.selectedItemId = when (page) {
+                    1 -> R.id.nav_search
+                    2 -> R.id.nav_library
+                    else -> R.id.nav_home
+                }
+            }
+        }
+    }
+
+    override fun onBackPressed() {
+        if (onboardingOverlay?.handleBack() == true) return
+        super.onBackPressed()
     }
 
     private fun checkAndShowInfoDialog() {
@@ -491,8 +514,7 @@ class MainActivity : AppCompatActivity() {
                 val itemId = when (position) {
                     0 -> R.id.nav_home
                     1 -> R.id.nav_search
-                    2 -> R.id.nav_radio
-                    3 -> R.id.nav_library
+                    2 -> R.id.nav_library
                     else -> R.id.nav_home
                 }
                 bottomNav?.selectedItemId = itemId
@@ -507,8 +529,7 @@ class MainActivity : AppCompatActivity() {
             val position = when (item.itemId) {
                 R.id.nav_home -> 0
                 R.id.nav_search -> 1
-                R.id.nav_radio -> 2
-                R.id.nav_library -> 3
+                R.id.nav_library -> 2
                 else -> 0
             }
             viewPager.setCurrentItem(position, true)

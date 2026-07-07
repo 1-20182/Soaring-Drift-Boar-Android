@@ -24,6 +24,8 @@ import com.melodyflow.app.data.CacheManager
 import com.melodyflow.app.data.LocalScanService
 import com.melodyflow.app.util.UpdateChecker
 import com.melodyflow.app.viewmodel.SettingsViewModel
+import com.melodyflow.app.ui.onboarding.OnboardingManager
+import com.melodyflow.app.ui.onboarding.OnboardingOverlay
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -193,6 +195,12 @@ class SettingsActivity : AppCompatActivity() {
         // Donate button (v3.0 LibraryFragment rewrite removed the original entry; restored here)
         findViewById<com.google.android.material.button.MaterialButton>(R.id.btnDonate)?.setOnClickListener {
             startActivity(Intent(this, DonateActivity::class.java))
+        }
+
+        // Onboarding / 新手引导
+        findViewById<com.google.android.material.button.MaterialButton>(R.id.btnOnboarding)?.setOnClickListener {
+            OnboardingManager.reset(this)
+            OnboardingOverlay.show(this)
         }
 
         observeViewModel()

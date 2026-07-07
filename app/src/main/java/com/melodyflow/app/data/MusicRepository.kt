@@ -338,30 +338,20 @@ class MusicRepository private constructor(context: Context) {
         return withContext(Dispatchers.IO) {
             val currentSource = source ?: MusicSourceManager.getCurrentSource()
             try {
-                if (currentSource == MusicSource.QQ) {
-                    // ponytail: QQ 音乐走 meting.mikus.ink 代理（支持 VIP 歌曲，302 重定向到 CDN）
-                    // 天花板：依赖第三方服务器可用性；升级路径：自建 Meting 服务器
-                    val effectiveMid = mid ?: id
-                    val url = "https://meting.mikus.ink/api?server=tencent&type=url&id=$effectiveMid"
-                    android.util.Log.i("MusicRepo", "QQ Meting URL for $effectiveMid")
-                    url
-                } else {
-                    // 网易云/其他——统一走 Meting type=song
-                    android.util.Log.i("MusicRepo", "Getting URL for $id from ${currentSource.server}")
-                    val results = api.getSongInfo(
-                        server = currentSource.server,
-                        id = id
-                    )
-                    val result = results.firstOrNull()
-                    val url = result?.url
-                    if (!url.isNullOrBlank()) {
-                        android.util.Log.i("MusicRepo", "Got URL for $id: $url")
-                        url.replace("\\/", "/")
-                    } else {
-                        android.util.Log.w("MusicRepo", "No URL found for $id in song info")
-                        null
+                // ponytail: 统一走 Meting URL 代理（302 重定向到 CDN，支持 VIP 歌曲）
+                // 天花板：依赖 meting.mikus.ink 可用性；升级路径：自建 Meting 服务器
+                val url = when (currentSource) {
+                    MusicSource.QQ -> {
+                        val effectiveMid = mid ?: id
+                        "https://meting.mikus.ink/api?server=tencent&type=url&id=$effectiveMid"
+                    }
+                    else -> {
+                        // 网易云/其他——也走 Meting URL 代理
+                        "https://meting.mikus.ink/api?server=netease&type=url&id=$id"
                     }
                 }
+                android.util.Log.i("MusicRepo", "Meting URL for $id from ${currentSource.server}: ${url.take(60)}")
+                url
             } catch (e: Exception) {
                 android.util.Log.e("MusicRepo", "Failed to get URL for $id from ${currentSource.server}", e)
                 null
