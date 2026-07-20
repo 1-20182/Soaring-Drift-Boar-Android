@@ -74,7 +74,15 @@
     <color name="lyrics_panel_bg">#ECE6F0</color>        <!-- = md_theme_surfaceContainerHigh -->
     <color name="lyric_highlight_bg">#406750A4</color>   <!-- 半透明紫高亮 -->
 
-    <!-- Seekbar 旧名 → MD3 primary / surfaceVariant -->
+    <!-- Mineradio 强调色（浅色模式降饱和度版） -->
+    <color name="fc_accent">#00B89A</color>
+    <color name="fc_accent_glow">#2600B89A</color>
+    <!-- Mineradio champagne 金 -->
+    <color name="champagne">#D4A853</color>
+    <color name="champagne_deep">#9A6F2C</color>
+    <!-- Mineradio 视觉蓝 -->
+    <color name="visual_blue">#5B9FD4</color>
+    <color name="visual_blue_deep">#2442FF</color>
     <color name="seekbar_progress">#6750A4</color>
     <color name="seekbar_track">#E7E0EC</color>
     <color name="seekbar_thumb_color">#6750A4</color>
@@ -102,10 +110,6 @@
     <!-- Cover play overlay -->
     <color name="cover_play_overlay">#40000000</color>
 
-    <!-- V13 Mineradio 移植强调色（青 glow + 紫主色混合） -->
-    <color name="fc_accent">#00F5D4</color>
-    <color name="fc_accent_glow">#3300F5D4</color>
-
     <!-- Gradients 旧名 → 紫色渐变 -->
     <color name="gradient_start">#6750A4</color>
     <color name="gradient_end">#4F378B</color>
@@ -126,4 +130,70 @@
     <color name="widget_accent_default">#FF5722</color>
     <color name="widget_bg">#FFFFFFFF</color>
     <color name="widget_border">#E0E0E0</color>
+
+    <!-- ============================================================ -->
+    <!-- Home page — Mineradio accent/label colors (light mode)        -->
+    <!-- ============================================================ -->
+    <color name="home_kicker">#00B89A</color>
+    <color name="home_title">#FA000000</color>
+    <color name="home_sub">#9E000000</color>
+    <color name="home_chip_text">#C2000000</color>
+
+    <!-- ============================================================ -->
+    <!-- Glass gradient colors — light mode (白色/紫色半透明渐变)       -->
+    <!-- 对齐 Mineradio 玻璃但在浅色模式下使用白色基底                  -->
+    <!-- ============================================================ -->
+    <!-- Control bar glass (112° gradient) -->
+    <color name="glass_ctrl_start">#C0FFFFFF</color>
+    <color name="glass_ctrl_center">#D8F3EDF7</color>
+    <color name="glass_ctrl_end">#E0ECE6F0</color>
+    <color name="glass_ctrl_stroke">#1A6750A4</color>
+
+    <!-- Bottom nav glass (112° gradient) -->
+    <color name="glass_nav_start">#C0FFFFFF</color>
+    <color name="glass_nav_center">#D8F3EDF7</color>
+    <color name="glass_nav_end">#E0ECE6F0</color>
+    <color name="glass_nav_stroke">#1A6750A4</color>
+
+    <!-- Home hero glass (145° gradient) -->
+    <color name="glass_hero_start">#B8F3EDF7</color>
+    <color name="glass_hero_center">#D0ECE6F0</color>
+    <color name="glass_hero_end">#C0E6E0E9</color>
+    <color name="glass_hero_stroke">#1A6750A4</color>
+
+    <!-- Home card glass (142° gradient) -->
+    <color name="glass_card_start">#B8F3EDF7</color>
+    <color name="glass_card_center">#D0ECE6F0</color>
+    <color name="glass_card_end">#C0E6E0E9</color>
+    <color name="glass_card_stroke">#1A6750A4</color>
+
+    <!-- Search box glass (112° gradient) -->
+    <color name="glass_search_start">#C0FFFFFF</color>
+    <color name="glass_search_center">#D8F3EDF7</color>
+    <color name="glass_search_end">#E0ECE6F0</color>
+    <color name="glass_search_stroke">#1A6750A4</color>
+
+    <!-- Search bar glass (112° gradient) -->
+    <color name="glass_bar_start">#C0FFFFFF</color>
+    <color name="glass_bar_center">#D8F3EDF7</color>
+    <color name="glass_bar_end">#E0ECE6F0</color>
+    <color name="glass_bar_stroke">#1A6750A4</color>
+
+    <!-- Search results glass (solid) -->
+    <color name="glass_results_solid">#D0F3EDF7</color>
+    <color name="glass_results_stroke">#1ACAC4D0</color>
+
+    <!-- FAB glass background (light mode: solid light purple) -->
+    <color name="fab_glass_bg">#D8F3EDF7</color>
+
+    <!-- ============================================================ -->
+    <!-- Search page — 主题感知文字/图标色（浅色模式深色文字）           -->
+    <!-- ============================================================ -->
+    <color name="search_text_primary">#DE1D1B20</color>
+    <color name="search_text_secondary">#6B1D1B20</color>
+    <color name="search_text_hint">#381D1B20</color>
+    <color name="search_icon_tint">#5949454F</color>
+    <color name="search_tab_active">#DE1D1B20</color>
+    <color name="search_tab_inactive">#6B49454F</color>
+    <color name="search_empty_text">#5949454F</color>
 </resources>

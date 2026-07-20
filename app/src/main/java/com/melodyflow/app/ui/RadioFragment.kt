@@ -171,10 +171,18 @@ class RadioFragment : Fragment() {
                 else -> null
             } ?: repository.getSongDetailById(chart.id)
             if (song != null) {
-                repository.setPendingPlaylist(listOf(song))
+                // ponytail: 传全量电台歌曲列表 + radioSource，让 maybeFetchMoreRadio 持续追加
+                val radioSongs = when (chart.server) {
+                    "tencent" -> qqRadioSongs
+                    "netease" -> neteaseRadioSongs
+                    else -> listOf(song)
+                }
+                val clickIndex = radioSongs.indexOfFirst { it.id == song.id }.coerceAtLeast(0)
+                repository.setPendingPlaylist(radioSongs)
                 startActivity(Intent(requireContext(), PlayerActivity::class.java).apply {
                     putExtra("song", song)
-                    putExtra("clickIndex", 0)
+                    putExtra("clickIndex", clickIndex)
+                    putExtra("radioSource", chart.server) // "netease" or "tencent"
                     addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP)
                 })
             } else {
@@ -198,7 +206,7 @@ class RadioFragment : Fragment() {
         }
 
         inner class ViewHolder(itemView: View) : RecyclerView.ViewHolder(itemView) {
-            private val ivCover: ImageView = itemView.findViewById(R.id.ivCardCover)
+            private val ivCover: ImageView = itemView.findViewById(R.id.ivCardArt)
             private val tvName: MaterialTextView = itemView.findViewById(R.id.tvCardName)
 
             fun bind(chart: Chart) {

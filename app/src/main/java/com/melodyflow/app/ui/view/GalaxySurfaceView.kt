@@ -117,6 +117,11 @@ class GalaxySurfaceView @JvmOverloads constructor(
     private val highlightColor: Int = COLOR_HIGHLIGHT
     @Volatile private var opacityValue: Float = 1f
     @Volatile private var coverRotation = 0f       // 问题 3: 黑胶旋转角度（isPlaying 时递增）
+    // ponytail: discScale 控制清晰封面圆盘半径系数，竖屏可调大（0.30f）提升视觉占比
+    @Volatile private var discScale = 0.21f
+    // V20: 呼吸镜头微晃偏移（sin/cos 慢速组合，2-4px，0.3-0.5Hz）
+    private var breathOffsetX: Float = 0f
+    private var breathOffsetY: Float = 0f
 
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
     private val addXfer = PorterDuffXfermode(PorterDuff.Mode.ADD)
@@ -300,12 +305,46 @@ class GalaxySurfaceView @JvmOverloads constructor(
     }
 
     fun setCoverBitmap(bmp: Bitmap?) {
-        coverBitmap = bmp
+        coverBitmap = bmp?.let { com.melodyflow.app.util.BlurUtil.blurCover(it, sampleSize = 8, brightness = 0.18f, saturation = 1.5f) }
     }
 
     fun setCoverBitmapClear(bmp: Bitmap?) {
         coverBitmapClear = bmp
     }
+
+    /** ponytail: 设置唱片圆盘半径系数。默认 0.21f，竖屏建议 0.30f 提升视觉占比 */
+    fun setDiscScale(scale: Float) { discScale = scale }
+
+    // V20: 应用视觉预设 — 粒子速度/大小/亮度 + 呼吸 + 封面样式
+    fun applyPreset(preset: com.melodyflow.app.ui.view.VisualPreset) {
+        // 呼吸参数在 drawFrame 中使用，这里暂存
+        _breathAmpX = preset.breathAmplitudeX
+        _breathAmpY = preset.breathAmplitudeY
+        _breathFreqX = preset.breathFreqX
+        _breathFreqY = preset.breathFreqY
+        // 粒子预设加成
+        _presetSpeedBoost = preset.particleSpeedBoost
+        _presetSizeMultiplier = preset.particleSizeMultiplier
+        _presetAlphaBoost = preset.particleAlphaBoost
+        // 封面样式
+        _coverIsVinyl = preset.coverStyle == com.melodyflow.app.ui.view.VisualPreset.CoverStyle.VINYL
+        // 背景色调
+        _bgTintAlpha = preset.bgTintAlpha
+    }
+
+    // V20: 预设驱动的呼吸参数
+    @Volatile private var _breathAmpX: Float = 2f
+    @Volatile private var _breathAmpY: Float = 2.5f
+    @Volatile private var _breathFreqX: Double = 0.31
+    @Volatile private var _breathFreqY: Double = 0.37
+    // V22: 预设驱动的粒子参数
+    @Volatile private var _presetSpeedBoost: Float = 0f
+    @Volatile private var _presetSizeMultiplier: Float = 1f
+    @Volatile private var _presetAlphaBoost: Float = 0f
+    // V22: 预设驱动的封面样式 — true=黑胶唱片旋转, false=方形封面
+    @Volatile private var _coverIsVinyl: Boolean = true
+    // V22: 预设驱动的背景色调 alpha
+    @Volatile private var _bgTintAlpha: Float = 0.12f
 
     private fun startRendering() {
         if (running) return
@@ -336,7 +375,8 @@ class GalaxySurfaceView @JvmOverloads constructor(
                 holder.unlockCanvasAndPost(canvas)
             }
             // 黑胶旋转 — 30fps 下每帧 +0.30°（保持 9°/s，黑胶 33⅓ rpm 约简）
-            if (isPlaying) {
+            // V22: 方形封面不旋转
+            if (isPlaying && _coverIsVinyl) {
                 coverRotation = (coverRotation + 0.30f) % 360f
             }
             try {
@@ -356,8 +396,21 @@ class GalaxySurfaceView @JvmOverloads constructor(
         canvas.scale(dpr, dpr)
 
         val now = SystemClock.elapsedRealtimeNanos() / 1e9
+
+        // V20: 呼吸感镜头微晃 — 使用预设参数
+        breathOffsetX = (sin(now * _breathFreqX) * _breathAmpX + sin(now * _breathFreqX * 1.5) * _breathAmpX * 0.6).toFloat()
+        breathOffsetY = (cos(now * _breathFreqY) * _breathAmpY + cos(now * _breathFreqY * 1.4) * _breathAmpY * 0.5).toFloat()
+        canvas.translate(breathOffsetX, breathOffsetY)
+
         val playBoost = if (isPlaying) 0.010 else 0.0
         val playBright = if (isPlaying) 0.035 else 0.0
+        // V20: beat 脉冲加成 — beatLevel 驱动粒子大小/亮度/速度瞬时增强
+        val beatBoost = beatLevel.toDouble() * 0.008  // 速度加成
+        val beatBright = beatLevel.toDouble() * 0.06  // 亮度加成
+        val beatScaleF = beatLevel * 0.4f              // 粒子大小加成
+        // V22: 预设加成 — 粒子速度/亮度受 _presetSpeedBoost/_presetAlphaBoost 影响
+        val presetSpeedBoost = _presetSpeedBoost.toDouble()
+        val presetBrightBoost = _presetAlphaBoost.toDouble()
         val opacity = maxOf(0.35f, minOf(1f, opacityValue))
         val op255 = (opacity * 255).toInt().coerceIn(0, 255)
         val cxD = cx.toDouble()
@@ -391,43 +444,72 @@ class GalaxySurfaceView @JvmOverloads constructor(
         }
 
         // 2. 封面（模糊层全屏铺底 + 清晰层圆形黑胶旋转）+ V14 环形进度条
+        // V14: Mineradio blur(120px) brightness(0.18) saturate(1.5) scale(1.4)
         coverBitmap?.let { bmp ->
-            val blurSide = maxOf(cssW, cssH)
+            val scale = 1.4f
+            val blurSide = maxOf(cssW, cssH) * scale
             val blurX = cssW * 0.5f - blurSide * 0.5f
             val blurY = cssH * 0.5f - blurSide * 0.5f
             coverBlurRect.set(blurX, blurY, blurX + blurSide, blurY + blurSide)
             paint.xfermode = null
-            paint.alpha = ((0.25f * opacity) * 255).toInt().coerceIn(0, 255)
+            paint.isFilterBitmap = true
+            paint.alpha = ((0.45f * opacity) * 255).toInt().coerceIn(0, 255)
             canvas.drawBitmap(bmp, null, coverBlurRect, paint)
         }
 
         coverBitmapClear?.let { bmp ->
-            val radius = minOf(cssW, cssH) * 0.21f
-            canvas.save()
-            canvas.rotate(coverRotation, cx, cy)
-            coverPath.reset()
-            coverPath.addCircle(cx, cy, radius, Path.Direction.CW)
-            canvas.clipPath(coverPath)
-            val srcW = bmp.width
-            val srcH = bmp.height
-            val srcSize = minOf(srcW, srcH)
-            val srcOffX = (srcW - srcSize) * 0.5f
-            val srcOffY = (srcH - srcSize) * 0.5f
-            coverSrcRect.set(
-                srcOffX.toInt(), srcOffY.toInt(),
-                (srcOffX + srcSize).toInt(), (srcOffY + srcSize).toInt()
-            )
-            coverClearRect.set(cx - radius, cy - radius, cx + radius, cy + radius)
-            paint.xfermode = null
-            paint.alpha = ((0.92f * opacity) * 255).toInt().coerceIn(0, 255)
-            canvas.drawBitmap(bmp, coverSrcRect, coverClearRect, paint)
-            canvas.restore()
+            if (_coverIsVinyl) {
+                // 唱片风格：圆形裁剪 + 旋转
+                val radius = minOf(cssW, cssH) * discScale
+                canvas.save()
+                canvas.rotate(coverRotation, cx, cy)
+                coverPath.reset()
+                coverPath.addCircle(cx, cy, radius, Path.Direction.CW)
+                canvas.clipPath(coverPath)
+                val srcW = bmp.width
+                val srcH = bmp.height
+                val srcSize = minOf(srcW, srcH)
+                val srcOffX = (srcW - srcSize) * 0.5f
+                val srcOffY = (srcH - srcSize) * 0.5f
+                coverSrcRect.set(
+                    srcOffX.toInt(), srcOffY.toInt(),
+                    (srcOffX + srcSize).toInt(), (srcOffY + srcSize).toInt()
+                )
+                coverClearRect.set(cx - radius, cy - radius, cx + radius, cy + radius)
+                paint.xfermode = null
+                paint.alpha = ((0.92f * opacity) * 255).toInt().coerceIn(0, 255)
+                canvas.drawBitmap(bmp, coverSrcRect, coverClearRect, paint)
+                canvas.restore()
+            } else {
+                // V22: 方形封面风格（nebula 预设）— 圆角矩形，不旋转
+                val side = minOf(cssW, cssH) * discScale * 1.5f
+                val cornerRadius = 16f * dpr
+                val half = side * 0.5f
+                coverPath.reset()
+                coverPath.addRoundRect(cx - half, cy - half, cx + half, cy + half, cornerRadius, cornerRadius, Path.Direction.CW)
+                canvas.save()
+                canvas.clipPath(coverPath)
+                val srcW = bmp.width
+                val srcH = bmp.height
+                val srcSize = minOf(srcW, srcH)
+                val srcOffX = (srcW - srcSize) * 0.5f
+                val srcOffY = (srcH - srcSize) * 0.5f
+                coverSrcRect.set(
+                    srcOffX.toInt(), srcOffY.toInt(),
+                    (srcOffX + srcSize).toInt(), (srcOffY + srcSize).toInt()
+                )
+                coverClearRect.set(cx - half, cy - half, cx + half, cy + half)
+                paint.xfermode = null
+                paint.alpha = ((0.92f * opacity) * 255).toInt().coerceIn(0, 255)
+                canvas.drawBitmap(bmp, coverSrcRect, coverClearRect, paint)
+                canvas.restore()
+            }
         }
 
-        // V14: 环形进度条（绕封面唱片边缘）
+        // V14: 环形进度条（绕封面唱片边缘）— 仅唱片风格显示
         // ponytail: display-only 无 tap-to-seek（ceiling）；shadowLayer 仅 1 次 drawArc，perf 可接受
-        run {
-            val coverRadius = minOf(cssW, cssH) * 0.21f
+        if (_coverIsVinyl) run {
+            val coverRadius = minOf(cssW, cssH) * discScale
             val ringRadius = coverRadius + 8f
             ringRect.set(cx - ringRadius, cy - ringRadius, cx + ringRadius, cy + ringRadius)
             paint.xfermode = null
@@ -457,7 +539,7 @@ class GalaxySurfaceView @JvmOverloads constructor(
         paint.xfermode = addXfer
         val twoPi = 2.0 * PI
         for (p in particles) {
-            val speed = 0.009 + p.speedRand * 0.021 + playBoost
+            val speed = 0.009 + p.speedRand * 0.021 + playBoost + beatBoost + presetSpeedBoost
             var a = (p.x * twoPi + now * speed + sin(now * 0.07 + p.seed) * 0.14) % twoPi
             if (a < 0) a += twoPi
             val ring = 0.18 + p.z * 0.82
@@ -465,14 +547,15 @@ class GalaxySurfaceView @JvmOverloads constructor(
             val px = cxD + cos(a) * rxD * ring + sin(now * 0.11 + p.seed) * 24.0
             val py = cyBreath + sin(a * (1.0 + p.yDistort)) * ryD * ring + wobble
             val tw = (0.5 + 0.5 * sin(now * p.twinkleFreq + p.seed)).pow(4.0)
-            val r = max(0.7f, p.size * (0.8f + tw.toFloat() * 1.2f))
+            // V20: beat 脉冲加成 — 粒子大小在 beat 时瞬时放大
+            val r = maxOf(0.7f, p.size * _presetSizeMultiplier * (0.8f + tw.toFloat() * 1.2f + beatScaleF))
             // V13: 粒子按 lane 选 primary/secondary（封面双色影响粒子色），暖峰高亮保留
             val col = when {
                 tw > 0.74 -> highlightColor
                 p.lane > 0.5 -> primaryColor
                 else -> secondaryColor
             }
-            val alpha = ((0.045 + tw * 0.18 + playBright) * opacity).toFloat().coerceIn(0f, 1f)
+            val alpha = ((0.045 + tw * 0.18 + playBright + beatBright + presetBrightBoost) * opacity).toFloat().coerceIn(0f, 1f)
             paint.color = ((alpha * 255).toInt().coerceIn(0, 255) shl 24) or (col and 0x00FFFFFF)
             canvas.drawCircle(px.toFloat(), py.toFloat(), r, paint)
         }

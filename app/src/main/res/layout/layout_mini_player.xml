@@ -1,79 +1,55 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- ============================================================ -->
+<!-- MelodyFlow V21 — Mini Player（对齐 Mineradio 底栏信息流）      -->
+<!-- 玻璃渐变背景 + 52dp 圆形唱片封面 + 36dp 控制按钮 + 歌名/歌手    -->
+<!-- ============================================================ -->
 <androidx.constraintlayout.widget.ConstraintLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:id="@+id/miniPlayerContainer"
     android:layout_width="match_parent"
     android:layout_height="@dimen/mini_player_height"
-    android:background="@drawable/bg_glass_card"
+    android:background="@drawable/bg_control_bar_glass"
     android:clickable="true"
     android:contentDescription="迷你播放器"
     android:focusable="true"
     android:elevation="8dp">
 
-    <!-- Vinyl record style cover -->
+    <!-- 封面 52dp 圆形黑胶唱片 — 对齐 Mineradio vinyl disc style -->
     <FrameLayout
         android:id="@+id/miniCoverContainer"
-        android:layout_width="@dimen/cover_size_mini"
-        android:layout_height="@dimen/cover_size_mini"
-        android:layout_marginStart="@dimen/spacing_md"
+        android:layout_width="52dp"
+        android:layout_height="52dp"
+        android:layout_marginStart="12dp"
+        android:background="@drawable/bg_mini_vinyl_ring"
+        android:transitionName="coverTransition"
         app:layout_constraintBottom_toBottomOf="parent"
         app:layout_constraintStart_toStartOf="parent"
         app:layout_constraintTop_toTopOf="parent">
-        
-        <!-- Background vinyl circle -->
-        <com.google.android.material.card.MaterialCardView
-            android:layout_width="match_parent"
-            android:layout_height="match_parent"
+
+        <com.google.android.material.imageview.ShapeableImageView
+            android:id="@+id/ivMiniCover"
+            android:layout_width="48dp"
+            android:layout_height="48dp"
             android:layout_gravity="center"
-            app:cardBackgroundColor="@color/vinyl_center_inner"
-            app:cardCornerRadius="@dimen/cover_size_mini"
-            app:cardElevation="4dp"
-            app:strokeColor="@color/vinyl_groove"
-            app:strokeWidth="1dp">
-            <View
-                android:layout_width="match_parent"
-                android:layout_height="match_parent"
-                android:background="@drawable/vinyl_grooves" />
-        </com.google.android.material.card.MaterialCardView>
-        
-        <!-- Album cover circle -->
-        <com.google.android.material.card.MaterialCardView
-            android:layout_width="match_parent"
-            android:layout_height="match_parent"
-            android:layout_gravity="center"
-            android:layout_margin="6dp"
-            app:cardCornerRadius="@dimen/cover_size_mini"
-            app:cardElevation="2dp">
-            <ImageView
-                android:id="@+id/ivMiniCover"
-                android:layout_width="match_parent"
-                android:layout_height="match_parent"
-                android:contentDescription="封面"
-                android:scaleType="centerCrop"
-                android:src="@drawable/ic_music_note" />
-        </com.google.android.material.card.MaterialCardView>
-        
-        <!-- Center hole -->
-        <com.google.android.material.card.MaterialCardView
-            android:layout_width="16dp"
-            android:layout_height="16dp"
-            android:layout_gravity="center"
-            app:cardBackgroundColor="@color/vinyl_record_center"
-            app:cardCornerRadius="8dp"
-            app:cardElevation="2dp" />
+            android:contentDescription="封面"
+            android:scaleType="centerCrop"
+            android:src="@drawable/ic_music_note"
+            app:shapeAppearanceOverlay="@style/ShapeAppearance.MelodyFlow.Circle"
+            app:strokeColor="@color/vinyl_record_stroke"
+            app:strokeWidth="1dp" />
     </FrameLayout>
 
-    <!-- Song title -->
+    <!-- 歌名 — 对齐 Mineradio control-title 13.5px bold -->
     <TextView
         android:id="@+id/tvMiniTitle"
         android:layout_width="0dp"
         android:layout_height="wrap_content"
-        android:layout_marginStart="@dimen/spacing_md"
-        android:layout_marginEnd="@dimen/spacing_sm"
+        android:layout_marginStart="12dp"
+        android:layout_marginEnd="8dp"
         android:ellipsize="end"
         android:maxLines="1"
         android:textColor="@color/text_primary"
-        android:textSize="@dimen/text_size_subtitle"
+        android:textSize="13.5sp"
         android:textStyle="bold"
         app:layout_constraintBottom_toTopOf="@id/tvMiniArtist"
         app:layout_constraintEnd_toStartOf="@id/btnMiniPrevious"
@@ -81,62 +57,61 @@
         app:layout_constraintTop_toTopOf="parent"
         app:layout_constraintVertical_chainStyle="packed" />
 
-    <!-- Artist name -->
+    <!-- 歌手 — 对齐 Mineradio control-artist 11.5px -->
     <TextView
         android:id="@+id/tvMiniArtist"
         android:layout_width="0dp"
         android:layout_height="wrap_content"
-        android:layout_marginStart="@dimen/spacing_md"
-        android:layout_marginEnd="@dimen/spacing_sm"
+        android:layout_marginStart="12dp"
+        android:layout_marginEnd="8dp"
         android:ellipsize="end"
         android:maxLines="1"
         android:textColor="@color/text_secondary"
-        android:textSize="@dimen/text_size_body"
+        android:textSize="11.5sp"
         app:layout_constraintBottom_toBottomOf="parent"
         app:layout_constraintEnd_toStartOf="@id/btnMiniPrevious"
         app:layout_constraintStart_toEndOf="@id/miniCoverContainer"
         app:layout_constraintTop_toBottomOf="@id/tvMiniTitle" />
 
-    <!-- Previous button -->
+    <!-- 上一曲 36dp -->
     <ImageButton
         android:id="@+id/btnMiniPrevious"
-        android:layout_width="@dimen/control_button_default"
-        android:layout_height="@dimen/control_button_default"
-        android:layout_marginEnd="@dimen/spacing_xs"
+        android:layout_width="36dp"
+        android:layout_height="36dp"
         android:background="?attr/selectableItemBackgroundBorderless"
         android:contentDescription="上一曲"
         android:src="@drawable/ic_previous"
         app:layout_constraintBottom_toBottomOf="parent"
         app:layout_constraintEnd_toStartOf="@id/btnMiniPlay"
         app:layout_constraintTop_toTopOf="parent"
-        app:tint="@color/text_secondary" />
+        app:tint="@color/fc_accent" />
 
-    <!-- Play/Pause button -->
+    <!-- 播放/暂停 36dp -->
     <ImageButton
         android:id="@+id/btnMiniPlay"
-        android:layout_width="@dimen/control_button_large"
-        android:layout_height="@dimen/control_button_large"
-        android:layout_marginEnd="@dimen/spacing_xs"
-        android:background="@drawable/bg_play_button"
+        android:layout_width="36dp"
+        android:layout_height="36dp"
+        android:layout_marginEnd="4dp"
+        android:background="?attr/selectableItemBackgroundBorderless"
         android:contentDescription="播放/暂停"
         android:src="@drawable/ic_play"
         app:layout_constraintBottom_toBottomOf="parent"
         app:layout_constraintEnd_toStartOf="@id/btnMiniNext"
         app:layout_constraintTop_toTopOf="parent"
-        app:tint="@color/text_on_primary" />
+        app:tint="@color/fc_accent" />
 
-    <!-- Next button -->
+    <!-- 下一曲 36dp -->
     <ImageButton
         android:id="@+id/btnMiniNext"
-        android:layout_width="@dimen/control_button_default"
-        android:layout_height="@dimen/control_button_default"
-        android:layout_marginEnd="@dimen/spacing_sm"
+        android:layout_width="36dp"
+        android:layout_height="36dp"
+        android:layout_marginEnd="8dp"
         android:background="?attr/selectableItemBackgroundBorderless"
         android:contentDescription="下一曲"
         android:src="@drawable/ic_next"
         app:layout_constraintBottom_toBottomOf="parent"
         app:layout_constraintEnd_toEndOf="parent"
         app:layout_constraintTop_toTopOf="parent"
-        app:tint="@color/text_secondary" />
+        app:tint="@color/fc_accent" />
 
 </androidx.constraintlayout.widget.ConstraintLayout>

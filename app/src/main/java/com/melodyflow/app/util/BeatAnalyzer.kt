@@ -1,0 +1,196 @@
+package com.melodyflow.app.util
+
+import android.media.audiofx.Visualizer
+import android.util.Log
+
+/**
+ * ponytail: Android Visualizer API 节拍分析器。
+ *
+ * 从音频输出捕获 FFT 数据，提取低频能量作为 beat level 0..1。
+ * 不需要 RECORD_AUDIO 权限——Visualizer 直接从音频会话读取。
+ *
+ * 算法：
+ * 1. FFT 数据取前 8 个 bin（低频段 ~0-880Hz，采样率 22050 下每 bin ~110Hz）
+ * 2. 累加低频能量 → 平滑指数移动平均
+ * 3. beat = 当前能量 / 移动平均，超过阈值时触发脉冲
+ * 4. 脉冲用衰减包络（0.85 衰减因子），自然消退
+ *
+ * 天花板：单频段能量检测，不做 onset detection / tempo tracking。
+ * 升级路径：多频段 + 自适应阈值 + BPM 估计。
+ */
+class BeatAnalyzer {
+
+    interface BeatListener {
+        fun onBeatLevel(level: Float)
+        /** ponytail: 每帧 28 个频段的归一化幅度 (0..1)，用于频谱条可视化 */
+        fun onFftBands(bands: FloatArray) {}
+    }
+
+    private var visualizer: Visualizer? = null
+    private var listener: BeatListener? = null
+
+    // 低频能量平滑
+    private var smoothEnergy = 0f
+    private val alpha = 0.15f  // EMA 平滑系数
+
+    // beat 检测
+    private var beatThreshold = 1.4f
+    private var currentBeatLevel = 0f
+    private val decayFactor = 0.85f  // 脉冲衰减
+
+    // 历史能量（自适应阈值）
+    private val energyHistory = FloatArray(ENERGY_HISTORY_SIZE)
+    private var historyIndex = 0
+    private var historyFilled = false
+
+    // ponytail: 分频段幅度（28 段，对应对 HomeDiscView 的 28 根频谱条）
+    private val bandSmooth = FloatArray(FFT_BAND_COUNT)
+    private val bandSmoothAlpha = 0.3f  // 每频段 EMA 平滑
+    private var bandPeak = 1f  // 自适应归一化峰值（快攻慢衰）
+
+    fun setListener(l: BeatListener) {
+        listener = l
+    }
+
+    fun start(audioSessionId: Int) {
+        stop()
+        try {
+            val sessionId = if (audioSessionId != 0) audioSessionId else 0
+            visualizer = Visualizer(sessionId).apply {
+                captureSize = Visualizer.getCaptureSizeRange()[1] // 最大捕获尺寸
+                scalingMode = Visualizer.SCALING_MODE_NORMALIZED
+                setDataCaptureListener(
+                    object : Visualizer.OnDataCaptureListener {
+                        override fun onWaveFormDataCapture(visualizer: Visualizer, waveform: ByteArray, samplingRate: Int) {}
+                        override fun onFftDataCapture(visualizer: Visualizer, fft: ByteArray, samplingRate: Int) {
+                            processFft(fft)
+                        }
+                    },
+                    Visualizer.getMaxCaptureRate(),
+                    false,
+                    true  // 只要 FFT，不要波形
+                )
+                enabled = true
+            }
+        } catch (e: Exception) {
+            Log.w(TAG, "Visualizer init failed: ${e.message}")
+        }
+    }
+
+    fun stop() {
+        try {
+            visualizer?.enabled = false
+            visualizer?.release()
+        } catch (_: Exception) {}
+        visualizer = null
+        currentBeatLevel = 0f
+        smoothEnergy = 0f
+        historyFilled = false
+        historyIndex = 0
+        bandSmooth.fill(0f)
+        bandPeak = 1f
+    }
+
+    private fun processFft(fft: ByteArray) {
+        // ── 1. Beat 检测（保留原有逻辑） ──
+        var energy = 0f
+        val bins = minOf(LOW_FREQ_BINS, fft.size / 2)
+        for (i in 0 until bins) {
+            val real = fft[i * 2].toInt()
+            val imag = fft[i * 2 + 1].toInt()
+            val magnitude = Math.sqrt((real * real + imag * imag).toDouble()).toFloat()
+            energy += magnitude
+        }
+        energy /= bins  // 归一化
+
+        // EMA 平滑
+        smoothEnergy = alpha * energy + (1 - alpha) * smoothEnergy
+
+        // 自适应阈值：用历史均值
+        val avgEnergy = if (historyFilled) {
+            energyHistory.average().toFloat()
+        } else {
+            smoothEnergy * 0.7f  // 未填满时用低基线
+        }
+
+        // 存入历史
+        energyHistory[historyIndex] = smoothEnergy
+        historyIndex = (historyIndex + 1) % ENERGY_HISTORY_SIZE
+        if (historyIndex == 0) historyFilled = true
+
+        // beat 检测
+        val safeAvg = if (avgEnergy > 0.01f) avgEnergy else 0.01f
+        val ratio = smoothEnergy / safeAvg
+        if (ratio > beatThreshold) {
+            currentBeatLevel = (ratio / beatThreshold).coerceIn(0f, 2f) / 2f  // 归一化到 0..1
+        } else {
+            currentBeatLevel *= decayFactor
+            if (currentBeatLevel < 0.01f) currentBeatLevel = 0f
+        }
+
+        // ── 2. 分频段幅度（真实频谱数据） ──
+        computeBands(fft)
+
+        listener?.onBeatLevel(currentBeatLevel)
+    }
+
+    /**
+     * ponytail: 将 FFT 数据按对数频率映射分为 28 段，每段取平均幅度。
+     * 低频段更细（1-2 个 bin），高频段更粗（多个 bin），符合音乐感知。
+     * 用 EMA 平滑 + 自适应峰值归一化，输出 0..1 的 FloatArray。
+     */
+    private fun computeBands(fft: ByteArray) {
+        val bandCount = FFT_BAND_COUNT
+        val totalComplex = fft.size / 2  // 复数对数量
+        val usableBins = totalComplex - 1  // 跳过 DC 分量
+
+        val rawBands = FloatArray(bandCount)
+        for (i in 0 until bandCount) {
+            // 对数映射：pow(x, 1.6) 让低频段更细、高频段更粗
+            val loFrac = Math.pow(i.toDouble() / bandCount, 1.6)
+            val hiFrac = Math.pow((i + 1).toDouble() / bandCount, 1.6)
+            val loBin = (loFrac * usableBins + 1).toInt().coerceAtLeast(1)
+            val hiBin = (hiFrac * usableBins + 1).toInt().coerceAtLeast(loBin + 1).coerceAtMost(totalComplex)
+
+            var mag = 0f
+            for (b in loBin until hiBin) {
+                val idx = b * 2
+                if (idx + 1 < fft.size) {
+                    val real = fft[idx].toInt()
+                    val imag = fft[idx + 1].toInt()
+                    mag += Math.sqrt((real * real + imag * imag).toDouble()).toFloat()
+                }
+            }
+            rawBands[i] = mag / (hiBin - loBin)
+        }
+
+        // 每频段 EMA 平滑
+        for (i in 0 until bandCount) {
+            bandSmooth[i] = bandSmoothAlpha * rawBands[i] + (1 - bandSmoothAlpha) * bandSmooth[i]
+        }
+
+        // 自适应峰值归一化：快攻慢衰
+        val peak = bandSmooth.maxOrNull() ?: 1f
+        if (peak > bandPeak) {
+            bandPeak = peak  // 快攻
+        } else {
+            bandPeak = bandPeak * 0.995f + peak * 0.005f  // 慢衰
+        }
+        val scale = bandPeak.coerceAtLeast(10f)
+
+        val bands = FloatArray(bandCount)
+        for (i in 0 until bandCount) {
+            // sqrt 压缩让小幅度更可见
+            bands[i] = Math.sqrt((bandSmooth[i] / scale).coerceIn(0f, 1f).toDouble()).toFloat()
+        }
+
+        listener?.onFftBands(bands)
+    }
+
+    companion object {
+        private const val TAG = "BeatAnalyzer"
+        private const val LOW_FREQ_BINS = 8
+        private const val ENERGY_HISTORY_SIZE = 30
+        const val FFT_BAND_COUNT = 28  // 对应 HomeDiscView barCount
+    }
+}

@@ -1032,7 +1032,7 @@ class MusicRepository private constructor(context: Context) {
             lrc = if (lrc.isBlank()) null else lrc,
             duration = duration,
             isCached = false,
-            source = source.name
+            source = source.server
         )
     }
 
@@ -1326,6 +1326,29 @@ class MusicRepository private constructor(context: Context) {
             ApiResult.Success(QqMusicApi.parseRadio(raw))
         } catch (e: Exception) {
             ApiResult.Error(e)
+        }
+    }
+
+    // V22: QQ 每日推荐 — 比 getRadio 更精准的个性化推荐
+    suspend fun getQqDailyRecommend(): ApiResult<List<Song>> = withContext(Dispatchers.IO) {
+        try {
+            val raw = QqMusicApi.getDailyRecommend(client)
+            val songs = QqMusicApi.parseDailyRecommend(raw)
+            if (songs.isEmpty()) {
+                // 每日推荐解析失败时回退到猜你喜欢电台
+                val fallbackRaw = QqMusicApi.getRadio(client)
+                ApiResult.Success(QqMusicApi.parseRadio(fallbackRaw))
+            } else {
+                ApiResult.Success(songs)
+            }
+        } catch (e: Exception) {
+            // 回退到电台
+            try {
+                val raw = QqMusicApi.getRadio(client)
+                ApiResult.Success(QqMusicApi.parseRadio(raw))
+            } catch (e2: Exception) {
+                ApiResult.Error(e2)
+            }
         }
     }
 

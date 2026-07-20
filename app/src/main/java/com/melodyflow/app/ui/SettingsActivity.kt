@@ -203,7 +203,36 @@ class SettingsActivity : AppCompatActivity() {
             OnboardingOverlay.show(this)
         }
 
+        // Splash frequency toggle
+        setupSplashFrequencyToggle()
+
         observeViewModel()
+    }
+
+    private fun setupSplashFrequencyToggle() {
+        val toggle = findViewById<com.google.android.material.button.MaterialButtonToggleGroup>(R.id.toggleSplashFrequency) ?: return
+        val btnEveryTime = findViewById<com.google.android.material.button.MaterialButton>(R.id.btnSplashEveryTime) ?: return
+        val btnUpdateOnly = findViewById<com.google.android.material.button.MaterialButton>(R.id.btnSplashUpdateOnly) ?: return
+        val btnNever = findViewById<com.google.android.material.button.MaterialButton>(R.id.btnSplashNever) ?: return
+
+        val prefs = getSharedPreferences("MelodyFlow", MODE_PRIVATE)
+        val current = prefs.getString("splash_frequency", "update_only") ?: "update_only"
+
+        when (current) {
+            "every_time" -> toggle.check(R.id.btnSplashEveryTime)
+            "never" -> toggle.check(R.id.btnSplashNever)
+            else -> toggle.check(R.id.btnSplashUpdateOnly)
+        }
+
+        toggle.addOnButtonCheckedListener { _, checkedId, isChecked ->
+            if (!isChecked) return@addOnButtonCheckedListener
+            val value = when (checkedId) {
+                R.id.btnSplashEveryTime -> "every_time"
+                R.id.btnSplashNever -> "never"
+                else -> "update_only"
+            }
+            prefs.edit().putString("splash_frequency", value).apply()
+        }
     }
 
     override fun onResume() {

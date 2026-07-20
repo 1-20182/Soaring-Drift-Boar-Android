@@ -114,6 +114,18 @@ class LibraryFragment : Fragment() {
         QqAuthManager.addListener(authListener)
     }
 
+    override fun onResume() {
+        super.onResume()
+        (view as? ViewGroup)?.descendantFocusability = ViewGroup.FOCUS_BEFORE_DESCENDANTS
+    }
+
+    override fun onPause() {
+        super.onPause()
+        // ponytail: Fragment 不可见时禁用子 View 的触摸事件，防止触摸穿透到 ViewPager2 的其他页面
+        // （否则 LibraryFragment 的歌单 item 会拦截 HomeFragment 电台封面的点击）
+        (view as? ViewGroup)?.descendantFocusability = ViewGroup.FOCUS_BLOCK_DESCENDANTS
+    }
+
     override fun onDestroyView() {
         super.onDestroyView()
         NeteaseAuthManager.removeListener(authListener)
@@ -297,6 +309,8 @@ class LibraryFragment : Fragment() {
         )
         rvFavorites.adapter = favoritesAdapter
         rvFavorites.layoutManager = LinearLayoutManager(requireContext())
+        // V22: stagger 入场动画
+        rvFavorites.itemAnimator = com.melodyflow.app.ui.anim.StaggerItemAnimator()
 
         view?.findViewById<View>(R.id.btnFavoritesAll)?.setOnClickListener {
             startActivity(Intent(requireContext(), FavoritesActivity::class.java))
@@ -313,6 +327,8 @@ class LibraryFragment : Fragment() {
         )
         rvHistory.adapter = historyAdapter
         rvHistory.layoutManager = LinearLayoutManager(requireContext())
+        // V22: stagger 入场动画
+        rvHistory.itemAnimator = com.melodyflow.app.ui.anim.StaggerItemAnimator()
 
         view?.findViewById<View>(R.id.btnHistoryAll)?.setOnClickListener {
             startActivity(Intent(requireContext(), HistoryActivity::class.java))

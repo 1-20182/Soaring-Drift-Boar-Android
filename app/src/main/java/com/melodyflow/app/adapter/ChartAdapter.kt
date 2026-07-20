@@ -1,8 +1,11 @@
 package com.melodyflow.app.adapter
 
+import android.animation.ObjectAnimator
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
+import android.view.animation.DecelerateInterpolator
+import android.view.animation.OvershootInterpolator
 import android.widget.ImageView
 import android.widget.TextView
 import androidx.core.content.ContextCompat
@@ -48,7 +51,26 @@ class ChartAdapter(
                     ContextCompat.getColor(itemView.context, R.color.card_background)
                 )
             }
-            itemView.setOnClickListener { onItemClick(chart) }
+            itemView.setOnClickListener {
+                animatePress(itemView)
+                onItemClick(chart)
+            }
+        }
+    }
+
+    // ponytail: press scale bounce
+    private fun animatePress(view: View) {
+        ObjectAnimator.ofFloat(view, "scaleX", 1f, 0.95f).apply {
+            duration = 80; interpolator = DecelerateInterpolator(); start()
+        }
+        ObjectAnimator.ofFloat(view, "scaleY", 1f, 0.95f).apply {
+            duration = 80; interpolator = DecelerateInterpolator(); start()
+        }
+        ObjectAnimator.ofFloat(view, "scaleX", 0.95f, 1f).apply {
+            duration = 150; startDelay = 80; interpolator = OvershootInterpolator(1.3f); start()
+        }
+        ObjectAnimator.ofFloat(view, "scaleY", 0.95f, 1f).apply {
+            duration = 150; startDelay = 80; interpolator = OvershootInterpolator(1.3f); start()
         }
     }
 

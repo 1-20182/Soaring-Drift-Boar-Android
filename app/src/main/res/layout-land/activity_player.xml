@@ -1,8 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- ============================================================ -->
-<!-- MelodyFlow V13 — PlayerActivity (landscape) 沉浸式           -->
-<!-- 仿 Mineradio: 取消方形专辑 + 悬浮玻璃底栏 3 列 grid           -->
-<!-- 保留所有 PlayerActivity.kt 引用的 ID                          -->
+<!-- MelodyFlow V21 — PlayerActivity (landscape)                  -->
+<!-- Mineradio 横屏: 三列 grid 玻璃底栏                              -->
+<!-- 左: cover 52dp+meta  中: prev 36dp+play 58dp+next 36dp       -->
+<!-- 右: modes+time+playlist                                       -->
 <!-- ============================================================ -->
 <androidx.constraintlayout.widget.ConstraintLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
@@ -13,19 +14,41 @@
     android:clipToPadding="false"
     android:fitsSystemWindows="true">
 
-    <!-- ============ V1 银河粒子壁纸 ============ -->
+    <!-- ============ 封面模糊背景 ============ -->
+    <ImageView
+        android:id="@+id/ivAlbumBgPrev"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:scaleType="centerCrop"
+        android:alpha="0.55"
+        android:scaleX="1.4"
+        android:scaleY="1.4"
+        android:visibility="gone" />
+
+    <ImageView
+        android:id="@+id/ivAlbumBg"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:scaleType="centerCrop"
+        android:alpha="0.55"
+        android:scaleX="1.4"
+        android:scaleY="1.4"
+        android:transitionName="coverTransition" />
+
+    <!-- ============ 银河粒子壁纸 ============ -->
     <com.melodyflow.app.ui.view.GalaxySurfaceView
         android:id="@+id/galaxyView"
         android:layout_width="match_parent"
-        android:layout_height="match_parent" />
+        android:layout_height="match_parent"
+        android:clickable="false"
+        android:focusable="false" />
 
-    <!-- V13: 仅边缘渐变遮罩（中部全透，让银河粒子宏大可见）。bgBlurImage 移除（GalaxySurfaceView 自带封面层，冗余） -->
+    <!-- 边缘渐变遮罩 -->
     <View
         android:layout_width="match_parent"
         android:layout_height="match_parent"
         android:background="@drawable/bg_player_scrim" />
 
-    <!-- Background overlay -->
     <View
         android:id="@+id/backgroundOverlay"
         android:layout_width="match_parent"
@@ -33,108 +56,101 @@
         android:alpha="0"
         android:background="?attr/colorSurface" />
 
-    <!-- ============================================================ -->
-    <!-- Top bar: 关闭 / 收藏 / 歌词 / 更多（精简，tvTitle/tvArtist 移到底栏） -->
-    <!-- ============================================================ -->
-    <LinearLayout
-        android:id="@+id/topBar"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:gravity="center_vertical"
-        android:orientation="horizontal"
-        android:paddingHorizontal="@dimen/spacing_md"
-        android:paddingVertical="@dimen/spacing_sm"
-        app:layout_constraintTop_toTopOf="parent">
+    <!-- ============ Top bar: 关闭 / 收藏 / 歌词 / 更多 ============ -->
+    <ImageButton
+        android:id="@+id/btnClose"
+        android:layout_width="36dp"
+        android:layout_height="36dp"
+        android:layout_marginStart="12dp"
+        android:layout_marginTop="8dp"
+        android:background="?attr/selectableItemBackgroundBorderless"
+        android:contentDescription="@string/player_close"
+        android:rotation="180"
+        android:src="@drawable/ic_expand_more"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintTop_toTopOf="parent"
+        app:tint="?attr/colorOnSurface" />
 
-        <ImageButton
-            android:id="@+id/btnClose"
-            android:layout_width="@dimen/control_button_default"
-            android:layout_height="@dimen/control_button_default"
-            android:background="?attr/selectableItemBackgroundBorderless"
-            android:contentDescription="@string/player_close"
-            android:rotation="180"
-            android:src="@drawable/ic_expand_more"
-            app:tint="?attr/colorOnSurface" />
+    <ImageButton
+        android:id="@+id/btnFavorite"
+        android:layout_width="36dp"
+        android:layout_height="36dp"
+        android:layout_marginTop="8dp"
+        android:layout_marginEnd="8dp"
+        android:background="?attr/selectableItemBackgroundBorderless"
+        android:contentDescription="@string/player_favorite"
+        android:src="@drawable/ic_favorite_border"
+        app:layout_constraintEnd_toStartOf="@id/btnLyrics"
+        app:layout_constraintTop_toTopOf="parent"
+        app:tint="@color/fc_accent" />
 
-        <View
-            android:layout_width="0dp"
-            android:layout_height="0dp"
-            android:layout_weight="1" />
+    <ImageButton
+        android:id="@+id/btnLyrics"
+        android:layout_width="36dp"
+        android:layout_height="36dp"
+        android:layout_marginTop="8dp"
+        android:layout_marginEnd="8dp"
+        android:background="?attr/selectableItemBackgroundBorderless"
+        android:contentDescription="查看歌词"
+        android:src="@drawable/ic_lyrics"
+        app:layout_constraintEnd_toStartOf="@id/btnMore"
+        app:layout_constraintTop_toTopOf="parent"
+        app:tint="?attr/colorOnSurfaceVariant" />
 
-        <ImageButton
-            android:id="@+id/btnFavorite"
-            android:layout_width="@dimen/control_button_default"
-            android:layout_height="@dimen/control_button_default"
-            android:layout_marginEnd="@dimen/spacing_sm"
-            android:background="?attr/selectableItemBackgroundBorderless"
-            android:contentDescription="@string/player_favorite"
-            android:src="@drawable/ic_favorite_border"
-            app:tint="?attr/colorPrimary" />
+    <ImageButton
+        android:id="@+id/btnMore"
+        android:layout_width="36dp"
+        android:layout_height="36dp"
+        android:layout_marginTop="8dp"
+        android:layout_marginEnd="12dp"
+        android:background="?attr/selectableItemBackgroundBorderless"
+        android:contentDescription="更多选项"
+        android:src="@drawable/ic_more"
+        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintTop_toTopOf="parent"
+        app:tint="?attr/colorOnSurfaceVariant" />
 
-        <ImageButton
-            android:id="@+id/btnLyrics"
-            android:layout_width="@dimen/control_button_default"
-            android:layout_height="@dimen/control_button_default"
-            android:layout_marginEnd="@dimen/spacing_sm"
-            android:background="?attr/selectableItemBackgroundBorderless"
-            android:contentDescription="查看歌词"
-            android:src="@drawable/ic_lyrics"
-            app:tint="?attr/colorOnSurfaceVariant" />
-
-        <ImageButton
-            android:id="@+id/btnMore"
-            android:layout_width="@dimen/control_button_default"
-            android:layout_height="@dimen/control_button_default"
-            android:background="?attr/selectableItemBackgroundBorderless"
-            android:contentDescription="更多选项"
-            android:src="@drawable/ic_more"
-            app:tint="?attr/colorOnSurfaceVariant" />
-    </LinearLayout>
-
-    <!-- ============================================================ -->
-    <!-- V15: 歌名/歌手顶部居中（不做封面，纯净沉浸）                  -->
-    <!-- ============================================================ -->
+    <!-- ============ 歌名/歌手 — 横屏居中上方 ============ -->
     <TextView
         android:id="@+id/tvTitle"
         android:layout_width="0dp"
         android:layout_height="wrap_content"
-        android:layout_marginHorizontal="@dimen/spacing_xl"
-        android:layout_marginTop="@dimen/spacing_xs"
+        android:layout_marginHorizontal="48dp"
+        android:layout_marginTop="4dp"
         android:ellipsize="end"
         android:gravity="center"
         android:maxLines="1"
+        android:letterSpacing="0.04"
         android:textColor="?attr/colorOnSurface"
-        android:textSize="@dimen/text_size_player_title"
+        android:textSize="24sp"
         android:textStyle="bold"
         app:layout_constraintEnd_toEndOf="parent"
         app:layout_constraintStart_toStartOf="parent"
-        app:layout_constraintTop_toBottomOf="@id/topBar" />
+        app:layout_constraintTop_toBottomOf="@id/btnClose" />
 
     <TextView
         android:id="@+id/tvArtist"
         android:layout_width="0dp"
         android:layout_height="wrap_content"
-        android:layout_marginHorizontal="@dimen/spacing_xl"
-        android:layout_marginTop="@dimen/spacing_xs"
+        android:layout_marginHorizontal="48dp"
+        android:layout_marginTop="4dp"
         android:ellipsize="end"
         android:gravity="center"
         android:maxLines="1"
+        android:letterSpacing="0.02"
         android:textColor="?attr/colorOnSurfaceVariant"
-        android:textSize="@dimen/text_size_player_artist"
+        android:textSize="14sp"
         app:layout_constraintEnd_toEndOf="parent"
         app:layout_constraintStart_toStartOf="parent"
         app:layout_constraintTop_toBottomOf="@id/tvTitle" />
 
-    <!-- ============================================================ -->
-    <!-- V15: 3D 歌词舞台 — 屏幕正中央（top/bottom→parent 居中）       -->
-    <!-- clickable=false 让触摸穿透到 galaxy 双击唤起队列              -->
-    <!-- ============================================================ -->
+    <!-- ============ 3D 歌词舞台 ============ -->
     <FrameLayout
         android:id="@+id/lyricsPreviewContainer"
         android:layout_width="0dp"
         android:layout_height="0dp"
-        android:layout_marginHorizontal="@dimen/spacing_xl"
-        app:layout_constraintBottom_toTopOf="@id/spectrumView"
+        android:layout_marginHorizontal="48dp"
+        app:layout_constraintBottom_toTopOf="@id/particleProgressView"
         app:layout_constraintEnd_toEndOf="parent"
         app:layout_constraintStart_toStartOf="parent"
         app:layout_constraintTop_toBottomOf="@id/tvArtist">
@@ -148,91 +164,193 @@
             android:visibility="gone" />
     </FrameLayout>
 
-    <!-- V14: 音频频谱（封面双色渐变）— 替换原 SeekBar + 时间行位置 -->
-    <com.melodyflow.app.ui.view.SpectrumView
-        android:id="@+id/spectrumView"
+    <!-- ============ 粒子进度条 ============ -->
+    <com.melodyflow.app.ui.view.ParticleProgressView
+        android:id="@+id/particleProgressView"
         android:layout_width="0dp"
-        android:layout_height="72dp"
-        android:layout_marginHorizontal="@dimen/spacing_lg"
-        android:layout_marginBottom="@dimen/spacing_md"
+        android:layout_height="4dp"
+        android:layout_marginHorizontal="48dp"
+        android:layout_marginBottom="4dp"
         app:layout_constraintBottom_toTopOf="@id/bottomBar"
         app:layout_constraintEnd_toEndOf="parent"
         app:layout_constraintStart_toStartOf="parent" />
 
-    <!-- V14: 居中悬浮传输按钮（无玻璃框，background 一体化） -->
+    <!-- 叠加透明 SeekBar（可拖动，36dp 触摸区域） -->
+    <SeekBar
+        android:id="@+id/seekBarProgress"
+        android:layout_width="0dp"
+        android:layout_height="36dp"
+        android:progressDrawable="@null"
+        android:thumb="@null"
+        android:splitTrack="false"
+        android:paddingStart="0dp"
+        android:paddingEnd="0dp"
+        app:layout_constraintTop_toTopOf="@id/particleProgressView"
+        app:layout_constraintBottom_toBottomOf="@id/particleProgressView"
+        app:layout_constraintStart_toStartOf="@id/particleProgressView"
+        app:layout_constraintEnd_toEndOf="@id/particleProgressView" />
+
+    <!-- ============================================================ -->
+    <!-- V21: 玻璃药丸底栏 — 横屏三列 grid                              -->
+    <!-- 左: 封面52dp+歌名/歌手   中: prev36+play58+next36            -->
+    <!-- 右: 模式36+时间+列表36                                       -->
+    <!-- ============================================================ -->
     <LinearLayout
         android:id="@+id/bottomBar"
-        android:layout_width="wrap_content"
+        android:layout_width="0dp"
         android:layout_height="wrap_content"
-        android:layout_marginBottom="@dimen/spacing_md"
-        android:gravity="center"
+        android:layout_marginHorizontal="56dp"
+        android:layout_marginBottom="12dp"
+        android:background="@drawable/bg_control_bar_glass"
+        android:gravity="center_vertical"
         android:orientation="horizontal"
+        android:paddingHorizontal="22dp"
+        android:paddingTop="9dp"
+        android:paddingBottom="14dp"
         app:layout_constraintBottom_toBottomOf="parent"
         app:layout_constraintEnd_toEndOf="parent"
         app:layout_constraintStart_toStartOf="parent">
 
-        <ImageButton
-            android:id="@+id/btnPlayMode"
-            android:layout_width="@dimen/control_button_default"
-            android:layout_height="@dimen/control_button_default"
-            android:background="?attr/selectableItemBackgroundBorderless"
-            android:contentDescription="@string/player_play_mode"
-            android:src="@drawable/ic_repeat"
-            app:tint="?attr/colorOnSurfaceVariant" />
+        <!-- ===== 左列: 封面 + 歌名/歌手 ===== -->
+        <LinearLayout
+            android:layout_width="0dp"
+            android:layout_height="62dp"
+            android:layout_weight="1.08"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
 
-        <View
-            android:layout_width="@dimen/spacing_md"
-            android:layout_height="1dp" />
+            <ImageView
+                android:id="@+id/ivControlCoverPrev"
+                android:layout_width="52dp"
+                android:layout_height="52dp"
+                android:background="@drawable/bg_glass_card"
+                android:contentDescription="封面"
+                android:scaleType="centerCrop"
+                android:src="@drawable/ic_music_note"
+                android:visibility="gone" />
 
-        <ImageButton
-            android:id="@+id/btnPrevious"
-            android:layout_width="@dimen/icon_size_large"
-            android:layout_height="@dimen/icon_size_large"
-            android:background="?attr/selectableItemBackgroundBorderless"
-            android:contentDescription="@string/player_previous"
-            android:src="@drawable/ic_previous"
-            app:tint="?attr/colorOnSurface" />
+            <ImageView
+                android:id="@+id/ivControlCover"
+                android:layout_width="52dp"
+                android:layout_height="52dp"
+                android:background="@drawable/bg_glass_card"
+                android:contentDescription="封面"
+                android:scaleType="centerCrop"
+                android:src="@drawable/ic_music_note" />
 
-        <com.google.android.material.floatingactionbutton.FloatingActionButton
-            android:id="@+id/btnPlayPause"
+            <LinearLayout
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="12dp"
+                android:layout_weight="1"
+                android:orientation="vertical">
+
+                <TextView
+                    android:id="@+id/tvControlTitle"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:ellipsize="end"
+                    android:maxLines="1"
+                    android:textColor="?attr/colorOnSurface"
+                    android:textSize="13.5sp"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:id="@+id/tvControlArtist"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="2dp"
+                    android:ellipsize="end"
+                    android:maxLines="1"
+                    android:textColor="?attr/colorOnSurfaceVariant"
+                    android:textSize="11.5sp" />
+            </LinearLayout>
+        </LinearLayout>
+
+        <!-- ===== 中列: 上一曲 / 播放 / 下一曲 ===== -->
+        <LinearLayout
             android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginHorizontal="@dimen/spacing_md"
-            android:contentDescription="@string/player_play_pause"
-            android:src="@drawable/ic_play"
-            app:backgroundTint="?attr/colorPrimary"
-            app:elevation="6dp"
-            app:fabCustomSize="56dp"
-            app:fabSize="normal"
-            app:pressedTranslationZ="12dp"
-            app:tint="?attr/colorOnPrimary" />
+            android:layout_height="62dp"
+            android:gravity="center"
+            android:orientation="horizontal">
 
-        <ImageButton
-            android:id="@+id/btnNext"
-            android:layout_width="@dimen/icon_size_large"
-            android:layout_height="@dimen/icon_size_large"
-            android:background="?attr/selectableItemBackgroundBorderless"
-            android:contentDescription="@string/player_next"
-            android:src="@drawable/ic_next"
-            app:tint="?attr/colorOnSurface" />
+            <ImageButton
+                android:id="@+id/btnPrevious"
+                android:layout_width="36dp"
+                android:layout_height="36dp"
+                android:background="?attr/selectableItemBackgroundBorderless"
+                android:contentDescription="@string/player_previous"
+                android:src="@drawable/ic_previous"
+                app:tint="@color/fc_accent" />
 
-        <View
-            android:layout_width="@dimen/spacing_md"
-            android:layout_height="1dp" />
+            <com.google.android.material.floatingactionbutton.FloatingActionButton
+                android:id="@+id/btnPlayPause"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginHorizontal="12dp"
+                android:contentDescription="@string/player_play_pause"
+                android:src="@drawable/ic_play"
+                app:backgroundTint="@color/fab_glass_bg"
+                app:borderWidth="0.5dp"
+                app:elevation="8dp"
+                app:fabCustomSize="58dp"
+                app:fabSize="normal"
+                app:pressedTranslationZ="12dp"
+                app:tint="@color/fc_accent" />
 
-        <ImageButton
-            android:id="@+id/btnPlaylist"
-            android:layout_width="@dimen/control_button_default"
-            android:layout_height="@dimen/control_button_default"
-            android:background="?attr/selectableItemBackgroundBorderless"
-            android:contentDescription="@string/player_playlist"
-            android:src="@drawable/ic_playlist"
-            app:tint="?attr/colorOnSurfaceVariant" />
+            <ImageButton
+                android:id="@+id/btnNext"
+                android:layout_width="36dp"
+                android:layout_height="36dp"
+                android:background="?attr/selectableItemBackgroundBorderless"
+                android:contentDescription="@string/player_next"
+                android:src="@drawable/ic_next"
+                app:tint="@color/fc_accent" />
+        </LinearLayout>
+
+        <!-- ===== 右列: 模式 + 时间 + 列表 ===== -->
+        <LinearLayout
+            android:layout_width="0dp"
+            android:layout_height="62dp"
+            android:layout_weight="1.08"
+            android:gravity="center_vertical|end"
+            android:orientation="horizontal">
+
+            <ImageButton
+                android:id="@+id/btnPlayMode"
+                android:layout_width="36dp"
+                android:layout_height="36dp"
+                android:background="?attr/selectableItemBackgroundBorderless"
+                android:contentDescription="@string/player_play_mode"
+                android:src="@drawable/ic_repeat"
+                app:tint="@color/fc_accent" />
+
+            <TextView
+                android:id="@+id/tvControlTime"
+                android:layout_width="wrap_content"
+                android:layout_height="36dp"
+                android:layout_marginStart="6dp"
+                android:fontFamily="monospace"
+                android:gravity="center"
+                android:letterSpacing="0.02"
+                android:minWidth="86dp"
+                android:text="00:00"
+                android:textAlignment="center"
+                android:textColor="?attr/colorOnSurfaceVariant"
+                android:textSize="12sp" />
+
+            <ImageButton
+                android:id="@+id/btnPlaylist"
+                android:layout_width="36dp"
+                android:layout_height="36dp"
+                android:background="?attr/selectableItemBackgroundBorderless"
+                android:contentDescription="@string/player_playlist"
+                android:src="@drawable/ic_playlist"
+                app:tint="@color/fc_accent" />
+        </LinearLayout>
     </LinearLayout>
 
-    <!-- ============================================================ -->
-    <!-- Lyrics Focus Overlay (fullscreen) — 保留                     -->
-    <!-- ============================================================ -->
+    <!-- ============ 歌词全屏覆盖层（含沉浸式 header） ============ -->
     <androidx.constraintlayout.widget.ConstraintLayout
         android:id="@+id/lyricsFocusOverlay"
         android:layout_width="match_parent"
@@ -242,25 +360,89 @@
         android:focusable="true"
         android:visibility="gone">
 
-        <View
-            android:id="@+id/lyricsBackground"
+        <ImageView
+            android:id="@+id/lyricsBgBlur"
             android:layout_width="match_parent"
             android:layout_height="match_parent"
-            android:alpha="0.97"
-            android:background="?attr/colorSurface" />
+            android:alpha="0.55"
+            android:scaleType="centerCrop" />
+
+        <View
+            android:id="@+id/lyricsScrim"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:background="@drawable/bg_lyrics_scrim" />
+
+        <LinearLayout
+            android:id="@+id/lyricsHeader"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_marginHorizontal="12dp"
+            android:layout_marginTop="8dp"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            app:layout_constraintEnd_toEndOf="parent"
+            app:layout_constraintStart_toStartOf="parent"
+            app:layout_constraintTop_toTopOf="parent">
+
+            <com.google.android.material.imageview.ShapeableImageView
+                android:id="@+id/lyricsMiniCover"
+                android:layout_width="40dp"
+                android:layout_height="40dp"
+                android:contentDescription="专辑封面"
+                android:scaleType="centerCrop"
+                app:shapeAppearanceOverlay="@style/ShapeAppearance.MelodyFlow.SmallCorner" />
+
+            <LinearLayout
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="8dp"
+                android:layout_weight="1"
+                android:orientation="vertical">
+
+                <TextView
+                    android:id="@+id/lyricsMiniTitle"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:ellipsize="end"
+                    android:maxLines="1"
+                    android:textColor="?attr/colorOnSurface"
+                    android:textSize="14sp"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:id="@+id/lyricsMiniArtist"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:ellipsize="end"
+                    android:maxLines="1"
+                    android:textColor="?attr/colorOnSurfaceVariant"
+                    android:textSize="12sp" />
+            </LinearLayout>
+
+            <ImageButton
+                android:id="@+id/btnCloseLyrics"
+                android:layout_width="36dp"
+                android:layout_height="36dp"
+                android:background="?attr/selectableItemBackgroundBorderless"
+                android:contentDescription="关闭歌词"
+                android:rotation="180"
+                android:src="@drawable/ic_expand_more"
+                app:tint="?attr/colorOnSurfaceVariant" />
+        </LinearLayout>
 
         <androidx.recyclerview.widget.RecyclerView
             android:id="@+id/rvLyricsFocus"
             android:layout_width="0dp"
             android:layout_height="0dp"
             android:clipToPadding="false"
-            android:paddingTop="100dp"
-            android:paddingBottom="100dp"
+            android:paddingTop="80dp"
+            android:paddingBottom="80dp"
             app:layout_constraintBottom_toBottomOf="parent"
             app:layout_constraintEnd_toEndOf="parent"
             app:layout_constraintStart_toStartOf="parent"
             app:layout_constraintTop_toTopOf="parent"
-            app:layout_constraintWidth_percent="0.85" />
+            app:layout_constraintWidth_percent="0.65" />
 
         <TextView
             android:id="@+id/tvNoLyricsFocus"
@@ -275,21 +457,5 @@
             app:layout_constraintStart_toStartOf="parent"
             app:layout_constraintTop_toTopOf="parent" />
     </androidx.constraintlayout.widget.ConstraintLayout>
-
-    <!-- Close lyrics button (top layer) -->
-    <ImageButton
-        android:id="@+id/btnCloseLyrics"
-        android:layout_width="@dimen/control_button_default"
-        android:layout_height="@dimen/control_button_default"
-        android:layout_marginTop="@dimen/spacing_lg"
-        android:background="?attr/selectableItemBackgroundBorderless"
-        android:contentDescription="关闭歌词"
-        android:rotation="180"
-        android:src="@drawable/ic_expand_more"
-        android:visibility="gone"
-        app:layout_constraintEnd_toEndOf="parent"
-        app:layout_constraintStart_toStartOf="parent"
-        app:layout_constraintTop_toTopOf="parent"
-        app:tint="?attr/colorOnSurfaceVariant" />
 
 </androidx.constraintlayout.widget.ConstraintLayout>

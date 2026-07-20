@@ -1,11 +1,13 @@
 package com.melodyflow.app.ui
 
 import android.content.Intent
+import android.graphics.Bitmap
 import android.os.Bundle
 import android.view.Gravity
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
+import android.view.ViewOutlineProvider
 import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.Toast
@@ -20,6 +22,7 @@ import androidx.recyclerview.widget.ListAdapter
 import androidx.recyclerview.widget.RecyclerView
 import com.bumptech.glide.Glide
 import com.google.android.material.card.MaterialCardView
+import com.google.android.material.chip.Chip
 import com.google.android.material.textview.MaterialTextView
 import com.melodyflow.app.R
 import com.melodyflow.app.adapter.ChartAdapter
@@ -31,12 +34,16 @@ import com.melodyflow.app.db.HistoryEntity
 import com.melodyflow.app.model.Chart
 import com.melodyflow.app.model.MusicSource
 import com.melodyflow.app.model.Song
+import com.melodyflow.app.ui.view.HomeDiscView
+import com.melodyflow.app.util.BlurUtil
 import com.melodyflow.app.util.Logger
 import com.melodyflow.app.viewmodel.HomeViewModel
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Date
@@ -58,7 +65,18 @@ class HomeFragmentV3 : Fragment() {
     // ponytail: 内存缓存，避免重复 API 调用
     private val chartCoverCache = mutableMapOf<String, String>()
     private var radioCacheTime: Long = 0
-    private val RADIO_CACHE_TTL = 5 * 60 * 1000L // 5 分钟
+    private val RADIO_CACHE_TTL = 5 * 60 * 1000L
+
+    // V21: 频谱条 BPM 分析器
+    private var homeBeatAnalyzer: com.melodyflow.app.util.BeatAnalyzer? = null
+
+    // ponytail: 缓存 nullable binding 视图引用，避免到处 !!
+    private val heroBinding get() = binding.cardHero
+    private val tvKicker get() = binding.tvKicker!!
+    private val tvHomeTitle get() = binding.tvHomeTitle!!
+    private val tvHomeSub get() = binding.tvHomeSub!!
+    private val homeDiscView get() = binding.homeDiscView!!
+    private val chipGroup get() = binding.chipGroup!!
 
     override fun onCreateView(inflater: LayoutInflater, container: ViewGroup?, savedInstanceState: Bundle?): View {
         _binding = FragmentHomeV3Binding.inflate(inflater, container, false)
@@ -68,13 +86,27 @@ class HomeFragmentV3 : Fragment() {
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
         updateGreeting()
+        setupChips()
         setupSwipeRefresh()
         setupRecyclerViews()
+        setupDiscView()
+        setupMosaicClicks()
         observeViewModel()
         observeRecentPlayed()
 
         viewModel.loadCharts()
         loadRadio()
+
+        // Hero blur background: observe current playing song
+        observeNowPlayingForHeroBlur()
+
+        // V22: Hero parallax — 背景随滚动偏移
+        binding.contentScroll.setOnScrollChangeListener { _, _, scrollY, _, _ ->
+            binding.ivHeroBg?.translationY = scrollY * 0.3f
+        }
+
+        // V21: 频谱条 BPM — 连接 BeatAnalyzer → HomeDiscView
+        initHomeBeatAnalyzer()
 
         NeteaseAuthManager.addListener(neteaseAuthListener)
         QqAuthManager.addListener(qqAuthListener)
@@ -82,18 +114,105 @@ class HomeFragmentV3 : Fragment() {
 
     override fun onDestroyView() {
         super.onDestroyView()
+        homeBeatAnalyzer?.stop()
+        homeBeatAnalyzer = null
+        beatAnalyzerJob?.cancel()
+        beatAnalyzerJob = null
         NeteaseAuthManager.removeListener(neteaseAuthListener)
         QqAuthManager.removeListener(qqAuthListener)
         _binding = null
     }
 
     private val neteaseAuthListener: (Boolean) -> Unit = { _ ->
-        radioCacheTime = 0 // 登录状态变化，强制刷新
+        radioCacheTime = 0
         loadRadio()
     }
     private val qqAuthListener: (Boolean) -> Unit = { _ ->
         radioCacheTime = 0
         loadRadio()
+    }
+
+    // ============ Greeting (Mineradio hero style) ============
+
+    private fun updateGreeting() {
+        val hour = Calendar.getInstance().get(Calendar.HOUR_OF_DAY)
+        val greeting = when (hour) {
+            in 5..10 -> "早上好"
+            in 11..13 -> "中午好"
+            in 14..17 -> "下午好"
+            else -> "晚上好"
+        }
+        val dateFmt = SimpleDateFormat("M月d日 E", Locale.CHINA)
+        val dateStr = dateFmt.format(Date())
+        tvKicker.text = dateStr.uppercase(Locale.getDefault())
+        tvHomeTitle.text = greeting
+        tvHomeSub.text = "发现今日音乐，让旋律陪你度过每一刻"
+    }
+
+    // ============ Chip group (home-quick-row) ============
+
+    private fun setupChips() {
+        val tags = listOf("流行", "电子", "民谣", "摇滚", "R&B", "古典")
+        chipGroup.removeAllViews()
+        for (tag in tags) {
+            val chip = Chip(requireContext()).apply {
+                text = tag
+                isClickable = true
+                isCheckable = false
+                setChipBackgroundColorResource(android.R.color.transparent)
+                setChipStrokeColorResource(R.color.home_chip_text)
+                chipStrokeWidth = 0.5f * resources.displayMetrics.density
+                setTextColor(ContextCompat.getColor(context, R.color.home_chip_text))
+                textSize = 11.5f
+                chipMinHeight = 32f * resources.displayMetrics.density
+                isCloseIconVisible = false
+            }
+            chipGroup.addView(chip)
+            // V22: chip 弹性点击动画 + 跳转搜索页
+            chip.setOnClickListener {
+                it.animate().scaleX(0.92f).scaleY(0.92f).setDuration(80)
+                    .withEndAction {
+                        it.animate().scaleX(1f).scaleY(1f)
+                            .setDuration(200).setInterpolator(android.view.animation.OvershootInterpolator(1.2f)).start()
+                    }.start()
+                // ponytail: chip 点击 → 切到搜索页并搜索标签
+                val activity = (requireActivity() as? MainActivity) ?: return@setOnClickListener
+                activity.viewPager.setCurrentItem(1, true)
+                activity.bottomNav?.selectedItemId = com.melodyflow.app.R.id.nav_search
+                // 延迟一帧等搜索页 onResume 后再触发搜索
+                it.postDelayed({
+                    val searchFrag = activity.supportFragmentManager.findFragmentByTag("f1") as? SearchFragment
+                    searchFrag?.performSearchFromExternal(tag)
+                }, 300)
+            }
+        }
+    }
+
+    // ============ Disc view (landscape / wide only) ============
+
+    private fun setupDiscView() {
+        // ponytail: 竖屏和横屏都显示旋转唱片 + 频谱条
+        homeDiscView.visibility = View.VISIBLE
+    }
+
+    fun setDiscCover(bitmap: Bitmap?) {
+        if (_binding != null) {
+            homeDiscView.setCoverBitmap(bitmap)
+        }
+    }
+
+    // ============ Mosaic cell clicks ============
+
+    private fun setupMosaicClicks() {
+        binding.mosaicCell1!!.setOnClickListener {
+            binding.cardRadio?.performClick()
+        }
+        binding.mosaicCell2!!.setOnClickListener {
+            binding.rvRecent.scrollToPosition(0)
+        }
+        binding.mosaicCell3!!.setOnClickListener {
+            binding.rvCharts.scrollToPosition(0)
+        }
     }
 
     // ============ RecyclerView 配置 ============
@@ -102,35 +221,41 @@ class HomeFragmentV3 : Fragment() {
         val ctx = requireContext()
 
         chartAdapter = ChartAdapter { chart ->
-            Logger.d(TAG, "chart clicked: ${chart.name}")
+            Logger.d(TAG, "chart clicked: " + chart.name)
             openChartSongs(chart)
         }
         binding.rvCharts.apply {
             layoutManager = LinearLayoutManager(ctx, LinearLayoutManager.VERTICAL, false)
             adapter = chartAdapter
-            setHasFixedSize(false)
+            setHasFixedSize(true)
+            setItemViewCacheSize(4)
         }
 
         recentAdapter = HomeCardAdapter(
             fixedWidthDp = RECENT_CARD_WIDTH_DP,
             onItemClick = { chart ->
-                Logger.d(TAG, "recent card clicked: ${chart.name}")
+                Logger.d(TAG, "recent card clicked: " + chart.name)
                 playSongById(chart.id, chart.name)
             }
         )
         binding.rvRecent.apply {
             layoutManager = LinearLayoutManager(ctx, LinearLayoutManager.HORIZONTAL, false)
             adapter = recentAdapter
-            setHasFixedSize(false)
+            setHasFixedSize(true)
+            setItemViewCacheSize(4)
         }
 
-        binding.radioNetease?.setOnClickListener { playRadioSource(neteaseRadioSongs) }
-        binding.radioQq?.setOnClickListener { playRadioSource(qqRadioSongs) }
-        binding.btnRadioRefresh?.setOnClickListener {
+        binding.radioNetease.setOnClickListener {
+            playRadioSource(neteaseRadioSongs, "netease")
+        }
+        binding.radioQq.setOnClickListener {
+            playRadioSource(qqRadioSongs, "tencent")
+        }
+        binding.btnRadioRefresh!!.setOnClickListener {
             radioCacheTime = 0
             loadRadio()
         }
-        binding.btnRadioLogin?.setOnClickListener {
+        binding.btnRadioLogin!!.setOnClickListener {
             val intent = if (NeteaseAuthManager.isLoggedIn()) {
                 Intent(requireContext(), QqLoginActivity::class.java)
             } else {
@@ -195,7 +320,7 @@ class HomeFragmentV3 : Fragment() {
     }
 
     private fun HistoryEntity.toChart(): Chart =
-        Chart(id = id, name = "$name - $artist", server = source).apply { picUrl = pic }
+        Chart(id = id, name = name + " - " + artist, server = source).apply { picUrl = pic }
 
     // ============ 状态切换 ============
 
@@ -203,7 +328,6 @@ class HomeFragmentV3 : Fragment() {
         binding.layoutState.visibility = View.GONE
         binding.rvRecent.visibility = View.VISIBLE
         binding.rvCharts.visibility = View.VISIBLE
-        // ponytail: 先用缓存封面填入，再异步补全缺失的
         charts.forEach { chart ->
             chartCoverCache[chart.id]?.let { chart.picUrl = it }
         }
@@ -226,12 +350,11 @@ class HomeFragmentV3 : Fragment() {
                             chart.picUrl = firstCover
                         }
                     } catch (e: Exception) {
-                        Logger.e(TAG, "loadChartCovers failed for ${chart.id}: ${e.message}")
+                        Logger.e(TAG, "loadChartCovers failed for " + chart.id + ": " + e.message)
                     }
                 }
             }
             results.awaitAll()
-            // ponytail: 合并为一次提交，避免 N 次全量 diff
             chartAdapter.submitList(charts.toList())
         }
     }
@@ -257,29 +380,14 @@ class HomeFragmentV3 : Fragment() {
         binding.rvCharts.visibility = View.GONE
         binding.layoutState.visibility = View.VISIBLE
         binding.progressBar.visibility = View.GONE
-        binding.tvState.text = "加载失败：$message"
-        Logger.e(TAG, "load failed: $message")
-    }
-
-    // ============ Greeting ============
-
-    private fun updateGreeting() {
-        val hour = Calendar.getInstance().get(Calendar.HOUR_OF_DAY)
-        val greeting = when (hour) {
-            in 5..10 -> "早上好"
-            in 11..13 -> "中午好"
-            in 14..17 -> "下午好"
-            else -> "晚上好"
-        }
-        binding.tvGreeting.text = greeting
-        val dateFmt = SimpleDateFormat("M月d日 E", Locale.CHINA)
-        binding.tvDate.text = dateFmt.format(Date())
+        binding.tvState.text = "加载失败：" + message
+        Logger.e(TAG, "load failed: " + message)
     }
 
     // ============ 点击跳转 ============
 
     private fun openChartSongs(chart: Chart) {
-        Logger.d(TAG, "openChartSongs: ${chart.name}")
+        Logger.d(TAG, "openChartSongs: " + chart.name)
         val intent = Intent(requireContext(), SongListActivity::class.java).apply {
             putExtra("chart_id", chart.id)
             putExtra("chart_name", chart.name)
@@ -300,7 +408,7 @@ class HomeFragmentV3 : Fragment() {
                     addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP)
                 })
             } else {
-                Toast.makeText(requireContext(), "无法播放：$songName", Toast.LENGTH_SHORT).show()
+                Toast.makeText(requireContext(), "无法播放：" + songName, Toast.LENGTH_SHORT).show()
             }
         }
     }
@@ -328,7 +436,7 @@ class HomeFragmentV3 : Fragment() {
         }
 
         inner class CardViewHolder(itemView: View) : RecyclerView.ViewHolder(itemView) {
-            private val ivCover: ImageView = itemView.findViewById(R.id.ivCardCover)
+            private val ivCover: ImageView = itemView.findViewById(R.id.ivCardArt)
             private val tvName: MaterialTextView = itemView.findViewById(R.id.tvCardName)
 
             fun bind(chart: Chart) {
@@ -352,9 +460,12 @@ class HomeFragmentV3 : Fragment() {
     // ============ 个性电台 ============
 
     private fun loadRadio() {
-        val radioNetease = binding.radioNetease ?: return
-        val radioQq = binding.radioQq ?: return
-        val cardRadioLogin = binding.cardRadioLogin
+        val radioNetease = binding.radioNetease
+        val radioQq = binding.radioQq
+        val cardRadioLogin = binding.cardRadioLogin!!
+        val btnRefresh = binding.btnRadioRefresh!!
+        val tvRadioSub = binding.tvCardRadioSub!!
+        val tvQqSub = binding.tvCardQqSub!!
         val neteaseLoggedIn = NeteaseAuthManager.isLoggedIn()
         val qqLoggedIn = QqAuthManager.isLoggedIn()
 
@@ -363,14 +474,34 @@ class HomeFragmentV3 : Fragment() {
             radioQq.visibility = View.GONE
             binding.tvRadioNetease?.visibility = View.GONE
             binding.tvRadioQq?.visibility = View.GONE
-            cardRadioLogin?.visibility = View.VISIBLE
+            cardRadioLogin.visibility = View.VISIBLE
+            btnRefresh.visibility = View.GONE
+            tvRadioSub.text = "登录后解锁个性电台"
+            tvQqSub.text = "登录QQ音乐"
             return
         }
-        cardRadioLogin?.visibility = View.GONE
-        radioNetease.visibility = if (neteaseLoggedIn) View.VISIBLE else View.GONE
-        binding.tvRadioNetease?.visibility = if (neteaseLoggedIn) View.VISIBLE else View.GONE
-        radioQq.visibility = if (qqLoggedIn) View.VISIBLE else View.GONE
-        binding.tvRadioQq?.visibility = if (qqLoggedIn) View.VISIBLE else View.GONE
+        cardRadioLogin.visibility = View.GONE
+        btnRefresh.visibility = View.VISIBLE
+
+        if (neteaseLoggedIn) {
+            radioNetease.visibility = View.VISIBLE
+            binding.tvRadioNetease?.visibility = View.VISIBLE
+            tvRadioSub.text = "为你推荐的个性化音乐"
+        } else {
+            radioNetease.visibility = View.GONE
+            binding.tvRadioNetease?.visibility = View.GONE
+            tvRadioSub.text = "登录网易云音乐解锁"
+        }
+
+        if (qqLoggedIn) {
+            radioQq.visibility = View.VISIBLE
+            binding.tvRadioQq?.visibility = View.VISIBLE
+            tvQqSub.text = "QQ音乐为你推荐"
+        } else {
+            radioQq.visibility = View.GONE
+            binding.tvRadioQq?.visibility = View.GONE
+            tvQqSub.text = "登录QQ音乐解锁"
+        }
 
         // ponytail: 5分钟内使用缓存，避免频繁 API 调用
         val cacheValid = System.currentTimeMillis() - radioCacheTime < RADIO_CACHE_TTL
@@ -405,43 +536,185 @@ class HomeFragmentV3 : Fragment() {
 
     private fun renderStackedCovers(container: FrameLayout, songs: List<Song>) {
         container.removeAllViews()
-        if (songs.isEmpty()) return
+        if (songs.isEmpty()) {
+            val tv = android.widget.TextView(container.context).apply {
+                text = "暂无数据"
+                setTextColor(android.graphics.Color.GRAY)
+                textSize = 13f
+                gravity = android.view.Gravity.CENTER
+                layoutParams = FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT)
+            }
+            container.addView(tv)
+            return
+        }
         val dp = container.resources.displayMetrics.density
         val coverSizePx = (72 * dp).toInt()
+        val cornerRadius = 10f * dp
         val covers = songs.mapIndexed { i, song ->
-            MaterialCardView(container.context).apply {
-                radius = 10f * dp
-                cardElevation = (3 - i) * dp
+            val iv = ImageView(container.context).apply {
+                scaleType = ImageView.ScaleType.CENTER_CROP
                 layoutParams = FrameLayout.LayoutParams(coverSizePx, coverSizePx).apply {
                     gravity = Gravity.CENTER
                     marginStart = (i * 10 * dp).toInt()
                     topMargin = (i * 5 * dp).toInt()
                 }
                 rotation = (i - 1) * 5f
-                val iv = ImageView(context).apply {
-                    scaleType = ImageView.ScaleType.CENTER_CROP
-                    layoutParams = FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT)
+                elevation = (3 - i) * dp
+                outlineProvider = object : ViewOutlineProvider() {
+                    override fun getOutline(view: View, outline: android.graphics.Outline) {
+                        outline.setRoundRect(0, 0, view.width, view.height, cornerRadius)
+                    }
                 }
-                val url = song.getCoverUrl()
-                if (url.isNotBlank()) {
-                    Glide.with(context).load(url).centerCrop().into(iv)
-                } else {
-                    iv.setImageResource(R.drawable.ic_music_note)
-                }
-                addView(iv)
+                clipToOutline = true
             }
+            val url = song.getCoverUrl()
+            if (url.isNotBlank()) {
+                Glide.with(container.context).load(url).centerCrop().into(iv)
+            } else {
+                iv.setImageResource(R.drawable.ic_music_note)
+            }
+            iv
         }
         covers.reversed().forEach { container.addView(it) }
     }
 
-    private fun playRadioSource(songs: List<Song>) {
-        if (songs.isEmpty()) return
+    private fun playRadioSource(songs: List<Song>, source: String) {
+        if (songs.isEmpty()) {
+            Toast.makeText(requireContext(), "电台数据加载中，请稍后重试", Toast.LENGTH_SHORT).show()
+            return
+        }
         repository.setPendingPlaylist(songs)
+        val service = (requireActivity() as? MainActivity)?.musicService
+        service?.isRadioMode = true
+        service?.radioSource = source
         startActivity(Intent(requireContext(), PlayerActivity::class.java).apply {
             putExtra("song", songs.first())
             putExtra("clickIndex", 0)
+            putExtra("radioSource", source) // V22: 传递电台源，确保 PlayerActivity setPlaylist 开启电台模式
             addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP)
         })
+    }
+
+    // ============ Hero blur background ============
+
+    /** ponytail: V21 频谱条 BPM — 连接 BeatAnalyzer → HomeDiscView。
+     *  获取 MusicService audioSessionId，启动 BeatAnalyzer，
+     *  beatLevel 分发给 HomeDiscView 驱动真实频谱动画。
+     *  如果 service 未绑定或 audioSessionId==0，在 onResume 和 isPlayingFlow 中重试。 */
+    private fun initHomeBeatAnalyzer() {
+        val service = (activity as? MainActivity)?.musicService
+        if (service != null) {
+            tryStartBeatAnalyzer(service)
+            observePlayingState(service)
+        }
+        // ponytail: service 未绑定时在 onResume 和 isPlayingFlow 中重试
+    }
+
+    private var beatAnalyzerJob: kotlinx.coroutines.Job? = null
+
+    private fun observePlayingState(service: com.melodyflow.app.service.MusicService) {
+        beatAnalyzerJob?.cancel()
+        beatAnalyzerJob = viewLifecycleOwner.lifecycleScope.launch {
+            viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
+                service.isPlayingFlow.collect { isPlaying ->
+                    if (isPlaying && homeBeatAnalyzer == null) {
+                        tryStartBeatAnalyzer(service)
+                    }
+                }
+            }
+        }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        // ponytail: 在 onResume 重试连接 BeatAnalyzer（service 可能在 Fragment onViewCreated 之后才绑定）
+        val service = (activity as? MainActivity)?.musicService
+        if (service != null && homeBeatAnalyzer == null) {
+            tryStartBeatAnalyzer(service)
+            if (beatAnalyzerJob == null) observePlayingState(service)
+        }
+    }
+
+    private fun tryStartBeatAnalyzer(service: com.melodyflow.app.service.MusicService) {
+        val audioSessionId = service.getAudioSessionId()
+        if (audioSessionId == 0) return
+        homeBeatAnalyzer?.stop()
+        homeBeatAnalyzer = com.melodyflow.app.util.BeatAnalyzer().apply {
+            setListener(object : com.melodyflow.app.util.BeatAnalyzer.BeatListener {
+                override fun onBeatLevel(level: Float) {
+                    if (_binding != null) {
+                        homeDiscView.setBeatLevel(level)
+                    }
+                }
+                override fun onFftBands(bands: FloatArray) {
+                    if (_binding != null) {
+                        homeDiscView.setFftBands(bands)
+                    }
+                }
+            })
+            start(audioSessionId)
+        }
+    }
+
+    /** ponytail: Observe MusicService.currentSongFlow to update hero blur + disc cover + sleeve info. Ceiling: relies on activity cast. */
+    private fun observeNowPlayingForHeroBlur() {
+        val service = (activity as? MainActivity)?.musicService ?: return
+        viewLifecycleOwner.lifecycleScope.launch {
+            viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
+                service.currentSongFlow.collect { song ->
+                    val url = song?.getCoverUrl()
+                    if (!url.isNullOrBlank()) {
+                        loadHeroBlur(url)
+                        // ponytail: 同步更新唱片封面
+                        loadDiscCover(url)
+                    }
+                    // ponytail: 同步更新 sleeve 歌曲信息
+                    if (_binding != null) {
+                        homeDiscView.setSongInfo(song?.name, song?.artist)
+                    }
+                }
+            }
+        }
+    }
+
+    private fun loadDiscCover(coverUrl: String) {
+        if (_binding == null) return
+        Glide.with(this)
+            .asBitmap()
+            .load(coverUrl)
+            .override(240, 240)
+            .centerCrop()
+            .into(object : com.bumptech.glide.request.target.CustomTarget<Bitmap>() {
+                override fun onResourceReady(resource: Bitmap, transition: com.bumptech.glide.request.transition.Transition<in Bitmap>?) {
+                    homeDiscView.setCoverBitmap(resource)
+                }
+                override fun onLoadCleared(placeholder: android.graphics.drawable.Drawable?) {}
+            })
+    }
+
+    private fun loadHeroBlur(coverUrl: String) {
+        val iv = _binding?.ivHeroBg ?: return
+        Glide.with(this)
+            .load(coverUrl)
+            .centerCrop()
+            .into(object : com.bumptech.glide.request.target.CustomTarget<android.graphics.drawable.Drawable>() {
+                override fun onResourceReady(
+                    resource: android.graphics.drawable.Drawable,
+                    transition: com.bumptech.glide.request.transition.Transition<in android.graphics.drawable.Drawable>?
+                ) {
+                    (resource as? android.graphics.drawable.BitmapDrawable)?.bitmap?.let { bmp ->
+                        viewLifecycleOwner.lifecycleScope.launch {
+                            val blurred = withContext(Dispatchers.IO) {
+                                BlurUtil.blurCover(bmp, sampleSize = 8, brightness = 0.22f, saturation = 1.6f)
+                            }
+                            _binding?.ivHeroBg?.setImageBitmap(blurred)
+                        }
+                    }
+                }
+                override fun onLoadCleared(placeholder: android.graphics.drawable.Drawable?) {
+                    _binding?.ivHeroBg?.setImageDrawable(null)
+                }
+            })
     }
 
     companion object {

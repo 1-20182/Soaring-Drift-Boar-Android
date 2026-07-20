@@ -15,18 +15,21 @@
         android:orientation="horizontal"
         android:gravity="center_vertical">
 
-        <!-- 封面 -->
+        <!-- 封面 — 圆形黑胶唱片 -->
         <FrameLayout
             android:id="@+id/miniCoverContainer"
             android:layout_width="56dp"
-            android:layout_height="56dp">
+            android:layout_height="56dp"
+            android:background="@drawable/bg_mini_vinyl_ring">
 
             <com.google.android.material.card.MaterialCardView
-                android:layout_width="match_parent"
-                android:layout_height="match_parent"
-                app:cardCornerRadius="28dp"
+                android:layout_width="52dp"
+                android:layout_height="52dp"
+                android:layout_gravity="center"
+                app:cardCornerRadius="26dp"
                 app:cardElevation="0dp"
-                app:strokeWidth="0dp">
+                app:strokeColor="@color/vinyl_record_stroke"
+                app:strokeWidth="1dp">
 
                 <ImageView
                     android:id="@+id/ivMiniCover"

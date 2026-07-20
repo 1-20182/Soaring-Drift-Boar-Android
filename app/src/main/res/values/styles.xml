@@ -46,6 +46,13 @@
         <item name="backgroundTint">?attr/colorSurface</item>
     </style>
 
+    <!-- V21: Navigation Rail — Mineradio 玻璃风格 -->
+    <style name="Widget.MelodyFlow.NavRail" parent="Widget.Material3.NavigationRailView">
+        <item name="itemIconSize">24dp</item>
+        <item name="android:elevation">0dp</item>
+        <item name="backgroundTint">@android:color/transparent</item>
+    </style>
+
     <!-- GlassCard 旧名保留：实际呈现为 MD3 surfaceContainer 卡片 -->
     <style name="Widget.MelodyFlow.GlassCard" parent="Widget.Material3.CardView.Filled">
         <item name="cardBackgroundColor">?attr/colorSurfaceContainer</item>
@@ -107,14 +114,18 @@
         <item name="boxStrokeWidthFocused">1dp</item>
     </style>
 
-    <!-- MD3 SearchBar — 使用 surfaceContainerHigh 呈现轻微抬升感 -->
+    <!-- MD3 SearchBar — Mineradio 玻璃搜索栏 -->
     <style name="Widget.MelodyFlow.SearchBar" parent="Widget.Material3.SearchBar">
-        <item name="backgroundTint">?attr/colorSurfaceContainerHigh</item>
+        <item name="backgroundTint">@color/glass_background_heavy</item>
+        <item name="strokeColor">@color/glass_border</item>
+        <item name="strokeWidth">0.5dp</item>
     </style>
 
     <!-- MD3 SearchView — 与 SearchBar 同层级 -->
     <style name="Widget.MelodyFlow.SearchView" parent="Widget.Material3.SearchView">
-        <item name="backgroundTint">?attr/colorSurfaceContainerHigh</item>
+        <item name="backgroundTint">@color/glass_background_heavy</item>
+        <item name="strokeColor">@color/glass_border</item>
+        <item name="strokeWidth">0.5dp</item>
     </style>
 
     <!-- Player specific -->

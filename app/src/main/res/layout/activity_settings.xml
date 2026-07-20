@@ -569,6 +569,43 @@
                         android:layout_height="40dp"
                         android:layout_marginTop="@dimen/spacing_sm"
                         android:text="新手引导" />
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="@dimen/spacing_md"
+                        android:text="启动动画播放频次"
+                        android:textColor="@color/text_primary"
+                        android:textSize="@dimen/text_size_subtitle" />
+
+                    <com.google.android.material.button.MaterialButtonToggleGroup
+                        android:id="@+id/toggleSplashFrequency"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="@dimen/spacing_xs"
+                        app:singleSelection="true">
+
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/btnSplashEveryTime"
+                            style="@style/Widget.MelodyFlow.Button.Outline"
+                            android:layout_width="wrap_content"
+                            android:layout_height="36dp"
+                            android:text="每次启动" />
+
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/btnSplashUpdateOnly"
+                            style="@style/Widget.MelodyFlow.Button.Outline"
+                            android:layout_width="wrap_content"
+                            android:layout_height="36dp"
+                            android:text="仅更新时" />
+
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/btnSplashNever"
+                            style="@style/Widget.MelodyFlow.Button.Outline"
+                            android:layout_width="wrap_content"
+                            android:layout_height="36dp"
+                            android:text="从不" />
+                    </com.google.android.material.button.MaterialButtonToggleGroup>
                 </LinearLayout>
             </com.google.android.material.card.MaterialCardView>
 

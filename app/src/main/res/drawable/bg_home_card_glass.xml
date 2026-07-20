@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Mineradio 式 Home Card 玻璃 — 对齐 home-card: 142°渐变 + 青色微边 + 22dp 大圆角 -->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item>
+        <shape android:shape="rectangle">
+            <gradient
+                android:angle="142"
+                android:startColor="@color/glass_card_start"
+                android:centerColor="@color/glass_card_center"
+                android:endColor="@color/glass_card_end"
+                android:type="linear" />
+            <corners android:radius="22dp" />
+        </shape>
+    </item>
+    <item android:top="0dp" android:bottom="0dp">
+        <shape android:shape="rectangle">
+            <solid android:color="@android:color/transparent" />
+            <stroke
+                android:width="0.5dp"
+                android:color="@color/glass_card_stroke" />
+            <corners android:radius="22dp" />
+        </shape>
+    </item>
+</layer-list>

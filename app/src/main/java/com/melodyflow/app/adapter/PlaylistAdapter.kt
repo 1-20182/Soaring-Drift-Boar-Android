@@ -15,6 +15,9 @@ class PlaylistAdapter(
     private val onItemClick: (Song) -> Unit
 ) : ListAdapter<Song, PlaylistAdapter.ViewHolder>(SongDiffCallback()) {
 
+    // V22: 拖拽排序回调 — 交换列表项位置后通知 MusicService
+    var onItemMoved: ((from: Int, to: Int) -> Unit)? = null
+
     fun updateCurrentSongId(songId: String?) {
         currentSongId = songId
         notifyDataSetChanged()
@@ -83,6 +86,16 @@ class PlaylistAdapter(
 
             binding.root.setOnClickListener { onItemClick(song) }
         }
+    }
+
+    // V22: 拖拽排序 — 交换位置并提交新列表
+    fun moveItem(from: Int, to: Int) {
+        val list = currentList.toMutableList()
+        if (from !in list.indices || to !in list.indices) return
+        val item = list.removeAt(from)
+        list.add(to, item)
+        submitList(list)
+        onItemMoved?.invoke(from, to)
     }
 
     class SongDiffCallback : DiffUtil.ItemCallback<Song>() {

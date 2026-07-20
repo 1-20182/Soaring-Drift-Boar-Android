@@ -48,26 +48,44 @@ class SearchViewModel(application: Application) : AndroidViewModel(application) 
 
         viewModelScope.launch {
             try {
-                // ponytail: 并行搜索网易云+QQ音乐，合并结果确保总能有内容
+                // ponytail: 并行搜索歌曲+歌手+专辑（两个源），合并结果
                 val neteaseDeferred = async { repository.search(query, com.melodyflow.app.model.MusicSource.NETEASE) }
                 val qqDeferred = async { repository.search(query, com.melodyflow.app.model.MusicSource.QQ) }
+                val artistNeteaseDeferred = async { repository.searchArtist(query, com.melodyflow.app.model.MusicSource.NETEASE) }
+                val artistQqDeferred = async { repository.searchArtist(query, com.melodyflow.app.model.MusicSource.QQ) }
+                val albumNeteaseDeferred = async { repository.searchAlbum(query, com.melodyflow.app.model.MusicSource.NETEASE) }
+                val albumQqDeferred = async { repository.searchAlbum(query, com.melodyflow.app.model.MusicSource.QQ) }
+
                 val neteaseSongs = (neteaseDeferred.await() as? ApiResult.Success)?.data ?: emptyList()
                 val qqSongs = (qqDeferred.await() as? ApiResult.Success)?.data ?: emptyList()
                 val songs = neteaseSongs + qqSongs
-                val artists = songs.groupBy { it.artist.lowercase() }
-                    .mapNotNull { (_, group) -> group.firstOrNull { it.artist.isNotBlank() } }
-                val albums = songs.groupBy { it.album.lowercase() }
-                    .mapNotNull { (_, group) -> group.firstOrNull { it.album.isNotBlank() } }
+
+                // 歌手：专用搜索优先，fallback 到歌曲 groupBy
+                val artistResults = (
+                    ((artistNeteaseDeferred.await() as? ApiResult.Success)?.data ?: emptyList()) +
+                    ((artistQqDeferred.await() as? ApiResult.Success)?.data ?: emptyList())
+                ).takeIf { it.isNotEmpty() }
+                    ?: songs.groupBy { it.artist.lowercase() }
+                        .mapNotNull { (_, group) -> group.firstOrNull { it.artist.isNotBlank() } }
+
+                // 专辑：专用搜索优先，fallback 到歌曲 groupBy
+                val albumResults = (
+                    ((albumNeteaseDeferred.await() as? ApiResult.Success)?.data ?: emptyList()) +
+                    ((albumQqDeferred.await() as? ApiResult.Success)?.data ?: emptyList())
+                ).takeIf { it.isNotEmpty() }
+                    ?: songs.groupBy { it.album.lowercase() }
+                        .mapNotNull { (_, group) -> group.firstOrNull { it.album.isNotBlank() } }
+
                 _state.update {
                     it.copy(
                         results = songs,
-                        artistResults = artists,
-                        albumResults = albums,
+                        artistResults = artistResults,
+                        albumResults = albumResults,
                         isLoading = false,
                         error = null
                     )
                 }
-                Logger.d(TAG, "search '$query' -> songs=${songs.size} (netease=${neteaseSongs.size}, qq=${qqSongs.size})")
+                Logger.d(TAG, "search '$query' -> songs=${songs.size} (netease=${neteaseSongs.size}, qq=${qqSongs.size}), artists=${artistResults.size}, albums=${albumResults.size}")
             } catch (e: Exception) {
                 _state.update { it.copy(error = e.message, isLoading = false) }
                 Logger.e(TAG, "search failed: ${e.message}", e)

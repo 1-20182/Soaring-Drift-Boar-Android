@@ -199,7 +199,13 @@ class EqualizerOverlay(
 
     private fun initAudioEffects() {
         try {
-            val sessionId = if (audioSessionId != 0) audioSessionId else 0
+            // V22: sessionId=0 无效，直接拒绝创建 Equalizer
+            val sessionId = audioSessionId
+            if (sessionId <= 0) {
+                android.util.Log.w("EqualizerOverlay", "Invalid audioSessionId=$sessionId, skip EQ init")
+                Toast.makeText(context, "播放器未就绪，无法打开均衡器", Toast.LENGTH_SHORT).show()
+                return
+            }
             equalizer = try {
                 Equalizer(0, sessionId)
             } catch (e: Exception) {
@@ -239,6 +245,7 @@ class EqualizerOverlay(
 
     private fun setupEqualizerBands() {
         equalizer?.let { eq ->
+            try {
             val numBands = eq.numberOfBands
             val range = eq.bandLevelRange
             val minLevel = range[0]
@@ -285,7 +292,7 @@ class EqualizerOverlay(
                         return
                     }
                     val systemPresetIndex = (position - 1).toShort()
-                    eq.usePreset(systemPresetIndex)
+                    try { eq.usePreset(systemPresetIndex) } catch (_: Exception) {} // V22: 防已释放 crash
                     animatePresetChange()
                     prefs.edit().putInt("eq_preset", position).apply()
                 }
@@ -312,7 +319,7 @@ class EqualizerOverlay(
                     value = eq.getBandLevel(i.toShort()).toFloat()
                     addOnChangeListener { _, value, fromUser ->
                         if (fromUser) {
-                            eq.setBandLevel(i.toShort(), value.toInt().toShort())
+                            try { eq.setBandLevel(i.toShort(), value.toInt().toShort()) } catch (_: Exception) {} // V22: 防已释放 crash
                             prefs.edit().putInt("eq_band_$i", value.toInt()).apply()
                             if (currentPreset != 0) {
                                 spinnerPreset.setSelection(0)
@@ -335,6 +342,11 @@ class EqualizerOverlay(
                 layoutBands.addView(bandLayout)
                 bandSliders.add(slider)
             }
+            } catch (e: Exception) {
+                // V22: Equalizer 可能已被释放或设备不支持
+                android.util.Log.e("EqualizerOverlay", "setupEqualizerBands failed", e)
+                Toast.makeText(context, "均衡器初始化失败", Toast.LENGTH_SHORT).show()
+            }
         }
     }
 
@@ -343,6 +355,7 @@ class EqualizerOverlay(
 
     private fun animatePresetChange() {
         equalizer?.let { eq ->
+            try {
             for (i in bandSliders.indices) {
                 val targetValue = eq.getBandLevel(i.toShort()).toFloat()
                 val currentValue = bandSliders[i].value
@@ -350,6 +363,7 @@ class EqualizerOverlay(
                     animateSliderValue(bandSliders[i], currentValue, targetValue, ANIM_DURATION)
                 }
             }
+            } catch (_: Exception) {} // V22: 防已释放 crash
         }
     }
 
@@ -362,9 +376,9 @@ class EqualizerOverlay(
     }
 
     private fun setEqualizerEnabled(enabled: Boolean) {
-        equalizer?.enabled = enabled
-        bassBoost?.enabled = enabled
-        virtualizer?.enabled = enabled
+        try { equalizer?.enabled = enabled } catch (_: Exception) {} // V22: 防已释放 crash
+        try { bassBoost?.enabled = enabled } catch (_: Exception) {}
+        try { virtualizer?.enabled = enabled } catch (_: Exception) {}
         sliderBass.isEnabled = enabled
         sliderVirtualizer.isEnabled = enabled
         bandSliders.forEach { it.isEnabled = enabled }
@@ -383,6 +397,7 @@ class EqualizerOverlay(
     }
 
     private fun loadSettings() {
+        try {
         val enabled = prefs.getBoolean("eq_enabled", false)
         switchEnable.isChecked = enabled
         setEqualizerEnabled(enabled)
@@ -394,12 +409,21 @@ class EqualizerOverlay(
 
         // ponytail: clamp 到 stepSize(100) 倍数，防止旧版存了非整百值导致 Slider 崩溃
         val bass = (prefs.getInt("eq_bass", 0) / 100 * 100).coerceIn(0, 1000)
-        sliderBass.value = bass.toFloat()
+        // V22: 安全设置 slider value — 先检查 range
+        if (bass.toFloat() in sliderBass.valueFrom..sliderBass.valueTo) {
+            sliderBass.value = bass.toFloat()
+        }
         tvBassValue.text = "${bass / 10}%"
 
         val virtualizerStrength = (prefs.getInt("eq_virtualizer", 0) / 100 * 100).coerceIn(0, 1000)
-        sliderVirtualizer.value = virtualizerStrength.toFloat()
+        if (virtualizerStrength.toFloat() in sliderVirtualizer.valueFrom..sliderVirtualizer.valueTo) {
+            sliderVirtualizer.value = virtualizerStrength.toFloat()
+        }
         tvVirtualizerValue.text = "${virtualizerStrength / 10}%"
+        } catch (e: Exception) {
+            // V22: 防止 Slider range 不匹配 crash
+            android.util.Log.w("EqualizerOverlay", "loadSettings failed: ${e.message}")
+        }
     }
 
     companion object {

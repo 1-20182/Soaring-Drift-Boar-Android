@@ -33,6 +33,7 @@ class ParticleProgressView @JvmOverloads constructor(
     @Volatile private var isPlaying: Boolean = false
     @Volatile private var primaryColor: Int = DEFAULT_PRIMARY
     @Volatile private var secondaryColor: Int = DEFAULT_SECONDARY
+    @Volatile private var beatLevel: Float = 0f
 
     private val trackPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
     private val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
@@ -59,6 +60,12 @@ class ParticleProgressView @JvmOverloads constructor(
         secondaryColor = secondary
         fillGradient = null
         invalidate()
+    }
+
+    fun setBeatLevel(level: Float) {
+        val prev = beatLevel
+        beatLevel = level.coerceIn(0f, 1f)
+        if (abs(beatLevel - prev) > 0.05f) invalidate()
     }
 
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {

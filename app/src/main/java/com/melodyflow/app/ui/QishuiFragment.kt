@@ -133,7 +133,7 @@ class QishuiFragment : Fragment() {
         inner class ViewHolder(itemView: View) : RecyclerView.ViewHolder(itemView) {
             fun bind(chart: Chart) {
                 val tvName = itemView.findViewById<TextView>(R.id.tvCardName)
-                val ivCover = itemView.findViewById<android.widget.ImageView>(R.id.ivCardCover)
+                val ivCover = itemView.findViewById<android.widget.ImageView>(R.id.ivCardArt)
                 tvName?.text = chart.name
                 val coverUrl = chart.getCoverUrl()
                 if (coverUrl.isNotBlank()) {

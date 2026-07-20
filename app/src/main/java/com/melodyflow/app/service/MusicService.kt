@@ -173,6 +173,12 @@ class MusicService : MediaBrowserServiceCompat() {
     private val failedSongIds = mutableSetOf<String>()
     private val failedTimestamps = mutableMapOf<String, Long>()
 
+    // ponytail: 电台模式——播放列表剩余不足时自动追加新歌，避免3首一断
+    var radioSource: String? = null // "netease" or "tencent"
+    var isRadioMode: Boolean = false
+    // V22: 电台预取锁 — 防止并发 maybeFetchMoreRadio 重复请求
+    private var isRadioFetching = false
+
     private var playbackVersion = 0
 
     private var playbackSpeed = 1.0f
@@ -240,7 +246,15 @@ class MusicService : MediaBrowserServiceCompat() {
                         if (!fallbackUrl.isNullOrBlank()) listOf(fallbackUrl) else emptyList()
                     }
                 } else {
-                    musicRepository.getSongUrlCandidatesWithFallback(nextSong.id, nextSong.mid)
+                    // ponytail: 按歌曲自身 source 选源预加载，避免 QQ 歌曲用网易云 Meting API 导致下一首必败
+                    val nextSongSource = nextSong.source.let { src ->
+                        com.melodyflow.app.model.MusicSource.entries.find { it.server == src || it.name.lowercase() == src }
+                    }
+                    if (nextSongSource != null) {
+                        musicRepository.getSongUrlFromSource(nextSong.id, nextSongSource, nextSong.mid)
+                    } else {
+                        musicRepository.getSongUrlCandidatesWithFallback(nextSong.id, nextSong.mid)
+                    }
                 }
                 if (urls.isNotEmpty() && urls.any { it.isNotBlank() }) {
                     prefetchedUrls[nextSong.id] = urls
@@ -248,6 +262,47 @@ class MusicService : MediaBrowserServiceCompat() {
                 }
             } catch (e: Exception) {
                 android.util.Log.w("MusicService", "Preload next failed: ${e.message}")
+            }
+        }
+    }
+
+    // ponytail: 电台模式自动追加——剩余<2首时预取新歌，避免3首一断
+    // ceiling: 并发追加若API慢可能有短暂空档；升级路径：预取更多+去重
+    private fun maybeFetchMoreRadio() {
+        if (!isRadioMode || radioSource.isNullOrBlank()) return
+        if (isRadioFetching) return // V22: 防止并发
+        val remaining = playlist.size - currentIndex - 1
+        // V22: 提前到剩余5首时获取，避免播到末尾才加载导致等待
+        if (remaining >= 5) return
+        isRadioFetching = true
+        val src = radioSource!!
+        serviceScope.launch(Dispatchers.IO) {
+            try {
+                val newSongs = when (src) {
+                    "netease" -> {
+                        val result = musicRepository.getPersonalFmWeapi()
+                        (result as? com.melodyflow.app.data.ApiResult.Success)?.data ?: emptyList()
+                    }
+                    "tencent" -> {
+                        val result = musicRepository.getQqRadio()
+                        (result as? com.melodyflow.app.data.ApiResult.Success)?.data ?: emptyList()
+                    }
+                    else -> emptyList()
+                }
+                // 去重：排除已在播放列表中的歌曲
+                val existingIds = playlist.map { it.id }.toSet()
+                val unique = newSongs.filter { it.id !in existingIds }
+                if (unique.isNotEmpty()) {
+                    withContext(Dispatchers.Main) {
+                        playlist.addAll(unique)
+                        _playlist.value = playlist.toList()
+                        android.util.Log.i("MusicService", "Radio auto-appended ${unique.size} songs from $src")
+                    }
+                }
+            } catch (e: Exception) {
+                android.util.Log.w("MusicService", "Radio auto-fetch failed: ${e.message}")
+            } finally {
+                isRadioFetching = false
             }
         }
     }
@@ -382,11 +437,19 @@ class MusicService : MediaBrowserServiceCompat() {
         return START_STICKY
     }
 
-    fun setPlaylist(songs: List<Song>, index: Int = 0) {
+    fun setPlaylist(songs: List<Song>, index: Int = 0, radioSourceStr: String? = null) {
         playlist.clear()
         playlist.addAll(songs)
-        currentIndex = index.coerceIn(0, playlist.size - 1)
+        currentIndex = index.coerceIn(0, maxOf(0, playlist.size - 1))
         _playlist.value = playlist.toList()
+        // ponytail: radioSourceStr 非空时自动开启电台模式，maybeFetchMoreRadio 持续追加
+        if (radioSourceStr != null) {
+            isRadioMode = true
+            radioSource = radioSourceStr
+        } else {
+            isRadioMode = false
+            radioSource = null
+        }
     }
 
     fun addToPlaylist(song: Song) {
@@ -851,18 +914,29 @@ class MusicService : MediaBrowserServiceCompat() {
 
     private fun playNext() {
         if (playlist.isEmpty()) return
-        when (playMode) {
-            PlayMode.RANDOM -> {
-                if (playlist.size > 1) {
-                    var newIndex: Int
-                    do { newIndex = (0 until playlist.size).random() } while (newIndex == currentIndex)
-                    currentIndex = newIndex
-                } else {
-                    currentIndex = (currentIndex + 1) % playlist.size
-                }
+        // V22: 电台模式 — 不循环，到末尾时追加新歌后继续
+        if (isRadioMode && currentIndex >= playlist.size - 1) {
+            // 已经在最后一首，先尝试获取更多
+            maybeFetchMoreRadio()
+            // 如果还是最后一首（获取失败），单曲循环
+            if (currentIndex >= playlist.size - 1 && playlist.size > 1) {
+                currentIndex = 0
             }
-            else -> currentIndex = (currentIndex + 1) % playlist.size
+        } else {
+            when (playMode) {
+                PlayMode.RANDOM -> {
+                    if (playlist.size > 1) {
+                        var newIndex: Int
+                        do { newIndex = (0 until playlist.size).random() } while (newIndex == currentIndex)
+                        currentIndex = newIndex
+                    } else {
+                        currentIndex = (currentIndex + 1) % playlist.size
+                    }
+                }
+                else -> currentIndex = (currentIndex + 1) % playlist.size
+            }
         }
+        maybeFetchMoreRadio()
         playCurrent()
     }
 
@@ -881,6 +955,20 @@ class MusicService : MediaBrowserServiceCompat() {
     fun getPlayMode(): PlayMode = playMode
     fun getCurrentSong(): Song? = if (playlist.isNotEmpty() && currentIndex < playlist.size) playlist[currentIndex] else null
     fun getPlaylist(): List<Song> = playlist.toList()
+
+    // V22: 拖拽排序 — 移动播放列表项
+    fun movePlaylistItem(from: Int, to: Int) {
+        if (from !in playlist.indices || to !in playlist.indices) return
+        val item = playlist.removeAt(from)
+        playlist.add(to, item)
+        // 更新 currentIndex
+        when {
+            currentIndex == from -> currentIndex = to
+            from < to && currentIndex in (from + 1)..to -> currentIndex--
+            from > to && currentIndex in to until from -> currentIndex++
+        }
+        _playlist.value = playlist.toList()
+    }
 
     fun playAt(index: Int) {
         if (index in playlist.indices) {
@@ -942,10 +1030,19 @@ class MusicService : MediaBrowserServiceCompat() {
             this, 0, intent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
+        // ponytail: SCHEDULE_EXACT_ALARM 在 Android 12+ 需用户手动授权，未授权时回退 setAndAllowWhileIdle（精度约 1 分钟，够用）
+        val canUseExactAlarm = Build.VERSION.SDK_INT < Build.VERSION_CODES.S ||
+            alarmManager.canScheduleExactAlarms()
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-            alarmManager.setExactAndAllowWhileIdle(
-                AlarmManager.RTC_WAKEUP, sleepTimerEndTime, pendingIntent
-            )
+            if (canUseExactAlarm) {
+                alarmManager.setExactAndAllowWhileIdle(
+                    AlarmManager.RTC_WAKEUP, sleepTimerEndTime, pendingIntent
+                )
+            } else {
+                alarmManager.setAndAllowWhileIdle(
+                    AlarmManager.RTC_WAKEUP, sleepTimerEndTime, pendingIntent
+                )
+            }
         } else {
             alarmManager.setExact(AlarmManager.RTC_WAKEUP, sleepTimerEndTime, pendingIntent)
         }

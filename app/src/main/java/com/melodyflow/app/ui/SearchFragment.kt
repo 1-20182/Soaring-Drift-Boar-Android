@@ -7,6 +7,8 @@ import android.view.View
 import android.view.ViewGroup
 import android.view.inputmethod.EditorInfo
 import android.widget.EditText
+import android.widget.ImageView
+import android.widget.TextView
 import androidx.core.content.ContextCompat
 import androidx.fragment.app.Fragment
 import androidx.fragment.app.viewModels
@@ -19,8 +21,6 @@ import androidx.recyclerview.widget.ListAdapter
 import androidx.recyclerview.widget.RecyclerView
 import androidx.viewpager2.adapter.FragmentStateAdapter
 import com.google.android.material.chip.Chip
-import com.google.android.material.search.SearchBar
-import com.google.android.material.search.SearchView
 import com.google.android.material.tabs.TabLayoutMediator
 import com.melodyflow.app.MelodyFlowApp
 import com.melodyflow.app.R
@@ -30,7 +30,6 @@ import com.melodyflow.app.adapter.SongAdapter
 import com.melodyflow.app.data.SilentCacheManager
 import com.melodyflow.app.model.Chart
 import com.melodyflow.app.model.Song
-import com.melodyflow.app.service.MusicService
 import com.melodyflow.app.util.Logger
 import com.melodyflow.app.viewmodel.SearchViewModel
 import kotlinx.coroutines.Job
@@ -38,25 +37,35 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /**
- * MelodyFlow 3.0 搜索屏。
+ * MelodyFlow 搜索屏（Mineradio 风格移植）。
  *
  * 结构：
- * - MD3 SearchBar + SearchView 联动
- * - SearchView 内：搜索历史芯片横滑（可删除 / 清空）
- * - 主内容：热搜榜（无搜索词）/ 搜索结果 Tab+ViewPager2（有搜索词）
- * - 结果 Tab：歌曲 / 歌手 / 专辑 / 歌单
- *
- * 类名保留 `SearchFragment`，由 MainPagerAdapter 直接引用。
+ * - 自定义搜索框：玻璃渐变 + 搜索图标 + EditText + 清空按钮
+ * - Mode Tabs：网易云 / QQ 音乐药丸切换
+ * - 搜索历史：ChipGroup 横滑芯片
+ * - 主内容：热搜榜（无搜索词）/ 搜索结果（有搜索词）
+ * - 结果分类：TabLayout + ViewPager2（歌曲/歌手/专辑）
  */
 class SearchFragment : Fragment() {
 
-    private lateinit var searchBar: SearchBar
-    private lateinit var searchView: SearchView
-    private lateinit var historyAdapter: HistoryAdapter
+    // Views
+    private lateinit var etSearch: EditText
+    private lateinit var ivClearSearch: ImageView
+    private lateinit var tabNetease: TextView
+    private lateinit var tabQQ: TextView
+    private lateinit var historySection: View
+    private lateinit var chipGroupHistory: com.google.android.material.chip.ChipGroup
+    private lateinit var tvSearchHistory: TextView
+    private lateinit var btnClearHistory: TextView
+
+    // Adapters
     private lateinit var hotSearchAdapter: HotSearchAdapter
 
     private var currentSongResults = listOf<Song>()
     private val downloadingSongIds = mutableSetOf<String>()
+
+    // Current mode: 0 = Netease, 1 = QQ
+    private var currentMode = 0
 
     private val repository by lazy {
         (requireActivity().application as MelodyFlowApp).repository
@@ -79,22 +88,26 @@ class SearchFragment : Fragment() {
         Logger.d(TAG, "onViewCreated")
 
         bindViews(view)
-        setupSearchBar()
+        setupSearchBox()
+        setupModeTabs()
         setupHistory()
         setupHotSearch()
         observeViewModel()
     }
 
     private fun bindViews(view: View) {
-        searchBar = view.findViewById(R.id.searchBar)
-        searchView = view.findViewById(R.id.searchView)
+        etSearch = view.findViewById(R.id.etSearch)
+        ivClearSearch = view.findViewById(R.id.ivClearSearch)
+        tabNetease = view.findViewById(R.id.tabNetease)
+        tabQQ = view.findViewById(R.id.tabQQ)
+        historySection = view.findViewById(R.id.historySection)
+        chipGroupHistory = view.findViewById(R.id.chipGroupHistory)
+        tvSearchHistory = view.findViewById(R.id.tvSearchHistory)
+        btnClearHistory = view.findViewById(R.id.btnClearHistory)
     }
 
-    private fun setupSearchBar() {
-        searchView.setupWithSearchBar(searchBar)
-
-        val searchEditText: EditText = searchView.editText
-        searchEditText.setOnEditorActionListener { _, actionId, _ ->
+    private fun setupSearchBox() {
+        etSearch.setOnEditorActionListener { _, actionId, _ ->
             if (actionId == EditorInfo.IME_ACTION_SEARCH) {
                 performSearch()
                 true
@@ -103,45 +116,96 @@ class SearchFragment : Fragment() {
             }
         }
 
-        // ponytail: setOnKeyListener 只响应硬件键盘，软键盘不触发——改用 TextWatcher
-        searchEditText.addTextChangedListener(object : android.text.TextWatcher {
+        // ponytail: TextWatcher 实时搜索 + 清空按钮可见性
+        etSearch.addTextChangedListener(object : android.text.TextWatcher {
             override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
-            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
+                ivClearSearch.visibility = if (!s.isNullOrEmpty()) View.VISIBLE else View.GONE
+            }
             override fun afterTextChanged(s: android.text.Editable?) {
                 searchDebounceJob?.cancel()
                 val query = s?.toString()?.trim() ?: ""
-                if (query.isEmpty()) return
+                if (query.isEmpty()) {
+                    showHotSearchState()
+                    return
+                }
                 searchDebounceJob = lifecycleScope.launch {
                     delay(SEARCH_DEBOUNCE_MS)
-                    if (searchEditText.text?.toString()?.trim() == query) {
+                    if (etSearch.text?.toString()?.trim() == query) {
                         performSearchInternal(query)
                     }
                 }
             }
         })
+
+        ivClearSearch.setOnClickListener {
+            etSearch.text.clear()
+        }
+    }
+
+    private fun setupModeTabs() {
+        tabNetease.setOnClickListener {
+            if (currentMode == 0) return@setOnClickListener
+            currentMode = 0
+            tabNetease.isActivated = true
+            tabQQ.isActivated = false
+            updateTabTextColor()
+            val query = etSearch.text?.toString()?.trim() ?: ""
+            if (query.isNotEmpty()) performSearchInternal(query)
+        }
+        tabQQ.setOnClickListener {
+            if (currentMode == 1) return@setOnClickListener
+            currentMode = 1
+            tabNetease.isActivated = false
+            tabQQ.isActivated = true
+            updateTabTextColor()
+            val query = etSearch.text?.toString()?.trim() ?: ""
+            if (query.isNotEmpty()) performSearchInternal(query)
+        }
+        updateTabTextColor()
+    }
+
+    private fun updateTabTextColor() {
+        val activeColor = ContextCompat.getColor(requireContext(), R.color.search_tab_active)
+        val inactiveColor = ContextCompat.getColor(requireContext(), R.color.search_tab_inactive)
+        tabNetease.setTextColor(if (currentMode == 0) activeColor else inactiveColor)
+        tabQQ.setTextColor(if (currentMode == 1) activeColor else inactiveColor)
     }
 
     private fun setupHistory() {
-        historyAdapter = HistoryAdapter(
-            onItemClick = { query ->
-                searchView.editText.setText(query)
-                searchView.editText.setSelection(query.length)
-                performSearch(query)
-            },
-            onItemRemoveClick = { query ->
-                viewModel.removeHistoryItem(query)
-            },
-            onClearAllClick = {
-                viewModel.clearHistory()
-            }
-        )
-        val rvHistory = searchView.findViewById<RecyclerView>(R.id.rvSearchHistory)
-        rvHistory.adapter = historyAdapter
-        rvHistory.layoutManager =
-            LinearLayoutManager(requireContext(), LinearLayoutManager.HORIZONTAL, false)
-
-        searchView.findViewById<View>(R.id.btnClearHistory).setOnClickListener {
+        btnClearHistory.setOnClickListener {
             viewModel.clearHistory()
+        }
+    }
+
+    private fun updateHistoryChips(history: List<String>) {
+        chipGroupHistory.removeAllViews()
+        val hasHistory = history.isNotEmpty()
+        historySection.visibility = if (hasHistory) View.VISIBLE else View.GONE
+
+        for (query in history) {
+            val chip = Chip(requireContext()).apply {
+                text = query
+                setTextColor(ContextCompat.getColor(context, R.color.search_text_secondary))
+                textSize = 11.5f
+                setChipBackgroundColorResource(android.R.color.transparent)
+                chipStrokeWidth = 0.5f
+                setChipStrokeColorResource(R.color.glass_border)
+                chipCornerRadius = 100f
+                setEnsureMinTouchTargetSize(true)
+                setOnClickListener {
+                    etSearch.setText(query)
+                    etSearch.setSelection(query.length)
+                    performSearch(query)
+                }
+                setOnCloseIconClickListener {
+                    viewModel.removeHistoryItem(query)
+                }
+                isCloseIconVisible = true
+                setCloseIconResource(R.drawable.ic_close)
+                closeIconSize = 12f
+            }
+            chipGroupHistory.addView(chip)
         }
     }
 
@@ -158,13 +222,15 @@ class SearchFragment : Fragment() {
         val rvHot = requireView().findViewById<RecyclerView>(R.id.rvHotSearch)
         rvHot.adapter = hotSearchAdapter
         rvHot.layoutManager = LinearLayoutManager(requireContext())
+        // V22: stagger 入场动画
+        rvHot.itemAnimator = com.melodyflow.app.ui.anim.StaggerItemAnimator()
     }
 
     private fun observeViewModel() {
         viewLifecycleOwner.lifecycleScope.launch {
             viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
                 viewModel.state.collect { state ->
-                    updateHistory(state.searchHistory)
+                    updateHistoryChips(state.searchHistory)
                     hotSearchAdapter.submitList(state.hotSearch)
 
                     if (state.query.isNotEmpty()) {
@@ -177,27 +243,19 @@ class SearchFragment : Fragment() {
         }
     }
 
-    private fun updateHistory(history: List<String>) {
-        historyAdapter.submitList(history)
-        val hasHistory = history.isNotEmpty()
-        searchView.findViewById<View>(R.id.tvSearchHistory).visibility =
-            if (hasHistory) View.VISIBLE else View.GONE
-        searchView.findViewById<View>(R.id.rvSearchHistory).visibility =
-            if (hasHistory) View.VISIBLE else View.GONE
-        searchView.findViewById<View>(R.id.btnClearHistory).visibility =
-            if (hasHistory) View.VISIBLE else View.GONE
-        searchView.findViewById<View>(R.id.tvHistoryEmpty).visibility =
-            if (hasHistory) View.GONE else View.VISIBLE
-    }
-
     /** 无搜索词：显示热搜榜，隐藏结果区。 */
     private fun showHotSearchState() {
         val view = requireView()
+        // ponytail: 搜索历史与热搜榜同一链条，有历史时显示，无时隐藏让热搜榜紧跟 modeTabs
+        val hasHistory = viewModel.state.value.searchHistory.isNotEmpty()
+        historySection.visibility = if (hasHistory) View.VISIBLE else View.GONE
         view.findViewById<View>(R.id.tvHotTitle).visibility = View.VISIBLE
         view.findViewById<View>(R.id.rvHotSearch).visibility = View.VISIBLE
         view.findViewById<View>(R.id.tabLayout).visibility = View.GONE
         view.findViewById<View>(R.id.viewPager).visibility = View.GONE
+        view.findViewById<View>(R.id.rvSearchResultsInline).visibility = View.GONE
         view.findViewById<View>(R.id.layoutState).visibility = View.GONE
+        view.findViewById<View>(R.id.tvEmptyState).visibility = View.GONE
     }
 
     /** 有搜索词：显示结果 Tab + ViewPager2，按状态切换加载/空/内容。 */
@@ -205,28 +263,33 @@ class SearchFragment : Fragment() {
         val view = requireView()
         view.findViewById<View>(R.id.tvHotTitle).visibility = View.GONE
         view.findViewById<View>(R.id.rvHotSearch).visibility = View.GONE
+        historySection.visibility = View.GONE
 
         val tabLayout = view.findViewById<com.google.android.material.tabs.TabLayout>(R.id.tabLayout)
         val viewPager = view.findViewById<androidx.viewpager2.widget.ViewPager2>(R.id.viewPager)
         val layoutState = view.findViewById<View>(R.id.layoutState)
         val progressBar =
             view.findViewById<com.google.android.material.progressindicator.CircularProgressIndicator>(R.id.progressBar)
-        val tvState = view.findViewById<com.google.android.material.textview.MaterialTextView>(R.id.tvState)
+        val tvState = view.findViewById<TextView>(R.id.tvState)
+        val tvEmptyState = view.findViewById<TextView>(R.id.tvEmptyState)
 
         if (state.isLoading) {
             tabLayout.visibility = View.GONE
             viewPager.visibility = View.GONE
+            view.findViewById<View>(R.id.rvSearchResultsInline).visibility = View.GONE
             layoutState.visibility = View.VISIBLE
             progressBar.visibility = View.VISIBLE
             tvState.text = getString(R.string.loading)
+            tvEmptyState.visibility = View.GONE
         } else {
             val total = state.results.size + state.artistResults.size + state.albumResults.size
             if (total == 0) {
                 tabLayout.visibility = View.GONE
                 viewPager.visibility = View.GONE
-                layoutState.visibility = View.VISIBLE
-                progressBar.visibility = View.GONE
-                tvState.text = if (state.error != null) {
+                view.findViewById<View>(R.id.rvSearchResultsInline).visibility = View.GONE
+                layoutState.visibility = View.GONE
+                tvEmptyState.visibility = View.VISIBLE
+                tvEmptyState.text = if (state.error != null) {
                     getString(R.string.error_network)
                 } else {
                     getString(R.string.search_no_result)
@@ -234,7 +297,9 @@ class SearchFragment : Fragment() {
             } else {
                 tabLayout.visibility = View.VISIBLE
                 viewPager.visibility = View.VISIBLE
+                view.findViewById<View>(R.id.rvSearchResultsInline).visibility = View.GONE
                 layoutState.visibility = View.GONE
+                tvEmptyState.visibility = View.GONE
                 setupResultsPager(viewPager, tabLayout)
                 currentSongResults = state.results
             }
@@ -264,13 +329,17 @@ class SearchFragment : Fragment() {
         viewModel.search(query)
     }
 
-    private fun performSearch(query: String = searchView.editText.text.toString().trim()) {
+    private fun performSearch(query: String = etSearch.text.toString().trim()) {
         if (query.isEmpty()) return
         searchDebounceJob?.cancel()
         Logger.d(TAG, "performSearch: $query")
         viewModel.search(query)
-        searchBar.title = query
-        searchView.hide()
+    }
+
+    fun performSearchFromExternal(query: String) {
+        if (query.isEmpty()) return
+        etSearch.setText(query)
+        performSearch(query)
     }
 
     // ============ 播放 / 收藏 / 缓存（供 SearchResultListFragment 回调） ============
@@ -356,9 +425,13 @@ class SearchResultListFragment : Fragment() {
         tvEmpty = view.findViewById(R.id.tvResultEmpty)
 
         if (resultType == 2) {
-            // V20: 专辑 Tab——聚合为专辑卡片，点击播放整张专辑
             albumAdapter = AlbumAdapter { album, _ ->
-                parentSearchFragment?.playSong(album.songs.first(), 0, album.songs)
+                // V22: 跳转专辑详情页（SongListActivity album 模式）
+                val intent = Intent(requireContext(), SongListActivity::class.java).apply {
+                    putExtra("load_mode", "album")
+                    putExtra("album_query", album.name)
+                }
+                startActivity(intent)
             }
             rvResults.adapter = albumAdapter
         } else {
@@ -378,13 +451,22 @@ class SearchResultListFragment : Fragment() {
             rvResults.adapter = songAdapter
         }
         rvResults.layoutManager = LinearLayoutManager(requireContext())
+        // V22: stagger 入场动画
+        rvResults.itemAnimator = com.melodyflow.app.ui.anim.StaggerItemAnimator()
 
         observeViewModel()
     }
 
     override fun onResume() {
         super.onResume()
+        (view as? ViewGroup)?.descendantFocusability = ViewGroup.FOCUS_BEFORE_DESCENDANTS
         if (resultType != 2) songAdapter.refreshUnplayable()
+    }
+
+    override fun onPause() {
+        super.onPause()
+        // ponytail: Fragment 不可见时禁用子 View 触摸，防止触摸穿透
+        (view as? ViewGroup)?.descendantFocusability = ViewGroup.FOCUS_BLOCK_DESCENDANTS
     }
 
     private fun currentList(): List<Song> = when (resultType) {
@@ -450,39 +532,6 @@ class SearchResultListFragment : Fragment() {
 }
 
 // ============================================================
-// 搜索历史适配器（Chip 风格，横滑）
-// ============================================================
-
-class HistoryAdapter(
-    private val onItemClick: (String) -> Unit,
-    private val onItemRemoveClick: (String) -> Unit,
-    private val onClearAllClick: () -> Unit
-) : ListAdapter<String, HistoryAdapter.HistoryViewHolder>(
-    object : DiffUtil.ItemCallback<String>() {
-        override fun areItemsTheSame(oldItem: String, newItem: String) = oldItem == newItem
-        override fun areContentsTheSame(oldItem: String, newItem: String) = oldItem == newItem
-    }
-) {
-    override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): HistoryViewHolder {
-        val view = LayoutInflater.from(parent.context)
-            .inflate(R.layout.item_search_history, parent, false) as Chip
-        return HistoryViewHolder(view)
-    }
-
-    override fun onBindViewHolder(holder: HistoryViewHolder, position: Int) {
-        holder.bind(getItem(position))
-    }
-
-    inner class HistoryViewHolder(private val chip: Chip) : RecyclerView.ViewHolder(chip) {
-        fun bind(query: String) {
-            chip.text = query
-            chip.setOnClickListener { onItemClick(query) }
-            chip.setOnCloseIconClickListener { onItemRemoveClick(query) }
-        }
-    }
-}
-
-// ============================================================
 // 热搜榜适配器（排名 + 名称 + 箭头）
 // ============================================================
 
@@ -511,16 +560,15 @@ class HotSearchAdapter(
         fun bind(chart: Chart, position: Int) {
             tvRank.text = (position + 1).toString()
             tvName.text = chart.name
-            // 前三名高亮为 primary，其余 onSurfaceVariant
             val rankColor = if (position < 3) {
-                androidx.core.content.ContextCompat.getColor(itemView.context, R.color.primary)
+                ContextCompat.getColor(itemView.context, R.color.fc_accent)
             } else {
                 val tv = android.util.TypedValue()
                 itemView.context.theme.resolveAttribute(
                     com.google.android.material.R.attr.colorOnSurfaceVariant, tv, true
                 )
                 if (tv.resourceId != 0) {
-                    androidx.core.content.ContextCompat.getColor(itemView.context, tv.resourceId)
+                    ContextCompat.getColor(itemView.context, tv.resourceId)
                 } else {
                     tv.data
                 }

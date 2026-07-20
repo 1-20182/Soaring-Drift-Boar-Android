@@ -27,13 +27,13 @@
         app:layout_constraintEnd_toEndOf="parent"
         app:layout_constraintStart_toStartOf="parent" />
 
-    <!-- Bottom Navigation -->
+    <!-- Bottom Navigation — Mineradio 玻璃底栏 -->
     <com.google.android.material.bottomnavigation.BottomNavigationView
         android:id="@+id/bottomNav"
         style="@style/Widget.MelodyFlow.BottomNav"
         android:layout_width="0dp"
         android:layout_height="@dimen/bottom_nav_height"
-        android:background="@color/surface"
+        android:background="@drawable/bg_bottom_nav_glass"
         android:contentDescription="@string/nav_home"
         app:itemIconTint="@color/bottom_nav_color"
         app:itemTextColor="@color/bottom_nav_color"

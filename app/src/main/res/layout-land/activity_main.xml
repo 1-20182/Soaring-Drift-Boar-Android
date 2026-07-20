@@ -1,4 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- ============================================================ -->
+<!-- MelodyFlow V21 — MainActivity (landscape)                    -->
+<!-- 玻璃 NavigationRail 替代旧 navRail + 玻璃 MiniPlayer           -->
+<!-- ============================================================ -->
 <androidx.constraintlayout.widget.ConstraintLayout 
     xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
@@ -6,182 +10,53 @@
     android:layout_width="match_parent"
     android:layout_height="match_parent">
 
-    <!-- 左侧导航区 - 固定宽度 72dp -->
-    <com.google.android.material.card.MaterialCardView
+    <!-- 左侧 Navigation Rail — 玻璃风格 -->
+    <com.google.android.material.navigationrail.NavigationRailView
         android:id="@+id/navRail"
-        android:layout_width="72dp"
+        style="@style/Widget.MelodyFlow.NavRail"
+        android:layout_width="wrap_content"
         android:layout_height="0dp"
-        android:clickable="false"
-        android:focusable="false"
-        app:cardBackgroundColor="@color/surface"
-        app:cardCornerRadius="0dp"
-        app:cardElevation="4dp"
+        android:background="@drawable/bg_bottom_nav_glass"
+        app:labelVisibilityMode="unlabeled"
+        app:menu="@menu/bottom_nav_menu"
+        app:itemIconTint="@color/bottom_nav_color"
         app:layout_constraintBottom_toBottomOf="parent"
         app:layout_constraintStart_toStartOf="parent"
-        app:layout_constraintTop_toTopOf="parent">
+        app:layout_constraintTop_toTopOf="parent" />
 
-        <LinearLayout
-            android:layout_width="match_parent"
-            android:layout_height="match_parent"
-            android:orientation="vertical"
-            android:gravity="center_horizontal"
-            android:paddingTop="24dp"
-            android:paddingBottom="24dp"
-            android:clickable="false"
-            android:focusable="false">
-
-            <!-- Logo -->
-            <ImageView
-                android:layout_width="40dp"
-                android:layout_height="40dp"
-                android:src="@drawable/ic_music_note"
-                android:tint="@color/primary"
-                android:layout_marginBottom="32dp"/>
-
-            <!-- 导航项 -->
-            <FrameLayout
-                android:id="@+id/navHome"
-                android:layout_width="56dp"
-                android:layout_height="56dp"
-                android:background="?attr/selectableItemBackgroundBorderless"
-                android:layout_marginBottom="8dp"
-                android:clickable="true"
-                android:focusable="true">
-
-                <ImageView
-                    android:id="@+id/navHomeIcon"
-                    android:layout_width="24dp"
-                    android:layout_height="24dp"
-                    android:src="@drawable/ic_home"
-                    android:tint="@color/primary"
-                    android:layout_gravity="center"
-                    android:clickable="false"
-                    android:focusable="false"/>
-            </FrameLayout>
-
-            <FrameLayout
-                android:id="@+id/navSearch"
-                android:layout_width="56dp"
-                android:layout_height="56dp"
-                android:background="?attr/selectableItemBackgroundBorderless"
-                android:layout_marginBottom="8dp"
-                android:clickable="true"
-                android:focusable="true">
-
-                <ImageView
-                    android:id="@+id/navSearchIcon"
-                    android:layout_width="24dp"
-                    android:layout_height="24dp"
-                    android:src="@drawable/ic_search"
-                    android:tint="@color/text_secondary"
-                    android:layout_gravity="center"
-                    android:clickable="false"
-                    android:focusable="false"/>
-            </FrameLayout>
-
-            <FrameLayout
-                android:id="@+id/navQishui"
-                android:layout_width="56dp"
-                android:layout_height="56dp"
-                android:background="?attr/selectableItemBackgroundBorderless"
-                android:layout_marginBottom="8dp"
-                android:clickable="true"
-                android:focusable="true">
-
-                <ImageView
-                    android:id="@+id/navQishuiIcon"
-                    android:layout_width="24dp"
-                    android:layout_height="24dp"
-                    android:src="@drawable/ic_radio"
-                    android:tint="@color/text_secondary"
-                    android:layout_gravity="center"
-                    android:clickable="false"
-                    android:focusable="false"/>
-            </FrameLayout>
-
-            <FrameLayout
-                android:id="@+id/navLibrary"
-                android:layout_width="56dp"
-                android:layout_height="56dp"
-                android:background="?attr/selectableItemBackgroundBorderless"
-                android:layout_marginBottom="8dp"
-                android:clickable="true"
-                android:focusable="true">
-
-                <ImageView
-                    android:id="@+id/navLibraryIcon"
-                    android:layout_width="24dp"
-                    android:layout_height="24dp"
-                    android:src="@drawable/ic_library"
-                    android:tint="@color/text_secondary"
-                    android:layout_gravity="center"
-                    android:clickable="false"
-                    android:focusable="false"/>
-            </FrameLayout>
-
-            <View
-                android:layout_width="0dp"
-                android:layout_height="0dp"
-                android:layout_weight="1"/>
-
-            <FrameLayout
-                android:id="@+id/navSettings"
-                android:layout_width="56dp"
-                android:layout_height="56dp"
-                android:background="?attr/selectableItemBackgroundBorderless"
-                android:clickable="true"
-                android:focusable="true">
-
-                <ImageView
-                    android:id="@+id/navSettingsIcon"
-                    android:layout_width="24dp"
-                    android:layout_height="24dp"
-                    android:src="@drawable/ic_settings"
-                    android:tint="@color/text_secondary"
-                    android:layout_gravity="center"
-                    android:clickable="false"
-                    android:focusable="false"/>
-            </FrameLayout>
-
-        </LinearLayout>
-    </com.google.android.material.card.MaterialCardView>
-
-    <!-- 中央内容区 - 主舞台 -->
+    <!-- 中央内容区 -->
     <FrameLayout
         android:id="@+id/mainContent"
         android:layout_width="0dp"
         android:layout_height="0dp"
         android:clickable="false"
         android:focusable="false"
-        app:layout_constraintBottom_toTopOf="@id/miniPlayerContainer"
+        app:layout_constraintBottom_toTopOf="@id/miniPlayerWrapper"
         app:layout_constraintEnd_toEndOf="parent"
         app:layout_constraintStart_toEndOf="@id/navRail"
         app:layout_constraintTop_toTopOf="parent">
 
-        <!-- 动态加载 Fragment -->
         <androidx.viewpager2.widget.ViewPager2
             android:id="@+id/viewPager"
             android:layout_width="match_parent"
             android:layout_height="match_parent"
             android:contentDescription="@string/app_name"/>
-
     </FrameLayout>
 
-    <!-- ponytail: V7-3 取消横屏右侧播放队列面板（rightPanel 已删除），mainContent 占满全宽 -->
-
-    <!-- 底部迷你播放器 -->
+    <!-- 底部迷你播放器 — 玻璃风格 -->
     <FrameLayout
-        android:id="@+id/miniPlayerContainer"
+        android:id="@+id/miniPlayerWrapper"
         android:layout_width="0dp"
-        android:layout_height="80dp"
-        android:background="@color/surface"
+        android:layout_height="68dp"
+        android:background="@drawable/bg_control_bar_glass"
         android:elevation="8dp"
         app:layout_constraintStart_toEndOf="@id/navRail"
         app:layout_constraintEnd_toEndOf="parent"
         app:layout_constraintBottom_toBottomOf="parent">
 
-        <include layout="@layout/mini_player_land"/>
-
+        <include
+            android:id="@+id/miniPlayer"
+            layout="@layout/layout_mini_player"/>
     </FrameLayout>
 
 </androidx.constraintlayout.widget.ConstraintLayout>

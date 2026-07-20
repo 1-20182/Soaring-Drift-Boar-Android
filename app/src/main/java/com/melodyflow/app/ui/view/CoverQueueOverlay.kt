@@ -8,6 +8,7 @@ import android.content.Context
 import android.graphics.Color
 import android.graphics.Outline
 import android.text.TextUtils
+import android.util.AttributeSet
 import android.view.Gravity
 import android.view.LayoutInflater
 import android.view.View
@@ -42,8 +43,12 @@ import kotlin.math.abs
  * 天花板（YAGNI）：无拖拽排序/滑动删除 → ItemTouchHelper；无实时毛玻璃 → RenderEffect API31+
  */
 class CoverQueueOverlay @JvmOverloads constructor(
-    context: Context
-) : FrameLayout(context) {
+    context: Context,
+    attrs: AttributeSet? = null
+) : FrameLayout(context, attrs) {
+
+    // V22: 外部关闭回调 — 让 PlayerActivity 在 overlay dismiss 时恢复 UI 状态
+    var onDismiss: (() -> Unit)? = null
 
     private val density = resources.displayMetrics.density
     private val rv: RecyclerView
@@ -148,7 +153,7 @@ class CoverQueueOverlay @JvmOverloads constructor(
             }
         })
 
-        setOnClickListener { if (isShowing) hide() }
+        setOnClickListener { if (isShowing) { hide(); onDismiss?.invoke() } }
     }
 
     private fun updateDetailFromSnap() {

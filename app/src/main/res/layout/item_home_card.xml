@@ -1,62 +1,78 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!--
-  MelodyFlow 3.0 — 紧凑卡片（封面 + 歌名）。
-  用于 HomeFragmentV3 的「最近播放」横滑与「每日推荐」网格。
-  宽度默认 match_parent（网格场景填满 cell）；
-  横滑场景由 HomeFragmentV3.HomeCardAdapter 在 onCreateViewHolder 中改为固定宽度。
-  全部使用 MD3 token，无硬编码色值。
--->
-<com.google.android.material.card.MaterialCardView
+<!-- ============================================================ -->
+<!-- MelodyFlow V21 — Home Card（对齐 Mineradio home-card）         -->
+<!-- 152dp min height, 22dp radius, glass gradient bg              -->
+<!-- label(10sp) + title(19sp) + sub(11.5sp) + art(108dp)          -->
+<!-- ============================================================ -->
+<androidx.constraintlayout.widget.ConstraintLayout
     xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
-    android:layout_marginStart="@dimen/spacing_sm"
-    android:layout_marginEnd="@dimen/spacing_sm"
-    android:layout_marginBottom="@dimen/spacing_md"
+    android:minHeight="152dp"
+    android:background="@drawable/bg_home_card_glass"
+    android:padding="17dp"
     android:clickable="true"
     android:focusable="true"
-    android:foreground="?attr/selectableItemBackground"
-    app:cardBackgroundColor="?attr/colorSurfaceContainer"
-    app:cardCornerRadius="@dimen/radius_lg"
-    app:cardElevation="@dimen/elevation_none"
-    app:strokeWidth="0dp">
+    android:foreground="?attr/selectableItemBackground">
 
-    <androidx.constraintlayout.widget.ConstraintLayout
-        android:layout_width="match_parent"
+    <!-- Label — 10sp uppercase — 对齐 Mineradio home-card-label -->
+    <com.google.android.material.textview.MaterialTextView
+        android:id="@+id/tvCardLabel"
+        android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:padding="@dimen/spacing_md">
+        android:textColor="@color/fc_accent"
+        android:textSize="10sp"
+        android:textStyle="bold"
+        android:letterSpacing="0.14"
+        android:textAllCaps="true"
+        android:text="Library"
+        app:layout_constraintTop_toTopOf="parent"
+        app:layout_constraintStart_toStartOf="parent" />
 
-        <!-- 封面：最大96dp，1:1 比例 -->
-        <ImageView
-            android:id="@+id/ivCardCover"
-            android:layout_width="0dp"
-            android:layout_height="0dp"
-            android:background="?attr/colorPrimaryContainer"
-            android:contentDescription="封面"
-            android:scaleType="centerCrop"
-            android:src="@drawable/ic_music_note"
-            app:layout_constraintWidth_max="96dp"
-            app:layout_constraintDimensionRatio="1:1"
-            app:layout_constraintTop_toTopOf="parent"
-            app:layout_constraintStart_toStartOf="parent"
-            app:layout_constraintEnd_toEndOf="parent" />
+    <!-- Title — 19sp bold — 对齐 Mineradio home-card-title -->
+    <com.google.android.material.textview.MaterialTextView
+        android:id="@+id/tvCardName"
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="8dp"
+        android:layout_marginEnd="12dp"
+        android:ellipsize="end"
+        android:maxLines="2"
+        android:textColor="?attr/colorOnSurface"
+        android:textSize="19sp"
+        android:textStyle="bold"
+        android:letterSpacing="0"
+        app:layout_constraintTop_toBottomOf="@id/tvCardLabel"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintEnd_toStartOf="@id/ivCardArt" />
 
-        <!-- 歌名 -->
-        <com.google.android.material.textview.MaterialTextView
-            android:id="@+id/tvCardName"
-            android:layout_width="0dp"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="@dimen/spacing_md"
-            android:ellipsize="end"
-            android:maxLines="2"
-            android:minLines="2"
-            android:textColor="?attr/colorOnSurface"
-            android:textSize="@dimen/text_sm"
-            app:layout_constraintTop_toBottomOf="@id/ivCardCover"
-            app:layout_constraintStart_toStartOf="parent"
-            app:layout_constraintEnd_toEndOf="parent"
-            app:layout_constraintBottom_toBottomOf="parent" />
+    <!-- Sub — 11.5sp — 对齐 Mineradio home-card-sub -->
+    <com.google.android.material.textview.MaterialTextView
+        android:id="@+id/tvCardSub"
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="8dp"
+        android:layout_marginEnd="12dp"
+        android:ellipsize="end"
+        android:maxLines="2"
+        android:textColor="?attr/colorOnSurfaceVariant"
+        android:textSize="11.5sp"
+        android:lineSpacingMultiplier="1.45"
+        app:layout_constraintTop_toBottomOf="@id/tvCardName"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintEnd_toStartOf="@id/ivCardArt"
+        app:layout_constraintBottom_toBottomOf="parent" />
 
-    </androidx.constraintlayout.widget.ConstraintLayout>
-</com.google.android.material.card.MaterialCardView>
+    <!-- Art — 108dp right-bottom — 对齐 Mineradio home-card-art -->
+    <ImageView
+        android:id="@+id/ivCardArt"
+        android:layout_width="108dp"
+        android:layout_height="108dp"
+        android:scaleType="centerCrop"
+        android:src="@drawable/ic_music_note"
+        android:background="@drawable/bg_glass_card"
+        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintBottom_toBottomOf="parent" />
+
+</androidx.constraintlayout.widget.ConstraintLayout>

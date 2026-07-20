@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Mineradio 式搜索栏玻璃 — 渐变 + 青色微边 + 药丸圆角 -->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item>
+        <shape android:shape="rectangle">
+            <gradient
+                android:angle="112"
+                android:startColor="@color/glass_bar_start"
+                android:centerColor="@color/glass_bar_center"
+                android:endColor="@color/glass_bar_end"
+                android:type="linear" />
+            <corners android:radius="28dp" />
+        </shape>
+    </item>
+    <item>
+        <shape android:shape="rectangle">
+            <solid android:color="@android:color/transparent" />
+            <stroke
+                android:width="0.5dp"
+                android:color="@color/glass_bar_stroke" />
+            <corners android:radius="28dp" />
+        </shape>
+    </item>
+</layer-list>

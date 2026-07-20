@@ -5,6 +5,21 @@
 格式基于 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.0.0/)，
 并且本项目遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [3.3.0] - 2026-07-19
+
+### Added
+- 首页唱片频谱条真实音频驱动：BeatAnalyzer 新增 FFT 分频段分析，28 个独立频段对数映射 + EMA 平滑 + 自适应峰值归一化，每根频谱条独立反映对应频率的能量
+- 频谱条视觉增强：barMaxH 38dp→52dp、barMinH 5dp→3dp、间距收窄、新增矿石青发光层、alpha 随幅度动态变化
+- 唱片 sleeve 卡片显示正在播放歌曲标题和歌手名，自动截断适配宽度
+- 首页标签（流行/电子/民谣/摇滚/R&B/古典）点击跳转搜索页并自动搜索对应标签
+
+### Fixed
+- 修复竖屏模式下首页唱片和频谱条不显示（visibility=gone→visible + 移除 screenWidthDp 条件限制）
+- 修复频谱条不是跟随实际音乐变化（原 beatLevel 单值+sin 模拟改为真实 FFT 分频数据驱动）
+- 修复 Chip 标签与频谱条重叠（添加 Barrier 约束 chipGroup 在 homeDiscView 下方）
+- 修复 BeatAnalyzer 启动时序问题（onResume 重试 + isPlayingFlow 监听，service 延迟绑定不再导致频谱失效）
+- 修复 RECORD_AUDIO 权限缺失导致 Visualizer 初始化失败
+
 ## [3.2.1] - 2026-07-06
 
 ### Changed

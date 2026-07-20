@@ -40,7 +40,6 @@ class SongListActivity : AppCompatActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        android.util.Log.d("SongListActivity", "onCreate called")
         // Use proper activity_song_list layout instead of reusing fragment_search
         setContentView(R.layout.activity_song_list)
 
@@ -49,11 +48,19 @@ class SongListActivity : AppCompatActivity() {
         val chartName = intent.getStringExtra("chart_name") ?: ""
         val chartId = intent.getStringExtra("chart_id") ?: ""
         val chartServer = intent.getStringExtra("chart_server") ?: ""
+        // V22: 歌手/专辑模式
+        val artistQuery = intent.getStringExtra("artist_query") ?: ""
+        val albumQuery = intent.getStringExtra("album_query") ?: ""
+        val loadMode = intent.getStringExtra("load_mode") ?: "chart" // "chart" | "artist" | "album"
 
         // Set toolbar title
         try {
             val toolbar: com.google.android.material.appbar.MaterialToolbar = findViewById(R.id.toolbar)
-            toolbar.title = chartName.ifEmpty { "歌曲列表" }
+            toolbar.title = when (loadMode) {
+                "artist" -> artistQuery.ifEmpty { "歌手歌曲" }
+                "album" -> albumQuery.ifEmpty { "专辑歌曲" }
+                else -> chartName.ifEmpty { "歌曲列表" }
+            }
             toolbar.setNavigationOnClickListener { finish() }
         } catch (e: Exception) {
             // Toolbar may not exist in layout
@@ -82,12 +89,73 @@ class SongListActivity : AppCompatActivity() {
         )
         rvSongs.adapter = songAdapter
 
-        loadChartSongs(chartServer, chartId)
+        // V22: 根据模式加载不同数据源
+        when (loadMode) {
+            "artist" -> loadArtistSongs(artistQuery)
+            "album" -> loadAlbumSongs(albumQuery)
+            else -> loadChartSongs(chartServer, chartId)
+        }
     }
 
     override fun onResume() {
         super.onResume()
         refreshCacheState()
+    }
+
+    // V22: 歌手歌曲 — 通过 searchArtist 加载
+    private fun loadArtistSongs(query: String) {
+        if (query.isBlank()) { showEmptyState("无歌手信息"); return }
+        progressBar.visibility = View.VISIBLE
+        tvEmpty.visibility = View.GONE
+        rvSongs.visibility = View.GONE
+
+        lifecycleScope.launch {
+            try {
+                val result = repository.searchArtist(query)
+                val songs = if (result is com.melodyflow.app.data.ApiResult.Success) result.data else emptyList()
+                progressBar.visibility = View.GONE
+                if (songs.isEmpty()) {
+                    showEmptyState("未找到该歌手的歌曲")
+                } else {
+                    currentSongs.clear()
+                    currentSongs.addAll(songs)
+                    songAdapter.submitList(songs)
+                    rvSongs.visibility = View.VISIBLE
+                    tvEmpty.visibility = View.GONE
+                }
+            } catch (e: Exception) {
+                progressBar.visibility = View.GONE
+                showEmptyState(getString(R.string.error_network))
+            }
+        }
+    }
+
+    // V22: 专辑歌曲 — 通过 searchAlbum 加载
+    private fun loadAlbumSongs(query: String) {
+        if (query.isBlank()) { showEmptyState("无专辑信息"); return }
+        progressBar.visibility = View.VISIBLE
+        tvEmpty.visibility = View.GONE
+        rvSongs.visibility = View.GONE
+
+        lifecycleScope.launch {
+            try {
+                val result = repository.searchAlbum(query)
+                val songs = if (result is com.melodyflow.app.data.ApiResult.Success) result.data else emptyList()
+                progressBar.visibility = View.GONE
+                if (songs.isEmpty()) {
+                    showEmptyState("未找到该专辑的歌曲")
+                } else {
+                    currentSongs.clear()
+                    currentSongs.addAll(songs)
+                    songAdapter.submitList(songs)
+                    rvSongs.visibility = View.VISIBLE
+                    tvEmpty.visibility = View.GONE
+                }
+            } catch (e: Exception) {
+                progressBar.visibility = View.GONE
+                showEmptyState(getString(R.string.error_network))
+            }
+        }
     }
 
     private fun loadChartSongs(server: String, id: String) {

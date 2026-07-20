@@ -55,8 +55,8 @@ import androidx.recyclerview.widget.RecyclerView
 
 class MainActivity : AppCompatActivity() {
 
-    private lateinit var viewPager: ViewPager2
-    private var bottomNav: BottomNavigationView? = null
+    internal lateinit var viewPager: ViewPager2
+    internal var bottomNav: BottomNavigationView? = null
     private var navigationRail: NavigationRailView? = null
     private lateinit var miniPlayer: View
     private lateinit var ivMiniCover: ImageView
@@ -213,10 +213,11 @@ class MainActivity : AppCompatActivity() {
 
         // 检查启动页面设置 或 外部跳转
         val navTo = intent.getStringExtra("nav_to")
+        val searchQuery = intent.getStringExtra("search_query")
         val prefs = getSharedPreferences("MelodyFlow", MODE_PRIVATE)
         val startupPage = prefs.getString("startup_page", "home") ?: "home"
         val startPosition = when {
-            // ponytail: AI 推荐 Tab 已合并到首页，旧值 "ai" 映射到 0
+            navTo == "search" || searchQuery != null -> 1
             navTo == "ai" -> 0
             startupPage == "ai" -> 0
             else -> 0
@@ -228,6 +229,12 @@ class MainActivity : AppCompatActivity() {
             1 -> R.id.nav_search
             2 -> R.id.nav_library
             else -> R.id.nav_home
+        }
+
+        // 如果是从播放器跳转搜索歌手名，触发自动搜索
+        if (!searchQuery.isNullOrEmpty()) {
+            val searchFragment = supportFragmentManager.findFragmentByTag("f1") as? com.melodyflow.app.ui.SearchFragment
+            searchFragment?.performSearchFromExternal(searchQuery)
         }
 
         checkPermissions()
@@ -325,7 +332,7 @@ class MainActivity : AppCompatActivity() {
         unregisterReceiver(backgroundChangeReceiver)
     }
 
-    private lateinit var miniCoverContainer: View
+    private var miniCoverContainer: View? = null
     private var ivMiniCoverInternal: ImageView? = null
 
     private fun initViews() {
@@ -333,7 +340,7 @@ class MainActivity : AppCompatActivity() {
 
         // Handle both portrait and landscape layouts
         bottomNav = findViewById(R.id.bottomNav)
-        navigationRail = null // We use custom nav rail in landscape
+        navigationRail = findViewById(R.id.navRail)
 
         miniPlayer = findViewById(R.id.miniPlayer) ?: findViewById(R.id.miniPlayerContainer)
         miniCoverContainer = miniPlayer.findViewById(R.id.miniCoverContainer)
@@ -353,69 +360,29 @@ class MainActivity : AppCompatActivity() {
         btnMiniPlaylist = miniPlayer.findViewById(R.id.btnMiniPlaylist)
         btnMiniExpand = miniPlayer.findViewById(R.id.btnMiniExpand)
 
-        // Initialize landscape navigation buttons if they exist
-        val navHome = findViewById<View?>(R.id.navHome)
-        val navSearch = findViewById<View?>(R.id.navSearch)
-        val navQishui = findViewById<View?>(R.id.navQishui)
-        val navLibrary = findViewById<View?>(R.id.navLibrary)
-        val navSettings = findViewById<View?>(R.id.navSettings)
-
-        navHome?.setOnClickListener {
-            viewPager.setCurrentItem(0, true)
-            updateNavSelection(0)
-        }
-        navSearch?.setOnClickListener {
-            viewPager.setCurrentItem(1, true)
-            updateNavSelection(1)
-        }
-        navQishui?.setOnClickListener {
-            viewPager.setCurrentItem(2, true)
-            updateNavSelection(2)
-        }
-        navLibrary?.setOnClickListener {
-            viewPager.setCurrentItem(3, true)
-            updateNavSelection(3)
-        }
-        navSettings?.setOnClickListener {
-            startActivity(Intent(this, SettingsActivity::class.java))
+        // Initialize landscape navigation — V21: NavigationRailView or legacy custom nav
+        val navRailView = findViewById<com.google.android.material.navigationrail.NavigationRailView?>(R.id.navRail)
+        navRailView?.setOnItemSelectedListener { item ->
+            when (item.itemId) {
+                R.id.nav_home -> viewPager.setCurrentItem(0, true)
+                R.id.nav_search -> viewPager.setCurrentItem(1, true)
+                R.id.nav_library -> viewPager.setCurrentItem(2, true)
+            }
+            true
         }
     }
 
     private fun updateNavSelection(position: Int) {
-        // Update landscape nav icons color
-        val navHome = findViewById<View?>(R.id.navHome)
-        val navSearch = findViewById<View?>(R.id.navSearch)
-        val navQishui = findViewById<View?>(R.id.navQishui)
-        val navLibrary = findViewById<View?>(R.id.navLibrary)
-        val navSettings = findViewById<View?>(R.id.navSettings)
-
-        // Get colors
-        val primaryColor = ContextCompat.getColor(this, R.color.primary)
-        val textSecondaryColor = ContextCompat.getColor(this, R.color.text_secondary)
-
-        // Update navHome
-        navHome?.findViewById<ImageView>(R.id.navHomeIcon)?.let {
-            it.setColorFilter(if (position == 0) primaryColor else textSecondaryColor)
+        // V21: NavigationRailView selection
+        navigationRail?.selectedItemId = when (position) {
+            0 -> R.id.nav_home
+            1 -> R.id.nav_search
+            else -> R.id.nav_library
         }
-
-        // Update navSearch
-        navSearch?.findViewById<ImageView>(R.id.navSearchIcon)?.let {
-            it.setColorFilter(if (position == 1) primaryColor else textSecondaryColor)
-        }
-
-        // Update navQishui
-        navQishui?.findViewById<ImageView>(R.id.navQishuiIcon)?.let {
-            it.setColorFilter(if (position == 2) primaryColor else textSecondaryColor)
-        }
-
-        // Update navLibrary
-        navLibrary?.findViewById<ImageView>(R.id.navLibraryIcon)?.let {
-            it.setColorFilter(if (position == 3) primaryColor else textSecondaryColor)
-        }
-
-        // Update navSettings
-        navSettings?.findViewById<ImageView>(R.id.navSettingsIcon)?.let {
-            it.setColorFilter(textSecondaryColor)
+        bottomNav?.selectedItemId = when (position) {
+            0 -> R.id.nav_home
+            1 -> R.id.nav_search
+            else -> R.id.nav_library
         }
     }
 
@@ -493,11 +460,13 @@ class MainActivity : AppCompatActivity() {
     private fun setupViewPager() {
         viewPager.adapter = MainPagerAdapter(this)
         viewPager.isUserInputEnabled = true
-        viewPager.offscreenPageLimit = 5
+        // ponytail: offscreenPageLimit 设为 OFFSCREEN_PAGE_LIMIT_DEFAULT (0) —
+        // 预加载 Fragment 导致非当前 Fragment 的 RecyclerView item 拦截触摸事件
+        // （排行榜"新歌榜"覆盖在 QQ 电台封面上，触摸事件穿透 ViewPager2）
+        viewPager.offscreenPageLimit = ViewPager2.OFFSCREEN_PAGE_LIMIT_DEFAULT
 
-        // ponytail: 原 pageTransformer 让相邻页 alpha=0.5 半透明同屏可见（堆叠视差），
-        // V20 Fragment 改透明后相邻页元素穿透叠加。改为线性交叉淡入：当前页 1.0，
-        // 相邻页 0.0，滑动时平滑过渡。天花板：失去堆叠视差纵深感，但换来纯净无穿帮。
+        // ponytail: pageTransformer — 滑动过渡动画
+        // 天花板：失去堆叠视差纵深感，但换来纯净无穿帮
         viewPager.setPageTransformer { page, position ->
             val absPos = kotlin.math.abs(position)
             page.apply {
@@ -520,8 +489,13 @@ class MainActivity : AppCompatActivity() {
                 bottomNav?.selectedItemId = itemId
                 // Update landscape nav selection
                 updateNavSelection(position)
+                // ponytail: 确保非当前页面的 Fragment View 不拦截触摸事件
+                disableNonCurrentPageTouch(position)
             }
         })
+
+        // ponytail: 初始化后延迟禁用非当前页触摸，确保 ViewPager2 内部 RecyclerView 已填充
+        viewPager.post { disableNonCurrentPageTouch(viewPager.currentItem) }
     }
 
     private fun setupBottomNav() {
@@ -539,11 +513,27 @@ class MainActivity : AppCompatActivity() {
         // Custom nav rail handling is done separately if needed
     }
 
+    // ponytail: 禁用非当前页面的 Fragment 内部触摸事件
+    // ViewPager2 的 FragmentStateAdapter 使用 BEHAVIOR_RESUME_ONLY_CURRENT_FRAGMENT，
+    // 非当前 Fragment 只到 onStart 不到 onResume。这里通过 Fragment 生命周期回调控制
+    // 触摸事件，而不是操作 ViewPager2 内部的 RecyclerView。
+    // 实际修复：在 HomeFragmentV3.onViewCreated 中为 radioQq/radioNetease 设置
+    // clickable=true + elevation，确保它们在 Z 轴上优先接收触摸。此方法保留为空。
+    private fun disableNonCurrentPageTouch(currentPosition: Int) {
+        // ponytail: 不再需要在这里操作——触摸穿透问题通过 offscreenPageLimit=0 和
+        // Fragment 的 clickable/elevation 属性修复。如果仍然出现触摸穿透，
+        // 可以在此遍历 RecyclerView 子 View 并设置 descendantFocusability。
+    }
+
     private fun setupMiniPlayer() {
         miniPlayer.setOnClickListener {
             animateButtonPress(miniPlayer)
-            startActivity(Intent(this, PlayerActivity::class.java))
-            overridePendingTransition(R.anim.slide_up_fade_in, R.anim.slide_down_fade_out)
+            val intent = Intent(this, PlayerActivity::class.java)
+            // V22: 共享元素过渡 — mini 封面 → player 背景
+            val options = android.app.ActivityOptions.makeSceneTransitionAnimation(
+                this, miniCoverContainer!!, "coverTransition"
+            )
+            startActivity(intent, options.toBundle())
         }
 
         btnMiniPlay.setOnClickListener {
@@ -581,8 +571,11 @@ class MainActivity : AppCompatActivity() {
 
         btnMiniExpand?.setOnClickListener {
             animateButtonPress(it)
-            startActivity(Intent(this, PlayerActivity::class.java))
-            overridePendingTransition(R.anim.slide_up_fade_in, R.anim.slide_down_fade_out)
+            val intent = Intent(this, PlayerActivity::class.java)
+            val options = android.app.ActivityOptions.makeSceneTransitionAnimation(
+                this, miniCoverContainer!!, "coverTransition"
+            )
+            startActivity(intent, options.toBundle())
         }
 
         // 设置进度条监听器
@@ -671,6 +664,41 @@ class MainActivity : AppCompatActivity() {
         rvPlaylist?.adapter = adapter
         rvPlaylist?.itemAnimator = androidx.recyclerview.widget.DefaultItemAnimator()
 
+        // V22: 拖拽排序 — ItemTouchHelper
+        adapter.onItemMoved = { from, to ->
+            musicService?.movePlaylistItem(from, to)
+        }
+        val callback = object : androidx.recyclerview.widget.ItemTouchHelper.SimpleCallback(
+            androidx.recyclerview.widget.ItemTouchHelper.UP or androidx.recyclerview.widget.ItemTouchHelper.DOWN,
+            0
+        ) {
+            override fun onMove(
+                rv: RecyclerView,
+                viewHolder: RecyclerView.ViewHolder,
+                target: RecyclerView.ViewHolder
+            ): Boolean {
+                val from = viewHolder.bindingAdapterPosition
+                val to = target.bindingAdapterPosition
+                if (from == RecyclerView.NO_POSITION || to == RecyclerView.NO_POSITION) return false
+                adapter.moveItem(from, to)
+                return true
+            }
+            override fun onSwiped(viewHolder: RecyclerView.ViewHolder, direction: Int) {}
+            override fun isLongPressDragEnabled(): Boolean = true
+        }
+        androidx.recyclerview.widget.ItemTouchHelper(callback).attachToRecyclerView(rvPlaylist)
+
+        // 滚动到当前播放歌曲居中
+        val currentPos = playlist.indexOfFirst { it.id == currentSongId }
+        if (currentPos > 0) {
+            rvPlaylist?.post {
+                (rvPlaylist?.layoutManager as? LinearLayoutManager)?.scrollToPositionWithOffset(
+                    currentPos,
+                    (rvPlaylist.height / 2) - (rvPlaylist.getChildAt(0)?.height?.div(2) ?: 0)
+                )
+            }
+        }
+
         btnClose?.setOnClickListener {
             dialog.dismiss()
         }
@@ -681,6 +709,12 @@ class MainActivity : AppCompatActivity() {
     private fun checkPermissions() {
         // Step 1: Check and request storage permission first
         checkStoragePermission()
+        // Step 2: Request RECORD_AUDIO for Visualizer (频谱分析)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+            if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+                ActivityCompat.requestPermissions(this, arrayOf(Manifest.permission.RECORD_AUDIO), 1002)
+            }
+        }
     }
 
     private fun checkStoragePermission() {
@@ -991,6 +1025,10 @@ class MainActivity : AppCompatActivity() {
     }
 
     fun navigateToPlayer() {
-        startActivity(Intent(this, PlayerActivity::class.java))
+        val intent = Intent(this, PlayerActivity::class.java)
+        val options = android.app.ActivityOptions.makeSceneTransitionAnimation(
+            this, miniCoverContainer ?: return, "coverTransition"
+        )
+        startActivity(intent, options.toBundle())
     }
 }

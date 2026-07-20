@@ -108,3 +108,27 @@ gradle-tmp/
 # AI execution plans & design docs
 .trae/
 design/
+
+# Debug / dump files — never commit these
+ui*.xml
+dump*.xml
+dump*.txt
+window_dump*.xml
+release.json
+debug-*.md
+mineradio_index.html
+
+# Test screenshots — never commit these
+screen*.png
+screenshot*.png
+test_*.png
+tablet_*.png
+swipe.png
+login_screen.png
+home_*.png
+my_page.png
+final_test.png
+screenshots/
+test_screenshots/
+design-demos/
+design_preview/

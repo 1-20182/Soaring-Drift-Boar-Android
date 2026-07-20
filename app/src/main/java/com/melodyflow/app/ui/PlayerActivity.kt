@@ -22,6 +22,7 @@ import android.view.View
 import android.view.ViewGroup
 import android.view.ViewOutlineProvider
 import android.view.animation.AccelerateDecelerateInterpolator
+import android.view.animation.AccelerateInterpolator
 import android.view.animation.DecelerateInterpolator
 import android.view.animation.OvershootInterpolator
 import android.widget.ImageButton
@@ -29,6 +30,7 @@ import android.widget.ImageView
 import android.widget.TextView
 import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
+import androidx.appcompat.app.AppCompatDelegate
 import java.io.File
 import androidx.fragment.app.Fragment
 import androidx.fragment.app.FragmentActivity
@@ -74,34 +76,30 @@ class PlayerActivity : AppCompatActivity() {
     private lateinit var btnPlaylist: ImageButton
     private lateinit var tvTitle: TextView
     private lateinit var tvArtist: TextView
-    // V19: 时间行（仅竖屏布局）
-    private var tvCurrentTime: TextView? = null
-    private var tvTotalTime: TextView? = null
+    // V21: 底栏控制区（封面+歌名+歌手+时间）
+    private var ivControlCover: ImageView? = null
+    private var tvControlTitle: TextView? = null
+    private var tvControlArtist: TextView? = null
+    private var tvControlTime: TextView? = null
+    // V22: 封面 crossfade — 双层 ImageView
+    private var ivControlCoverPrev: ImageView? = null
+    private var ivAlbumBgPrev: ImageView? = null
+    private var isCoverCrossfading = false
     // V1 银河粒子壁纸
     private var galaxyView: com.melodyflow.app.ui.view.GalaxySurfaceView? = null
-    // V2 节拍同步
-    private var beatVisualizer: com.melodyflow.app.audio.BeatVisualizer? = null
     // V3 当前行歌词舞台
     private var lyricStageView: com.melodyflow.app.ui.view.LyricStageView? = null
-    // V14: 音频频谱（封面双色渐变）— V19 竖屏移除，横屏保留
-    private var spectrumView: com.melodyflow.app.ui.view.SpectrumView? = null
     // V19: 粒子进度条（替代竖屏频谱，更直观）
     private var particleProgressView: com.melodyflow.app.ui.view.ParticleProgressView? = null
+    // V21: 叠加透明 SeekBar（可拖动）
+    private var seekBarProgress: android.widget.SeekBar? = null
+    private var isSeeking = false
     // V14: cover-flow 队列 overlay + 旋转转场目标
     private var rootLayout: View? = null
     private var coverQueueOverlay: com.melodyflow.app.ui.view.CoverQueueOverlay? = null
     // V19: 均衡器改为悬浮 overlay（与播放队列一致），不再跳独立 Activity
     private var equalizerOverlay: com.melodyflow.app.ui.view.EqualizerOverlay? = null
     private var queueObserverJob: kotlinx.coroutines.Job? = null
-    private val recordAudioPermissionLauncher = registerForActivityResult(
-        androidx.activity.result.contract.ActivityResultContracts.RequestPermission()
-    ) { granted ->
-        if (granted) {
-            setupBeatVisualizer()
-        } else {
-            Logger.w("PlayerActivity", "RECORD_AUDIO denied, galaxy runs without beat pulse")
-        }
-    }
     // Background blur
     private var bgBlurImage: ImageView? = null
     // V13: bgGradientMask 移除（用 bg_player_scrim 替代）
@@ -124,11 +122,15 @@ class PlayerActivity : AppCompatActivity() {
 
     private val viewModel: PlayerViewModel by viewModels()
 
+    // V22: 保存原始 night mode，Player 退出时恢复
+    private var savedNightMode = AppCompatDelegate.MODE_NIGHT_FOLLOW_SYSTEM
+
     internal var musicService: MusicService? = null
     private var serviceBound = false
     private var currentSong: Song? = null
     private var pendingPlaylist: List<Song>? = null
     private var clickIndexExtra: Int = -1
+    private var radioSourceExtra: String? = null
 
     private var retainedSong: Song? = null
     private var retainedIsPlaying = false
@@ -180,14 +182,11 @@ class PlayerActivity : AppCompatActivity() {
                             // V19: 环形进度 + 粒子进度条归零
                             galaxyView?.setProgress(0f)
                             particleProgressView?.setProgress(0f)
-                            tvCurrentTime?.text = "00:00"
-                            tvTotalTime?.text = "00:00"
+                            tvControlTime?.text = "00:00"
                             // Reset lyrics position
                             lyricsFocusAdapter.setCurrentIndex(-1)
                             lyricsPreviewAdapter.setCurrentIndex(-1)
                             rvLyricsFocus.scrollToPosition(0)
-                            // V2: MediaPlayer 切歌 sessionId 变化，重建 BeatVisualizer
-                            setupBeatVisualizer()
                         }
                     }
                 }
@@ -220,6 +219,11 @@ class PlayerActivity : AppCompatActivity() {
         }
     }
 
+    // V20: 节拍分析器
+    private var beatAnalyzer: com.melodyflow.app.util.BeatAnalyzer? = null
+    // V20: 当前视觉预设
+    private var currentPreset: com.melodyflow.app.ui.view.VisualPreset = com.melodyflow.app.ui.view.VisualPreset.PRESETS[0]
+
     private val updateProgressRunnable = object : Runnable {
         override fun run() {
             musicService?.let { service ->
@@ -232,10 +236,14 @@ class PlayerActivity : AppCompatActivity() {
                         val ratio = position.toFloat() / duration.toFloat()
                         galaxyView?.setProgress(ratio)
                         particleProgressView?.setProgress(ratio)
-                        tvCurrentTime?.text = formatTime(position.toLong())
-                        tvTotalTime?.text = formatTime(duration.toLong())
+                        tvControlTime?.text = "${formatTime(position.toLong())} / ${formatTime(duration.toLong())}"
                         viewModel.updateProgress(position.toLong(), duration.toLong())
                         updateLyricsFocusPosition(position)
+                        // V21: 同步 SeekBar（拖动时不覆盖用户操作）
+                        if (!isSeeking) {
+                            seekBarProgress?.max = duration
+                            seekBarProgress?.progress = position
+                        }
                     }
 
                     updatePlayButtonState(service.isPlaying())
@@ -262,6 +270,9 @@ class PlayerActivity : AppCompatActivity() {
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        // V22: Player 永远使用暗黑主题 — 玻璃底栏/控件色值必须匹配暗背景
+        savedNightMode = AppCompatDelegate.getDefaultNightMode()
+        AppCompatDelegate.setDefaultNightMode(AppCompatDelegate.MODE_NIGHT_YES)
         super.onCreate(savedInstanceState)
         // ponytail: 透明系统栏沉浸式。天花板：未做 edge-to-edge 真实内容延伸到状态栏下，靠 fitsSystemWindows 兜底。
         // 升级路径：WindowCompat.setDecorFitsSystemWindows(false) + ViewCompat.setOnApplyWindowInsetsListener。
@@ -277,6 +288,7 @@ class PlayerActivity : AppCompatActivity() {
                 intent.getParcelableExtra("song") as? Song
             }
             clickIndexExtra = intent.getIntExtra("clickIndex", -1)
+            radioSourceExtra = intent.getStringExtra("radioSource")
 
             if (currentSong != null) {
                 retainedSong = currentSong
@@ -308,6 +320,7 @@ class PlayerActivity : AppCompatActivity() {
             intent.getParcelableExtra("song") as? Song
         }
         val clickIndex = intent.getIntExtra("clickIndex", -1)
+        radioSourceExtra = intent.getStringExtra("radioSource")
         if (song != null) {
             currentSong = song
             retainedSong = song
@@ -321,7 +334,7 @@ class PlayerActivity : AppCompatActivity() {
         // ponytail: 已绑 Service 时直接切换，不等 onServiceConnected
         musicService?.let { service ->
             if (pendingPlaylist != null && clickIndex >= 0) {
-                service.setPlaylist(pendingPlaylist!!, clickIndex)
+                service.setPlaylist(pendingPlaylist!!, clickIndex, radioSourceExtra)
                 service.playCurrent()
             } else if (song != null) {
                 service.playSong(song)
@@ -367,12 +380,10 @@ class PlayerActivity : AppCompatActivity() {
         // ponytail: 防御性清理——setContentView 会销毁旧 View 树，必须先停掉所有旧回调/动画
         handler.removeCallbacks(updateProgressRunnable)
         listOfNotNull(
-            lyricStageView, spectrumView, particleProgressView,
-            tvCurrentTime, tvTotalTime
+            lyricStageView, particleProgressView,
+            tvControlTime, ivControlCover, tvControlTitle, tvControlArtist
         ).forEach { it.animate().cancel() }
         listOf(tvTitle, tvArtist).forEach { it.animate().cancel() }
-        beatVisualizer?.release()
-        beatVisualizer = null
 
         // 保存当前歌词模式状态，切换布局后恢复
         val wasLyricsFocusMode = isLyricsFocusMode
@@ -417,10 +428,14 @@ class PlayerActivity : AppCompatActivity() {
 
     override fun onDestroy() {
         super.onDestroy()
+        // V22: 恢复原始 night mode，避免影响其他页面
+        AppCompatDelegate.setDefaultNightMode(savedNightMode)
         handler.removeCallbacks(updateProgressRunnable)
         stateFlowObserverJob?.cancel()
         queueObserverJob?.cancel()
-        beatVisualizer?.release()
+        // V20: 释放节拍分析器
+        beatAnalyzer?.stop()
+        beatAnalyzer = null
         coverQueueOverlay?.detach()
         coverQueueOverlay = null
         equalizerOverlay?.detach()
@@ -429,32 +444,6 @@ class PlayerActivity : AppCompatActivity() {
             unbindService(serviceConnection)
             serviceBound = false
         }
-    }
-
-    /**
-     * ponytail: V2 节拍同步 — 建/重建 BeatVisualizer。
-     * MediaPlayer 切歌 sessionId 变化，每次 currentSongFlow 回调都 release 旧实例重建。
-     * 权限未授予时弹窗申请，授予后回调里重建；拒绝则降级为纯时间驱动银河（仍流动仅无脉动）。
-     */
-    private fun setupBeatVisualizer() {
-        beatVisualizer?.release()
-        val sessionId = musicService?.getAudioSessionId() ?: 0
-        if (sessionId == 0) return
-        val granted = androidx.core.content.ContextCompat.checkSelfPermission(
-            this, android.Manifest.permission.RECORD_AUDIO
-        ) == android.content.pm.PackageManager.PERMISSION_GRANTED
-        if (!granted) {
-            recordAudioPermissionLauncher.launch(android.Manifest.permission.RECORD_AUDIO)
-            return
-        }
-        beatVisualizer = com.melodyflow.app.audio.BeatVisualizer(
-            sessionId,
-            onLevel = { level ->
-                galaxyView?.setBeatLevel(level)
-                lyricStageView?.setBeatLevel(level)
-            },
-            onFft = { fft -> spectrumView?.setFft(fft) }
-        )
     }
 
     private fun observeViewModel() {
@@ -513,18 +502,39 @@ class PlayerActivity : AppCompatActivity() {
 
         tvTitle = findViewById(R.id.tvTitle)
         tvArtist = findViewById(R.id.tvArtist)
-        // V19: 时间行（竖屏布局存在，横屏无此 ID → null 安全跳过）
-        tvCurrentTime = findViewById(R.id.tvCurrentTime)
-        tvTotalTime = findViewById(R.id.tvTotalTime)
+        tvArtist.setOnClickListener {
+            val artist = tvArtist.text?.toString()?.trim()
+            if (!artist.isNullOrEmpty()) {
+                // V22: 跳转歌手详情页（SongListActivity artist 模式）
+                val intent = Intent(this, SongListActivity::class.java).apply {
+                    putExtra("load_mode", "artist")
+                    putExtra("artist_query", artist)
+                }
+                startActivity(intent)
+            }
+        }
+        // V21: 底栏控制区（竖横屏都有）
+        ivControlCover = findViewById(R.id.ivControlCover)
+        // V22: crossfade prev layer
+        ivControlCoverPrev = findViewById(R.id.ivControlCoverPrev)
+        ivAlbumBgPrev = findViewById(R.id.ivAlbumBgPrev)
+        tvControlTitle = findViewById(R.id.tvControlTitle)
+        tvControlArtist = findViewById(R.id.tvControlArtist)
+        tvControlTime = findViewById(R.id.tvControlTime)
         // V1: 银河粒子壁纸（竖横屏都有）
         galaxyView = findViewById(R.id.galaxyView)
-        // V14: 音频频谱（V19 竖屏移除，横屏保留）
-        spectrumView = findViewById(R.id.spectrumView)
+        // ponytail: 竖屏唱片半径系数加大（0.30f vs 默认 0.21f），提升视觉占比
+        if (resources.configuration.orientation == Configuration.ORIENTATION_PORTRAIT) {
+            galaxyView?.setDiscScale(0.30f)
+        }
         // V19: 粒子进度条（竖屏布局）
         particleProgressView = findViewById(R.id.particleProgressView)
+        // V21: 叠加透明 SeekBar（可拖动）
+        seekBarProgress = findViewById(R.id.seekBarProgress)
         // V14: 旋转转场目标
         rootLayout = findViewById(R.id.rootLayout)
-        // V13: bgBlurImage 移除（GalaxySurfaceView 自带封面层），字段保持 null，?. 安全跳过
+        // 封面模糊背景（ivAlbumBg 在 galaxyView 之下，scale(1.4) 覆盖边缘）
+        bgBlurImage = findViewById(R.id.ivAlbumBg)
         updateBackgroundOverlayVisibility()
 
         // Lyrics preview container（landscape 仍存在；rvLyricsPreview/tvNoLyricsPreview V13 移除，字段 null 安全跳过）
@@ -577,6 +587,8 @@ class PlayerActivity : AppCompatActivity() {
         val root = rootLayout ?: return
         val overlay = coverQueueOverlay ?: com.melodyflow.app.ui.view.CoverQueueOverlay(this).also {
             coverQueueOverlay = it
+            // V22: overlay 自身 dismiss 时（点击空白区域）也要恢复 UI 状态
+            it.onDismiss = { hideCoverQueue() }
         }
         val contentView = findViewById<ViewGroup>(android.R.id.content)
         overlay.attach(contentView)
@@ -596,7 +608,9 @@ class PlayerActivity : AppCompatActivity() {
 
     private fun hideCoverQueue() {
         queueObserverJob?.cancel()
-        coverQueueOverlay?.hide()
+        if (coverQueueOverlay?.isQueueShowing() == true) {
+            coverQueueOverlay?.hide()
+        }
         // V15: 内容元素展开恢复 — 反向 rotationY/scale/translationX/alpha
         foldContent(false)
         // V19: 修复切歌后退出队列歌词不显示 — loadLyrics 设 visibility=GONE，
@@ -611,20 +625,24 @@ class PlayerActivity : AppCompatActivity() {
     }
 
     /** V15: 内容元素折叠/展开 — rotationY 向左折叠 + 缩放 + 左移 + 淡出（galaxy 粒子与底部按钮不受影响） */
+    private var isContentFolded = false // V22: 防止重复 fold/unfold
+
     private fun foldContent(fold: Boolean) {
+        if (isContentFolded == fold) return // V22: 幂等保护
+        isContentFolded = fold
         val duration = if (fold) 450L else 300L
         val rot = if (fold) -25f else 0f
         val alpha = if (fold) 0f else 1f
         val scale = if (fold) 0.8f else 1f
         val tx = if (fold) -40f * resources.displayMetrics.density else 0f
         // tvTitle/tvArtist 是 lateinit，调用此方法时已确保初始化（onCreate → initViews 先于任何用户交互）
-        // V19: spectrumView（横屏）或 particleProgressView（竖屏）任一非空即纳入折叠
         val views: List<View> = listOfNotNull(
             lyricStageView,
-            spectrumView,
             particleProgressView,
-            tvCurrentTime,
-            tvTotalTime
+            tvControlTime,
+            ivControlCover,
+            tvControlTitle,
+            tvControlArtist
         ) + listOf(tvTitle, tvArtist)
         views.forEach { v ->
             v.animate().cancel()
@@ -655,6 +673,9 @@ class PlayerActivity : AppCompatActivity() {
     private fun updateCoverView(song: Song) {
         tvTitle.text = song.name
         tvArtist.text = song.artist
+        // V21: 同步底栏封面/歌名/歌手
+        tvControlTitle?.text = song.name
+        tvControlArtist?.text = song.artist
 
         val coverUrl = song.getCoverUrl()
 
@@ -677,12 +698,62 @@ class PlayerActivity : AppCompatActivity() {
                 bgBlurImage?.let { bgImage ->
                     Glide.with(this)
                         .load(coverUrl)
-                        .placeholder(R.drawable.ic_music_note)
-                        .error(R.drawable.ic_music_note)
                         .centerCrop()
-                        .transform(jp.wasabeef.glide.transformations.BlurTransformation(25, 3))
-                        .into(bgImage)
+                        .into(object : com.bumptech.glide.request.target.CustomTarget<android.graphics.drawable.Drawable>() {
+                            override fun onResourceReady(
+                                resource: android.graphics.drawable.Drawable,
+                                transition: com.bumptech.glide.request.transition.Transition<in android.graphics.drawable.Drawable>?
+                            ) {
+                                (resource as? android.graphics.drawable.BitmapDrawable)?.bitmap?.let { bmp ->
+                                    lifecycleScope.launch {
+                                        val blurred = withContext(Dispatchers.IO) {
+                                            com.melodyflow.app.util.BlurUtil.blurCover(bmp, sampleSize = 8, brightness = 0.22f, saturation = 1.6f)
+                                        }
+                                        bgImage.setImageBitmap(blurred)
+                                        // V22: 背景 blur crossfade
+                                        ivAlbumBgPrev?.let { prev ->
+                                            bgBlurImage?.drawable?.let { oldDrawable ->
+                                                prev.setImageDrawable(oldDrawable)
+                                                prev.visibility = View.VISIBLE
+                                                prev.alpha = 0.55f
+                                            }
+                                            bgImage.alpha = 0f
+                                            bgImage.animate().alpha(0.55f).setDuration(600).setInterpolator(DecelerateInterpolator(2f)).start()
+                                            prev.animate().alpha(0f).setDuration(600).setInterpolator(DecelerateInterpolator(2f)).withEndAction {
+                                                prev.visibility = View.GONE
+                                            }.start()
+                                        }
+                                    }
+                                }
+                            }
+                            override fun onLoadCleared(placeholder: android.graphics.drawable.Drawable?) {
+                                bgImage.setImageDrawable(null)
+                            }
+                        })
                 }
+            }
+
+            // V21: 底栏封面同步（V22: crossfade 淡入淡出）
+            ivControlCoverPrev?.let { prev ->
+                ivControlCover?.drawable?.let { oldDrawable ->
+                    prev.setImageDrawable(oldDrawable)
+                    prev.visibility = View.VISIBLE
+                    prev.alpha = 1f
+                }
+            }
+            ivControlCover?.let { iv ->
+                iv.alpha = 0f
+                Glide.with(this)
+                    .load(coverUrl)
+                    .placeholder(R.drawable.ic_music_note)
+                    .error(R.drawable.ic_music_note)
+                    .centerCrop()
+                    .into(iv)
+                // V22: crossfade 新封面淡入
+                iv.animate().alpha(1f).setDuration(400).setInterpolator(DecelerateInterpolator(2f)).start()
+                ivControlCoverPrev?.animate()?.alpha(0f)?.setDuration(400)?.setInterpolator(DecelerateInterpolator(2f))?.withEndAction {
+                    ivControlCoverPrev?.visibility = View.GONE
+                }?.start()
             }
 
             // V15: 封面恢复 — 圆形清晰封面 + 进度环（歌词居中叠加在封面之上）
@@ -702,7 +773,6 @@ class PlayerActivity : AppCompatActivity() {
                                     galaxyView?.setTint(primary, secondary)
                                     lyricStageView?.setGradient(primary, secondary)
                                     applyTitleGradient(primary, secondary)
-                                    spectrumView?.setGradient(primary, secondary)
                                     particleProgressView?.setGradient(primary, secondary)
                                 }
                             }
@@ -816,6 +886,30 @@ class PlayerActivity : AppCompatActivity() {
             collapseLyricsFocus()
         }
 
+        // V21: 透明 SeekBar 拖动进度
+        seekBarProgress?.setOnSeekBarChangeListener(object : android.widget.SeekBar.OnSeekBarChangeListener {
+            override fun onProgressChanged(seekBar: android.widget.SeekBar?, progress: Int, fromUser: Boolean) {
+                if (fromUser) {
+                    val max = seekBar?.max?.coerceAtLeast(1) ?: 1
+                    val ratio = progress.toFloat() / max
+                    particleProgressView?.setProgress(ratio)
+                    val duration = musicService?.getDuration() ?: 0
+                    if (duration > 0) {
+                        val pos = (ratio * duration).toInt()
+                        tvControlTime?.text = "${formatTime(pos.toLong())} / ${formatTime(duration.toLong())}"
+                    }
+                }
+            }
+            override fun onStartTrackingTouch(seekBar: android.widget.SeekBar?) {
+                isSeeking = true
+            }
+            override fun onStopTrackingTouch(seekBar: android.widget.SeekBar?) {
+                isSeeking = false
+                val progress = seekBar?.progress ?: 0
+                musicService?.seekTo(progress)
+            }
+        })
+
         // 歌词界面通过左右滑动手势进入/退出
         // 保留关闭按钮作为辅助退出方式
     }
@@ -863,11 +957,79 @@ class PlayerActivity : AppCompatActivity() {
         })
     }
 
+    // V22: 下滑关闭手势状态
+    private var isSwipeDownDismissTracking = false
+    private var swipeDownStartY = 0f
+    private var swipeDownStartTranslationY = 0f
+
     override fun dispatchTouchEvent(ev: MotionEvent?): Boolean {
         if (ev != null) {
             gestureDetector.onTouchEvent(ev)
+            // V22: 下滑关闭手势处理（仅竖屏 + 非歌词模式）
+            handleSwipeDownDismiss(ev)
         }
         return super.dispatchTouchEvent(ev)
+    }
+
+    /** V22: 从顶部区域下拉关闭 PlayerActivity（Spotify/Apple Music 风格） */
+    private fun handleSwipeDownDismiss(ev: MotionEvent) {
+        // 约束：竖屏 + 非歌词焦点模式
+        if (resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE) return
+        if (isLyricsFocusMode) return
+
+        val topThreshold = 200 * resources.displayMetrics.density // 200dp
+        val dismissThreshold = 180 * resources.displayMetrics.density // 180dp
+        val screenHeight = resources.displayMetrics.heightPixels.toFloat()
+
+        when (ev.actionMasked) {
+            MotionEvent.ACTION_DOWN -> {
+                if (ev.y < topThreshold) {
+                    isSwipeDownDismissTracking = true
+                    swipeDownStartY = ev.rawY
+                    swipeDownStartTranslationY = rootLayout?.translationY ?: 0f
+                }
+            }
+            MotionEvent.ACTION_MOVE -> {
+                if (isSwipeDownDismissTracking) {
+                    val deltaY = ev.rawY - swipeDownStartY
+                    if (deltaY > 0) {
+                        // Rubber-band: 移动量随距离递减
+                        val rubberBand = deltaY * 0.5f
+                        rootLayout?.translationY = swipeDownStartTranslationY + rubberBand
+                        // 同步降低 alpha
+                        val alphaRatio = 1f - (rubberBand / screenHeight) * 0.5f
+                        rootLayout?.alpha = alphaRatio.coerceIn(0.3f, 1f)
+                    }
+                }
+            }
+            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                if (isSwipeDownDismissTracking) {
+                    isSwipeDownDismissTracking = false
+                    val currentTranslationY = rootLayout?.translationY ?: 0f
+                    if (currentTranslationY > dismissThreshold) {
+                        // 超过阈值 → 滑出关闭
+                        rootLayout?.animate()
+                            ?.translationY(screenHeight)
+                            ?.alpha(0f)
+                            ?.setDuration(300)
+                            ?.setInterpolator(AccelerateInterpolator())
+                            ?.withEndAction {
+                                finishAfterTransition()
+                                overridePendingTransition(0, R.anim.slide_down_fade_out)
+                            }
+                            ?.start()
+                    } else {
+                        // 弹回原位
+                        rootLayout?.animate()
+                            ?.translationY(swipeDownStartTranslationY)
+                            ?.alpha(1f)
+                            ?.setDuration(280)
+                            ?.setInterpolator(OvershootInterpolator(0.6f))
+                            ?.start()
+                    }
+                }
+            }
+        }
     }
 
     private fun expandLyricsFocus() {
@@ -1076,6 +1238,19 @@ class PlayerActivity : AppCompatActivity() {
     }
 
     private fun updatePlayButtonState(isPlaying: Boolean) {
+        // V22: AVD morph animation（play ↔ pause path 平滑变形）
+        try {
+            val avd = androidx.vectordrawable.graphics.drawable.AnimatedVectorDrawableCompat.create(
+                this,
+                if (isPlaying) R.drawable.avd_play_to_pause else R.drawable.avd_pause_to_play
+            )
+            if (avd != null) {
+                btnPlayPause.setImageDrawable(avd)
+                avd.start()
+                return
+            }
+        } catch (_: Exception) { /* fallback below */ }
+        // Fallback: 直接替换
         btnPlayPause.setImageResource(
             if (isPlaying) R.drawable.ic_pause else R.drawable.ic_play
         )
@@ -1119,7 +1294,7 @@ class PlayerActivity : AppCompatActivity() {
                 }
 
                 // Load from network with retry
-                val lrcText = loadLyricsWithRetry(song.id, song.mid)
+                val lrcText = loadLyricsWithRetry(song.id, song.mid, song.source)
                 if (!lrcText.isNullOrBlank()) {
                     val parsed = LyricParser.parse(lrcText)
                     if (parsed.isNotEmpty()) {
@@ -1142,12 +1317,15 @@ class PlayerActivity : AppCompatActivity() {
         }
     }
 
-    private suspend fun loadLyricsWithRetry(songId: String, mid: String? = null, maxRetries: Int = 3): String? {
+    private suspend fun loadLyricsWithRetry(songId: String, mid: String? = null, songSource: String? = null, maxRetries: Int = 3): String? {
         val repo = (application as MelodyFlowApp).repository
+        val source = songSource?.let { src ->
+            com.melodyflow.app.model.MusicSource.entries.find { it.server == src || it.name.lowercase() == src }
+        }
         var lastException: Exception? = null
         for (attempt in 1..maxRetries) {
             try {
-                val result = withContext(Dispatchers.IO) { repo.getLyrics(songId, mid = mid) }
+                val result = withContext(Dispatchers.IO) { repo.getLyrics(songId, source = source, mid = mid) }
                 if (!result.isNullOrBlank()) return result
                 Logger.d("PlayerActivity", "loadLyrics attempt $attempt: empty result for $songId")
             } catch (e: Exception) {
@@ -1187,9 +1365,10 @@ class PlayerActivity : AppCompatActivity() {
     }
 
     private fun initPlayer() {
+        android.util.Log.i("PlayerActivity", "initPlayer: pendingPlaylist=${pendingPlaylist?.size} songs, clickIndexExtra=$clickIndexExtra, radioSourceExtra=$radioSourceExtra, currentSong=${currentSong?.let { "${it.name} source=${it.source}" }}")
         musicService?.let { service ->
             if (pendingPlaylist != null && clickIndexExtra >= 0) {
-                service.setPlaylist(pendingPlaylist!!, clickIndexExtra)
+                service.setPlaylist(pendingPlaylist!!, clickIndexExtra, radioSourceExtra)
                 // ponytail: 用户点击歌曲就应该播放，不能依赖 autoPlay 标志
                 service.playCurrent()
             } else if (currentSong != null) {
@@ -1216,6 +1395,46 @@ class PlayerActivity : AppCompatActivity() {
 
             // isFavorite is now observed through ViewModel state
         }
+
+        // V20: 初始化节拍分析器
+        initBeatAnalyzer()
+    }
+
+    // V20: 初始化节拍分析器，将 beat level 分发给 GalaxySurfaceView 和 LyricStageView
+    private fun initBeatAnalyzer() {
+        beatAnalyzer = com.melodyflow.app.util.BeatAnalyzer().apply {
+            setListener(object : com.melodyflow.app.util.BeatAnalyzer.BeatListener {
+                override fun onBeatLevel(level: Float) {
+                    galaxyView?.setBeatLevel(level)
+                    lyricStageView?.setBeatLevel(level)
+                    particleProgressView?.setBeatLevel(level)
+                }
+            })
+        }
+        val audioSessionId = musicService?.getAudioSessionId() ?: 0
+        if (audioSessionId != 0) {
+            beatAnalyzer?.start(audioSessionId)
+        }
+    }
+
+    // V20: 应用视觉预设
+    private fun applyPreset(preset: com.melodyflow.app.ui.view.VisualPreset) {
+        currentPreset = preset
+        galaxyView?.applyPreset(preset)
+        lyricStageView?.applyPreset(preset)
+    }
+
+    // V20: 显示预设控制台
+    private fun showPresetConfig() {
+        val sheet = com.melodyflow.app.ui.view.PresetConfigBottomSheet().apply {
+            setCurrentPreset(currentPreset.id)
+            setListener(object : com.melodyflow.app.ui.view.PresetConfigBottomSheet.OnPresetSelectedListener {
+                override fun onPresetSelected(preset: com.melodyflow.app.ui.view.VisualPreset) {
+                    applyPreset(preset)
+                }
+            })
+        }
+        sheet.show(supportFragmentManager, "PresetConfig")
     }
 
     private fun showMoreDialog() {
@@ -1388,6 +1607,38 @@ class PlayerActivity : AppCompatActivity() {
             overlay.attach(contentView)
             overlay.show(audioSessionId)
             dialog.dismiss()
+        }
+
+        // V20: 视觉预设入口
+        val btnPreset = view.findViewById<com.google.android.material.button.MaterialButton>(R.id.btnPreset)
+        btnPreset?.setOnClickListener {
+            dialog.dismiss()
+            showPresetConfig()
+        }
+
+        // V22: 分享功能
+        val btnShare = view.findViewById<com.google.android.material.button.MaterialButton>(R.id.btnShare)
+        btnShare?.setOnClickListener {
+            dialog.dismiss()
+            val song = currentSong ?: retainedSong
+            if (song != null) {
+                val shareText = "🎵 ${song.name} - ${song.artist} #MelodyFlow"
+                val shareIntent = Intent(Intent.ACTION_SEND).apply {
+                    type = "text/plain"
+                    putExtra(Intent.EXTRA_TEXT, shareText)
+                    // ponytail: 某些设备从 dialog context 启动需要此 flag
+                    if (Build.VERSION.SDK_INT <= Build.VERSION_CODES.M) {
+                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    }
+                }
+                try {
+                    startActivity(Intent.createChooser(shareIntent, "分享到"))
+                } catch (e: Exception) {
+                    Toast.makeText(this@PlayerActivity, "无法打开分享", Toast.LENGTH_SHORT).show()
+                }
+            } else {
+                Toast.makeText(this@PlayerActivity, "当前没有播放歌曲", Toast.LENGTH_SHORT).show()
+            }
         }
 
         dialog.show()

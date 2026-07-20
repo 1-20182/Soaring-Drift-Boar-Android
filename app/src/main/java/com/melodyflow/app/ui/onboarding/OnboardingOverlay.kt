@@ -42,42 +42,93 @@ class OnboardingOverlay @JvmOverloads constructor(
     // ponytail: fractional coords for highlights — good enough for tutorial;
     // ceiling: won't perfectly match every screen/layout variation; upgrade path: resolve actual view rects at runtime
     private val steps = listOf(
-        // Step 1: Welcome — no highlight, full scrim
+        // Step 1: Welcome
         OnboardingStep(
             title = "欢迎来到 MelodyFlow",
             description = "你的个人音乐助手，聚合网易云和QQ音乐双平台资源。\n接下来带你快速了解核心功能。"
         ),
         // Step 2: Home — personal radio area
         OnboardingStep(
-            title = "私人电台",
-            description = "登录后解锁网易云和QQ音乐电台，自动推荐你喜欢的歌",
+            title = "个性电台",
+            description = "登录后解锁网易云和QQ音乐私人电台，自动推荐你喜欢的歌，越听越懂你",
             highlight = RectF(0.06f, 0.12f, 0.94f, 0.32f),
             arrowFrom = floatArrayOf(0.5f, 0.37f),
             arrowTo = floatArrayOf(0.3f, 0.52f),
             targetPage = 0
         ),
-        // Step 3: Search — search bar at top
+        // Step 3: Home — charts area
+        OnboardingStep(
+            title = "排行榜",
+            description = "首页下方是各平台热门排行榜，点击即可浏览和播放榜单歌曲",
+            highlight = RectF(0.06f, 0.60f, 0.94f, 0.78f),
+            arrowFrom = floatArrayOf(0.5f, 0.83f),
+            arrowTo = floatArrayOf(0.3f, 0.92f),
+            targetPage = 0
+        ),
+        // Step 4: Home — bottom nav
+        OnboardingStep(
+            title = "底部导航",
+            description = "通过底部导航栏切换首页、搜索和我的页面",
+            highlight = RectF(0.06f, 0.90f, 0.94f, 1.0f),
+            arrowFrom = floatArrayOf(0.5f, 0.88f),
+            arrowTo = floatArrayOf(0.3f, 0.82f),
+            targetPage = 0
+        ),
+        // Step 5: Search — search bar
         OnboardingStep(
             title = "全网搜索",
-            description = "搜索页支持网易云和QQ音乐同步搜索，双平台结果一网打尽",
+            description = "在搜索栏输入歌名或歌手，同时搜索网易云和QQ音乐，双平台结果一网打尽",
             highlight = RectF(0.06f, 0.06f, 0.94f, 0.14f),
             arrowFrom = floatArrayOf(0.5f, 0.19f),
             arrowTo = floatArrayOf(0.3f, 0.34f),
             targetPage = 1
         ),
-        // Step 4: My page — login entry
+        // Step 6: Search — source tabs
+        OnboardingStep(
+            title = "搜索源切换",
+            description = "搜索结果顶部可切换网易云和QQ音乐标签页，分别查看各平台结果",
+            highlight = RectF(0.06f, 0.14f, 0.94f, 0.22f),
+            arrowFrom = floatArrayOf(0.5f, 0.27f),
+            arrowTo = floatArrayOf(0.3f, 0.42f),
+            targetPage = 1
+        ),
+        // Step 7: My page — login
         OnboardingStep(
             title = "登录账号",
-            description = "登录网易云或QQ音乐，解锁收藏和电台",
+            description = "登录网易云或QQ音乐，同步你的收藏歌单和私人电台",
             highlight = RectF(0.06f, 0.06f, 0.94f, 0.22f),
             arrowFrom = floatArrayOf(0.5f, 0.27f),
             arrowTo = floatArrayOf(0.3f, 0.42f),
             targetPage = 2
         ),
-        // Step 5: Player tip — back to home
+        // Step 8: My page — favorites & history
         OnboardingStep(
-            title = "播放小贴士",
-            description = "播放时左右滑动切换封面和歌词页\n点击右上角更多按钮可设置定时关闭\n祝你在 MelodyFlow 享受音乐！",
+            title = "收藏与历史",
+            description = "登录后可查看收藏歌单和播放历史，随时回顾你喜欢的音乐",
+            highlight = RectF(0.06f, 0.22f, 0.94f, 0.42f),
+            arrowFrom = floatArrayOf(0.5f, 0.47f),
+            arrowTo = floatArrayOf(0.3f, 0.60f),
+            targetPage = 2
+        ),
+        // Step 9: Player — cover & lyrics
+        OnboardingStep(
+            title = "播放界面",
+            description = "播放时左右滑动可切换封面和歌词页\n点击右上角更多按钮可设置定时关闭\n长按歌曲可添加到收藏",
+            targetPage = 0
+        ),
+        // Step 10: Mini player
+        OnboardingStep(
+            title = "迷你播放器",
+            description = "首页底部显示迷你播放器，可控制播放、切歌和查看播放列表\n点击迷你播放器可进入完整播放界面",
+            highlight = RectF(0.06f, 0.90f, 0.94f, 1.0f),
+            arrowFrom = floatArrayOf(0.5f, 0.88f),
+            arrowTo = floatArrayOf(0.3f, 0.82f),
+            targetPage = 0
+        ),
+        // Step 11: Finish
+        OnboardingStep(
+            title = "开始你的音乐之旅",
+            description = "你已掌握 MelodyFlow 的核心操作！\n如有疑问，可在设置中重新查看此引导。\n祝你在 MelodyFlow 享受音乐！",
             targetPage = 0
         )
     )

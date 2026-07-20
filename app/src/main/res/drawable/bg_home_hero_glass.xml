@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Mineradio 式 Hero 玻璃 — 145°渐变 + 青色微边 + 28dp 大圆角 -->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item>
+        <shape android:shape="rectangle">
+            <gradient
+                android:angle="145"
+                android:startColor="@color/glass_hero_start"
+                android:centerColor="@color/glass_hero_center"
+                android:endColor="@color/glass_hero_end"
+                android:type="linear" />
+            <corners android:radius="28dp" />
+        </shape>
+    </item>
+    <item>
+        <shape android:shape="rectangle">
+            <solid android:color="@android:color/transparent" />
+            <stroke
+                android:width="0.5dp"
+                android:color="@color/glass_hero_stroke" />
+            <corners android:radius="28dp" />
+        </shape>
+    </item>
+</layer-list>

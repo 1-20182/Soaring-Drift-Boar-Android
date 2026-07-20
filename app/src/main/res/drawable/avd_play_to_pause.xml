@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- V22: Play → Pause path morph -->
+<animated-vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:drawable="@drawable/ic_play">
+
+    <target
+        android:name="playPath"
+        android:animation="@animator/morph_play_to_pause" />
+
+</animated-vector>

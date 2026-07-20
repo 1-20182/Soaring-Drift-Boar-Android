@@ -1,8 +1,11 @@
 package com.melodyflow.app.adapter
 
+import android.animation.ObjectAnimator
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
+import android.view.animation.DecelerateInterpolator
+import android.view.animation.OvershootInterpolator
 import android.widget.ImageView
 import android.widget.TextView
 import androidx.recyclerview.widget.DiffUtil
@@ -50,7 +53,26 @@ class AlbumAdapter(
             } else {
                 ivCover.setImageResource(R.drawable.ic_music_note)
             }
-            itemView.setOnClickListener { onItemClick(album, bindingAdapterPosition) }
+            itemView.setOnClickListener {
+                animatePress(itemView)
+                onItemClick(album, bindingAdapterPosition)
+            }
+        }
+    }
+
+    // ponytail: press scale bounce — same as SongAdapter
+    private fun animatePress(view: View) {
+        ObjectAnimator.ofFloat(view, "scaleX", 1f, 0.95f).apply {
+            duration = 80; interpolator = DecelerateInterpolator(); start()
+        }
+        ObjectAnimator.ofFloat(view, "scaleY", 1f, 0.95f).apply {
+            duration = 80; interpolator = DecelerateInterpolator(); start()
+        }
+        ObjectAnimator.ofFloat(view, "scaleX", 0.95f, 1f).apply {
+            duration = 150; startDelay = 80; interpolator = OvershootInterpolator(1.3f); start()
+        }
+        ObjectAnimator.ofFloat(view, "scaleY", 0.95f, 1f).apply {
+            duration = 150; startDelay = 80; interpolator = OvershootInterpolator(1.3f); start()
         }
     }
 }

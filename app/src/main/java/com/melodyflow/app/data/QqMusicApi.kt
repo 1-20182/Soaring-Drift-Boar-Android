@@ -139,8 +139,10 @@ object QqMusicApi {
 
     // ===== 个性电台 =====
     // ponytail: id=99 是个性电台（推荐），其他 id 是分类电台
+    // V22: 必须带 Cookie 才能拿到个性化推荐，否则返回默认歌单（新歌榜）
     suspend fun getRadio(client: OkHttpClient, radioId: Int = 99, num: Int = 15): String {
-        val uin = QqAuthManager.getUin().ifBlank { QqAuthManager.getCookie().let { extractUinFromCookie(it) } }
+        val cookie = QqAuthManager.getCookie()
+        val uin = QqAuthManager.getUin().ifBlank { extractUinFromCookie(cookie) }
         val authst = getAuthst()
         val data = JsonObject().apply {
             add("songlist", JsonObject().apply {
@@ -161,7 +163,28 @@ object QqMusicApi {
             })
             add("comm", buildComm(uin, authst))
         }
-        return musicuGet(client, data)
+        return if (cookie.isNotBlank()) musicuGetWithAuth(client, data, cookie, "https://y.qq.com/n/ryqq/") else musicuGet(client, data)
+    }
+
+    // ===== QQ 音乐每日推荐（需 Cookie）=====
+    // ponytail: 类似网易云每日推荐，30 首个性化歌曲。比 radioId=99 更精准。
+    // 天花板：每日只更新一次，无法像电台那样无限追加；升级路径：结合 getRadio 做混合源。
+    suspend fun getDailyRecommend(client: OkHttpClient): String {
+        val cookie = QqAuthManager.getCookie()
+        val uin = QqAuthManager.getUin().ifBlank { extractUinFromCookie(cookie) }
+        val authst = getAuthst()
+        val data = JsonObject().apply {
+            add("comm", buildComm(uin, authst))
+            add("req_1", JsonObject().apply {
+                addProperty("module", "music.recommend.RecommendFeed")
+                addProperty("method", "get_recommend_feed")
+                add("param", JsonObject().apply {
+                    addProperty("cmd", 6)
+                    addProperty("qc_flag", 2)
+                })
+            })
+        }
+        return if (cookie.isNotBlank()) musicuGetWithAuth(client, data, cookie, "https://y.qq.com/n/ryqq/") else musicuGet(client, data)
     }
 
     // ===== 通用请求 =====
@@ -429,5 +452,81 @@ object QqMusicApi {
             val decoded = String(Base64.decode(lyricBase64, Base64.DEFAULT), Charsets.UTF_8)
             decoded
         } catch (_: Exception) { "" }
+    }
+
+    // V22: 解析 QQ 每日推荐响应
+    fun parseDailyRecommend(raw: String): List<com.melodyflow.app.model.Song> {
+        return try {
+            val json = gson.fromJson(raw.trimStart('\uFEFF', '\uFFFD', ' '), JsonObject::class.java)
+            val req1Data = json?.getAsJsonObject("req_1")?.getAsJsonObject("data")
+            val shelf = req1Data?.getAsJsonArray("v_shelf")
+            if (shelf != null && shelf.size() > 0) {
+                // 递归兜底
+                val found = findTracksRecursive(shelf)
+                if (found.isNotEmpty()) return found
+            }
+            emptyList()
+        } catch (_: Exception) { emptyList() }
+    }
+
+    // V22: 解析 v_card 歌曲卡片 → Song
+    private fun parseCardToSong(card: com.google.gson.JsonObject): com.melodyflow.app.model.Song? {
+        return try {
+            // v_card 中歌曲数据可能在多个位置：直接字段 或 inner_track
+            val track = card.getAsJsonObject("inner_track") ?: card
+            val mid = track.get("mid")?.asString ?: return null
+            val name = track.get("name")?.asString ?: track.get("title")?.asString ?: return null
+            val singer = track.getAsJsonArray("singer")?.joinToString("/") { it.asJsonObject.get("name")?.asString ?: "" }
+                ?: track.get("singer_name")?.asString ?: card.get("desc")?.asString ?: ""
+            val album = track.getAsJsonObject("album")?.get("name")?.asString ?: ""
+            val albumMid = track.getAsJsonObject("album")?.get("mid")?.asString ?: ""
+            val pic = if (albumMid.isNotBlank()) "https://y.qq.com/music/photo_new/T002R300x300M000${albumMid}.jpg"
+                else card.get("cover")?.asString ?: ""
+            val duration = track.get("interval")?.asLong?.times(1000) ?: 0L
+            val id = track.get("id")?.asString ?: mid
+            com.melodyflow.app.model.Song(
+                id = id, name = name, artist = singer, album = album,
+                pic = pic, duration = duration, source = "tencent",
+                url = "", lrc = "", mid = mid
+            )
+        } catch (_: Exception) { null }
+    }
+
+    // ponytail: 递归搜索 JSON 结构中包含 "mid" 字段的歌曲对象。天花板：O(n) 全扫描，但响应体积有限（~20KB）。
+    private fun findTracksRecursive(element: com.google.gson.JsonElement): List<com.melodyflow.app.model.Song> {
+        val result = mutableListOf<com.melodyflow.app.model.Song>()
+        when {
+            element.isJsonObject -> {
+                val obj = element.asJsonObject
+                // 检查是否是歌曲对象（含 mid + name/title）
+                val mid = obj.get("mid")?.asString
+                val name = obj.get("name")?.asString ?: obj.get("title")?.asString ?: obj.get("songname")?.asString
+                if (mid != null && name != null) {
+                    val singer = obj.getAsJsonArray("singer")?.joinToString("/") { it.asJsonObject.get("name")?.asString ?: "" }
+                        ?: obj.get("singer_name")?.asString ?: ""
+                    val album = obj.getAsJsonObject("album")?.get("name")?.asString ?: obj.get("album_name")?.asString ?: ""
+                    val albumMid = obj.getAsJsonObject("album")?.get("mid")?.asString ?: obj.get("albummid")?.asString ?: ""
+                    val pic = if (albumMid.isNotBlank()) "https://y.qq.com/music/photo_new/T002R300x300M000${albumMid}.jpg" else ""
+                    val duration = obj.get("interval")?.asLong?.times(1000) ?: 0L
+                    val id = obj.get("id")?.asString ?: obj.get("songid")?.asString ?: mid
+                    result.add(com.melodyflow.app.model.Song(
+                        id = id, name = name, artist = singer, album = album,
+                        pic = pic, duration = duration, source = "tencent",
+                        url = "", lrc = "", mid = mid
+                    ))
+                    return result // 歌曲 object 不再递归子字段
+                }
+                // 不是歌曲，递归子对象
+                for ((_, v) in obj.entrySet()) {
+                    result.addAll(findTracksRecursive(v))
+                }
+            }
+            element.isJsonArray -> {
+                for (item in element.asJsonArray) {
+                    result.addAll(findTracksRecursive(item))
+                }
+            }
+        }
+        return result
     }
 }

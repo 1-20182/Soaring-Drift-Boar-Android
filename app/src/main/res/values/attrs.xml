@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <declare-styleable name="HomeDiscView">
+        <attr name="discSize" format="dimension" />
+        <attr name="barCount" format="integer" />
+    </declare-styleable>
+</resources>
