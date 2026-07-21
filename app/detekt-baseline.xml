@@ -1,0 +1,273 @@
+<?xml version="1.0" ?>
+<SmellBaseline>
+  <ManuallySuppressedIssues></ManuallySuppressedIssues>
+  <CurrentIssues>
+    <ID>CyclomaticComplexMethod:CacheManager.kt$CacheManager$suspend fun restoreFromBackup(backupFilePath: String): Int</ID>
+    <ID>CyclomaticComplexMethod:GalaxySurfaceView.kt$GalaxySurfaceView$private fun drawFrame(canvas: Canvas)</ID>
+    <ID>CyclomaticComplexMethod:QqMusicApi.kt$QqMusicApi$private fun findTracksRecursive(element: com.google.gson.JsonElement): List&lt;com.melodyflow.app.model.Song&gt;</ID>
+    <ID>EmptyCatchBlock:HomeFragment.kt$HomeFragment${ }</ID>
+    <ID>ForbiddenComment:MusicCalendarSettingsActivity.kt$MusicCalendarSettingsActivity$// TODO: Update adapter</ID>
+    <ID>ForbiddenComment:MusicDiaryActivity.kt$MusicDiaryActivity$// TODO: Update RecyclerView adapter</ID>
+    <ID>FunctionOnlyReturningConstant:InfoPagerAdapter.kt$InfoPagerAdapter$private fun getChangelog(): String</ID>
+    <ID>FunctionOnlyReturningConstant:InfoPagerAdapter.kt$InfoPagerAdapter$private fun getPrivacyPolicy(): String</ID>
+    <ID>FunctionOnlyReturningConstant:InfoPagerAdapter.kt$InfoPagerAdapter$private fun getUserAgreement(): String</ID>
+    <ID>ImplicitDefaultLocale:MainActivity.kt$MainActivity$String.format("%d:%02d", minutes, seconds)</ID>
+    <ID>LargeClass:CacheManager.kt$CacheManager</ID>
+    <ID>LargeClass:MainActivity.kt$MainActivity : AppCompatActivity</ID>
+    <ID>LargeClass:MusicRepository.kt$MusicRepository</ID>
+    <ID>LargeClass:MusicService.kt$MusicService : MediaBrowserServiceCompat</ID>
+    <ID>LargeClass:PlayerActivity.kt$PlayerActivity : AppCompatActivity</ID>
+    <ID>LongMethod:BackupManager.kt$BackupManager$private suspend fun collectBackupData(): BackupData</ID>
+    <ID>LongMethod:BackupManager.kt$BackupManager$suspend fun importBackup(file: File, options: ImportOptions): Boolean</ID>
+    <ID>LongMethod:EqualizerOverlay.kt$EqualizerOverlay$private fun setupEqualizerBands()</ID>
+    <ID>LongMethod:GalaxySurfaceView.kt$GalaxySurfaceView$private fun drawFrame(canvas: Canvas)</ID>
+    <ID>LongMethod:InfoPagerAdapter.kt$InfoPagerAdapter$private fun getChangelog(): String</ID>
+    <ID>LongMethod:SettingsActivity.kt$SettingsActivity$override fun onCreate(savedInstanceState: Bundle?)</ID>
+    <ID>LongMethod:SongAdapter.kt$SongAdapter.SongViewHolder$fun bind(song: Song, position: Int)</ID>
+    <ID>LongParameterList:ParticleProgressView.kt$ParticleProgressView$( canvas: Canvas, left: Float, top: Float, right: Float, bottom: Float, radius: Float, paint: Paint )</ID>
+    <ID>LoopWithTooManyJumpStatements:CacheManager.kt$CacheManager$for</ID>
+    <ID>LoopWithTooManyJumpStatements:CacheProgressActivity.kt$CacheProgressViewModel$for</ID>
+    <ID>LoopWithTooManyJumpStatements:GalaxySurfaceView.kt$GalaxySurfaceView$while</ID>
+    <ID>LoopWithTooManyJumpStatements:QqMusicApi.kt$QqMusicApi$for</ID>
+    <ID>LoopWithTooManyJumpStatements:SilentCacheManager.kt$SilentCacheManager$for</ID>
+    <ID>MaxLineLength:BeatAnalyzer.kt$BeatAnalyzer.&lt;no name provided&gt;$override fun onWaveFormDataCapture(visualizer: Visualizer, waveform: ByteArray, samplingRate: Int)</ID>
+    <ID>MaxLineLength:CacheManager.kt$CacheManager$android.util.Log.i("CacheManager", "Completed info for ${cache.songId}: $newSongName by $newArtist")</ID>
+    <ID>MaxLineLength:CacheManager.kt$CacheManager$android.util.Log.i("CacheManager", "Downloaded ${outputFile.length()} bytes to ${outputFile.absolutePath}")</ID>
+    <ID>MaxLineLength:CacheManager.kt$CacheManager$android.util.Log.i("CacheManager", "Evicted cache for ${cache.songId} (${cache.fileSize} bytes) to enforce limit")</ID>
+    <ID>MaxLineLength:CacheManager.kt$CacheManager$android.util.Log.i("CacheManager", "Got song detail: ${songDetail.name} by ${songDetail.artist}, pic: ${songDetail.pic}")</ID>
+    <ID>MaxLineLength:CachedSongsActivity.kt$CachedSongsActivity$android.util.Log.i("CachedSongsActivity", "Checking cache completion. Current version: $currentVersionCode, last completion version: $lastCacheCompletionVersion")</ID>
+    <ID>MaxLineLength:EqualizerOverlay.kt$EqualizerOverlay$try { bassBoost?.setStrength(strength.toShort()) } catch (e: Exception) { android.util.Log.e("EqualizerOverlay", "set bass boost failed", e) }</ID>
+    <ID>MaxLineLength:EqualizerOverlay.kt$EqualizerOverlay$try { eq.setBandLevel(i.toShort(), value.toInt().toShort()) } catch (_: Exception) {}</ID>
+    <ID>MaxLineLength:EqualizerOverlay.kt$EqualizerOverlay$try { virtualizer?.setStrength(strength.toShort()) } catch (e: Exception) { android.util.Log.e("EqualizerOverlay", "set virtualizer failed", e) }</ID>
+    <ID>MaxLineLength:FavoritesActivity.kt$FavoritesActivity$android.util.Log.d("FavoritesActivity", "playSong: id=${song.id}, name=${song.name}, pic=${song.pic}, coverUrl=${song.getCoverUrl()}")</ID>
+    <ID>MaxLineLength:GalaxySurfaceView.kt$GalaxySurfaceView$((m.life * 0.5f * 255).toInt().coerceIn(0, 255) shl 24) or (primaryColor and 0x00FFFFFF)</ID>
+    <ID>MaxLineLength:GalaxySurfaceView.kt$GalaxySurfaceView$breathOffsetX = (sin(now * _breathFreqX) * _breathAmpX + sin(now * _breathFreqX * 1.5) * _breathAmpX * 0.6).toFloat()</ID>
+    <ID>MaxLineLength:GalaxySurfaceView.kt$GalaxySurfaceView$breathOffsetY = (cos(now * _breathFreqY) * _breathAmpY + cos(now * _breathFreqY * 1.4) * _breathAmpY * 0.5).toFloat()</ID>
+    <ID>MaxLineLength:GalaxySurfaceView.kt$GalaxySurfaceView$coverBitmap = bmp?.let { com.melodyflow.app.util.BlurUtil.blurCover(it, sampleSize = 8, brightness = 0.18f, saturation = 1.5f) }</ID>
+    <ID>MaxLineLength:GalaxySurfaceView.kt$GalaxySurfaceView$coverPath.addRoundRect(cx - half, cy - half, cx + half, cy + half, cornerRadius, cornerRadius, Path.Direction.CW)</ID>
+    <ID>MaxLineLength:GalaxySurfaceView.kt$GalaxySurfaceView$val alpha = ((0.045 + tw * 0.18 + playBright + beatBright + presetBrightBoost) * opacity).toFloat().coerceIn(0f, 1f)</ID>
+    <ID>MaxLineLength:HistoryActivity.kt$HistoryActivity$Song(id = it.id, name = it.name, artist = it.artist, album = it.album, pic = it.pic, url = it.url)</ID>
+    <ID>MaxLineLength:HistoryDao.kt$HistoryDao$@Query("UPDATE history SET playCount = playCount + 1, lastPlayedAt = :playedAt, playedAt = :playedAt WHERE id = :songId")</ID>
+    <ID>MaxLineLength:HomeDiscView.kt$HomeDiscView$beatLevel * 0.7f + 0.3f * ((Math.sin(System.currentTimeMillis() / 180.0 + phase * 6.28) + 1) / 2.0).toFloat()</ID>
+    <ID>MaxLineLength:HomeDiscView.kt$HomeDiscView$val artistText = android.text.TextUtils.ellipsize(artist, sleeveSubTextPaint, maxTextW, android.text.TextUtils.TruncateAt.END)?.toString() ?: artist</ID>
+    <ID>MaxLineLength:HomeDiscView.kt$HomeDiscView$val titleText = android.text.TextUtils.ellipsize(title, sleeveTextPaint, maxTextW, android.text.TextUtils.TruncateAt.END)?.toString() ?: title</ID>
+    <ID>MaxLineLength:HomeFragmentV3.kt$HomeFragmentV3$.</ID>
+    <ID>MaxLineLength:HomeFragmentV3.kt$HomeFragmentV3$/** ponytail: Observe MusicService.currentSongFlow to update hero blur + disc cover + sleeve info. Ceiling: relies on activity cast. */</ID>
+    <ID>MaxLineLength:HomeFragmentV3.kt$HomeFragmentV3$layoutParams = FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT)</ID>
+    <ID>MaxLineLength:HomeFragmentV3.kt$HomeFragmentV3.&lt;no name provided&gt;$override</ID>
+    <ID>MaxLineLength:ListeningLogDao.kt$ListeningLogDao$@Query("SELECT songId, COUNT(*) as playCount FROM listening_logs WHERE listenedAt &gt;= :start AND listenedAt &lt; :end GROUP BY songId ORDER BY playCount DESC")</ID>
+    <ID>MaxLineLength:MainActivity.kt$MainActivity$android.util.Log.w("MainActivity", "Local cover file not found: ${song.pic}, falling back to URL")</ID>
+    <ID>MaxLineLength:MainActivity.kt$MainActivity$if</ID>
+    <ID>MaxLineLength:MainActivity.kt$MainActivity$registerReceiver(backgroundChangeReceiver, IntentFilter("com.melodyflow.app.BACKGROUND_CHANGED"), Context.RECEIVER_NOT_EXPORTED)</ID>
+    <ID>MaxLineLength:MusicDatabase.kt$MusicDatabase.Companion.&lt;no name provided&gt;$try { db.execSQL("ALTER TABLE favorites ADD COLUMN source TEXT NOT NULL DEFAULT 'netease'") } catch (_: Exception) {}</ID>
+    <ID>MaxLineLength:MusicDatabase.kt$MusicDatabase.Companion.&lt;no name provided&gt;$try { db.execSQL("ALTER TABLE history ADD COLUMN source TEXT NOT NULL DEFAULT 'netease'") } catch (_: Exception) {}</ID>
+    <ID>MaxLineLength:MusicRepository.kt$MusicRepository$.</ID>
+    <ID>MaxLineLength:MusicRepository.kt$MusicRepository$Song(id = id, name = name, artist = artist, album = album, pic = pic, duration = duration, source = "qishui", vid = vid.ifBlank { null })</ID>
+    <ID>MaxLineLength:MusicRepository.kt$MusicRepository$Song(id = id, name = name, artist = artists, album = album, pic = pic, duration = duration, source = "netease")</ID>
+    <ID>MaxLineLength:MusicRepository.kt$MusicRepository$android.util.Log.i("MusicRepo", "Got song from API: title=${result.title}, artist=${result.artist}, author=${result.author}, pic=${result.pic}")</ID>
+    <ID>MaxLineLength:MusicRepository.kt$MusicRepository$android.util.Log.i("MusicRepo", "Got song from fallback source ${otherSource.server}: title=${fallbackResult.title}")</ID>
+    <ID>MaxLineLength:MusicRepository.kt$MusicRepository$android.util.Log.i("MusicRepo", "getSongUrlCandidatesWithFallback for $id: ${urls.size} URLs found in ${elapsed}ms")</ID>
+    <ID>MaxLineLength:MusicRepository.kt$MusicRepository$android.util.Log.i("MusicRepo", "getSongUrlFromSource for $id from ${source.server}: ${urls.size} URLs found in ${elapsed}ms")</ID>
+    <ID>MaxLineLength:MusicRepository.kt$MusicRepository$android.util.Log.w("MusicRepo", "All ${maxRetries + 1} attempts failed for $id from ${source.server}: $lastError")</ID>
+    <ID>MaxLineLength:MusicRepository.kt$MusicRepository$android.util.Log.w("MusicRepo", "Download attempt ${attempt} failed: HTTP ${response.code} for $url")</ID>
+    <ID>MaxLineLength:MusicRepository.kt$MusicRepository$android.util.Log.w("MusicRepo", "Download attempt ${attempt}: File too small ($fileSize bytes) for $url")</ID>
+    <ID>MaxLineLength:MusicRepository.kt$MusicRepository$android.util.Log.w("MusicRepo", "Download attempt ${attempt}: Invalid content type $contentType for $url")</ID>
+    <ID>MaxLineLength:MusicRepository.kt$MusicRepository$android.util.Log.w("MusicRepo", "Download attempt ${attempt}: Network error (Unknown host): ${e.message}")</ID>
+    <ID>MaxLineLength:MusicRepository.kt$MusicRepository$android.util.Log.w("MusicRepo", "getSongUrlWithRetry attempt ${attempt} failed for $id from ${source.server}: ${e.message}")</ID>
+    <ID>MaxLineLength:MusicRepository.kt$MusicRepository$level = if (com.melodyflow.app.BuildConfig.DEBUG) HttpLoggingInterceptor.Level.BASIC else HttpLoggingInterceptor.Level.NONE</ID>
+    <ID>MaxLineLength:MusicRepository.kt$MusicRepository$private suspend</ID>
+    <ID>MaxLineLength:MusicRepository.kt$MusicRepository$return "device_platform=android&amp;os=android&amp;ssmix=a&amp;_rticket=$ts&amp;cdid=$qishuiCdid&amp;channel=xiaomi_8478&amp;aid=8478&amp;app_name=luna&amp;version_code=10090140&amp;version_name=1.9.1&amp;resolution=1080*2030&amp;dpi=440&amp;device_type=MI+6X&amp;device_brand=xiaomi&amp;language=zh&amp;os_api=28&amp;os_version=9&amp;ac=wifi&amp;package=com.luna.music&amp;device_model=MI+6X&amp;tz_name=Asia/Shanghai&amp;tz_offset=28800"</ID>
+    <ID>MaxLineLength:MusicRepository.kt$MusicRepository$suspend</ID>
+    <ID>MaxLineLength:MusicRepository.kt$MusicRepository$val artists = s.getAsJsonArray("ar")?.joinToString("/") { it.asJsonObject.get("name")?.asString ?: "" } ?: ""</ID>
+    <ID>MaxLineLength:MusicRepository.kt$MusicRepository$val artists = s.getAsJsonArray("artists")?.joinToString("/") { it.asJsonObject.get("name")?.asString ?: "" } ?: ""</ID>
+    <ID>MaxLineLength:MusicRepository.kt$MusicRepository$val json = try { gson.fromJson(body, com.google.gson.JsonObject::class.java) } catch (_: Exception) { null } ?: return songs</ID>
+    <ID>MaxLineLength:MusicRepository.kt$MusicRepository$val obj = gson.fromJson(responseBody.trimStart('\uFEFF', '\uFFFD', ' '), com.google.gson.JsonObject::class.java)</ID>
+    <ID>MaxLineLength:MusicRepository.kt$MusicRepository$val pic = (albumObj?.get("picUrl")?.asString ?: s.get("picUrl")?.asString ?: "").replace("http://", "https://")</ID>
+    <ID>MaxLineLength:MusicRepository.kt$MusicRepository$val playlistObj = gson.fromJson(playlistJson.trimStart('\uFEFF', '\uFFFD', ' '), com.google.gson.JsonObject::class.java)</ID>
+    <ID>MaxLineLength:MusicRepository.kt$MusicRepository$val songsArr = tracksObj.getAsJsonArray("songs") ?: tracksObj.getAsJsonObject("data")?.getAsJsonArray("songs") ?: return@withContext 0</ID>
+    <ID>MaxLineLength:MusicRepository.kt$MusicRepository$val tracksObj = gson.fromJson(tracksJson.trimStart('\uFEFF', '\uFFFD', ' '), com.google.gson.JsonObject::class.java)</ID>
+    <ID>MaxLineLength:MusicRepository.kt$MusicRepository$val url = "https://www.douyin.com/aweme/v1/play/?video_id=$vid&amp;line=0&amp;is_play_url=1&amp;source=PackSourceEnum_PUBLISH"</ID>
+    <ID>MaxLineLength:MusicService.kt$MusicService$android.util.Log.d("MusicService", "Skipping cache for non-favorite song: ${song.name}")</ID>
+    <ID>MaxLineLength:MusicService.kt$MusicService$android.util.Log.d("MusicService", "handleSleepTimerOnSongCompleted: AFTER_SONGS mode, remaining=$remainingSongsCount")</ID>
+    <ID>MaxLineLength:MusicService.kt$MusicService$android.util.Log.d("MusicService", "handleSleepTimerOnSongCompleted: sleepTimerMode=$sleepTimerMode, remainingSongsCount=$remainingSongsCount")</ID>
+    <ID>MaxLineLength:MusicService.kt$MusicService$android.util.Log.e("MusicService", "MediaPlayer error: what=$what, extra=$extra for song ${song.id}")</ID>
+    <ID>MaxLineLength:MusicService.kt$MusicService$android.util.Log.i("MusicService", "Fetching song URLs for ${song.id}, source=${song.source}, songSource=$songSource, hasExplicitSource=$hasExplicitSource")</ID>
+    <ID>MaxLineLength:MusicService.kt$MusicService$android.util.Log.i("MusicService", "No source specified, trying other source: ${otherSource.server}")</ID>
+    <ID>MaxLineLength:MusicService.kt$MusicService$android.util.Log.i("MusicService", "Starting streaming playback for ${song.id}: ${selectedUrl.take(50)}...")</ID>
+    <ID>MaxLineLength:MusicService.kt$MusicService$com.melodyflow.app.model.MusicSource.entries.find { it.server == src || it.name.lowercase() == src }</ID>
+    <ID>MaxLineLength:MusicService.kt$MusicService$fun getCurrentSong(): Song?</ID>
+    <ID>MaxLineLength:MusicService.kt$MusicService$updatePlaybackState(if (mediaPlayer?.isPlaying == true) PlaybackStateCompat.STATE_PLAYING else PlaybackStateCompat.STATE_PAUSED)</ID>
+    <ID>MaxLineLength:MusicService.kt$MusicService$val fallbackUrl = if (query.isNotBlank()) musicRepository.getQishuiFallbackUrl(query, nextSong.artist) else null</ID>
+    <ID>MaxLineLength:MusicService.kt$MusicService$val vidUrl = if (!nextSong.vid.isNullOrBlank()) musicRepository.getQishuiSongUrl(nextSong.vid!!) else null</ID>
+    <ID>MaxLineLength:OnboardingOverlay.kt$OnboardingOverlay.OverlayDrawView$val glowRect = RectF(rect.left - inflate, rect.top - inflate, rect.right + inflate, rect.bottom + inflate)</ID>
+    <ID>MaxLineLength:PlayerActivity.kt$PlayerActivity$.</ID>
+    <ID>MaxLineLength:PlayerActivity.kt$PlayerActivity$Logger.d("PlayerActivity", "expandLyricsFocus: lyricsList.isEmpty=${lyricsList.isEmpty()}, isLyricsFocusMode=$isLyricsFocusMode")</ID>
+    <ID>MaxLineLength:PlayerActivity.kt$PlayerActivity$Logger.d("PlayerActivity", "initPlayer: currentSong=$currentSong, serviceSong=${service.getCurrentSong()}, songToDisplay=$songToDisplay")</ID>
+    <ID>MaxLineLength:PlayerActivity.kt$PlayerActivity$android.util.Log.i("PlayerActivity", "initPlayer: pendingPlaylist=${pendingPlaylist?.size} songs, clickIndexExtra=$clickIndexExtra, radioSourceExtra=$radioSourceExtra, currentSong=${currentSong?.let { "${it.name} source=${it.source}" }}")</ID>
+    <ID>MaxLineLength:PlayerActivity.kt$PlayerActivity$gestureDetector</ID>
+    <ID>MaxLineLength:PlayerActivity.kt$PlayerActivity$ivControlCoverPrev?.animate()?.alpha(0f)?.setDuration(400)?.setInterpolator(DecelerateInterpolator(2f))</ID>
+    <ID>MaxLineLength:PlayerActivity.kt$PlayerActivity$private suspend</ID>
+    <ID>MaxLineLength:PlayerActivity.kt$PlayerActivity.&lt;no name provided&gt;$bgImage.animate().alpha(0.55f).setDuration(600).setInterpolator(DecelerateInterpolator(2f)).start()</ID>
+    <ID>MaxLineLength:PlayerActivity.kt$PlayerActivity.&lt;no name provided&gt;$com.melodyflow.app.util.BlurUtil.blurCover(bmp, sampleSize = 8, brightness = 0.22f, saturation = 1.6f)</ID>
+    <ID>MaxLineLength:PlayerActivity.kt$PlayerActivity.&lt;no name provided&gt;$if</ID>
+    <ID>MaxLineLength:PlayerActivity.kt$PlayerActivity.&lt;no name provided&gt;$prev.animate().alpha(0f).setDuration(600).setInterpolator(DecelerateInterpolator(2f))</ID>
+    <ID>MaxLineLength:PlayerActivity.kt$PlayerActivity.&lt;no name provided&gt;$transition: com.bumptech.glide.request.transition.Transition&lt;in android.graphics.drawable.Drawable&gt;?</ID>
+    <ID>MaxLineLength:PlaylistAdapter.kt$PlaylistAdapter.ViewHolder$binding.root.setBackgroundColor(binding.root.context.getColor(com.melodyflow.app.R.color.surface_variant))</ID>
+    <ID>MaxLineLength:QqLoginActivity.kt$QqLoginActivity$webView.settings.userAgentString = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"</ID>
+    <ID>MaxLineLength:QqMusicApi.kt$QqMusicApi$.</ID>
+    <ID>MaxLineLength:QqMusicApi.kt$QqMusicApi$?:</ID>
+    <ID>MaxLineLength:QqMusicApi.kt$QqMusicApi$android.util.Log.d("QqMusicApi", "parseSongUrl: mid=$mid, purl=${purl.take(20)}, vkey=${vkey.take(10)}, sipCount=${data?.getAsJsonArray("sip")?.size()}")</ID>
+    <ID>MaxLineLength:QqMusicApi.kt$QqMusicApi$com.melodyflow.app.model.Chart(tid, name, "tencent").also { it.picUrl = picUrl; it.isPlaylist = true }</ID>
+    <ID>MaxLineLength:QqMusicApi.kt$QqMusicApi$private suspend</ID>
+    <ID>MaxLineLength:QqMusicApi.kt$QqMusicApi$return if (cookie.isNotBlank()) musicuGetWithAuth(client, data, cookie, "https://y.qq.com/n/ryqq/") else musicuGet(client, data)</ID>
+    <ID>MaxLineLength:QqMusicApi.kt$QqMusicApi$val</ID>
+    <ID>MaxLineLength:QqMusicApi.kt$QqMusicApi$val album = obj.getAsJsonObject("album")?.get("name")?.asString ?: obj.get("album_name")?.asString ?: ""</ID>
+    <ID>MaxLineLength:QqMusicApi.kt$QqMusicApi$val albumMid = obj.getAsJsonObject("album")?.get("mid")?.asString ?: obj.get("albummid")?.asString ?: ""</ID>
+    <ID>MaxLineLength:QqMusicApi.kt$QqMusicApi$val pic = if (albumMid.isNotBlank()) "https://y.qq.com/music/photo_new/T002R300x300M000${albumMid}.jpg" else ""</ID>
+    <ID>MaxLineLength:QqMusicApi.kt$QqMusicApi$val singer = s.getAsJsonArray("singer")?.joinToString("/") { it.asJsonObject.get("name")?.asString ?: "" } ?: ""</ID>
+    <ID>MaxLineLength:QqMusicApi.kt$QqMusicApi$val url = "https://c.y.qq.com/lyric/fcgi-bin/fcg_query_lyric_new.fcg?songmid=$mid&amp;pcachetime=${System.currentTimeMillis()}&amp;g_tk=5381&amp;loginUin=0&amp;hostUin=0&amp;inCharset=utf8&amp;outCharset=utf-8&amp;notice=0&amp;platform=yqq&amp;needNewCode=0&amp;format=json"</ID>
+    <ID>MaxLineLength:QqMusicApi.kt$QqMusicApi$val url = "https://c.y.qq.com/rsc/fcgi-bin/fcg_user_created_diss?hostUin=0&amp;hostuin=$uin&amp;sin=0&amp;size=200&amp;g_tk=5381&amp;loginUin=$uin&amp;format=json&amp;inCharset=utf8&amp;outCharset=utf-8&amp;notice=0&amp;platform=yqq.json&amp;needNewCode=0"</ID>
+    <ID>MaxLineLength:QqMusicApi.kt$QqMusicApi$val url = "https://c.y.qq.com/soso/fcgi-bin/client_search_cp?format=json&amp;n=$num&amp;p=$page&amp;w=${java.net.URLEncoder.encode(keyword, "UTF-8")}&amp;cr=1&amp;g_tk=5381&amp;t=0"</ID>
+    <ID>MaxLineLength:RadioFragment.kt$RadioFragment$android.widget.Toast.makeText(requireContext(), "无法播放：${chart.name}", android.widget.Toast.LENGTH_SHORT).show()</ID>
+    <ID>MaxLineLength:ScheduleEditorDialog.kt$ScheduleEditorDialog$alarmTime = if (view.findViewById&lt;CheckBox&gt;(R.id.cb_has_alarm).isChecked) selectedStartTime else null</ID>
+    <ID>MaxLineLength:SearchViewModel.kt$SearchViewModel$Logger.d(TAG, "search '$query' -&gt; songs=${songs.size} (netease=${neteaseSongs.size}, qq=${qqSongs.size}), artists=${artistResults.size}, albums=${albumResults.size}")</ID>
+    <ID>MaxLineLength:SearchViewModel.kt$SearchViewModel$val albumNeteaseDeferred = async { repository.searchAlbum(query, com.melodyflow.app.model.MusicSource.NETEASE) }</ID>
+    <ID>MaxLineLength:SearchViewModel.kt$SearchViewModel$val artistNeteaseDeferred = async { repository.searchArtist(query, com.melodyflow.app.model.MusicSource.NETEASE) }</ID>
+    <ID>MaxLineLength:SettingsActivity.kt$SettingsActivity$val btnEveryTime = findViewById&lt;com.google.android.material.button.MaterialButton&gt;(R.id.btnSplashEveryTime) ?: return</ID>
+    <ID>MaxLineLength:SettingsActivity.kt$SettingsActivity$val btnPlatformNetease = findViewById&lt;com.google.android.material.button.MaterialButton&gt;(R.id.btnPlatformNetease)</ID>
+    <ID>MaxLineLength:SettingsActivity.kt$SettingsActivity$val btnUpdateOnly = findViewById&lt;com.google.android.material.button.MaterialButton&gt;(R.id.btnSplashUpdateOnly) ?: return</ID>
+    <ID>MaxLineLength:SettingsActivity.kt$SettingsActivity$val toggle = findViewById&lt;com.google.android.material.button.MaterialButtonToggleGroup&gt;(R.id.toggleSplashFrequency) ?: return</ID>
+    <ID>MaxLineLength:SettingsActivity.kt$SettingsActivity$val togglePlatform = findViewById&lt;com.google.android.material.button.MaterialButtonToggleGroup&gt;(R.id.togglePlatform)</ID>
+    <ID>MaxLineLength:SongAdapter.kt$SongAdapter.SongViewHolder$val rotateAnimation = android.view.animation.AnimationUtils.loadAnimation(itemView.context, R.anim.rotate_playing)</ID>
+    <ID>MaxLineLength:SplashActivity.kt$SplashActivity.SplashView$typeface = android.graphics.Typeface.create(android.graphics.Typeface.DEFAULT, android.graphics.Typeface.BOLD)</ID>
+    <ID>MaxLineLength:WeapiCrypto.kt$WeapiCrypto$"00e0b509f6259df8642dbc35662901477df22677ec152b5ff68ace615bb7b725152b3ab17a876aea8a5aa76d2e417629ec4ee341f56135fccf695280104e0312ecbda92557c93870114af6c9d05c4f7f0c3685b7a46bee255932575cce10b424d813cfe4875d3e82047b97ddef52741d546b8e289dc6935b3ece0462db0a22b8e7"</ID>
+    <ID>NestedBlockDepth:CacheManager.kt$CacheManager$private fun executeFollowingRedirects(url: String): okhttp3.Response?</ID>
+    <ID>NestedBlockDepth:CacheManager.kt$CacheManager$private fun migrateDirectory(oldDir: File, newDir: File): Boolean</ID>
+    <ID>NestedBlockDepth:EqualizerOverlay.kt$EqualizerOverlay$private fun animatePresetChange()</ID>
+    <ID>NestedBlockDepth:EqualizerOverlay.kt$EqualizerOverlay$private fun setupEqualizerBands()</ID>
+    <ID>NestedBlockDepth:GalaxySurfaceView.kt$GalaxySurfaceView$private fun drawFrame(canvas: Canvas)</ID>
+    <ID>NestedBlockDepth:LocalScanService.kt$LocalScanService$private fun scanDirectory(dir: File, result: MutableList&lt;File&gt;)</ID>
+    <ID>NestedBlockDepth:LyricParser.kt$LyricParser$fun parse(lrcText: String): List&lt;LyricLine&gt;</ID>
+    <ID>NestedBlockDepth:MainActivity.kt$MainActivity$fun updateMiniPlayer()</ID>
+    <ID>NestedBlockDepth:MusicService.kt$MusicService$private fun playNext()</ID>
+    <ID>NestedBlockDepth:PlayerActivity.kt$PlayerActivity.&lt;no name provided&gt;$override fun run()</ID>
+    <ID>NewLineAtEndOfFile:CacheDao.kt$com.melodyflow.app.db.CacheDao.kt</ID>
+    <ID>NewLineAtEndOfFile:CacheEntity.kt$com.melodyflow.app.db.CacheEntity.kt</ID>
+    <ID>NewLineAtEndOfFile:CalendarEvent.kt$com.melodyflow.app.db.CalendarEvent.kt</ID>
+    <ID>NewLineAtEndOfFile:CalendarEventDao.kt$com.melodyflow.app.db.CalendarEventDao.kt</ID>
+    <ID>NewLineAtEndOfFile:DonateActivity.kt$com.melodyflow.app.ui.DonateActivity.kt</ID>
+    <ID>NewLineAtEndOfFile:EventSong.kt$com.melodyflow.app.db.EventSong.kt</ID>
+    <ID>NewLineAtEndOfFile:EventSongDao.kt$com.melodyflow.app.db.EventSongDao.kt</ID>
+    <ID>NewLineAtEndOfFile:HomeFragmentV3.kt$com.melodyflow.app.ui.HomeFragmentV3.kt</ID>
+    <ID>NewLineAtEndOfFile:ListeningLog.kt$com.melodyflow.app.db.ListeningLog.kt</ID>
+    <ID>NewLineAtEndOfFile:ListeningLogDao.kt$com.melodyflow.app.db.ListeningLogDao.kt</ID>
+    <ID>NewLineAtEndOfFile:ListeningLogger.kt$com.melodyflow.app.service.ListeningLogger.kt</ID>
+    <ID>NewLineAtEndOfFile:Logger.kt$com.melodyflow.app.util.Logger.kt</ID>
+    <ID>NewLineAtEndOfFile:LyricsCache.kt$com.melodyflow.app.util.LyricsCache.kt</ID>
+    <ID>NewLineAtEndOfFile:MusicAlarmWorker.kt$com.melodyflow.app.widget.MusicAlarmWorker.kt</ID>
+    <ID>NewLineAtEndOfFile:MusicApiService.kt$com.melodyflow.app.data.MusicApiService.kt</ID>
+    <ID>NewLineAtEndOfFile:MusicCalendarConfigActivity.kt$com.melodyflow.app.widget.MusicCalendarConfigActivity.kt</ID>
+    <ID>NewLineAtEndOfFile:MusicCalendarSettingsActivity.kt$com.melodyflow.app.widget.MusicCalendarSettingsActivity.kt</ID>
+    <ID>NewLineAtEndOfFile:MusicCalendarWidget.kt$com.melodyflow.app.widget.MusicCalendarWidget.kt</ID>
+    <ID>NewLineAtEndOfFile:MusicDiary.kt$com.melodyflow.app.db.MusicDiary.kt</ID>
+    <ID>NewLineAtEndOfFile:MusicDiaryActivity.kt$com.melodyflow.app.widget.MusicDiaryActivity.kt</ID>
+    <ID>NewLineAtEndOfFile:MusicDiaryDao.kt$com.melodyflow.app.db.MusicDiaryDao.kt</ID>
+    <ID>NewLineAtEndOfFile:MusicPickerDialog.kt$com.melodyflow.app.widget.MusicPickerDialog.kt</ID>
+    <ID>NewLineAtEndOfFile:MusicRepository.kt$com.melodyflow.app.data.MusicRepository.kt</ID>
+    <ID>NewLineAtEndOfFile:MusicService.kt$com.melodyflow.app.service.MusicService.kt</ID>
+    <ID>NewLineAtEndOfFile:MusicTodayWidget.kt$com.melodyflow.app.widget.MusicTodayWidget.kt</ID>
+    <ID>NewLineAtEndOfFile:PlayerCoverFragment.kt$com.melodyflow.app.ui.PlayerCoverFragment.kt</ID>
+    <ID>NewLineAtEndOfFile:PlaylistAdapter.kt$com.melodyflow.app.adapter.PlaylistAdapter.kt</ID>
+    <ID>NewLineAtEndOfFile:PlaylistImportActivity.kt$com.melodyflow.app.ui.PlaylistImportActivity.kt</ID>
+    <ID>NewLineAtEndOfFile:ScheduleEditorDialog.kt$com.melodyflow.app.widget.ScheduleEditorDialog.kt</ID>
+    <ID>NewLineAtEndOfFile:SearchHistoryManager.kt$com.melodyflow.app.util.SearchHistoryManager.kt</ID>
+    <ID>NewLineAtEndOfFile:SilentCacheManager.kt$com.melodyflow.app.data.SilentCacheManager.kt</ID>
+    <ID>NewLineAtEndOfFile:SongAdapter.kt$com.melodyflow.app.adapter.SongAdapter.kt</ID>
+    <ID>NewLineAtEndOfFile:TimedPlayWorker.kt$com.melodyflow.app.widget.TimedPlayWorker.kt</ID>
+    <ID>NewLineAtEndOfFile:UpdateChecker.kt$com.melodyflow.app.util.UpdateChecker.kt</ID>
+    <ID>NewLineAtEndOfFile:WidgetClickRouter.kt$com.melodyflow.app.widget.WidgetClickRouter.kt</ID>
+    <ID>NewLineAtEndOfFile:WidgetRepository.kt$com.melodyflow.app.repository.WidgetRepository.kt</ID>
+    <ID>NewLineAtEndOfFile:WidgetThemeHelper.kt$com.melodyflow.app.widget.WidgetThemeHelper.kt</ID>
+    <ID>NewLineAtEndOfFile:WidgetUpdateWorker.kt$com.melodyflow.app.widget.WidgetUpdateWorker.kt</ID>
+    <ID>SwallowedException:BackupManager.kt$BackupManager$e: Exception</ID>
+    <ID>SwallowedException:CacheManager.kt$CacheManager$e: Exception</ID>
+    <ID>SwallowedException:HomeFragment.kt$HomeFragment$e: Exception</ID>
+    <ID>SwallowedException:LocalScanService.kt$LocalScanService$e: Exception</ID>
+    <ID>SwallowedException:MainActivity.kt$MainActivity$e: Exception</ID>
+    <ID>SwallowedException:MelodyFlowApp.kt$MelodyFlowApp$e: Exception</ID>
+    <ID>SwallowedException:MusicAlarmWorker.kt$MusicAlarmWorker$e: Exception</ID>
+    <ID>SwallowedException:MusicRepository.kt$MusicRepository$e: Exception</ID>
+    <ID>SwallowedException:MusicService.kt$MusicService$e: CancellationException</ID>
+    <ID>SwallowedException:MusicService.kt$MusicService$e: Exception</ID>
+    <ID>SwallowedException:MusicSource.kt$MusicSourceManager$e: Exception</ID>
+    <ID>SwallowedException:PlayerActivity.kt$PlayerActivity$e: Exception</ID>
+    <ID>SwallowedException:PlayerActivity.kt$PlayerActivity.&lt;no name provided&gt;$e: Exception</ID>
+    <ID>SwallowedException:PlayerLyricsFragment.kt$PlayerLyricsFragment$e: Exception</ID>
+    <ID>SwallowedException:PlaylistImportActivity.kt$UrlImportFragment$e: Exception</ID>
+    <ID>SwallowedException:SettingsActivity.kt$SettingsActivity$e: Exception</ID>
+    <ID>SwallowedException:SilentCacheManager.kt$SilentCacheManager$e: Exception</ID>
+    <ID>SwallowedException:SongListActivity.kt$SongListActivity$e: Exception</ID>
+    <ID>SwallowedException:WidgetUpdateWorker.kt$WidgetUpdateWorker$e: Exception</ID>
+    <ID>TooManyFunctions:CacheDao.kt$CacheDao</ID>
+    <ID>TooManyFunctions:CacheManager.kt$CacheManager</ID>
+    <ID>TooManyFunctions:CachedSongsActivity.kt$CachedSongsActivity : AppCompatActivity</ID>
+    <ID>TooManyFunctions:CalendarEventDao.kt$CalendarEventDao</ID>
+    <ID>TooManyFunctions:EqualizerOverlay.kt$EqualizerOverlay : FrameLayout</ID>
+    <ID>TooManyFunctions:FavoriteDao.kt$FavoriteDao</ID>
+    <ID>TooManyFunctions:FavoritesActivity.kt$FavoritesActivity : AppCompatActivity</ID>
+    <ID>TooManyFunctions:FavoritesTabFragment.kt$FavoritesTabFragment : Fragment</ID>
+    <ID>TooManyFunctions:GalaxySurfaceView.kt$GalaxySurfaceView : SurfaceViewCallbackRunnable</ID>
+    <ID>TooManyFunctions:HomeDiscView.kt$HomeDiscView : View</ID>
+    <ID>TooManyFunctions:HomeFragmentV3.kt$HomeFragmentV3 : Fragment</ID>
+    <ID>TooManyFunctions:LibraryFragment.kt$LibraryFragment : Fragment</ID>
+    <ID>TooManyFunctions:LibraryViewModel.kt$LibraryViewModel : AndroidViewModel</ID>
+    <ID>TooManyFunctions:LyricAdapter.kt$LyricAdapter : Adapter</ID>
+    <ID>TooManyFunctions:LyricStageView.kt$LyricStageView : View</ID>
+    <ID>TooManyFunctions:MainActivity.kt$MainActivity : AppCompatActivity</ID>
+    <ID>TooManyFunctions:MusicRepository.kt$MusicRepository</ID>
+    <ID>TooManyFunctions:MusicService.kt$MusicService : MediaBrowserServiceCompat</ID>
+    <ID>TooManyFunctions:NeteaseApiService.kt$NeteaseApiService</ID>
+    <ID>TooManyFunctions:NeteaseAuthManager.kt$NeteaseAuthManager</ID>
+    <ID>TooManyFunctions:NeteaseLoginActivity.kt$NeteaseLoginActivity : AppCompatActivity</ID>
+    <ID>TooManyFunctions:PlayerActivity.kt$PlayerActivity : AppCompatActivity</ID>
+    <ID>TooManyFunctions:QqAuthManager.kt$QqAuthManager</ID>
+    <ID>TooManyFunctions:QqMusicApi.kt$QqMusicApi</ID>
+    <ID>TooManyFunctions:SearchFragment.kt$SearchFragment : Fragment</ID>
+    <ID>TooManyFunctions:SettingsActivity.kt$SettingsActivity : AppCompatActivity</ID>
+    <ID>TooManyFunctions:SongAdapter.kt$SongAdapter : ListAdapter</ID>
+    <ID>TooManyFunctions:SongListActivity.kt$SongListActivity : AppCompatActivity</ID>
+    <ID>UnusedParameter:BackgroundManager.kt$BackgroundManager$activity: Activity</ID>
+    <ID>UnusedParameter:ImportResultAdapter.kt$ImportResultAdapter.ViewHolder$position: Int</ID>
+    <ID>UnusedParameter:LibraryFragment.kt$LibraryFragment$view: View</ID>
+    <ID>UnusedParameter:LyricAdapter.kt$LyricAdapter$context: Context</ID>
+    <ID>UnusedParameter:MainActivity.kt$MainActivity$currentPosition: Int</ID>
+    <ID>UnusedParameter:PlayerActivity.kt$PlayerActivity$isPlaying: Boolean</ID>
+    <ID>UnusedPrivateMember:MainActivity.kt$MainActivity$private fun animateMiniPlayerHide()</ID>
+    <ID>UnusedPrivateMember:MusicRepository.kt$MusicRepository$private suspend fun getSongUrlAlternative(id: String, source: MusicSource): String?</ID>
+    <ID>UnusedPrivateMember:MusicService.kt$MusicService$private fun shouldRetrySong(songId: String): Boolean</ID>
+    <ID>UnusedPrivateMember:PlayerActivity.kt$PlayerActivity$private fun showPlaylistPage()</ID>
+    <ID>UnusedPrivateMember:PlayerActivity.kt$PlayerActivity$private fun togglePlayPause()</ID>
+    <ID>UnusedPrivateMember:QqMusicApi.kt$QqMusicApi$private fun parseCardToSong(card: com.google.gson.JsonObject): com.melodyflow.app.model.Song?</ID>
+    <ID>UnusedPrivateProperty:HomeFragmentV3.kt$HomeFragmentV3$// ponytail: 缓存 nullable binding 视图引用，避免到处 !! private val heroBinding get() = binding.cardHero</ID>
+    <ID>UnusedPrivateProperty:MainActivity.kt$MainActivity.Companion$private const val REQUEST_STORAGE_PERMISSION = 1001</ID>
+    <ID>UnusedPrivateProperty:MusicCalendarWidget.kt$MusicCalendarWidget$val direction = intent.getIntExtra("direction", 0)</ID>
+    <ID>UnusedPrivateProperty:MusicDiaryActivity.kt$MusicDiaryActivity$val diaries = diaryDao.getAllDiaries()</ID>
+    <ID>UnusedPrivateProperty:MusicPickerDialog.kt$MusicPickerDialog$private val onSongSelected: (songId: String, songName: String, artist: String) -&gt; Unit</ID>
+    <ID>UnusedPrivateProperty:MusicRepository.kt$MusicRepository$private val cacheManager = CacheManager.getInstance(context)</ID>
+    <ID>UnusedPrivateProperty:MusicService.kt$MusicService$private val musicCacheDir by lazy { java.io.File(applicationContext.cacheDir, "music_cache") }</ID>
+    <ID>UnusedPrivateProperty:MusicService.kt$MusicService$val currentVersion = playbackVersion</ID>
+    <ID>UnusedPrivateProperty:PlayerActivity.kt$PlayerActivity$private var isCoverCrossfading = false</ID>
+    <ID>UnusedPrivateProperty:QqLoginActivity.kt$QqLoginActivity.Companion$private const val TAG = "QqLogin"</ID>
+    <ID>UnusedPrivateProperty:SettingsActivity.kt$SettingsActivity$private lateinit var rbStartupAI: RadioButton</ID>
+    <ID>UnusedPrivateProperty:SettingsActivity.kt$SettingsActivity$private lateinit var rbStartupHome: RadioButton</ID>
+    <ID>UnusedPrivateProperty:SettingsActivity.kt$SettingsActivity$private lateinit var rgStartupPage: RadioGroup</ID>
+    <ID>UnusedPrivateProperty:SettingsActivity.kt$SettingsActivity$val btnEveryTime = findViewById&lt;com.google.android.material.button.MaterialButton&gt;(R.id.btnSplashEveryTime) ?: return</ID>
+    <ID>UnusedPrivateProperty:SettingsActivity.kt$SettingsActivity$val btnNever = findViewById&lt;com.google.android.material.button.MaterialButton&gt;(R.id.btnSplashNever) ?: return</ID>
+    <ID>UnusedPrivateProperty:SettingsActivity.kt$SettingsActivity$val btnUpdateOnly = findViewById&lt;com.google.android.material.button.MaterialButton&gt;(R.id.btnSplashUpdateOnly) ?: return</ID>
+    <ID>UnusedPrivateProperty:WidgetUpdateWorker.kt$WidgetUpdateWorker$val datesWithEvents = events.map { it.date }.distinct()</ID>
+    <ID>UseCheckOrError:MelodyFlowApp.kt$MelodyFlowApp.Companion$throw IllegalStateException("MelodyFlowApp 未初始化")</ID>
+    <ID>VariableNaming:HomeFragmentV3.kt$HomeFragmentV3$private val RADIO_CACHE_TTL = 5 * 60 * 1000L</ID>
+    <ID>VariableNaming:MusicRepository.kt$MusicRepository$// Meting API Token - 默认使用 "token" private val METING_TOKEN = "token"</ID>
+    <ID>VariableNaming:MusicRepository.kt$MusicRepository$// 预编译正则表达式，避免重复创建 private val ID_PATTERN = Regex("id=(\\d+)")</ID>
+  </CurrentIssues>
+</SmellBaseline>

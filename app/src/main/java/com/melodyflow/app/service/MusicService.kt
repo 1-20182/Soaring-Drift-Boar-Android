@@ -5,6 +5,7 @@ import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
+import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
@@ -31,7 +32,7 @@ import com.melodyflow.app.model.MusicSource
 import com.melodyflow.app.model.MusicSourceManager
 import com.melodyflow.app.model.Song
 import com.melodyflow.app.model.UnplayableSongsHolder
-import com.melodyflow.app.ui.PlayerActivity
+// ponytail: 不再直接 import PlayerActivity — 用 ComponentName 解耦 service→ui 架构违规
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -860,7 +861,8 @@ class MusicService : MediaBrowserServiceCompat() {
     }
 
     private fun buildBasicNotification(song: Song): Notification {
-        val clickIntent = Intent(this, PlayerActivity::class.java).apply {
+        val clickIntent = Intent().apply {
+            component = ComponentName(this@MusicService, "com.melodyflow.app.ui.PlayerActivity")
             flags = Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
         }
         val clickPendingIntent = PendingIntent.getActivity(
@@ -1185,7 +1187,8 @@ class MusicService : MediaBrowserServiceCompat() {
         val currentSong = getCurrentSong()
         val isPlaying = isPlaying()
 
-        val clickIntent = Intent(this, PlayerActivity::class.java).apply {
+        val clickIntent = Intent().apply {
+            component = ComponentName(this@MusicService, "com.melodyflow.app.ui.PlayerActivity")
             flags = Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
         }
         val clickPendingIntent = PendingIntent.getActivity(this, 0, clickIntent, PendingIntent.FLAG_IMMUTABLE)

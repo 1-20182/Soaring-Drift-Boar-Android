@@ -1,0 +1,80 @@
+# detekt 配置 — MelodyFlow
+# 原则：buildUponDefaultConfig = true，此处只覆盖需要调整的规则
+# 先用 baseline 让现有违规不阻塞，只约束新代码
+
+complexity:
+  active: true
+  LongMethod:
+    active: true
+    threshold: 80
+    excludes: ['**/PlayerActivity.kt', '**/MusicService.kt', '**/MusicRepository.kt', '**/MainActivity.kt', '**/CacheManager.kt']
+  LongParameterList:
+    active: true
+    functionThreshold: 6
+    constructorThreshold: 7
+  CyclomaticComplexMethod:
+    active: true
+    threshold: 20
+    excludes: ['**/PlayerActivity.kt', '**/MusicService.kt', '**/MusicRepository.kt', '**/MainActivity.kt']
+  ComplexCondition:
+    active: true
+    threshold: 5
+
+style:
+  active: true
+  MaxLineLength:
+    active: true
+    maxLineLength: 120
+    excludePackageStatements: true
+    excludeImportStatements: true
+  # 核心架构约束：禁止 service 层反向依赖 ui 层
+  ForbiddenImport:
+    active: true
+    imports:
+      - 'com.melodyflow.app.ui.**'
+    includes:
+      - '**/service/**'
+  WildcardImport:
+    active: false
+  ReturnCount:
+    active: false
+  MagicNumber:
+    active: false
+
+empty-blocks:
+  active: true
+  EmptyFunctionBlock:
+    active: false
+
+exceptions:
+  active: true
+  SwallowedException:
+    active: true
+  TooGenericExceptionCaught:
+    active: false
+
+naming:
+  active: true
+  FunctionNaming:
+    active: true
+    functionPattern: '([a-z][a-zA-Z0-9]*)|(`.*`)'
+  VariableNaming:
+    active: true
+    variablePattern: '([a-z][a-zA-Z0-9]*)|(_)'
+  ClassNaming:
+    active: true
+    classPattern: '[A-Z][a-zA-Z0-9]*'
+
+potential-bugs:
+  active: true
+  UnsafeCallOnNullableType:
+    active: true
+  IteratorNotThrowingNoSuchElementException:
+    active: true
+
+performance:
+  active: true
+  ForEachOnRange:
+    active: true
+  SpreadOperator:
+    active: false
