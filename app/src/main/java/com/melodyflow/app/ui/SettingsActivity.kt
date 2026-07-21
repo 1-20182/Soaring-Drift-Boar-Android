@@ -3,9 +3,12 @@ package com.melodyflow.app.ui
 import android.app.AlertDialog
 import android.content.Intent
 import android.graphics.Bitmap
+import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
+import android.view.Gravity
 import android.view.View
 import android.widget.*
 import androidx.activity.result.contract.ActivityResultContracts
@@ -22,6 +25,7 @@ import com.melodyflow.app.R
 import com.melodyflow.app.data.BackupManager
 import com.melodyflow.app.data.CacheManager
 import com.melodyflow.app.data.LocalScanService
+import com.melodyflow.app.util.ProxyLine
 import com.melodyflow.app.util.UpdateChecker
 import com.melodyflow.app.viewmodel.SettingsViewModel
 import com.melodyflow.app.ui.onboarding.OnboardingManager
@@ -57,6 +61,12 @@ class SettingsActivity : AppCompatActivity() {
     private lateinit var rgStartupPage: RadioGroup
     private lateinit var rbStartupHome: RadioButton
     private lateinit var rbStartupAI: RadioButton
+
+    // Proxy line radio buttons (id -> RadioButton), managed by setupProxyConfig
+    private val radioButtons = mutableMapOf<String, RadioButton>()
+    private val dp8 by lazy { (8 * resources.displayMetrics.density).toInt() }
+    private val dp32 by lazy { (32 * resources.displayMetrics.density).toInt() }
+    private val dp72 by lazy { (72 * resources.displayMetrics.density).toInt() }
 
     private val bgFile: File get() = File(filesDir, "custom_background.jpg")
     private val cacheManager: CacheManager by lazy { CacheManager.getInstance(this) }
@@ -192,6 +202,9 @@ class SettingsActivity : AppCompatActivity() {
             checkForUpdate()
         }
 
+        // Proxy configuration
+        setupProxyConfig()
+
         // Donate button (v3.0 LibraryFragment rewrite removed the original entry; restored here)
         findViewById<com.google.android.material.button.MaterialButton>(R.id.btnDonate)?.setOnClickListener {
             startActivity(Intent(this, DonateActivity::class.java))
@@ -205,8 +218,165 @@ class SettingsActivity : AppCompatActivity() {
 
         // Splash frequency toggle
         setupSplashFrequencyToggle()
+        setupPromoteFrequencyToggle()
 
         observeViewModel()
+    }
+
+    private fun setupProxyConfig() {
+        val checker = UpdateChecker(this)
+        val container = findViewById<LinearLayout>(R.id.proxyLineContainer) ?: return
+        val btnTestAll = findViewById<com.google.android.material.button.MaterialButton>(R.id.btnTestAllLines) ?: return
+        val selectedLine = checker.getSelectedLine()
+
+        // Latency cache: lineId -> ms (-1 = failed, null = not tested)
+        val latencyMap = mutableMapOf<String, Long?>()
+
+        // Dynamically create a row for each proxy line
+        val lineViews = mutableMapOf<String, TextView>() // lineId -> latency label
+
+        for (line in UpdateChecker.PROXY_LINES) {
+            val row = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                layoutParams = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT
+                ).apply { setPadding(0, dp8, 0, dp8) }
+                gravity = Gravity.CENTER_VERTICAL
+            }
+
+            // Radio-like selection indicator
+            val radioBtn = RadioButton(this).apply {
+                id = View.generateViewId()
+                isChecked = line.id == selectedLine.id
+                isClickable = true
+                setPadding(dp8, 0, dp8, 0)
+                setOnClickListener {
+                    checker.saveSelectedLine(line.id)
+                    // Uncheck all others
+                    for ((id, btn) in radioButtons) {
+                        btn.isChecked = id == line.id
+                    }
+                    Toast.makeText(this@SettingsActivity, "已选择：${line.label}", Toast.LENGTH_SHORT).show()
+                }
+            }
+            radioButtons[line.id] = radioBtn
+
+            // Line info (label + description)
+            val infoLayout = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+            }
+
+            val tvLabel = TextView(this).apply {
+                text = line.label
+                setTextColor(resources.getColor(R.color.text_primary, theme))
+                textSize = 15f
+                setTypeface(null, Typeface.BOLD)
+            }
+            val tvDesc = TextView(this).apply {
+                text = line.description
+                setTextColor(resources.getColor(R.color.text_secondary, theme))
+                textSize = 12f
+            }
+            infoLayout.addView(tvLabel)
+            infoLayout.addView(tvDesc)
+
+            // Latency label
+            val tvLatency = TextView(this).apply {
+                text = "未测试"
+                setTextColor(resources.getColor(R.color.text_secondary, theme))
+                textSize = 13f
+                setPadding(dp8, 0, dp8, 0)
+                minWidth = dp72
+                gravity = Gravity.CENTER
+            }
+            lineViews[line.id] = tvLatency
+
+            // Test single line button
+            val btnTest = com.google.android.material.button.MaterialButton(this).apply {
+                text = "测速"
+                textSize = 12f
+                setPadding(dp8, 0, dp8, 0)
+                minimumHeight = dp32
+                setOnClickListener {
+                    text = "..."
+                    isEnabled = false
+                    lifecycleScope.launch {
+                        val ms = checker.testLatency(line)
+                        latencyMap[line.id] = ms
+                        withContext(Dispatchers.Main) {
+                            updateLatencyLabel(tvLatency, ms)
+                            text = "测速"
+                            isEnabled = true
+                        }
+                    }
+                }
+            }
+
+            row.addView(radioBtn)
+            row.addView(infoLayout)
+            row.addView(tvLatency)
+            row.addView(btnTest)
+            container.addView(row)
+        }
+
+        // One-click test all
+        btnTestAll.setOnClickListener {
+            btnTestAll.isEnabled = false
+            btnTestAll.text = "测速中..."
+            lifecycleScope.launch {
+                for (line in UpdateChecker.PROXY_LINES) {
+                    val ms = checker.testLatency(line)
+                    latencyMap[line.id] = ms
+                    withContext(Dispatchers.Main) {
+                        lineViews[line.id]?.let { updateLatencyLabel(it, ms) }
+                    }
+                }
+                withContext(Dispatchers.Main) {
+                    btnTestAll.isEnabled = true
+                    btnTestAll.text = "一键测速"
+
+                    // Auto-select lowest latency line
+                    val best = latencyMap.entries
+                        .filter { it.value != null && it.value!! >= 0 }
+                        .minByOrNull { it.value!! }
+                    if (best != null) {
+                        checker.saveSelectedLine(best.key)
+                        val bestLine = UpdateChecker.PROXY_LINES.find { it.id == best.key }
+                        for ((id, btn) in radioButtons) {
+                            btn.isChecked = id == best.key
+                        }
+                        Toast.makeText(
+                            this@SettingsActivity,
+                            "已自动选择最快线路：${bestLine?.label}（${best.value}ms）",
+                            Toast.LENGTH_SHORT
+                        ).show()
+                    }
+                }
+            }
+        }
+    }
+
+    private fun updateLatencyLabel(tv: TextView, ms: Long) {
+        when {
+            ms < 0 -> {
+                tv.text = "不可用"
+                tv.setTextColor(resources.getColor(android.R.color.holo_red_dark, theme))
+            }
+            ms < 500 -> {
+                tv.text = "${ms}ms"
+                tv.setTextColor(resources.getColor(android.R.color.holo_green_dark, theme))
+            }
+            ms < 2000 -> {
+                tv.text = "${ms}ms"
+                tv.setTextColor(resources.getColor(android.R.color.holo_orange_dark, theme))
+            }
+            else -> {
+                tv.text = "${ms}ms"
+                tv.setTextColor(resources.getColor(android.R.color.holo_red_dark, theme))
+            }
+        }
     }
 
     private fun setupSplashFrequencyToggle() {
@@ -232,6 +402,28 @@ class SettingsActivity : AppCompatActivity() {
                 else -> "update_only"
             }
             prefs.edit().putString("splash_frequency", value).apply()
+        }
+    }
+
+    private fun setupPromoteFrequencyToggle() {
+        val toggle = findViewById<com.google.android.material.button.MaterialButtonToggleGroup>(R.id.togglePromoteFrequency) ?: return
+        val prefs = getSharedPreferences("MelodyFlow", MODE_PRIVATE)
+        val current = prefs.getString("promote_frequency", "every_time") ?: "every_time"
+
+        when (current) {
+            "every_time" -> toggle.check(R.id.btnPromoteEveryTime)
+            "never" -> toggle.check(R.id.btnPromoteNever)
+            else -> toggle.check(R.id.btnPromoteDaily)
+        }
+
+        toggle.addOnButtonCheckedListener { _, checkedId, isChecked ->
+            if (!isChecked) return@addOnButtonCheckedListener
+            val value = when (checkedId) {
+                R.id.btnPromoteEveryTime -> "every_time"
+                R.id.btnPromoteNever -> "never"
+                else -> "daily"
+            }
+            prefs.edit().putString("promote_frequency", value).apply()
         }
     }
 
@@ -737,7 +929,8 @@ class SettingsActivity : AppCompatActivity() {
         btn?.text = "检查中..."
 
         lifecycleScope.launch {
-            val updateInfo = UpdateChecker().checkForUpdate()
+            val checker = UpdateChecker(this@SettingsActivity)
+            val updateInfo = checker.checkForUpdate()
 
             btn?.isEnabled = true
             btn?.text = "检查更新"
@@ -747,26 +940,61 @@ class SettingsActivity : AppCompatActivity() {
                 return@launch
             }
 
-            showUpdateDialog(updateInfo.latestVersion, updateInfo.changelog, updateInfo.downloadUrl)
+            showUpdateDialog(updateInfo, checker)
         }
     }
 
-    private fun showUpdateDialog(version: String, changelog: String, downloadUrl: String) {
+    private fun showUpdateDialog(
+        info: com.melodyflow.app.util.UpdateInfo,
+        checker: com.melodyflow.app.util.UpdateChecker
+    ) {
         val dialogView = layoutInflater.inflate(R.layout.dialog_update, null)
-        dialogView.findViewById<TextView>(R.id.tvUpdateVersion).text = version
-        dialogView.findViewById<TextView>(R.id.tvUpdateChangelog).text = changelog
+        dialogView.findViewById<TextView>(R.id.tvUpdateVersion).text = info.latestVersion
+        dialogView.findViewById<TextView>(R.id.tvUpdateChangelog).text = info.changelog
+
+        val progressBar = dialogView.findViewById<com.google.android.material.progressindicator.LinearProgressIndicator>(R.id.progressUpdate)
+        val tvProgress = dialogView.findViewById<TextView>(R.id.tvUpdateProgress)
+        val btnUpdateNow = dialogView.findViewById<com.google.android.material.button.MaterialButton>(R.id.btnUpdateNow)
 
         val dialog = AlertDialog.Builder(this)
             .setView(dialogView)
             .setCancelable(true)
             .create()
 
-        dialogView.findViewById<com.google.android.material.button.MaterialButton>(R.id.btnUpdateNow)
-            .setOnClickListener {
-                val intent = Intent(Intent.ACTION_VIEW, Uri.parse(downloadUrl))
-                startActivity(intent)
-                dialog.dismiss()
+        btnUpdateNow.setOnClickListener {
+            btnUpdateNow.isEnabled = false
+            btnUpdateNow.text = "下载中..."
+            progressBar.visibility = View.VISIBLE
+            tvProgress.visibility = View.VISIBLE
+
+            lifecycleScope.launch {
+                val apkFile = checker.downloadApk(info.downloadUrl) { read, total ->
+                    runOnUiThread {
+                        if (total > 0) {
+                            progressBar.max = 100
+                            progressBar.progress = (read * 100 / total).toInt()
+                            tvProgress.text = "${read / 1024 / 1024}MB / ${total / 1024 / 1024}MB"
+                        }
+                    }
+                }
+
+                if (apkFile != null) {
+                    tvProgress.text = "下载完成，正在安装..."
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && !packageManager.canRequestPackageInstalls()) {
+                        startActivity(Intent(android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                            Uri.parse("package:$packageName")))
+                    }
+                    checker.installApk(apkFile)
+                    dialog.dismiss()
+                } else {
+                    btnUpdateNow.isEnabled = true
+                    btnUpdateNow.text = "立即更新"
+                    progressBar.visibility = View.GONE
+                    tvProgress.text = "下载失败，请检查网络或代理设置"
+                    tvProgress.setTextColor(getColor(android.R.color.holo_red_dark))
+                }
             }
+        }
 
         dialogView.findViewById<com.google.android.material.button.MaterialButton>(R.id.btnUpdateLater)
             .setOnClickListener { dialog.dismiss() }

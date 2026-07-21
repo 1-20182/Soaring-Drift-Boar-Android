@@ -363,6 +363,7 @@ class NeteaseLoginActivity : androidx.appcompat.app.AppCompatActivity() {
     // ===== 公共方法 =====
 
     private fun onLoginSuccess(cookie: String, uid: Long, nickname: String, avatar: String, type: String) {
+        Log.i(TAG, "onLoginSuccess: type=$type uid=$uid cookieLen=${cookie.length} cookiePreview=${cookie.take(80)}")
         NeteaseAuthManager.saveLogin(cookie, uid, nickname, avatar, type)
         setResult(Activity.RESULT_OK)
         finish()

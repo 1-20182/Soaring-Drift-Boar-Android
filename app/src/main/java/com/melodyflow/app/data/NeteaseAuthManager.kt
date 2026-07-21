@@ -36,8 +36,16 @@ object NeteaseAuthManager {
     fun getLoginType(): String = prefs?.getString(KEY_LOGIN_TYPE, "") ?: ""
 
     fun saveLogin(cookie: String, uid: Long, nickname: String, avatar: String, type: String) {
+        // ponytail: Cookie 去重——weapi 直连 Set-Cookie 可能多次返回同名 cookie（MUSIC_R_T 等）
+        val deduped = cookie.split(";")
+            .map { it.trim() }
+            .filter { it.contains("=") }
+            .groupBy { it.substringBefore("=") }
+            .mapValues { (_, values) -> values.last() }  // 保留最后出现的值
+            .values
+            .joinToString("; ")
         prefs?.edit()?.apply {
-            putString(KEY_COOKIE, cookie)
+            putString(KEY_COOKIE, deduped)
             putLong(KEY_UID, uid)
             putString(KEY_NICKNAME, nickname)
             putString(KEY_AVATAR, avatar)

@@ -277,6 +277,7 @@ class LibraryFragment : Fragment() {
                 putExtra("chart_id", chart.id)
                 putExtra("chart_name", chart.name)
                 putExtra("chart_server", chart.server)
+                putExtra("is_playlist", true)
             }
             startActivity(intent)
         }
@@ -292,6 +293,7 @@ class LibraryFragment : Fragment() {
                 putExtra("chart_id", chart.id)
                 putExtra("chart_name", chart.name)
                 putExtra("chart_server", chart.server)
+                putExtra("is_playlist", true)
             }
             startActivity(intent)
         }

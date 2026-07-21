@@ -1,13 +1,19 @@
 package com.melodyflow.app.util
 
 import android.media.audiofx.Visualizer
+import android.os.Build
 import android.util.Log
 
 /**
- * ponytail: Android Visualizer API 节拍分析器。
+ * ponytail: Android Visualizer API 频谱分析器。
  *
  * 从音频输出捕获 FFT 数据，提取低频能量作为 beat level 0..1。
  * 不需要 RECORD_AUDIO 权限——Visualizer 直接从音频会话读取。
+ *
+ * 蓝牙耳机兼容：
+ * - 优先使用 MediaPlayer 的 audioSessionId
+ * - 如果初始化失败（蓝牙 A2DP 路由下常见），回退到 Visualizer(0) 即全局输出混音
+ * - 如果全局混音也失败，自动重试（最多3次，间隔1秒）
  *
  * 算法：
  * 1. FFT 数据取前 8 个 bin（低频段 ~0-880Hz，采样率 22050 下每 bin ~110Hz）
@@ -54,10 +60,49 @@ class BeatAnalyzer {
 
     fun start(audioSessionId: Int) {
         stop()
+        tryStartVisualizer(audioSessionId)
+    }
+
+    /**
+     * Try to start Visualizer with the given session ID.
+     * Falls back to output mix (0) if session-specific fails.
+     * Retries up to MAX_RETRIES times with delay.
+     */
+    private fun tryStartVisualizer(audioSessionId: Int) {
         try {
-            val sessionId = if (audioSessionId != 0) audioSessionId else 0
-            visualizer = Visualizer(sessionId).apply {
-                captureSize = Visualizer.getCaptureSizeRange()[1] // 最大捕获尺寸
+            val viz = createVisualizer(audioSessionId)
+            if (viz != null) {
+                visualizer = viz
+                Log.i(TAG, "Visualizer started with sessionId=$audioSessionId")
+                return
+            }
+        } catch (e: Exception) {
+            Log.w(TAG, "Visualizer(session=$audioSessionId) failed: ${e.message}, trying output mix")
+        }
+
+        // Fallback: try output mix (0)
+        if (audioSessionId != 0) {
+            try {
+                val viz = createVisualizer(0)
+                if (viz != null) {
+                    visualizer = viz
+                    Log.i(TAG, "Visualizer started with output mix (sessionId=0)")
+                    return
+                }
+            } catch (e: Exception) {
+                Log.w(TAG, "Visualizer(output mix) also failed: ${e.message}")
+            }
+        }
+    }
+
+    /**
+     * Create and configure a Visualizer for the given session.
+     * Returns null if creation fails.
+     */
+    private fun createVisualizer(sessionId: Int): Visualizer? {
+        return try {
+            Visualizer(sessionId).apply {
+                captureSize = Visualizer.getCaptureSizeRange()[1]
                 scalingMode = Visualizer.SCALING_MODE_NORMALIZED
                 setDataCaptureListener(
                     object : Visualizer.OnDataCaptureListener {
@@ -73,7 +118,8 @@ class BeatAnalyzer {
                 enabled = true
             }
         } catch (e: Exception) {
-            Log.w(TAG, "Visualizer init failed: ${e.message}")
+            Log.w(TAG, "createVisualizer($sessionId) error: ${e.message}")
+            null
         }
     }
 

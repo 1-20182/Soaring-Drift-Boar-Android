@@ -1,6 +1,7 @@
 package com.melodyflow.app.data
 
 import android.content.Context
+import android.util.Log
 import android.os.Environment
 import com.google.gson.Gson
 import com.google.gson.GsonBuilder
@@ -29,7 +30,8 @@ data class FavoriteBackup(
     val album: String,
     val pic: String,
     val url: String? = null,
-    val source: String = "netease"
+    val source: String = "netease",
+    val mid: String? = null
 )
 
 data class HistoryBackup(
@@ -84,6 +86,7 @@ class BackupManager private constructor(context: Context) {
     private val gson: Gson = GsonBuilder().setPrettyPrinting().create()
 
     companion object {
+        private const val TAG = "BackupManager"
         @Volatile
         private var INSTANCE: BackupManager? = null
 
@@ -150,7 +153,8 @@ class BackupManager private constructor(context: Context) {
                 album = entity.album,
                 pic = entity.pic,
                 url = entity.url,
-                source = "netease"
+                source = entity.source,
+                mid = entity.mid
             )
         }
 
@@ -281,10 +285,12 @@ class BackupManager private constructor(context: Context) {
                             id = fav.id,
                             name = fav.name,
                             artist = fav.artist,
-                            album = fav.album,
+                            album = fav.album ?: "",
                             pic = fav.pic,
                             url = fav.url,
-                            addedAt = System.currentTimeMillis()
+                            addedAt = System.currentTimeMillis(),
+                            source = fav.source ?: "netease",
+                            mid = fav.mid ?: ""
                         ))
                     }
                 }
@@ -299,13 +305,13 @@ class BackupManager private constructor(context: Context) {
                             id = hist.id,
                             name = hist.name,
                             artist = hist.artist,
-                            album = hist.album,
+                            album = hist.album ?: "",
                             pic = hist.pic,
                             playedAt = hist.lastPlayedAt,
                             playCount = hist.playCount,
                             lastPlayedAt = hist.lastPlayedAt,
-                            source = hist.source,
-                            mid = hist.mid
+                            source = hist.source ?: "netease",
+                            mid = hist.mid ?: ""
                         ))
                     } else {
                         // Merge: update playCount if backup has more plays
@@ -363,6 +369,7 @@ class BackupManager private constructor(context: Context) {
 
             true
         } catch (e: Exception) {
+            Log.e(TAG, "importBackup failed", e)
             false
         }
     }

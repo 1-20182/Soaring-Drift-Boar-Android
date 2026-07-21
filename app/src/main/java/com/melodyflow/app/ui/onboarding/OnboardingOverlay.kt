@@ -13,12 +13,14 @@ import android.view.View
 import android.view.animation.AccelerateDecelerateInterpolator
 import android.widget.FrameLayout
 import android.widget.TextView
+import com.melodyflow.app.R
 import kotlin.math.sqrt
 import kotlin.random.Random
 
 /**
  * Onboarding overlay that attaches directly to the host Activity's DecorView.
  * Shows a semi-transparent scrim with cutout holes revealing the real UI beneath.
+ * Supports runtime view resolution via targetViewId for accurate highlighting.
  *
  * Usage: OnboardingOverlay.show(activity) / dismiss()
  */
@@ -39,107 +41,88 @@ class OnboardingOverlay @JvmOverloads constructor(
     private var onFinished: (() -> Unit)? = null
     var onPageChange: ((Int) -> Unit)? = null
 
-    // ponytail: fractional coords for highlights — good enough for tutorial;
-    // ceiling: won't perfectly match every screen/layout variation; upgrade path: resolve actual view rects at runtime
+    // ponytail: runtime-resolved highlight — no more hardcoded fractional coords that break on UI changes
     private val steps = listOf(
         // Step 1: Welcome
         OnboardingStep(
             title = "欢迎来到 MelodyFlow",
             description = "你的个人音乐助手，聚合网易云和QQ音乐双平台资源。\n接下来带你快速了解核心功能。"
         ),
-        // Step 2: Home — personal radio area
+        // Step 2: Hero area (disc + greeting)
         OnboardingStep(
-            title = "个性电台",
-            description = "登录后解锁网易云和QQ音乐私人电台，自动推荐你喜欢的歌，越听越懂你",
-            highlight = RectF(0.06f, 0.12f, 0.94f, 0.32f),
-            arrowFrom = floatArrayOf(0.5f, 0.37f),
-            arrowTo = floatArrayOf(0.3f, 0.52f),
+            title = "个性电台与推荐",
+            description = "首页顶部展示你的个性推荐和旋转唱片。\n登录后解锁网易云和QQ音乐私人电台，越听越懂你。",
+            targetViewId = R.id.cardHero,
             targetPage = 0
         ),
-        // Step 3: Home — charts area
+        // Step 3: Radio cards
+        OnboardingStep(
+            title = "双平台电台",
+            description = "网易云和QQ音乐电台并排展示，点击即可开始听歌。\n未登录时会提示你去登录解锁。",
+            targetViewId = R.id.cardRadio,
+            targetPage = 0
+        ),
+        // Step 4: Charts
         OnboardingStep(
             title = "排行榜",
-            description = "首页下方是各平台热门排行榜，点击即可浏览和播放榜单歌曲",
-            highlight = RectF(0.06f, 0.60f, 0.94f, 0.78f),
-            arrowFrom = floatArrayOf(0.5f, 0.83f),
-            arrowTo = floatArrayOf(0.3f, 0.92f),
+            description = "首页下方是各平台热门排行榜，点击即可浏览和播放榜单歌曲。",
+            targetViewId = R.id.tvChartsTitle,
             targetPage = 0
         ),
-        // Step 4: Home — bottom nav
+        // Step 5: Bottom nav
         OnboardingStep(
             title = "底部导航",
-            description = "通过底部导航栏切换首页、搜索和我的页面",
-            highlight = RectF(0.06f, 0.90f, 0.94f, 1.0f),
-            arrowFrom = floatArrayOf(0.5f, 0.88f),
-            arrowTo = floatArrayOf(0.3f, 0.82f),
+            description = "通过底部导航栏切换首页、搜索和我的页面。\n也支持左侧导航栏（横屏模式）。",
+            targetViewId = R.id.bottomNav,
+            highlightFallback = RectF(0.06f, 0.90f, 0.94f, 1.0f),
             targetPage = 0
         ),
-        // Step 5: Search — search bar
+        // Step 6: Search bar
         OnboardingStep(
             title = "全网搜索",
-            description = "在搜索栏输入歌名或歌手，同时搜索网易云和QQ音乐，双平台结果一网打尽",
-            highlight = RectF(0.06f, 0.06f, 0.94f, 0.14f),
-            arrowFrom = floatArrayOf(0.5f, 0.19f),
-            arrowTo = floatArrayOf(0.3f, 0.34f),
-            targetPage = 1
-        ),
-        // Step 6: Search — source tabs
-        OnboardingStep(
-            title = "搜索源切换",
-            description = "搜索结果顶部可切换网易云和QQ音乐标签页，分别查看各平台结果",
-            highlight = RectF(0.06f, 0.14f, 0.94f, 0.22f),
-            arrowFrom = floatArrayOf(0.5f, 0.27f),
-            arrowTo = floatArrayOf(0.3f, 0.42f),
+            description = "在搜索栏输入歌名或歌手，同时搜索网易云和QQ音乐，双平台结果一网打尽。",
+            targetViewId = R.id.searchBoxLayout,
             targetPage = 1
         ),
         // Step 7: My page — login
         OnboardingStep(
             title = "登录账号",
-            description = "登录网易云或QQ音乐，同步你的收藏歌单和私人电台",
-            highlight = RectF(0.06f, 0.06f, 0.94f, 0.22f),
-            arrowFrom = floatArrayOf(0.5f, 0.27f),
-            arrowTo = floatArrayOf(0.3f, 0.42f),
+            description = "登录网易云或QQ音乐，同步你的收藏歌单和私人电台。",
+            targetViewId = R.id.cardProfile,
             targetPage = 2
         ),
         // Step 8: My page — favorites & history
         OnboardingStep(
             title = "收藏与历史",
-            description = "登录后可查看收藏歌单和播放历史，随时回顾你喜欢的音乐",
-            highlight = RectF(0.06f, 0.22f, 0.94f, 0.42f),
-            arrowFrom = floatArrayOf(0.5f, 0.47f),
-            arrowTo = floatArrayOf(0.3f, 0.60f),
+            description = "登录后可查看收藏歌单和播放历史，随时回顾你喜欢的音乐。",
+            targetViewId = R.id.chipGroup,
             targetPage = 2
         ),
         // Step 9: Player — cover & lyrics
         OnboardingStep(
             title = "播放界面",
-            description = "播放时左右滑动可切换封面和歌词页\n点击右上角更多按钮可设置定时关闭\n长按歌曲可添加到收藏",
-            targetPage = 0
+            description = "播放时左右滑动可切换封面和歌词页。\n点击右上角更多按钮可设置定时关闭。\n长按歌曲可添加到收藏。"
         ),
         // Step 10: Mini player
         OnboardingStep(
             title = "迷你播放器",
-            description = "首页底部显示迷你播放器，可控制播放、切歌和查看播放列表\n点击迷你播放器可进入完整播放界面",
-            highlight = RectF(0.06f, 0.90f, 0.94f, 1.0f),
-            arrowFrom = floatArrayOf(0.5f, 0.88f),
-            arrowTo = floatArrayOf(0.3f, 0.82f),
+            description = "首页底部显示迷你播放器，可控制播放、切歌和查看播放列表。\n点击可进入完整播放界面。",
+            targetViewId = R.id.miniPlayerContainer,
+            highlightFallback = RectF(0.06f, 0.90f, 0.94f, 1.0f),
             targetPage = 0
         ),
         // Step 11: Finish
         OnboardingStep(
             title = "开始你的音乐之旅",
-            description = "你已掌握 MelodyFlow 的核心操作！\n如有疑问，可在设置中重新查看此引导。\n祝你在 MelodyFlow 享受音乐！",
-            targetPage = 0
+            description = "你已掌握 MelodyFlow 的核心操作！\n如有疑问，可在设置中重新查看此引导。\n祝你在 MelodyFlow 享受音乐！"
         )
     )
 
     init {
         layoutParams = LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT)
 
-        // Draw view (scrim + arrow + text)
         addView(overlayView, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
 
-        // Skip button — top right
         btnSkip = TextView(context).apply {
             text = "跳过"
             setTextColor(0xB0FFFFFF.toInt())
@@ -154,7 +137,6 @@ class OnboardingOverlay @JvmOverloads constructor(
         }
         addView(btnSkip)
 
-        // Step indicator — top center
         stepIndicator = TextView(context).apply {
             setTextColor(0x80FFFFFF.toInt())
             textSize = 13f
@@ -165,7 +147,6 @@ class OnboardingOverlay @JvmOverloads constructor(
         }
         addView(stepIndicator)
 
-        // Next button — bottom center
         btnNext = TextView(context).apply {
             text = "下一步"
             textSize = 17f
@@ -184,17 +165,41 @@ class OnboardingOverlay @JvmOverloads constructor(
         }
         addView(btnNext)
 
-        // Start with first step
         showStep(0, animate = false)
+    }
+
+    /** Resolve the highlight rect for a step: try targetViewId first, then fallback */
+    private fun resolveHighlight(step: OnboardingStep): RectF? {
+        val viewId = step.targetViewId ?: return step.highlightFallback
+        val activity = (context as? androidx.appcompat.app.AppCompatActivity) ?: return step.highlightFallback
+        val targetView = activity.findViewById<View>(viewId) ?: return step.highlightFallback
+
+        val loc = IntArray(2)
+        targetView.getLocationOnScreen(loc)
+        val screenLoc = IntArray(2).also { getLocationOnScreen(it) }
+        // Convert to overlay-local coords
+        val left = (loc[0] - screenLoc[0]).toFloat()
+        val top = (loc[1] - screenLoc[1]).toFloat()
+        val right = left + targetView.width
+        val bottom = top + targetView.height
+
+        if (targetView.width <= 0 || targetView.height <= 0) return step.highlightFallback
+
+        // Add padding around the highlight
+        val pad = 10f * density
+        return RectF(left - pad, top - pad, right + pad, bottom + pad)
     }
 
     private fun showStep(index: Int, animate: Boolean) {
         val step = steps[index]
         step.targetPage?.let { onPageChange?.invoke(it) }
-        val isLast = index == steps.lastIndex
 
+        val isLast = index == steps.lastIndex
         btnNext.text = if (isLast) "开始使用" else "下一步"
         stepIndicator.text = "${index + 1} / ${steps.size}"
+
+        // Resolve highlight at show time (views may have moved/laid out)
+        val highlight = resolveHighlight(step)
 
         if (animate) {
             val fadeOut = ObjectAnimator.ofFloat(overlayView, View.ALPHA, 1f, 0f).apply {
@@ -207,13 +212,13 @@ class OnboardingOverlay @JvmOverloads constructor(
             }
             fadeOut.addListener(object : AnimatorListenerAdapter() {
                 override fun onAnimationEnd(animation: Animator) {
-                    overlayView.setStep(step)
+                    overlayView.setStep(step, highlight)
                     fadeIn.start()
                 }
             })
             fadeOut.start()
         } else {
-            overlayView.setStep(step)
+            overlayView.setStep(step, highlight)
         }
     }
 
@@ -238,7 +243,6 @@ class OnboardingOverlay @JvmOverloads constructor(
         onFinished = listener
     }
 
-    // Handle back press from host
     fun handleBack(): Boolean {
         if (currentStep > 0) {
             currentStep--
@@ -261,10 +265,6 @@ class OnboardingOverlay @JvmOverloads constructor(
         }
     }
 
-    /**
-     * Inner View that draws scrim, cutout, arrow, and text.
-     * Separated from the container so we can animate it independently.
-     */
     private class OverlayDrawView(context: Context) : View(context) {
 
         private val density = resources.displayMetrics.density
@@ -301,10 +301,12 @@ class OnboardingOverlay @JvmOverloads constructor(
         }
 
         private var step: OnboardingStep? = null
+        private var highlight: RectF? = null
         private var wobbleSeed = 0L
 
-        fun setStep(step: OnboardingStep) {
+        fun setStep(step: OnboardingStep, highlight: RectF? = null) {
             this.step = step
+            this.highlight = highlight
             this.wobbleSeed = Random.nextLong()
             invalidate()
         }
@@ -316,10 +318,9 @@ class OnboardingOverlay @JvmOverloads constructor(
             val h = height.toFloat()
             if (w <= 0f || h <= 0f) return
 
-            val highlight = s.highlight
+            val hl = highlight
 
-            if (highlight != null) {
-                val rect = scaleRect(highlight, w, h)
+            if (hl != null && hl.width() > 0 && hl.height() > 0) {
                 val rx = CORNER_RADIUS * density
                 val ry = CORNER_RADIUS * density
 
@@ -328,76 +329,27 @@ class OnboardingOverlay @JvmOverloads constructor(
                 val glowStep = 6f * density
                 for (i in glowLayers downTo 1) {
                     val inflate = glowStep * i
-                    val glowRect = RectF(rect.left - inflate, rect.top - inflate, rect.right + inflate, rect.bottom + inflate)
+                    val glowRect = RectF(hl.left - inflate, hl.top - inflate, hl.right + inflate, hl.bottom + inflate)
                     glowPaint.alpha = (0x18 / i).coerceAtLeast(4)
                     canvas.drawRoundRect(glowRect, rx + inflate, ry + inflate, glowPaint)
                 }
 
-                // Scrim with hole (EVEN_ODD — transparent cutout shows real UI beneath)
+                // Scrim with hole
                 val holePath = Path().apply {
                     fillType = Path.FillType.EVEN_ODD
                     addRect(0f, 0f, w, h, Path.Direction.CW)
-                    addRoundRect(rect, rx, ry, Path.Direction.CCW)
+                    addRoundRect(hl, rx, ry, Path.Direction.CCW)
                 }
                 canvas.drawPath(holePath, scrimPaint)
 
                 // Dashed border around hole
-                canvas.drawRoundRect(rect, rx, ry, borderPaint)
+                canvas.drawRoundRect(hl, rx, ry, borderPaint)
             } else {
-                // No highlight — full scrim
                 canvas.drawRect(0f, 0f, w, h, scrimPaint)
             }
 
-            // Arrow
-            if (s.arrowFrom != null && s.arrowTo != null) {
-                drawHandDrawnArrow(canvas, s.arrowFrom, s.arrowTo, w, h)
-            }
-
             // Text
-            drawTexts(canvas, s, w, h, highlight)
-        }
-
-        private fun scaleRect(frac: RectF, w: Float, h: Float): RectF {
-            val pad = 8f * density
-            return RectF(
-                frac.left * w - pad, frac.top * h - pad,
-                frac.right * w + pad, frac.bottom * h + pad
-            )
-        }
-
-        private fun drawHandDrawnArrow(canvas: Canvas, fromFrac: FloatArray, toFrac: FloatArray, w: Float, h: Float) {
-            val tipX = fromFrac[0] * w
-            val tipY = fromFrac[1] * h
-            val tailX = toFrac[0] * w
-            val tailY = toFrac[1] * h
-            val dx = tailX - tipX
-            val dy = tailY - tipY
-            val len = sqrt(dx * dx + dy * dy)
-            if (len < 1f) return
-
-            val midX = (tipX + tailX) / 2f
-            val midY = (tipY + tailY) / 2f
-            val rng = Random(wobbleSeed)
-            val perpSign = if (rng.nextBoolean()) 1f else -1f
-            val wobble = perpSign * len * 0.15f * (0.8f + rng.nextFloat() * 0.4f)
-            val ctrlX = midX + (-dy / len) * wobble
-            val ctrlY = midY + (dx / len) * wobble
-
-            val path = Path()
-            path.moveTo(tailX, tailY)
-            path.quadTo(ctrlX, ctrlY, tipX, tipY)
-            canvas.drawPath(path, arrowPaint)
-
-            // Arrowhead
-            val headLen = 14f * density
-            val angle = Math.atan2((tipY - ctrlY).toDouble(), (tipX - ctrlX).toDouble())
-            val spread = Math.toRadians(25.0)
-            for (sign in floatArrayOf(-1f, 1f)) {
-                val a = angle + sign * spread
-                canvas.drawLine(tipX, tipY,
-                    (tipX - headLen * Math.cos(a)).toFloat(),
-                    (tipY - headLen * Math.sin(a)).toFloat(), arrowPaint)
-            }
+            drawTexts(canvas, s, w, h, hl)
         }
 
         private fun drawTexts(canvas: Canvas, s: OnboardingStep, w: Float, h: Float, highlight: RectF?) {
@@ -405,8 +357,8 @@ class OnboardingOverlay @JvmOverloads constructor(
             val maxWidth = w - marginX * 2
             val textTop: Float
 
-            if (highlight != null) {
-                val holeBottom = highlight.bottom * h + 8f * density + CORNER_RADIUS * density
+            if (highlight != null && highlight.height() > 0) {
+                val holeBottom = highlight.bottom + CORNER_RADIUS * density
                 textTop = (holeBottom + 28f * density).coerceAtMost(h * 0.65f)
             } else {
                 val totalTextHeight = estimateTextHeight(s, maxWidth)

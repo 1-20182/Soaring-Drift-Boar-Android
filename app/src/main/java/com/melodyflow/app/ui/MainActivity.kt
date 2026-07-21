@@ -240,9 +240,172 @@ class MainActivity : AppCompatActivity() {
         checkPermissions()
         checkAndShowInfoDialog()
         checkAndShowOnboarding()
+
+        // Auto-check for updates on launch (once per day max)
+        checkForUpdateOnLaunch()
+
+        // Show promote/nag dialog on launch
+        showPromoteDialog()
     }
 
     private var onboardingOverlay: OnboardingOverlay? = null
+
+    /**
+     * Auto-check for updates once per day on launch.
+     * Shows update dialog if a new version is available.
+     */
+    private fun checkForUpdateOnLaunch() {
+        val prefs = getSharedPreferences("MelodyFlow", MODE_PRIVATE)
+        val lastCheck = prefs.getLong("last_update_check", 0L)
+        val now = System.currentTimeMillis()
+        // ponytail: 24h cooldown to avoid hammering GitHub API
+        if (now - lastCheck < 24 * 60 * 60 * 1000L) return
+
+        prefs.edit().putLong("last_update_check", now).apply()
+
+        lifecycleScope.launch {
+            val checker = com.melodyflow.app.util.UpdateChecker(this@MainActivity)
+            val info = checker.checkForUpdate()
+            if (info.hasUpdate) {
+                withContext(kotlinx.coroutines.Dispatchers.Main) {
+                    showUpdateDialog(info, checker)
+                }
+            }
+        }
+    }
+
+    private fun showUpdateDialog(
+        info: com.melodyflow.app.util.UpdateInfo,
+        checker: com.melodyflow.app.util.UpdateChecker
+    ) {
+        val dialogView = layoutInflater.inflate(R.layout.dialog_update, null)
+        dialogView.findViewById<TextView>(R.id.tvUpdateVersion).text = info.latestVersion
+        dialogView.findViewById<TextView>(R.id.tvUpdateChangelog).text = info.changelog
+
+        val progressBar = dialogView.findViewById<com.google.android.material.progressindicator.LinearProgressIndicator>(R.id.progressUpdate)
+        val tvProgress = dialogView.findViewById<TextView>(R.id.tvUpdateProgress)
+        val btnUpdateNow = dialogView.findViewById<com.google.android.material.button.MaterialButton>(R.id.btnUpdateNow)
+
+        val dialog = androidx.appcompat.app.AlertDialog.Builder(this)
+            .setView(dialogView)
+            .setCancelable(true)
+            .create()
+
+        btnUpdateNow.setOnClickListener {
+            btnUpdateNow.isEnabled = false
+            btnUpdateNow.text = "下载中..."
+            progressBar.visibility = View.VISIBLE
+            tvProgress.visibility = View.VISIBLE
+
+            lifecycleScope.launch {
+                val apkFile = checker.downloadApk(info.downloadUrl) { read, total ->
+                    runOnUiThread {
+                        if (total > 0) {
+                            progressBar.max = 100
+                            progressBar.progress = (read * 100 / total).toInt()
+                            tvProgress.text = "${read / 1024 / 1024}MB / ${total / 1024 / 1024}MB"
+                        }
+                    }
+                }
+
+                if (apkFile != null) {
+                    tvProgress.text = "下载完成，正在安装..."
+                    // Check install permission for Android 8+
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && !packageManager.canRequestPackageInstalls()) {
+                        // Prompt user to grant install permission
+                        val installIntent = Intent(android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                            Uri.parse("package:$packageName"))
+                        startActivity(installIntent)
+                    }
+                    checker.installApk(apkFile)
+                    dialog.dismiss()
+                } else {
+                    btnUpdateNow.isEnabled = true
+                    btnUpdateNow.text = "立即更新"
+                    progressBar.visibility = View.GONE
+                    tvProgress.text = "下载失败，请检查网络或代理设置"
+                    tvProgress.setTextColor(getColor(android.R.color.holo_red_dark))
+                }
+            }
+        }
+
+        dialogView.findViewById<com.google.android.material.button.MaterialButton>(R.id.btnUpdateLater)
+            .setOnClickListener { dialog.dismiss() }
+
+        dialog.show()
+    }
+
+    /**
+     * Show a cute promotional nag dialog on launch.
+     * Frequency controlled by "promote_frequency" pref: every_time / daily / never.
+     */
+    private fun showPromoteDialog() {
+        val prefs = getSharedPreferences("MelodyFlow", MODE_PRIVATE)
+        val frequency = prefs.getString("promote_frequency", "every_time") ?: "every_time"
+        if (frequency == "never") return
+
+        val lastShown = prefs.getLong("promote_last_shown", 0L)
+        val now = System.currentTimeMillis()
+        if (frequency == "daily" && now - lastShown < 24 * 60 * 60 * 1000L) return
+
+        // Mark as shown
+        prefs.edit().putLong("promote_last_shown", now).apply()
+
+        // Random cute messages — pick one each time
+        val messages = listOf(
+            "呜…人家给你唱了好多歌，可是连一个小星星都没有…主人给人家点一个嘛，就一个！🥺",
+            "主人～人家好努力在唱歌给你听的！能不能帮忙点个小星星呀？人家会更有动力哒～✨",
+            "开发者大大说，再没有人点 Star 的话，人家就要断粮了…呜呜，主人忍心吗？🍜",
+            "嘿！人家给你推荐了这么多好歌，你也帮人家一个小忙嘛～给个 Star 好不好～💖",
+            "主人～人家每天都在偷偷变乖哦！如果你能给个小星星，人家会超级超级开心的！🌟",
+            "叮咚！你的小可爱发来一条请求：帮忙点个 Star 嘛～不点的话…人家就蹲在角落哭给你看！😢",
+            "主人你知道吗？每个 Star 都是人家的一口饭呢…你已经用了好久好久啦，喂人家一口嘛～🐱",
+            "呜呜…人家真的好想让更多人听到歌声呀…主人帮忙宣传一下好不好嘛？拜托拜托！💕",
+            "嘘——人家偷偷跟你说，如果你点了 Star，人家会唱得更好听哦…真的真的！🎵",
+            "主人～人家蹲在这里等了好久好久了…就等你点一下那个小星星嘛…求求啦！🥺✨"
+        )
+        val message = messages.random()
+
+        val dialogView = layoutInflater.inflate(R.layout.dialog_promote, null)
+        dialogView.findViewById<TextView>(R.id.tvPromoteMessage).text = message
+
+        val dialog = androidx.appcompat.app.AlertDialog.Builder(this)
+            .setView(dialogView)
+            .setCancelable(true)
+            .create()
+
+        // Star button → open GitHub repo
+        dialogView.findViewById<com.google.android.material.button.MaterialButton>(R.id.btnStar)
+            .setOnClickListener {
+                startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/1-20182/melodyflow-android")))
+                dialog.dismiss()
+            }
+
+        // Share button → system share
+        dialogView.findViewById<com.google.android.material.button.MaterialButton>(R.id.btnShare)
+            .setOnClickListener {
+                val shareIntent = Intent(Intent.ACTION_SEND).apply {
+                    type = "text/plain"
+                    putExtra(Intent.EXTRA_TEXT, "推荐一个超好用的音乐播放器 MelodyFlow！https://github.com/1-20182/melodyflow-android")
+                }
+                startActivity(Intent.createChooser(shareIntent, "分享给朋友"))
+                dialog.dismiss()
+            }
+
+        // Feed button → open donate page directly
+        dialogView.findViewById<com.google.android.material.button.MaterialButton>(R.id.btnFeed)
+            .setOnClickListener {
+                startActivity(Intent(this, DonateActivity::class.java))
+                dialog.dismiss()
+            }
+
+        // Dismiss
+        dialogView.findViewById<TextView>(R.id.tvDismiss)
+            .setOnClickListener { dialog.dismiss() }
+
+        // Delay slightly to not clash with other launch dialogs
+        Handler(mainLooper).postDelayed({ dialog.show() }, 1500)
+    }
 
     private fun checkAndShowOnboarding() {
         if (!OnboardingManager.isCompleted(this)) {

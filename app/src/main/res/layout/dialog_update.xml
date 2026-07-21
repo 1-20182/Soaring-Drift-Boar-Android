@@ -73,6 +73,26 @@
                 android:textSize="13sp" />
         </ScrollView>
 
+        <!-- Download progress (hidden by default) -->
+        <com.google.android.material.progressindicator.LinearProgressIndicator
+            android:id="@+id/progressUpdate"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="@dimen/spacing_md"
+            android:visibility="gone"
+            app:trackCornerRadius="4dp"
+            app:trackHeight="6dp" />
+
+        <TextView
+            android:id="@+id/tvUpdateProgress"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="@dimen/spacing_xs"
+            android:gravity="center"
+            android:textColor="@color/text_secondary"
+            android:textSize="12sp"
+            android:visibility="gone" />
+
         <!-- Buttons -->
         <LinearLayout
             android:layout_width="match_parent"

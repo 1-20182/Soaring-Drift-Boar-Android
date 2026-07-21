@@ -1,0 +1,105 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v3
+        with:
+          gradle-version: wrapper
+
+      - name: Cache Gradle
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: gradle-${{ runner.os }}-${{ hashFiles('**/*.gradle*', 'gradle-wrapper.properties') }}
+          restore-keys: gradle-${{ runner.os }}-
+
+      # === Harness Engineering 机械化检查 ===
+
+      - name: 检查1·调试产物未提交
+        run: |
+          echo "检查根目录是否有 ui*.xml / dump* / screenshot* 被提交..."
+          if git ls-files | grep -qE "^(ui[0-9_a-z]*\.xml|dump.*|screenshot.*)"; then
+            echo "::error::根目录有调试产物被提交（ui*.xml / dump* / screenshot*）"
+            echo "修复：git rm --cached <文件名>（这些已在 .gitignore 声明）"
+            git ls-files | grep -E "^(ui[0-9_a-z]*\.xml|dump.*|screenshot.*)" || true
+            exit 1
+          fi
+          echo "✅ 通过：根目录无调试产物"
+
+      - name: 检查2·README 与 build.gradle.kts 一致性
+        run: |
+          echo "检查 README 技术栈声明是否与 build.gradle.kts 一致..."
+          if grep -q "Jetpack Compose" README.md 2>/dev/null && \
+             ! grep -q "compose = true" app/build.gradle.kts; then
+            echo "::error::README 声称 Jetpack Compose 但 build.gradle.kts 未启用 compose"
+            echo "修复：把 README 的 'Jetpack Compose' 改为 'ViewBinding'，或启用 compose"
+            exit 1
+          fi
+          echo "✅ 通过：README 与 build.gradle.kts 技术栈声明一致"
+
+      - name: 检查3·僵尸布局扫描
+        run: |
+          echo "扫描 res/layout/ 下无引用的僵尸布局..."
+          orphaned=0
+          for layout in app/src/main/res/layout/item_*.xml; do
+            [ -f "$layout" ] || continue
+            name=$(basename "$layout" .xml)
+            if ! grep -rq "R.layout.$name\|@layout/$name" \
+                app/src/main/java/ app/src/main/res/ 2>/dev/null; then
+              echo "::warning::僵尸布局：$name（无 Java/Kotlin/资源引用）"
+              orphaned=$((orphaned + 1))
+            fi
+          done
+          if [ $orphaned -gt 0 ]; then
+            echo "⚠️ 发现 $orphaned 个僵尸布局（警告，不阻塞）"
+          else
+            echo "✅ 通过：无僵尸布局"
+          fi
+
+      - name: 检查4·文件大小上限
+        run: |
+          echo "检查单文件是否超过大小阈值..."
+          warnings=0
+          while IFS= read -r f; do
+            size=$(stat --format=%s "$f" 2>/dev/null || stat -f%z "$f" 2>/dev/null)
+            if [ "$size" -gt 46080 ]; then
+              echo "::warning::$f 大小 ${size}B 超过 45KB 上限"
+              warnings=$((warnings + 1))
+            elif [ "$size" -gt 30720 ]; then
+              echo "::warning::$f 大小 ${size}B 超过 30KB 警告阈值"
+              warnings=$((warnings + 1))
+            fi
+          done < <(find app/src/main/java -name "*.kt" -type f)
+          if [ $warnings -gt 0 ]; then
+            echo "⚠️ $warnings 个文件超过大小阈值"
+          else
+            echo "✅ 通过：无文件超过大小阈值"
+          fi
+
+      - name: detekt
+        run: ./gradlew detekt --continue
+
+      - name: 编译 Debug
+        run: ./gradlew assembleDebug

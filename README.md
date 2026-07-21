@@ -1,56 +1,62 @@
 # MelodyFlow
 
-一款基于 Android + Kotlin 构建的移动端音乐播放器，采用 Material Design 3 设计语言。
-
-**主要功能：** 音乐搜索、歌词同步显示、收藏管理、歌单导入、本地音乐扫描、播放队列管理、横竖屏适配。
-
-**技术栈：** Android SDK / Kotlin / Jetpack Compose / Room / Retrofit / Glide
+一款基于 Android + Kotlin 构建的沉浸式音乐播放器，采用 Material Design 3 设计语言，支持多平台音乐源。
 
 ## 功能特性
 
-- 🎵 **音乐搜索** - 支持多平台音乐搜索和在线播放
+### 核心
+- 🎵 **多平台音乐搜索** - 网易云音乐 + QQ音乐双平台搜索和在线播放
 - 🎤 **歌词同步** - 实时歌词滚动显示，支持全屏歌词模式
-- ❤️ **收藏管理** - 收藏喜欢的歌曲，快速访问
-- 📁 **歌单导入** - 支持导入外部歌单
-- 💾 **本地音乐** - 扫描并播放本地音乐文件
-- 📱 **横竖屏适配** - 完美适配手机和平板的横竖屏切换
-- 🎨 **Material Design 3** - 现代化的 UI 设计
+- ❤️ **收藏与历史** - 收藏喜欢的歌曲，完整的播放历史记录
+- 📁 **排行榜** - 网易云/QQ音乐热门排行榜一键播放
+- 📻 **个性电台** - 网易云私人FM + QQ音乐电台，越听越懂你
+- 💾 **本地音乐** - 自动扫描并播放本地音乐文件
+- 📱 **横竖屏适配** - 完美适配手机和平板
 
-## 已知问题
+### 体验
+- 🌌 **沉浸式播放页** - 银河粒子动态壁纸 + 圆形黑胶唱片 + 歌词颜色跟随封面
+- 🎵 **真实频谱** - 音频 FFT 频谱条实时反映音乐能量，蓝牙耳机自动回退
+- 🎛️ **均衡器** - 自定义频段调节，打造专属音效
+- ⏰ **定时关闭** - 支持 AlarmManager 精准定时，Doze 模式不受影响
+- 🔄 **自动更新** - 启动时自动检测新版本，5条线路一键测速下载安装
+- 💾 **数据备份恢复** - 收藏、历史、日历、日记一键备份恢复
+- 🎯 **新手引导** - 11步动态定位教程，快速上手所有功能
 
-### 歌词界面相关问题
+## 技术栈
 
-- **歌词界面关闭按钮偶发失效**：在多次进入/退出歌词界面后，关闭按钮可能无法正常响应点击事件。临时解决方法：使用返回键退出歌词界面。
+| 类别 | 技术 |
+|------|------|
+| 语言 | Kotlin 1.9.22 |
+| 最低SDK | Android 5.0 (API 21) |
+| 目标SDK | Android 14 (API 34) |
+| UI | ViewBinding + XML Layout |
+| 数据库 | Room 2.6.1 |
+| 网络 | Retrofit 2.11.0 / OkHttp |
+| 图片 | Glide 4.16.0 |
+| 异步 | Kotlin Coroutines 1.8.1 |
+| 音频 | Android Visualizer API (FFT) |
+| JDK | 17 |
 
 ## 安装
 
+从 [GitHub Releases](https://github.com/1-20182/melodyflow-android/releases/latest) 下载最新 APK。
+
+或从源码构建：
+
 ```bash
-# 克隆仓库
-git clone https://github.com/yourusername/melodyflow.git
-
-# 打开项目
-# 使用 Android Studio 打开项目目录
-
-# 构建并运行
-./gradlew installDebug
+git clone https://github.com/1-20182/melodyflow-android.git
+cd melodyflow-android
+./gradlew assembleDebug
 ```
 
-## 技术架构
+## 架构
 
-- **UI 层**：Activity + Fragment + XML Layout
-- **数据层**：Room 数据库 + Retrofit 网络请求
-- **服务层**：MusicService 后台播放服务
-- **图片加载**：Glide
-- **异步处理**：Kotlin Coroutines
+```
+ui/ → viewmodel/ → service/ → data/ → db/
+```
+
+单向依赖，detekt 强制执行架构边界（service 禁止 import ui，data 禁止 import ui/viewmodel）。
 
 ## 开源协议
 
-本项目采用 [GPL-3.0](LICENSE) 开源协议。
-
-## 贡献
-
-欢迎提交 Issue 和 Pull Request！
-
-## 更新日志
-
-详见 [CHANGELOG.md](CHANGELOG.md)
+[GPL-3.0](LICENSE)

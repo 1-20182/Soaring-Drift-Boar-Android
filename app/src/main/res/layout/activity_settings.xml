@@ -554,6 +554,41 @@
                         android:layout_marginTop="@dimen/spacing_sm"
                         android:text="检查更新" />
 
+                    <!-- Proxy Configuration: Line Selection -->
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="@dimen/spacing_lg"
+                        android:text="下载线路选择"
+                        android:textColor="@color/text_primary"
+                        android:textSize="@dimen/text_size_subtitle"
+                        android:textStyle="bold" />
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="@dimen/spacing_xs"
+                        android:text="选择线路后，更新检查和 APK 下载将通过该线路进行"
+                        android:textColor="@color/text_secondary"
+                        android:textSize="@dimen/text_size_small" />
+
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/btnTestAllLines"
+                        style="@style/Widget.MelodyFlow.Button.Outline"
+                        android:layout_width="wrap_content"
+                        android:layout_height="36dp"
+                        android:layout_marginTop="@dimen/spacing_sm"
+                        android:text="一键测速"
+                        android:textSize="13sp" />
+
+                    <!-- Proxy line list container, populated dynamically -->
+                    <LinearLayout
+                        android:id="@+id/proxyLineContainer"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="@dimen/spacing_sm"
+                        android:orientation="vertical" />
+
                     <com.google.android.material.button.MaterialButton
                         android:id="@+id/btnDonate"
                         style="@style/Widget.MelodyFlow.Button.Outline"
@@ -601,6 +636,51 @@
 
                         <com.google.android.material.button.MaterialButton
                             android:id="@+id/btnSplashNever"
+                            style="@style/Widget.MelodyFlow.Button.Outline"
+                            android:layout_width="wrap_content"
+                            android:layout_height="36dp"
+                            android:text="从不" />
+                    </com.google.android.material.button.MaterialButtonToggleGroup>
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="@dimen/spacing_md"
+                        android:text="宣传提示频次"
+                        android:textColor="@color/text_primary"
+                        android:textSize="@dimen/text_size_subtitle" />
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="@dimen/spacing_xs"
+                        android:text="启动时的小可爱请求宣传弹窗"
+                        android:textColor="@color/text_secondary"
+                        android:textSize="@dimen/text_size_small" />
+
+                    <com.google.android.material.button.MaterialButtonToggleGroup
+                        android:id="@+id/togglePromoteFrequency"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="@dimen/spacing_xs"
+                        app:singleSelection="true">
+
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/btnPromoteEveryTime"
+                            style="@style/Widget.MelodyFlow.Button.Outline"
+                            android:layout_width="wrap_content"
+                            android:layout_height="36dp"
+                            android:text="每次启动" />
+
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/btnPromoteDaily"
+                            style="@style/Widget.MelodyFlow.Button.Outline"
+                            android:layout_width="wrap_content"
+                            android:layout_height="36dp"
+                            android:text="每天一次" />
+
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/btnPromoteNever"
                             style="@style/Widget.MelodyFlow.Button.Outline"
                             android:layout_width="wrap_content"
                             android:layout_height="36dp"

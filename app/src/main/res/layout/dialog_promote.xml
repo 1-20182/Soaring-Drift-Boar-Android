@@ -1,0 +1,82 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:orientation="vertical"
+    android:padding="24dp"
+    android:gravity="center_horizontal">
+
+    <!-- Mascot image -->
+    <ImageView
+        android:id="@+id/ivMascot"
+        android:layout_width="160dp"
+        android:layout_height="172dp"
+        android:layout_marginBottom="12dp"
+        android:src="@drawable/img_mascot_beg"
+        android:scaleType="fitCenter"
+        android:contentDescription="mascot" />
+
+    <!-- Cute message -->
+    <TextView
+        android:id="@+id/tvPromoteMessage"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:gravity="center"
+        android:textColor="@color/text_primary"
+        android:textSize="16sp"
+        android:lineSpacingMultiplier="1.4"
+        android:layout_marginBottom="16dp" />
+
+    <!-- Action buttons row -->
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="horizontal"
+        android:gravity="center"
+        android:layout_marginBottom="8dp">
+
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/btnStar"
+            style="@style/Widget.MelodyFlow.Button.Primary"
+            android:layout_width="0dp"
+            android:layout_height="40dp"
+            android:layout_weight="1"
+            android:layout_marginEnd="8dp"
+            android:text="点个 Star ✨"
+            android:textSize="13sp" />
+
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/btnShare"
+            style="@style/Widget.MelodyFlow.Button.Outline"
+            android:layout_width="0dp"
+            android:layout_height="40dp"
+            android:layout_weight="1"
+            android:layout_marginStart="8dp"
+            android:text="分享给朋友 💌"
+            android:textSize="13sp" />
+    </LinearLayout>
+
+    <!-- Feed button -->
+    <com.google.android.material.button.MaterialButton
+        android:id="@+id/btnFeed"
+        style="@style/Widget.MelodyFlow.Button.Outline"
+        android:layout_width="match_parent"
+        android:layout_height="40dp"
+        android:layout_marginBottom="12dp"
+        android:text="投喂开发者 🍜"
+        android:textSize="13sp" />
+
+    <!-- Dismiss -->
+    <TextView
+        android:id="@+id/tvDismiss"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:text="下次一定…"
+        android:textColor="@color/text_secondary"
+        android:textSize="13sp"
+        android:padding="8dp"
+        android:clickable="true"
+        android:focusable="true" />
+
+</LinearLayout>

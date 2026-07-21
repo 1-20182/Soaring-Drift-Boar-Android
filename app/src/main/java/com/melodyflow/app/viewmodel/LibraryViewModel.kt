@@ -110,12 +110,24 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
 
     private fun loadNeteasePlaylists() {
         val uid = NeteaseAuthManager.getUid()
-        if (uid == 0L) return
+        val cookie = NeteaseAuthManager.getCookie()
+        android.util.Log.i(TAG, "loadNeteasePlaylists: uid=$uid cookieLen=${cookie.length} cookiePreview=${cookie.take(60)}")
+        if (uid == 0L) {
+            android.util.Log.w(TAG, "loadNeteasePlaylists: uid=0, cannot fetch playlists")
+            return
+        }
         viewModelScope.launch {
             try {
                 val result = repository.getUserPlaylists(uid)
                 val playlists = when (result) {
-                    is com.melodyflow.app.data.ApiResult.Success -> result.data
+                    is com.melodyflow.app.data.ApiResult.Success -> {
+                        android.util.Log.i(TAG, "loadNeteasePlaylists: got ${result.data.size} playlists")
+                        result.data
+                    }
+                    is com.melodyflow.app.data.ApiResult.Error -> {
+                        android.util.Log.e(TAG, "loadNeteasePlaylists: API error", result.exception)
+                        emptyList()
+                    }
                     else -> emptyList()
                 }
                 _state.update { it.copy(neteasePlaylists = playlists) }

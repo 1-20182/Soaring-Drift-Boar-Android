@@ -48,6 +48,7 @@ class SongListActivity : AppCompatActivity() {
         val chartName = intent.getStringExtra("chart_name") ?: ""
         val chartId = intent.getStringExtra("chart_id") ?: ""
         val chartServer = intent.getStringExtra("chart_server") ?: ""
+        val isPlaylist = intent.getBooleanExtra("is_playlist", false)
         // V22: 歌手/专辑模式
         val artistQuery = intent.getStringExtra("artist_query") ?: ""
         val albumQuery = intent.getStringExtra("album_query") ?: ""
@@ -93,7 +94,7 @@ class SongListActivity : AppCompatActivity() {
         when (loadMode) {
             "artist" -> loadArtistSongs(artistQuery)
             "album" -> loadAlbumSongs(albumQuery)
-            else -> loadChartSongs(chartServer, chartId)
+            else -> if (isPlaylist) loadPlaylistSongs(chartServer, chartId) else loadChartSongs(chartServer, chartId)
         }
     }
 
@@ -166,6 +167,37 @@ class SongListActivity : AppCompatActivity() {
         lifecycleScope.launch {
             try {
                 val songs = repository.getChart(server, id)
+                progressBar.visibility = View.GONE
+
+                if (songs.isEmpty()) {
+                    showEmptyState("暂无歌曲数据")
+                } else {
+                    currentSongs.clear()
+                    currentSongs.addAll(songs)
+                    songAdapter.submitList(songs)
+                    rvSongs.visibility = View.VISIBLE
+                    tvEmpty.visibility = View.GONE
+                }
+            } catch (e: Exception) {
+                progressBar.visibility = View.GONE
+                showEmptyState(getString(R.string.error_network))
+            }
+        }
+    }
+
+    // ponytail: 用户歌单需要带 Cookie 调用 163api，而非无 Cookie 的 Meting API
+    private fun loadPlaylistSongs(server: String, id: String) {
+        progressBar.visibility = View.VISIBLE
+        tvEmpty.visibility = View.GONE
+        rvSongs.visibility = View.GONE
+
+        lifecycleScope.launch {
+            try {
+                val result = repository.getPlaylistTracksWithAuth(server, id)
+                val songs = when (result) {
+                    is com.melodyflow.app.data.ApiResult.Success -> result.data
+                    else -> emptyList()
+                }
                 progressBar.visibility = View.GONE
 
                 if (songs.isEmpty()) {

@@ -1422,7 +1422,13 @@ class MusicRepository private constructor(context: Context) {
     suspend fun getUserPlaylists(uid: Long): ApiResult<List<com.melodyflow.app.model.Chart>> = withContext(Dispatchers.IO) {
         try {
             val json = neteaseApi.getUserPlaylists(uid, 30, System.currentTimeMillis()).string()
+            android.util.Log.i("MusicRepository", "getUserPlaylists: uid=$uid jsonLen=${json.length} preview=${json.take(120)}")
             val obj = gson.fromJson(json.trimStart('\uFEFF', '\uFFFD', ' '), com.google.gson.JsonObject::class.java)
+            val code = obj.get("code")?.asInt ?: 200
+            if (code != 200) {
+                android.util.Log.e("MusicRepository", "getUserPlaylists: API returned code=$code msg=${obj.get("msg")?.asString}")
+                return@withContext ApiResult.Success(emptyList())
+            }
             val arr = obj.getAsJsonArray("playlist") ?: return@withContext ApiResult.Success(emptyList())
             val playlists = arr.mapNotNull { element ->
                 try {
@@ -1430,13 +1436,58 @@ class MusicRepository private constructor(context: Context) {
                     val id = p.get("id")?.asString ?: return@mapNotNull null
                     val name = p.get("name")?.asString ?: ""
                     val chart = com.melodyflow.app.model.Chart(id, name, "netease")
-                    p.getAsJsonObject("coverImgUrl")?.toString()?.trim('"')?.let { chart.picUrl = it }
-                    p.get("coverImgUrl")?.asString?.let { chart.picUrl = it }
+                    // ponytail: coverImgUrl 是字符串不是对象，且 API 返回 http:// 需转 https://
+                    p.get("coverImgUrl")?.asString?.let { url ->
+                        chart.picUrl = if (url.startsWith("http://")) url.replace("http://", "https://") else url
+                    }
                     chart
                 } catch (_: Exception) { null }
             }
             ApiResult.Success(playlists)
         } catch (e: Exception) {
+            ApiResult.Error(e)
+        }
+    }
+
+    /** ponytail: 带 Cookie 的 163api 获取歌单歌曲——用户私有歌单需要认证 */
+    suspend fun getPlaylistTracksWithAuth(server: String, id: String): ApiResult<List<com.melodyflow.app.model.Song>> = withContext(Dispatchers.IO) {
+        try {
+            if (server == "netease") {
+                val json = neteaseApi.getPlaylistTracks(id, 100, 0).string()
+                val obj = gson.fromJson(json.trimStart('\uFEFF', '\uFFFD', ' '), com.google.gson.JsonObject::class.java)
+                val code = obj.get("code")?.asInt ?: 200
+                if (code != 200) {
+                    android.util.Log.e("MusicRepository", "getPlaylistTracksWithAuth: code=$code")
+                    return@withContext ApiResult.Success(emptyList())
+                }
+                val arr = obj.getAsJsonArray("songs") ?: return@withContext ApiResult.Success(emptyList())
+                val songs = arr.mapNotNull { element ->
+                    try {
+                        val s = element.asJsonObject
+                        val songId = s.get("id")?.asLong?.toString() ?: return@mapNotNull null
+                        val name = s.get("name")?.asString ?: ""
+                        val artists = s.getAsJsonArray("ar")?.mapNotNull { ar ->
+                            ar.asJsonObject.get("name")?.asString
+                        }?.joinToString(" / ") ?: ""
+                        val album = s.getAsJsonObject("al")?.get("name")?.asString ?: ""
+                        val pic = s.getAsJsonObject("al")?.get("picUrl")?.asString?.let {
+                            if (it.startsWith("http://")) it.replace("http://", "https://") else it
+                        } ?: ""
+                        com.melodyflow.app.model.Song(
+                            id = songId, name = name, artist = artists,
+                            album = album, pic = pic, source = "netease"
+                        )
+                    } catch (_: Exception) { null }
+                }
+                android.util.Log.i("MusicRepository", "getPlaylistTracksWithAuth: got ${songs.size} songs")
+                ApiResult.Success(songs)
+            } else {
+                // QQ 等其他平台走原有逻辑
+                val songs = getChart(server, id)
+                ApiResult.Success(songs)
+            }
+        } catch (e: Exception) {
+            android.util.Log.e("MusicRepository", "getPlaylistTracksWithAuth failed", e)
             ApiResult.Error(e)
         }
     }
