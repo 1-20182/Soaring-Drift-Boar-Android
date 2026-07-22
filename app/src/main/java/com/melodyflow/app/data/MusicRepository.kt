@@ -125,7 +125,9 @@ class MusicRepository private constructor(context: Context) {
         api = retrofit.create(MusicApiService::class.java)
 
         // ponytail: 163api 独立 Retrofit 实例——不同 BASE_URL，需要 Cookie 注入
+        // 强制 HTTP/1.1：163api 代理的 HTTP/2 实现不稳定（StreamReset INTERNAL_ERROR），降级避免分页大歌单中断
         val neteaseClient = client.newBuilder()
+            .protocols(listOf(okhttp3.Protocol.HTTP_1_1))
             .addInterceptor { chain ->
                 val cookie = NeteaseAuthManager.getCookie()
                 val request = if (cookie.isNotBlank()) {
@@ -1449,40 +1451,68 @@ class MusicRepository private constructor(context: Context) {
         }
     }
 
-    /** ponytail: 带 Cookie 的 163api 获取歌单歌曲——用户私有歌单需要认证 */
+    /** ponytail: Meting API 优先获取歌单歌曲（快，单次请求），空结果回退 163api（慢，需分页+Cookie，但可获取私有歌单） */
     suspend fun getPlaylistTracksWithAuth(server: String, id: String): ApiResult<List<com.melodyflow.app.model.Song>> = withContext(Dispatchers.IO) {
         try {
             if (server == "netease") {
-                val json = neteaseApi.getPlaylistTracks(id, 100, 0).string()
-                val obj = gson.fromJson(json.trimStart('\uFEFF', '\uFFFD', ' '), com.google.gson.JsonObject::class.java)
-                val code = obj.get("code")?.asInt ?: 200
-                if (code != 200) {
-                    android.util.Log.e("MusicRepository", "getPlaylistTracksWithAuth: code=$code")
-                    return@withContext ApiResult.Success(emptyList())
+                // 1. 先走 Meting API（单次请求，无需分页，公开歌单秒级返回）
+                val metingSongs = getPlaylist(id, MusicSource.NETEASE)
+                if (metingSongs.isNotEmpty()) {
+                    android.util.Log.i("MusicRepository", "getPlaylistTracksWithAuth: Meting got ${metingSongs.size} songs")
+                    return@withContext ApiResult.Success(metingSongs)
                 }
-                val arr = obj.getAsJsonArray("songs") ?: return@withContext ApiResult.Success(emptyList())
-                val songs = arr.mapNotNull { element ->
-                    try {
-                        val s = element.asJsonObject
-                        val songId = s.get("id")?.asLong?.toString() ?: return@mapNotNull null
-                        val name = s.get("name")?.asString ?: ""
-                        val artists = s.getAsJsonArray("ar")?.mapNotNull { ar ->
-                            ar.asJsonObject.get("name")?.asString
-                        }?.joinToString(" / ") ?: ""
-                        val album = s.getAsJsonObject("al")?.get("name")?.asString ?: ""
-                        val pic = s.getAsJsonObject("al")?.get("picUrl")?.asString?.let {
-                            if (it.startsWith("http://")) it.replace("http://", "https://") else it
-                        } ?: ""
-                        com.melodyflow.app.model.Song(
-                            id = songId, name = name, artist = artists,
-                            album = album, pic = pic, source = "netease"
-                        )
-                    } catch (_: Exception) { null }
+                // 2. Meting 返回空 → 可能是私有歌单，回退带 Cookie 的 163api（分页+容错）
+                android.util.Log.i("MusicRepository", "getPlaylistTracksWithAuth: Meting empty, trying 163api with Cookie")
+                val cookie = NeteaseAuthManager.getCookie()
+                if (cookie.isNotBlank()) {
+                    val allSongs = mutableListOf<com.melodyflow.app.model.Song>()
+                    var offset = 0
+                    val limit = 100
+                    while (true) {
+                        val batch = try {
+                            val json = neteaseApi.getPlaylistTracks(id, limit, offset).string()
+                            val obj = gson.fromJson(json.trimStart('\uFEFF', '\uFFFD', ' '), com.google.gson.JsonObject::class.java)
+                            val code = obj.get("code")?.asInt ?: 200
+                            if (code != 200) {
+                                android.util.Log.w("MusicRepository", "getPlaylistTracksWithAuth: 163api code=$code at offset=$offset")
+                                break
+                            }
+                            val arr = obj.getAsJsonArray("songs") ?: break
+                            arr.mapNotNull { element ->
+                                try {
+                                    val s = element.asJsonObject
+                                    val songId = s.get("id")?.asLong?.toString() ?: return@mapNotNull null
+                                    val name = s.get("name")?.asString ?: ""
+                                    val artists = s.getAsJsonArray("ar")?.mapNotNull { ar ->
+                                        ar.asJsonObject.get("name")?.asString
+                                    }?.joinToString(" / ") ?: ""
+                                    val album = s.getAsJsonObject("al")?.get("name")?.asString ?: ""
+                                    val pic = s.getAsJsonObject("al")?.get("picUrl")?.asString?.let {
+                                        if (it.startsWith("http://")) it.replace("http://", "https://") else it
+                                    } ?: ""
+                                    com.melodyflow.app.model.Song(
+                                        id = songId, name = name, artist = artists,
+                                        album = album, pic = pic, source = "netease"
+                                    )
+                                } catch (_: Exception) { null }
+                            }
+                        } catch (e: Exception) {
+                            android.util.Log.w("MusicRepository", "getPlaylistTracksWithAuth: page at offset=$offset failed: ${e.message}")
+                            break
+                        }
+                        allSongs.addAll(batch)
+                        if (batch.size < limit) break
+                        offset += limit
+                    }
+                    if (allSongs.isNotEmpty()) {
+                        android.util.Log.i("MusicRepository", "getPlaylistTracksWithAuth: 163api got ${allSongs.size} songs")
+                        return@withContext ApiResult.Success(allSongs)
+                    }
                 }
-                android.util.Log.i("MusicRepository", "getPlaylistTracksWithAuth: got ${songs.size} songs")
-                ApiResult.Success(songs)
+                // 3. 都失败了
+                android.util.Log.w("MusicRepository", "getPlaylistTracksWithAuth: all methods failed for id=$id")
+                ApiResult.Success(emptyList())
             } else {
-                // QQ 等其他平台走原有逻辑
                 val songs = getChart(server, id)
                 ApiResult.Success(songs)
             }
@@ -1496,51 +1526,9 @@ class MusicRepository private constructor(context: Context) {
     // NetEase data sync
     // ============================================================
 
-    suspend fun syncNeteaseFavorites(): Int = withContext(Dispatchers.IO) {
-        try {
-            val uid = NeteaseAuthManager.getUid()
-            if (uid == 0L) return@withContext 0
-
-            // 获取用户歌单列表
-            val playlistJson = neteaseApi.getUserPlaylists(uid, 30, System.currentTimeMillis()).string()
-            val playlistObj = gson.fromJson(playlistJson.trimStart('\uFEFF', '\uFFFD', ' '), com.google.gson.JsonObject::class.java)
-            val playlistArr = playlistObj.getAsJsonArray("playlist") ?: return@withContext 0
-
-            // 找到"我喜欢的音乐"歌单
-            val likedPlaylist = playlistArr.firstOrNull {
-                it.asJsonObject.get("name")?.asString?.contains("喜欢") == true ||
-                it.asJsonObject.get("specialType")?.asInt == 5
-            } ?: return@withContext 0
-
-            val likedId = likedPlaylist.asJsonObject.get("id")?.asString ?: return@withContext 0
-
-            // 获取歌单所有歌曲
-            val tracksJson = neteaseApi.getPlaylistTracks(likedId, 200).string()
-            val tracksObj = gson.fromJson(tracksJson.trimStart('\uFEFF', '\uFFFD', ' '), com.google.gson.JsonObject::class.java)
-            val songsArr = tracksObj.getAsJsonArray("songs") ?: tracksObj.getAsJsonObject("data")?.getAsJsonArray("songs") ?: return@withContext 0
-
-            var count = 0
-            songsArr.forEach { element ->
-                try {
-                    val s = element.asJsonObject
-                    val id = s.get("id")?.asString ?: return@forEach
-                    val name = s.get("name")?.asString ?: ""
-                    val artists = s.getAsJsonArray("ar")?.joinToString("/") { it.asJsonObject.get("name")?.asString ?: "" } ?: ""
-                    val album = s.getAsJsonObject("al")?.get("name")?.asString ?: ""
-                    val pic = s.getAsJsonObject("al")?.get("picUrl")?.asString ?: ""
-                    val entity = FavoriteEntity(id = id, name = name, artist = artists, album = album, pic = pic)
-                    try {
-                        favoriteDao.insert(entity)
-                        count++
-                    } catch (_: Exception) { /* ON CONFLICT IGNORE */ }
-                } catch (_: Exception) { }
-            }
-            count
-        } catch (e: Exception) {
-            android.util.Log.e("MusicRepo", "syncNeteaseFavorites failed", e)
-            0
-        }
-    }
+    // ponytail: 网易云"我喜欢的音乐"不再写入 FavoriteEntity——"我的收藏"仅保留应用内手动收藏的歌曲，
+    // 网易云喜欢歌曲作为独立歌单显示在歌单列表中，由 getUserPlaylists() 返回。
+    suspend fun syncNeteaseFavorites(): Int = 0
 
     suspend fun syncNeteaseHistory(): Int = withContext(Dispatchers.IO) {
         try {

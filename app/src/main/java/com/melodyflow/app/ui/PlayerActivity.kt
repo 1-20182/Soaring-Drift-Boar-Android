@@ -689,6 +689,9 @@ class PlayerActivity : AppCompatActivity() {
 
         if (coverUrl.isBlank()) {
             Logger.w("PlayerActivity", "Cover URL is blank, using placeholder")
+            // ponytail: 封面为空时也要清除旧封面，避免切歌后显示上一首封面
+            galaxyView?.setCoverBitmapClear(null)
+            ivControlCover?.setImageResource(R.drawable.ic_music_note)
             return
         }
 
@@ -743,8 +746,10 @@ class PlayerActivity : AppCompatActivity() {
             }
             ivControlCover?.let { iv ->
                 iv.alpha = 0f
+                Glide.with(this).clear(iv)
                 Glide.with(this)
                     .load(coverUrl)
+                    .signature(com.bumptech.glide.signature.ObjectKey(coverUrl))
                     .placeholder(R.drawable.ic_music_note)
                     .error(R.drawable.ic_music_note)
                     .centerCrop()
@@ -760,6 +765,7 @@ class PlayerActivity : AppCompatActivity() {
             galaxyView?.let { gv ->
                 Glide.with(this)
                     .load(coverUrl)
+                    .signature(com.bumptech.glide.signature.ObjectKey(coverUrl))
                     .centerCrop()
                     .into(object : com.bumptech.glide.request.target.CustomTarget<android.graphics.drawable.Drawable>() {
                         override fun onResourceReady(

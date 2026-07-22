@@ -238,7 +238,7 @@ class MusicService : MediaBrowserServiceCompat() {
                 if (nextUrl != null && !nextUrl.startsWith("http") && java.io.File(nextUrl).exists()) return@launch
                 // ponytail: Qishui 歌曲走 vid→douyin 预加载，vid 失败走 Meting fallback
                 val urls = if (nextSong.source == com.melodyflow.app.model.MusicSource.QISHUI.name.lowercase()) {
-                    val vidUrl = if (!nextSong.vid.isNullOrBlank()) musicRepository.getQishuiSongUrl(nextSong.vid!!) else null
+                    val vidUrl = if (!nextSong.vid.isNullOrBlank()) musicRepository.getQishuiSongUrl(nextSong.vid.orEmpty()) else null
                     if (!vidUrl.isNullOrBlank()) {
                         listOf(vidUrl)
                     } else {
@@ -276,7 +276,7 @@ class MusicService : MediaBrowserServiceCompat() {
         // V22: 提前到剩余5首时获取，避免播到末尾才加载导致等待
         if (remaining >= 5) return
         isRadioFetching = true
-        val src = radioSource!!
+        val src = radioSource ?: run { isRadioFetching = false; return }
         serviceScope.launch(Dispatchers.IO) {
             try {
                 val newSongs = when (src) {
@@ -559,9 +559,9 @@ class MusicService : MediaBrowserServiceCompat() {
                 }
 
                 // If song has a local file path, use it directly
-                if (song.url != null && !song.url!!.startsWith("http") && java.io.File(song.url!!).exists()) {
+                if (song.url != null && !song.url.orEmpty().startsWith("http") && java.io.File(song.url.orEmpty()).exists()) {
                     android.util.Log.i("MusicService", "Playing local file for ${song.id} from ${song.url}")
-                    startPlayback(song, song.url!!, true)
+                    startPlayback(song, song.url.orEmpty(), true)
                     return@launch
                 }
 
@@ -569,7 +569,7 @@ class MusicService : MediaBrowserServiceCompat() {
                 if (song.source == com.melodyflow.app.model.MusicSource.QISHUI.name.lowercase()) {
                     if (!song.vid.isNullOrBlank()) {
                         android.util.Log.i("MusicService", "Resolving Qishui vid=${song.vid} for ${song.id}")
-                        val qishuiUrl = musicRepository.getQishuiSongUrl(song.vid!!)
+                        val qishuiUrl = musicRepository.getQishuiSongUrl(song.vid.orEmpty())
                         if (!qishuiUrl.isNullOrBlank()) {
                             startPlayback(song, qishuiUrl, false)
                             return@launch

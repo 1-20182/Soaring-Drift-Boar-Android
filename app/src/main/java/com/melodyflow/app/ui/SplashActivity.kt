@@ -26,6 +26,16 @@ class SplashActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
+        // ponytail: 如果 Task 中已有 MainActivity（用户从桌面图标恢复后台应用），
+        // 直接 finish 自己让系统恢复已有 Task 栈，不重走启动流程
+        if (!isTaskRoot) {
+            val intent = intent
+            if (intent?.action == Intent.ACTION_MAIN || intent?.hasCategory(Intent.CATEGORY_LAUNCHER) == true) {
+                finish()
+                return
+            }
+        }
+
         val splashView = SplashView(this)
         setContentView(splashView)
 

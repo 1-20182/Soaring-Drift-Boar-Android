@@ -184,7 +184,8 @@ class HomeDiscView @JvmOverloads constructor(
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         val dp = resources.displayMetrics.density
         val desiredW = (discSizePx + 24 * dp).toInt()
-        val desiredH = (discSizePx + 52 * dp).toInt()
+        val bottomZone = 52 * dp + 4 * dp
+        val desiredH = (discSizePx + bottomZone).toInt()
         setMeasuredDimension(
             resolveSize(desiredW, widthMeasureSpec),
             resolveSize(desiredH, heightMeasureSpec)
@@ -194,11 +195,11 @@ class HomeDiscView @JvmOverloads constructor(
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
         super.onSizeChanged(w, h, oldw, oldh)
         val dp = resources.displayMetrics.density
-        // ponytail: 根据 View 实际尺寸缩放唱片，避免小 View 下唱片被裁剪
-        val maxDiscSize = minOf(w.toFloat() - 8 * dp, h.toFloat() - 52 * dp)
+        val bottomZone = 52 * dp + 4 * dp
+        val maxDiscSize = minOf(w.toFloat() - 8 * dp, h.toFloat() - bottomZone)
         discR = (maxDiscSize / 2f).coerceAtMost(discSizePx / 2f)
         discCx = w / 2f
-        discCy = (h - 44 * dp) / 2f
+        discCy = (h - bottomZone) / 2f
         coverR = discR - 16 * dp
         val sleeveW = discR * 2 * 0.67f
         val sleeveH = discR * 2 * 0.56f
@@ -326,7 +327,8 @@ class HomeDiscView @JvmOverloads constructor(
     private fun drawWaveTrack(canvas: Canvas) {
         val dp = resources.displayMetrics.density
         val trackH = 52 * dp   // ponytail: 增大轨道高度匹配 barMaxH
-        val trackTop = height - trackH - 4 * dp
+        // ponytail: 频谱条在 bottomZone(56dp) 的顶部
+        val trackTop = height - 52 * dp - 4 * dp
         val totalBarW = width - 8 * dp
         val barW = (totalBarW - (barCount - 1) * barGap) / barCount
         val bands = fftBands

@@ -5,6 +5,32 @@
 格式基于 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.0.0/)，
 并且本项目遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [3.5.0] - 2026-07-22
+
+### Changed
+- 首页问候语改为可爱活泼风格（早上好呀主人～/晚上好呀～等），每次 onResume 随机刷新
+- 首页 tvKicker 从日期改为 MELODYFLOW 品牌标识
+- 问候语在 onResume 中热更新，不再只在 onViewCreated 调用一次
+
+### Fixed
+- 移除首页唱片下方多余的方形封面卡片（drawAlbumCard），恢复 DiscView 高度为 190dp
+- 修复频谱 Visualizer 无法启动——在 HomeFragment onResume 中检查 RECORD_AUDIO 权限，未授权时自动弹出请求
+- 修复播放器切歌时封面有概率不更新——Glide 加载前 clear 旧请求 + 添加 signature 强制刷新缓存
+- 修复首页问候语不是热更新，已到早上但仍显示晚上好
+
+## [3.4.0] - 2026-07-22
+
+### Added
+- 自动更新检查：启动时自动检测新版本（24h 冷却），一键下载安装
+- 下载线路选择：4 条预设镜像线路 + 一键测速 + 自动选择最快线路
+- 启动宣传弹窗：每次启动用可爱文案请求用户点 Star/分享/投喂
+- 新手教程重写：动态 View 定位替代硬编码坐标，11 步引导更精准
+
+### Fixed
+- 修复数据恢复失败（Gson null 值导致 NPE 崩溃）
+- 修复未登录时个性电台元素显示不完全
+- 修复新手教程高亮位置偏移
+
 ## [3.3.0] - 2026-07-19
 
 ### Added

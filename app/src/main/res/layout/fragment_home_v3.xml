@@ -105,7 +105,7 @@
                             app:layout_constraintStart_toStartOf="parent"
                             app:layout_constraintEnd_toStartOf="@id/homeDiscView" />
 
-                        <!-- DiscView: VISIBLE — 手机竖屏也显示旋转唱片 + 频谱条 -->
+                        <!-- DiscView: VISIBLE — 手机竖屏也显示旋转唱片 + 频谱条 + 方形封面 -->
                         <com.melodyflow.app.ui.view.HomeDiscView
                             android:id="@+id/homeDiscView"
                             android:layout_width="160dp"

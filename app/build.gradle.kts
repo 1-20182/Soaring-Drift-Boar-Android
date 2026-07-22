@@ -16,8 +16,8 @@ android {
         applicationId = "com.melodyflow.app"
         minSdk = 21
         targetSdk = 34
-        versionCode = 21
-        versionName = "3.4.0"
+        versionCode = 22
+        versionName = "3.5.0"
     }
 
     testOptions {

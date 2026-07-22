@@ -155,10 +155,10 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
     fun syncNetease() {
         viewModelScope.launch {
             try {
-                val favCount = repository.syncNeteaseFavorites()
+                // ponytail: 不再同步网易云喜欢到 FavoriteEntity，只同步历史记录
                 val histCount = repository.syncNeteaseHistory()
                 loadCacheCount()
-                _syncResult.emit(Pair(favCount, histCount))
+                _syncResult.emit(Pair(0, histCount))
             } catch (e: Exception) {
                 Log.e(TAG, "syncNetease failed", e)
                 _syncResult.emit(Pair(0, 0))

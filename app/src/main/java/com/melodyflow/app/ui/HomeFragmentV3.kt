@@ -44,10 +44,6 @@ import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import java.text.SimpleDateFormat
-import java.util.Calendar
-import java.util.Date
-import java.util.Locale
 
 class HomeFragmentV3 : Fragment() {
 
@@ -134,19 +130,42 @@ class HomeFragmentV3 : Fragment() {
 
     // ============ Greeting (Mineradio hero style) ============
 
+    // ponytail: 可爱活泼风格问候语——与 promote dialog 同语气
+    private val morningGreetings = listOf(
+        "早上好呀主人～☀️", "早安～新的一天开始啦！🌟", "早上好！今天也要元气满满哦～✨"
+    )
+    private val noonGreetings = listOf(
+        "中午好呀～该吃午饭啦！🍜", "午安～记得休息一下哦！💕", "中午好！吃饱了才有力气听歌呀～😋"
+    )
+    private val afternoonGreetings = listOf(
+        "下午好呀～来首好歌提提神？🎵", "午安～人家陪你度过下午时光！💖", "下午好！继续加油哦～🌟"
+    )
+    private val eveningGreetings = listOf(
+        "晚上好呀～今天辛苦啦！🌙", "晚上好～让人家陪你放松一下吧！✨", "晚上好！今晚想听什么歌呀？🎶"
+    )
+
+    private val cuteSubs = listOf(
+        "呜～人家准备了好多好歌，快来听嘛～🥺",
+        "嘿！人家每天都在偷偷变乖哦～💖",
+        "叮咚！你的小可爱已上线，随时准备唱歌给你听！🎵",
+        "主人～让人家的旋律陪你度过每一刻吧！🌟",
+        "嘘——偷偷告诉你，现在听歌心情会变好哦～💕",
+        "今天的歌单已经准备好啦，人家超用心的！✨",
+        "主人知道吗？每首歌都是人家精心挑选的哦～🐱",
+        "呜呜…人家好想让你多听几首歌呀～拜托拜托！🥺"
+    )
+
     private fun updateGreeting() {
-        val hour = Calendar.getInstance().get(Calendar.HOUR_OF_DAY)
+        val hour = java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY)
         val greeting = when (hour) {
-            in 5..10 -> "早上好"
-            in 11..13 -> "中午好"
-            in 14..17 -> "下午好"
-            else -> "晚上好"
+            in 5..10 -> morningGreetings.random()
+            in 11..13 -> noonGreetings.random()
+            in 14..17 -> afternoonGreetings.random()
+            else -> eveningGreetings.random()
         }
-        val dateFmt = SimpleDateFormat("M月d日 E", Locale.CHINA)
-        val dateStr = dateFmt.format(Date())
-        tvKicker.text = dateStr.uppercase(Locale.getDefault())
+        tvKicker.text = "MELODYFLOW"
         tvHomeTitle.text = greeting
-        tvHomeSub.text = "发现今日音乐，让旋律陪你度过每一刻"
+        tvHomeSub.text = cuteSubs.random()
     }
 
     // ============ Chip group (home-quick-row) ============
@@ -617,7 +636,10 @@ class HomeFragmentV3 : Fragment() {
         beatAnalyzerJob = viewLifecycleOwner.lifecycleScope.launch {
             viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
                 service.isPlayingFlow.collect { isPlaying ->
-                    if (isPlaying && homeBeatAnalyzer == null) {
+                    // ponytail: isPlaying 变 true 时，如果 Visualizer 未运行，立即重试
+                    if (isPlaying && (homeBeatAnalyzer == null || !homeBeatAnalyzer!!.isRunning())) {
+                        homeBeatAnalyzer?.stop()
+                        homeBeatAnalyzer = null
                         tryStartBeatAnalyzer(service)
                     }
                 }
@@ -627,32 +649,71 @@ class HomeFragmentV3 : Fragment() {
 
     override fun onResume() {
         super.onResume()
+        // ponytail: 热更新问候语
+        updateGreeting()
+        // ponytail: 检查 RECORD_AUDIO 权限——频谱 Visualizer 的硬性前提
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.M) {
+            if (activity?.checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+                androidx.core.app.ActivityCompat.requestPermissions(
+                    requireActivity(),
+                    arrayOf(android.Manifest.permission.RECORD_AUDIO),
+                    1002
+                )
+                return  // 权限未授予，频谱无法启动，等下次 onResume
+            }
+        }
         // ponytail: 在 onResume 重试连接 BeatAnalyzer（service 可能在 Fragment onViewCreated 之后才绑定）
         val service = (activity as? MainActivity)?.musicService
-        if (service != null && homeBeatAnalyzer == null) {
+        if (service != null && (homeBeatAnalyzer == null || !homeBeatAnalyzer!!.isRunning())) {
+            homeBeatAnalyzer?.stop()
+            homeBeatAnalyzer = null
             tryStartBeatAnalyzer(service)
             if (beatAnalyzerJob == null) observePlayingState(service)
         }
     }
 
+    /**
+     * ponytail: 尝试启动 BeatAnalyzer。
+     * 如果 audioSessionId==0（MediaPlayer 还没 prepare 完成），
+     * 不轮询等待，依赖 observePlayingState 在 isPlaying 变 true 时重试。
+     */
     private fun tryStartBeatAnalyzer(service: com.melodyflow.app.service.MusicService) {
         val audioSessionId = service.getAudioSessionId()
-        if (audioSessionId == 0) return
+        val isPrepared = service.isPrepared()
+        val isPlaying = service.isPlaying()
+        android.util.Log.w("HomeFragment", "tryStartBeatAnalyzer: audioSessionId=$audioSessionId, isPrepared=$isPrepared, isPlaying=$isPlaying, existing=${homeBeatAnalyzer != null}")
+        if (audioSessionId == 0) {
+            // ponytail: MediaPlayer 还没准备好，不轮询——等 isPlayingFlow 回调自动重试
+            android.util.Log.i("HomeFragment", "BeatAnalyzer: audioSessionId=0, waiting for isPlayingFlow callback")
+            return
+        }
+        doStartBeatAnalyzer(audioSessionId)
+    }
+
+    private fun doStartBeatAnalyzer(audioSessionId: Int) {
         homeBeatAnalyzer?.stop()
-        homeBeatAnalyzer = com.melodyflow.app.util.BeatAnalyzer().apply {
-            setListener(object : com.melodyflow.app.util.BeatAnalyzer.BeatListener {
-                override fun onBeatLevel(level: Float) {
-                    if (_binding != null) {
-                        homeDiscView.setBeatLevel(level)
-                    }
+        homeBeatAnalyzer = null
+        val analyzer = com.melodyflow.app.util.BeatAnalyzer()
+        analyzer.setListener(object : com.melodyflow.app.util.BeatAnalyzer.BeatListener {
+            override fun onBeatLevel(level: Float) {
+                if (_binding != null) {
+                    homeDiscView.setBeatLevel(level)
                 }
-                override fun onFftBands(bands: FloatArray) {
-                    if (_binding != null) {
-                        homeDiscView.setFftBands(bands)
-                    }
+            }
+            override fun onFftBands(bands: FloatArray) {
+                if (_binding != null) {
+                    homeDiscView.setFftBands(bands)
                 }
-            })
-            start(audioSessionId)
+            }
+        })
+        val success = analyzer.start(audioSessionId)
+        if (success) {
+            homeBeatAnalyzer = analyzer
+            android.util.Log.w("HomeFragment", "BeatAnalyzer started successfully with sessionId=$audioSessionId")
+        } else {
+            // ponytail: Visualizer 初始化失败，不赋值 homeBeatAnalyzer，
+            // 这样 isPlayingFlow 回调会重新触发 tryStartBeatAnalyzer
+            android.util.Log.w("HomeFragment", "BeatAnalyzer failed to start with sessionId=$audioSessionId, will retry on next isPlaying event")
         }
     }
 
@@ -667,10 +728,19 @@ class HomeFragmentV3 : Fragment() {
                         loadHeroBlur(url)
                         // ponytail: 同步更新唱片封面
                         loadDiscCover(url)
+                    } else {
+                        // ponytail: 无封面时清除旧封面，避免切歌后显示上一首封面
+                        homeDiscView.setCoverBitmap(null)
                     }
                     // ponytail: 同步更新 sleeve 歌曲信息
                     if (_binding != null) {
                         homeDiscView.setSongInfo(song?.name, song?.artist)
+                    }
+                    // ponytail: 切歌时 stop 旧 BeatAnalyzer，等 isPlayingFlow 回调自动重启
+                    // 不在此处 tryStart——新歌可能还没 prepare，audioSessionId 不可用
+                    if (song != null && homeBeatAnalyzer != null) {
+                        homeBeatAnalyzer?.stop()
+                        homeBeatAnalyzer = null
                     }
                 }
             }
@@ -679,6 +749,10 @@ class HomeFragmentV3 : Fragment() {
 
     private fun loadDiscCover(coverUrl: String) {
         if (_binding == null) return
+        if (coverUrl.isBlank()) {
+            homeDiscView.setCoverBitmap(null)
+            return
+        }
         Glide.with(this)
             .asBitmap()
             .load(coverUrl)
@@ -688,7 +762,12 @@ class HomeFragmentV3 : Fragment() {
                 override fun onResourceReady(resource: Bitmap, transition: com.bumptech.glide.request.transition.Transition<in Bitmap>?) {
                     homeDiscView.setCoverBitmap(resource)
                 }
-                override fun onLoadCleared(placeholder: android.graphics.drawable.Drawable?) {}
+                override fun onLoadCleared(placeholder: android.graphics.drawable.Drawable?) {
+                    homeDiscView.setCoverBitmap(null)
+                }
+                override fun onLoadFailed(errorDrawable: android.graphics.drawable.Drawable?) {
+                    homeDiscView.setCoverBitmap(null)
+                }
             })
     }
 

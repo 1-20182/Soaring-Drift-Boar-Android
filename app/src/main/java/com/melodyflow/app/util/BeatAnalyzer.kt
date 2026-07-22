@@ -58,41 +58,48 @@ class BeatAnalyzer {
         listener = l
     }
 
-    fun start(audioSessionId: Int) {
+    /** ponytail: 返回 true 表示 Visualizer 成功启动，false 表示失败（调用方需重试） */
+    fun start(audioSessionId: Int): Boolean {
         stop()
-        tryStartVisualizer(audioSessionId)
+        return tryStartVisualizer(audioSessionId)
     }
+
+    /** ponytail: Visualizer 是否已成功初始化且正在工作 */
+    fun isRunning(): Boolean = visualizer != null
 
     /**
      * Try to start Visualizer with the given session ID.
      * Falls back to output mix (0) if session-specific fails.
      * Retries up to MAX_RETRIES times with delay.
      */
-    private fun tryStartVisualizer(audioSessionId: Int) {
-        try {
-            val viz = createVisualizer(audioSessionId)
-            if (viz != null) {
-                visualizer = viz
-                Log.i(TAG, "Visualizer started with sessionId=$audioSessionId")
-                return
-            }
-        } catch (e: Exception) {
-            Log.w(TAG, "Visualizer(session=$audioSessionId) failed: ${e.message}, trying output mix")
-        }
-
-        // Fallback: try output mix (0)
+    private fun tryStartVisualizer(audioSessionId: Int): Boolean {
         if (audioSessionId != 0) {
             try {
-                val viz = createVisualizer(0)
+                val viz = createVisualizer(audioSessionId)
                 if (viz != null) {
                     visualizer = viz
-                    Log.i(TAG, "Visualizer started with output mix (sessionId=0)")
-                    return
+                    Log.i(TAG, "Visualizer started with sessionId=$audioSessionId")
+                    return true
                 }
             } catch (e: Exception) {
-                Log.w(TAG, "Visualizer(output mix) also failed: ${e.message}")
+                Log.w(TAG, "Visualizer(session=$audioSessionId) failed: ${e.message}, trying output mix")
             }
         }
+
+        // Fallback: try output mix (0) — 仅在 sessionId 无效时使用
+        try {
+            val viz = createVisualizer(0)
+            if (viz != null) {
+                visualizer = viz
+                Log.i(TAG, "Visualizer started with output mix (sessionId=0)")
+                return true
+            }
+        } catch (e: Exception) {
+            Log.w(TAG, "Visualizer(output mix) also failed: ${e.message}")
+        }
+
+        Log.w(TAG, "tryStartVisualizer: all attempts failed for sessionId=$audioSessionId")
+        return false
     }
 
     /**

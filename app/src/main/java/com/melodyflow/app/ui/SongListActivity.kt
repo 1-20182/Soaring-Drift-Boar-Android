@@ -187,6 +187,7 @@ class SongListActivity : AppCompatActivity() {
 
     // ponytail: 用户歌单需要带 Cookie 调用 163api，而非无 Cookie 的 Meting API
     private fun loadPlaylistSongs(server: String, id: String) {
+        android.util.Log.i("SongListActivity", "loadPlaylistSongs: server=$server id=$id")
         progressBar.visibility = View.VISIBLE
         tvEmpty.visibility = View.GONE
         rvSongs.visibility = View.GONE
@@ -195,8 +196,18 @@ class SongListActivity : AppCompatActivity() {
             try {
                 val result = repository.getPlaylistTracksWithAuth(server, id)
                 val songs = when (result) {
-                    is com.melodyflow.app.data.ApiResult.Success -> result.data
-                    else -> emptyList()
+                    is com.melodyflow.app.data.ApiResult.Success -> {
+                        android.util.Log.i("SongListActivity", "loadPlaylistSongs: got ${result.data.size} songs")
+                        result.data
+                    }
+                    is com.melodyflow.app.data.ApiResult.Error -> {
+                        android.util.Log.e("SongListActivity", "loadPlaylistSongs: API error", result.exception)
+                        emptyList()
+                    }
+                    else -> {
+                        android.util.Log.w("SongListActivity", "loadPlaylistSongs: unknown result type")
+                        emptyList()
+                    }
                 }
                 progressBar.visibility = View.GONE
 
@@ -210,6 +221,7 @@ class SongListActivity : AppCompatActivity() {
                     tvEmpty.visibility = View.GONE
                 }
             } catch (e: Exception) {
+                android.util.Log.e("SongListActivity", "loadPlaylistSongs: exception", e)
                 progressBar.visibility = View.GONE
                 showEmptyState(getString(R.string.error_network))
             }

@@ -309,11 +309,11 @@ object QqMusicApi {
         return try {
             val json = gson.fromJson(raw.trimStart('\uFEFF', '\uFFFD', ' '), JsonObject::class.java)
             val reqData = json?.getAsJsonObject("req_0")?.getAsJsonObject("data")
-            // ponytail: 认证请求返回 data.songlist，非认证返回 dirinfo.songlist；dirinfo.songlist 可能为空数组
+            // ponytail: directList(data.songlist) 是完整歌曲列表，dirinfo.songlist 通常只有1首(封面用)；优先 directList
             val dirInfo = reqData?.getAsJsonObject("dirinfo")
             val dirList = dirInfo?.getAsJsonArray("songlist")
             val directList = reqData?.getAsJsonArray("songlist")
-            val list = if (dirList != null && dirList.size() > 0) dirList else directList ?: return emptyList()
+            val list = if (directList != null && directList.size() > 0) directList else dirList ?: return emptyList()
             list.mapNotNull { element ->
                 try {
                     val s = element.asJsonObject
@@ -394,8 +394,8 @@ object QqMusicApi {
                 try {
                     val p = element.asJsonObject
                     val tid = p.get("dissid")?.asString ?: p.get("tid")?.asString ?: return@mapNotNull null
-                    // ponytail: tid=0 是虚拟歌单（QZone、我喜欢等），dir_show=0 不展示
-                    if (tid == "0" || p.get("dir_show")?.asInt == 0) return@mapNotNull null
+                    // ponytail: tid=0 是虚拟歌单（QZone等），跳过；dir_show=0 的"我喜欢"歌单保留——它有真实 dissid
+                    if (tid == "0") return@mapNotNull null
                     val name = p.get("diss_name")?.asString ?: p.get("title")?.asString ?: ""
                     val picUrl = p.get("diss_cover")?.asString ?: p.get("coverImgUrl")?.asString ?: ""
                     com.melodyflow.app.model.Chart(tid, name, "tencent").also { it.picUrl = picUrl; it.isPlaylist = true }
