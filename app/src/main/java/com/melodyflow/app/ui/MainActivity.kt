@@ -274,15 +274,22 @@ class MainActivity : AppCompatActivity() {
     private fun checkForUpdateOnLaunch() {
         val prefs = getSharedPreferences("MelodyFlow", MODE_PRIVATE)
         val lastCheck = prefs.getLong("last_update_check", 0L)
+        val lastCheckVersion = prefs.getString("last_update_check_version", "") ?: ""
+        val currentVersion = BuildConfig.VERSION_NAME
         val now = System.currentTimeMillis()
-        // ponytail: 24h cooldown to avoid hammering GitHub API
-        if (now - lastCheck < 24 * 60 * 60 * 1000L) return
-
-        prefs.edit().putLong("last_update_check", now).apply()
+        // ponytail: 24h 冷却；版本变更时强制重新检查，避免升级后仍被旧冷却锁住
+        if (lastCheckVersion == currentVersion && now - lastCheck < 24 * 60 * 60 * 1000L) return
 
         lifecycleScope.launch {
             val checker = com.melodyflow.app.util.UpdateChecker(this@MainActivity)
             val info = checker.checkForUpdate()
+            // ponytail: 仅在成功获取到响应时才更新冷却时间，避免网络失败导致24h内不再重试
+            if (info.latestVersion.isNotEmpty()) {
+                prefs.edit()
+                    .putLong("last_update_check", now)
+                    .putString("last_update_check_version", currentVersion)
+                    .apply()
+            }
             if (info.hasUpdate) {
                 withContext(kotlinx.coroutines.Dispatchers.Main) {
                     showUpdateDialog(info, checker)
