@@ -22,10 +22,14 @@
 }
 
 # ============================================================
-# Room — keep Entity classes and DAO methods
+# Room — keep Entity classes, DAO methods, and generated classes
 # ============================================================
--keep class * extends androidx.room.RoomDatabase
--keep @androidx.room.Entity class *
+-keep class * extends androidx.room.RoomDatabase { *; }
+-keep @androidx.room.Entity class * { *; }
+-keep @androidx.room.Dao class * { *; }
+-keep class com.melodyflow.app.db.** { *; }
+-keep class com.melodyflow.app.data.** { *; }
+-keep class com.melodyflow.app.model.** { *; }
 -dontwarn androidx.room.paging.**
 
 # ============================================================
