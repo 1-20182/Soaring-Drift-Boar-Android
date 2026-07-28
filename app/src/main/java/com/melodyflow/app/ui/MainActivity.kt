@@ -42,6 +42,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import com.melodyflow.app.BuildConfig
 import com.melodyflow.app.R
+import com.melodyflow.app.ui.SoundTrailActivity
 import com.melodyflow.app.adapter.MainPagerAdapter
 import com.melodyflow.app.adapter.PlaylistAdapter
 import com.melodyflow.app.data.BackupManager
@@ -72,6 +73,8 @@ class MainActivity : AppCompatActivity() {
     private var tvMiniTotalTime: TextView? = null
     private var btnMiniPlaylist: ImageButton? = null
     private var btnMiniExpand: ImageButton? = null
+
+
     private val miniPlayerHandler = Handler(Looper.getMainLooper())
     private val miniPlayerProgressRunnable = object : Runnable {
         override fun run() {
@@ -92,7 +95,7 @@ class MainActivity : AppCompatActivity() {
     private val backgroundChangeReceiver = object : android.content.BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
             if (intent?.action == "com.melodyflow.app.BACKGROUND_CHANGED") {
-                com.melodyflow.app.util.BackgroundManager.clearCache()
+                com.melodyflow.app.util.BackgroundManager.pendingUpdate = false
                 com.melodyflow.app.util.BackgroundManager.applyToActivity(this@MainActivity)
             }
         }
@@ -130,6 +133,8 @@ class MainActivity : AppCompatActivity() {
 
     private val serviceConnection = object : ServiceConnection {
         override fun onServiceConnected(name: ComponentName?, binder: IBinder?) {
+            // ponytail: 异步回调时 Activity 可能已销毁
+            if (isFinishing || isDestroyed) return
             musicService = (binder as? MusicService.LocalBinder)?.getService()
             serviceBound = true
             // Observe StateFlow for real-time updates
@@ -186,10 +191,22 @@ class MainActivity : AppCompatActivity() {
         // Static flag to ensure incremental scan runs only once per app session (process lifetime)
         @Volatile
         private var hasScannedThisSession = false
+
+        // ponytail: 进程级标志——赞助弹窗仅冷启动（新进程）弹一次，从后台回前台/从其他页面返回不弹
+        @Volatile
+        private var hasShownPromoteThisSession = false
+
+        // ponytail: 供 ListenTogetherActivity 等外部页面获取 MusicService 引用
+        // Ceiling: Activity 被回收后引用可能过期，调用方需 null 检查
+        @Volatile
+        private var latestInstance: MainActivity? = null
+
+        fun getLatestInstance(): MainActivity? = latestInstance
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        latestInstance = this
 
         setContentView(R.layout.activity_main)
 
@@ -340,6 +357,10 @@ class MainActivity : AppCompatActivity() {
      * Frequency controlled by "promote_frequency" pref: every_time / daily / never.
      */
     private fun showPromoteDialog() {
+        // ponytail: 仅冷启动（新进程）弹一次；Activity 重建（从后台/其他页面返回）不弹
+        if (hasShownPromoteThisSession) return
+        hasShownPromoteThisSession = true
+
         val prefs = getSharedPreferences("MelodyFlow", MODE_PRIVATE)
         val frequency = prefs.getString("promote_frequency", "every_time") ?: "every_time"
         if (frequency == "never") return
@@ -466,25 +487,39 @@ class MainActivity : AppCompatActivity() {
 
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
-        // Update background for dark/light mode switch
-        com.melodyflow.app.util.BackgroundManager.updateForDarkMode(this)
-        // Handle landscape: bottom nav may be replaced by Navigation Rail in layout
-        // Update mini player visibility for landscape
+        val isLandscape = newConfig.orientation == Configuration.ORIENTATION_LANDSCAPE
+        // ponytail: 热切换布局 — 旋转时重新加载对应方向的布局，不重建 Activity
+        val savedItem = viewPager.currentItem
+        setContentView(R.layout.activity_main)
+        initViews()
+        setupViewPager()
+        setupBottomNav()
+        setupMiniPlayer()
+        setupAnimations()
+        com.melodyflow.app.util.BackgroundManager.applyToActivity(this)
+        viewPager.setCurrentItem(savedItem, false)
+        updateNavSelection(savedItem)
         updateMiniPlayer()
     }
 
     override fun onResume() {
         super.onResume()
+        (application as? com.melodyflow.app.MelodyFlowApp)?.onActivityResumed(this)
         updateMiniPlayer()
+        // ponytail: 背景热更换——检测 pendingUpdate 标记并全量刷新
+        com.melodyflow.app.util.BackgroundManager.applyIfPending(this)
+        // Fragment/RecyclerView 在 onResume 时才完全渲染，重新应用文字对比色
+        com.melodyflow.app.util.BackgroundManager.reapplyTextContrast(this)
     }
 
     override fun onPause() {
         super.onPause()
-        // Proper lifecycle: pause heavy operations
+        (application as? com.melodyflow.app.MelodyFlowApp)?.onActivityPaused(this)
     }
 
     override fun onDestroy() {
         super.onDestroy()
+        latestInstance = null
         stopMiniPlayerProgressUpdate()
         stateFlowObserverJob?.cancel()
         if (serviceBound) {
@@ -654,6 +689,8 @@ class MainActivity : AppCompatActivity() {
                 updateNavSelection(position)
                 // ponytail: 确保非当前页面的 Fragment View 不拦截触摸事件
                 disableNonCurrentPageTouch(position)
+                // ponytail: 页面切换后新 Fragment 可能有 ?attr/colorSurface 背景，需清除
+                com.melodyflow.app.util.BackgroundManager.reapplyTextContrast(this@MainActivity)
             }
         })
 
@@ -663,6 +700,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun setupBottomNav() {
         bottomNav?.setOnItemSelectedListener { item ->
+            // TODO: nav_sound_trail 暂隐藏，重新设计后开放
             val position = when (item.itemId) {
                 R.id.nav_home -> 0
                 R.id.nav_search -> 1
@@ -672,9 +710,9 @@ class MainActivity : AppCompatActivity() {
             viewPager.setCurrentItem(position, true)
             true
         }
-
-        // Custom nav rail handling is done separately if needed
     }
+
+    // Custom nav rail handling is done separately if needed
 
     // ponytail: 禁用非当前页面的 Fragment 内部触摸事件
     // ViewPager2 的 FragmentStateAdapter 使用 BEHAVIOR_RESUME_ONLY_CURRENT_FRAGMENT，

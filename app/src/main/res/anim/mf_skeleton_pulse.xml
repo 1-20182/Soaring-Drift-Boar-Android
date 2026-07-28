@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- ponytail: 骨架屏 alpha 脉动 — 0.4↔1.0 循环，模拟 shimmer -->
+<alpha xmlns:android="http://schemas.android.com/apk/res/android"
+    android:duration="900"
+    android:fromAlpha="0.40"
+    android:toAlpha="1.0"
+    android:repeatMode="reverse"
+    android:repeatCount="infinite"
+    android:interpolator="@android:interpolator/decelerate_quad" />

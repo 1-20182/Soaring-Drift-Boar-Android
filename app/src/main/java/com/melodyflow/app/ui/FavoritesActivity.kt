@@ -56,6 +56,7 @@ class FavoritesActivity : AppCompatActivity() {
 
         rvSongs = findViewById(R.id.rvSongs)
         rvSongs.layoutManager = LinearLayoutManager(this)
+        rvSongs.itemAnimator = com.melodyflow.app.ui.anim.StaggerItemAnimator()
 
         tvEmpty = findViewById(R.id.tvEmpty)
 
@@ -87,6 +88,7 @@ class FavoritesActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
+        com.melodyflow.app.util.BackgroundManager.applyIfPending(this)
         songAdapter.refreshUnplayable()
     }
 

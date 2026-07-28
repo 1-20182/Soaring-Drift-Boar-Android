@@ -112,6 +112,8 @@ class LibraryFragment : Fragment() {
         observeSyncResult()
         NeteaseAuthManager.addListener(authListener)
         QqAuthManager.addListener(authListener)
+        // ponytail: 版本更新后首次打开个人页，弹框提示反向同步
+        checkAndShowSyncPrompt()
     }
 
     override fun onResume() {
@@ -455,6 +457,70 @@ class LibraryFragment : Fragment() {
             putExtra("clickIndex", position)
             addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP)
         })
+    }
+
+    // ponytail: 版本更新后首次打开个人页弹框 — 提示用户是否要将本地收藏同步至网易云/QQ音乐
+    private fun checkAndShowSyncPrompt() {
+        val versionCode = com.melodyflow.app.BuildConfig.VERSION_CODE
+        if (!com.melodyflow.app.util.FavoriteSyncManager.shouldShowSyncPrompt(versionCode)) return
+
+        // 只在有收藏歌曲时弹框
+        viewLifecycleOwner.lifecycleScope.launch {
+            val favorites = repository.getAllFavoritesDirect()
+            if (favorites.isEmpty()) {
+                com.melodyflow.app.util.FavoriteSyncManager.markSyncPromptShown(versionCode)
+                return@launch
+            }
+
+            val hasNetease = favorites.any { it.source == "netease" }
+            val hasQq = favorites.any { it.source == "tencent" }
+
+            val items = mutableListOf<String>()
+            if (hasNetease) items.add("同步至网易云音乐")
+            if (hasQq) items.add("同步至QQ音乐")
+            if (items.isEmpty()) {
+                com.melodyflow.app.util.FavoriteSyncManager.markSyncPromptShown(versionCode)
+                return@launch
+            }
+
+            androidx.appcompat.app.AlertDialog.Builder(requireContext())
+                .setTitle("收藏反向同步")
+                .setMessage("检测到您有 ${favorites.size} 首收藏歌曲。\n是否要将这些歌曲同步至网易云/QQ音乐的我喜欢歌单？\n\n您也可以在设置中随时开启/关闭此功能。")
+                .setPositiveButton("选择同步") { _, _ ->
+                    // 弹出多选框让用户选择同步方向
+                    val checkedItems = BooleanArray(items.size) { true }
+                    androidx.appcompat.app.AlertDialog.Builder(requireContext())
+                        .setTitle("选择同步方向")
+                        .setMultiChoiceItems(items.toTypedArray(), checkedItems) { _, which, isChecked ->
+                            checkedItems[which] = isChecked
+                        }
+                        .setPositiveButton("开始同步") { _, _ ->
+                            if (hasNetease && checkedItems[0]) {
+                                com.melodyflow.app.util.FavoriteSyncManager.neteaseSyncEnabled = true
+                            }
+                            val qqIndex = if (hasNetease) 1 else 0
+                            if (hasQq && checkedItems[qqIndex]) {
+                                com.melodyflow.app.util.FavoriteSyncManager.qqSyncEnabled = true
+                            }
+                            viewLifecycleOwner.lifecycleScope.launch {
+                                val result = com.melodyflow.app.util.FavoriteSyncManager.syncFavorites(favorites, repository)
+                                Toast.makeText(requireContext(),
+                                    "同步完成：网易云${result.neteaseSynced}首，QQ音乐${result.qqSynced}首",
+                                    Toast.LENGTH_SHORT).show()
+                            }
+                        }
+                        .setNegativeButton("取消", null)
+                        .show()
+                }
+                .setNegativeButton("暂不同步") { _, _ ->
+                    // 不开启同步，但标记已提示
+                }
+                .setNeutralButton("以后再说") { _, _ -> }
+                .setOnDismissListener {
+                    com.melodyflow.app.util.FavoriteSyncManager.markSyncPromptShown(versionCode)
+                }
+                .show()
+        }
     }
 
     companion object {

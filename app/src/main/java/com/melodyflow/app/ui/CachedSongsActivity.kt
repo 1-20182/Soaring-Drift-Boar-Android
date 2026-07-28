@@ -51,6 +51,7 @@ class CachedSongsActivity : AppCompatActivity() {
 
         rvSongs = findViewById(R.id.rvSongs)
         rvSongs.layoutManager = LinearLayoutManager(this)
+        rvSongs.itemAnimator = com.melodyflow.app.ui.anim.StaggerItemAnimator()
 
         tvEmpty = findViewById(R.id.tvEmpty)
 
@@ -98,6 +99,7 @@ class CachedSongsActivity : AppCompatActivity() {
                 // Complete missing cover/lyrics
                 val completeResult = cacheManager.completeMissingCacheInfo { current, total ->
                     runOnUiThread {
+                        if (isFinishing || isDestroyed) return@runOnUiThread
                         tvEmpty.text = "正在补全缓存信息... ($current/$total)"
                         tvEmpty.visibility = View.VISIBLE
                         rvSongs.visibility = View.GONE
@@ -143,12 +145,12 @@ class CachedSongsActivity : AppCompatActivity() {
     private fun backupData() {
         lifecycleScope.launch {
             val path = cacheManager.backupCacheMetadata()
-            if (path != null) {
-                runOnUiThread {
+            if (isFinishing || isDestroyed) return@launch
+            runOnUiThread {
+                if (isFinishing || isDestroyed) return@runOnUiThread
+                if (path != null) {
                     Toast.makeText(this@CachedSongsActivity, "备份成功！\n文件：$path", Toast.LENGTH_LONG).show()
-                }
-            } else {
-                runOnUiThread {
+                } else {
                     Toast.makeText(this@CachedSongsActivity, "备份失败", Toast.LENGTH_SHORT).show()
                 }
             }
@@ -182,7 +184,9 @@ class CachedSongsActivity : AppCompatActivity() {
     private fun restoreFromBackup(backupPath: String) {
         lifecycleScope.launch {
             val count = cacheManager.restoreFromBackup(backupPath)
+            if (isFinishing || isDestroyed) return@launch
             runOnUiThread {
+                if (isFinishing || isDestroyed) return@runOnUiThread
                 if (count > 0) {
                     Toast.makeText(this@CachedSongsActivity, "已恢复 $count 首歌曲", Toast.LENGTH_SHORT).show()
                     loadCachedSongs()
@@ -196,7 +200,9 @@ class CachedSongsActivity : AppCompatActivity() {
     private fun scanAndRestore() {
         lifecycleScope.launch {
             val count = cacheManager.scanAndRestoreBackups()
+            if (isFinishing || isDestroyed) return@launch
             runOnUiThread {
+                if (isFinishing || isDestroyed) return@runOnUiThread
                 if (count > 0) {
                     Toast.makeText(this@CachedSongsActivity, "已恢复 $count 首歌曲", Toast.LENGTH_SHORT).show()
                     loadCachedSongs()
@@ -211,17 +217,20 @@ class CachedSongsActivity : AppCompatActivity() {
         lifecycleScope.launch {
             // First restore from disk
             val restoredCount = cacheManager.restoreCachedFilesFromDisk()
-            
+
             // Then complete missing info
             val completeResult = cacheManager.completeMissingCacheInfo { current, total ->
                 runOnUiThread {
+                    if (isFinishing || isDestroyed) return@runOnUiThread
                     tvEmpty.text = "正在补全缓存信息... ($current/$total)"
                     tvEmpty.visibility = View.VISIBLE
                     rvSongs.visibility = View.GONE
                 }
             }
-            
+
+            if (isFinishing || isDestroyed) return@launch
             runOnUiThread {
+                if (isFinishing || isDestroyed) return@runOnUiThread
                 if (restoredCount > 0 || completeResult > 0) {
                     Toast.makeText(this@CachedSongsActivity, "补全完成！", Toast.LENGTH_SHORT).show()
                     loadCachedSongs()
@@ -234,7 +243,14 @@ class CachedSongsActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
+        (application as? com.melodyflow.app.MelodyFlowApp)?.onActivityResumed(this)
+        com.melodyflow.app.util.BackgroundManager.applyIfPending(this)
         loadCachedSongs()
+    }
+
+    override fun onPause() {
+        super.onPause()
+        (application as? com.melodyflow.app.MelodyFlowApp)?.onActivityPaused(this)
     }
 
     private fun setupSwipeToDelete() {

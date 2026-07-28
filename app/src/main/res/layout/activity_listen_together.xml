@@ -1,0 +1,535 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 一起听歌 — 全屏暗色沉浸式，ViewFlipper 管理3种状态 -->
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@color/mf_bg_dark"
+    android:fitsSystemWindows="false">
+
+    <ViewFlipper
+        android:id="@+id/viewFlipper"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:inAnimation="@android:anim/fade_in"
+        android:outAnimation="@android:anim/fade_out">
+
+        <!-- ========== 状态0: 设置页（创建/加入房间） ========== -->
+        <ScrollView
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:fillViewport="true">
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:gravity="center_horizontal"
+                android:paddingTop="80dp"
+                android:paddingHorizontal="32dp"
+                android:paddingBottom="32dp">
+
+                <!-- 返回按钮 -->
+                <ImageButton
+                    android:id="@+id/btnBack"
+                    android:layout_width="40dp"
+                    android:layout_height="40dp"
+                    android:layout_gravity="start"
+                    android:background="@drawable/mf_pill_bg"
+                    android:src="@drawable/ic_chevron_left"
+                    android:contentDescription="返回"
+                    android:tint="@color/mf_st_text_secondary" />
+
+                <!-- 标题 -->
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="24dp"
+                    android:text="一起听歌"
+                    android:textColor="@color/mf_st_text_primary"
+                    android:textSize="28sp"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    android:text="与好友同步听歌，分享此刻旋律"
+                    android:textColor="@color/mf_st_text_secondary"
+                    android:textSize="14sp" />
+
+                <!-- 创建房间按钮 -->
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/btnCreateRoom"
+                    android:layout_width="match_parent"
+                    android:layout_height="52dp"
+                    android:layout_marginTop="36dp"
+                    android:text="创建房间"
+                    android:textSize="16sp"
+                    app:backgroundTint="@color/mf_st_cyan"
+                    app:cornerRadius="16dp"
+                    android:textColor="#08080C" />
+
+                <!-- 连接模式切换 -->
+                <com.google.android.material.chip.ChipGroup
+                    android:id="@+id/chipGroupMode"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="16dp"
+                    app:singleSelection="true"
+                    app:selectionRequired="true"
+                    app:checkedChip="@id/chipLan">
+
+                    <com.google.android.material.chip.Chip
+                        android:id="@+id/chipLan"
+                        style="@style/Widget.Material3.Chip.Filter"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="同一WiFi"
+                        android:textColor="@color/mf_st_text_primary" />
+
+                    <com.google.android.material.chip.Chip
+                        android:id="@+id/chipFirebase"
+                        style="@style/Widget.Material3.Chip.Filter"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="异地连接"
+                        android:textColor="@color/mf_st_text_primary" />
+                </com.google.android.material.chip.ChipGroup>
+
+                <!-- 分隔线 -->
+                <View
+                    android:layout_width="match_parent"
+                    android:layout_height="1dp"
+                    android:layout_marginVertical="28dp"
+                    android:background="#1FFFFFFF" />
+
+                <!-- 加入房间 -->
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="附近的房间"
+                    android:textColor="@color/mf_st_text_secondary"
+                    android:textSize="14sp" />
+
+                <TextView
+                    android:id="@+id/tvScanningHint"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="4dp"
+                    android:text="正在扫描..."
+                    android:textColor="@color/mf_st_text_tertiary"
+                    android:textSize="12sp" />
+
+                <!-- 扫描到的房间列表 -->
+                <LinearLayout
+                    android:id="@+id/discoveredRoomsContainer"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="12dp"
+                    android:orientation="vertical" />
+
+                <!-- 手动输入（折叠） -->
+                <TextView
+                    android:id="@+id/tvManualInputToggle"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="16dp"
+                    android:text="没有找到？手动输入连接码 ▾"
+                    android:textColor="@color/mf_st_text_tertiary"
+                    android:textSize="13sp"
+                    android:clickable="true"
+                    android:focusable="true" />
+
+                <LinearLayout
+                    android:id="@+id/manualInputSection"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    android:orientation="horizontal"
+                    android:gravity="center_vertical"
+                    android:visibility="gone">
+
+                    <com.google.android.material.textfield.TextInputEditText
+                        android:id="@+id/etHostAddress"
+                        android:layout_width="0dp"
+                        android:layout_height="48dp"
+                        android:layout_weight="1"
+                        android:background="@drawable/mf_pill_bg"
+                        android:hint="连接码"
+                        android:inputType="textUri"
+                        android:textColor="@color/mf_st_text_primary"
+                        android:textColorHint="@color/mf_st_text_tertiary"
+                        android:textSize="16sp"
+                        android:gravity="center"
+                        android:letterSpacing="0.1"
+                        android:paddingHorizontal="16dp" />
+
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/btnJoinRoom"
+                        android:layout_width="wrap_content"
+                        android:layout_height="48dp"
+                        android:layout_marginStart="12dp"
+                        android:text="加入"
+                        android:textSize="14sp"
+                        app:cornerRadius="16dp"
+                        app:backgroundTint="@color/mf_primary" />
+                </LinearLayout>
+
+                <!-- 提示信息 -->
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="24dp"
+                    android:text="确保好友和你连接同一 WiFi 即可自动发现房间"
+                    android:textColor="@color/mf_st_text_tertiary"
+                    android:textSize="12sp"
+                    android:lineSpacingMultiplier="1.4" />
+
+            </LinearLayout>
+        </ScrollView>
+
+        <!-- ========== 状态1: 主机模式 ========== -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:orientation="vertical"
+            android:paddingTop="12dp"
+            android:paddingHorizontal="16dp">
+
+            <!-- 顶栏 -->
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="horizontal"
+                android:gravity="center_vertical">
+
+                <ImageButton
+                    android:id="@+id/btnBackHost"
+                    android:layout_width="40dp"
+                    android:layout_height="40dp"
+                    android:background="@drawable/mf_pill_bg"
+                    android:src="@drawable/ic_chevron_left"
+                    android:contentDescription="返回"
+                    android:tint="@color/mf_st_text_secondary" />
+
+                <View
+                    android:layout_width="0dp"
+                    android:layout_height="0dp"
+                    android:layout_weight="1" />
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="你是房主"
+                    android:textColor="@color/mf_st_cyan"
+                    android:textSize="12sp"
+                    android:textStyle="bold"
+                    android:letterSpacing="0.08" />
+            </LinearLayout>
+
+            <!-- 房间名 -->
+            <TextView
+                android:id="@+id/tvHostRoomCode"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_gravity="center_horizontal"
+                android:layout_marginTop="24dp"
+                android:letterSpacing="0.15"
+                android:text="我的房间"
+                android:textColor="@color/mf_st_text_primary"
+                android:textSize="28sp"
+                android:textStyle="bold" />
+
+            <LinearLayout
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_gravity="center_horizontal"
+                android:layout_marginTop="8dp"
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="好友同一WiFi下可自动发现本房间"
+                    android:textColor="@color/mf_st_text_secondary"
+                    android:textSize="13sp" />
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/btnCopyCode"
+                    style="@style/Widget.Material3.Button.TextButton"
+                    android:layout_width="wrap_content"
+                    android:layout_height="32dp"
+                    android:text="分享"
+                    android:textColor="@color/mf_st_cyan"
+                    android:textSize="13sp"
+                    android:minWidth="48dp"
+                    android:paddingHorizontal="8dp" />
+            </LinearLayout>
+
+            <!-- 连接的客人数 -->
+            <TextView
+                android:id="@+id/tvGuestCountHost"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_gravity="center_horizontal"
+                android:layout_marginTop="4dp"
+                android:text="已连接 0 位听众"
+                android:textColor="@color/mf_st_text_tertiary"
+                android:textSize="12sp" />
+
+            <!-- 当前歌曲信息 -->
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="20dp"
+                android:orientation="horizontal"
+                android:gravity="center_vertical"
+                android:background="@drawable/mf_pill_bg"
+                android:padding="12dp">
+
+                <ImageView
+                    android:id="@+id/ivHostCover"
+                    android:layout_width="48dp"
+                    android:layout_height="48dp"
+                    android:scaleType="centerCrop"
+                    android:src="@drawable/ic_music_note"
+                    android:contentDescription="封面" />
+
+                <LinearLayout
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:layout_marginStart="12dp"
+                    android:orientation="vertical">
+
+                    <TextView
+                        android:id="@+id/tvHostSongName"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="未在播放"
+                        android:textColor="@color/mf_st_text_primary"
+                        android:textSize="15sp"
+                        android:maxLines="1"
+                        android:ellipsize="end" />
+
+                    <TextView
+                        android:id="@+id/tvHostArtist"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="2dp"
+                        android:text=""
+                        android:textColor="@color/mf_st_text_secondary"
+                        android:textSize="12sp"
+                        android:maxLines="1"
+                        android:ellipsize="end" />
+                </LinearLayout>
+
+                <!-- 播放/暂停 -->
+                <ImageButton
+                    android:id="@+id/btnHostPlayPause"
+                    android:layout_width="40dp"
+                    android:layout_height="40dp"
+                    android:background="@drawable/mf_pill_bg"
+                    android:src="@android:drawable/ic_media_play"
+                    android:contentDescription="播放暂停"
+                    android:tint="@color/mf_st_cyan" />
+
+                <!-- 上一首/下一首 -->
+                <ImageButton
+                    android:id="@+id/btnHostNext"
+                    android:layout_width="40dp"
+                    android:layout_height="40dp"
+                    android:layout_marginStart="4dp"
+                    android:background="@drawable/mf_pill_bg"
+                    android:src="@android:drawable/ic_media_next"
+                    android:contentDescription="下一首"
+                    android:tint="@color/mf_st_text_secondary" />
+            </LinearLayout>
+
+            <!-- 播放列表 -->
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="16dp"
+                android:text="共享播放列表"
+                android:textColor="@color/mf_st_text_secondary"
+                android:textSize="13sp" />
+
+            <androidx.recyclerview.widget.RecyclerView
+                android:id="@+id/rvHostPlaylist"
+                android:layout_width="match_parent"
+                android:layout_height="0dp"
+                android:layout_weight="1"
+                android:layout_marginTop="8dp"
+                android:clipToPadding="false"
+                android:overScrollMode="never" />
+
+            <!-- 退出按钮 -->
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/btnLeaveHost"
+                style="@style/Widget.Material3.Button.TextButton"
+                android:layout_width="match_parent"
+                android:layout_height="44dp"
+                android:layout_marginBottom="16dp"
+                android:text="关闭房间"
+                android:textColor="#FF5252"
+                android:textSize="14sp" />
+
+        </LinearLayout>
+
+        <!-- ========== 状态2: 从机模式 ========== -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:orientation="vertical"
+            android:paddingTop="12dp"
+            android:paddingHorizontal="16dp">
+
+            <!-- 顶栏 -->
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="horizontal"
+                android:gravity="center_vertical">
+
+                <ImageButton
+                    android:id="@+id/btnBackGuest"
+                    android:layout_width="40dp"
+                    android:layout_height="40dp"
+                    android:background="@drawable/mf_pill_bg"
+                    android:src="@drawable/ic_chevron_left"
+                    android:contentDescription="返回"
+                    android:tint="@color/mf_st_text_secondary" />
+
+                <View
+                    android:layout_width="0dp"
+                    android:layout_height="0dp"
+                    android:layout_weight="1" />
+
+                <!-- 连接状态指示 -->
+                <TextView
+                    android:id="@+id/tvGuestStatus"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="\u25CF 已连接"
+                    android:textColor="@color/mf_st_cyan"
+                    android:textSize="12sp"
+                    android:textStyle="bold" />
+            </LinearLayout>
+
+            <!-- 房间号 -->
+            <TextView
+                android:id="@+id/tvGuestRoomCode"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_gravity="center_horizontal"
+                android:layout_marginTop="24dp"
+                android:fontFamily="monospace"
+                android:letterSpacing="0.25"
+                android:text="------"
+                android:textColor="@color/mf_st_text_primary"
+                android:textSize="36sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_gravity="center_horizontal"
+                android:layout_marginTop="4dp"
+                android:text="跟随房主播放"
+                android:textColor="@color/mf_st_text_secondary"
+                android:textSize="13sp" />
+
+            <!-- 当前歌曲信息（从机只读） -->
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="20dp"
+                android:orientation="horizontal"
+                android:gravity="center_vertical"
+                android:background="@drawable/mf_pill_bg"
+                android:padding="12dp">
+
+                <ImageView
+                    android:id="@+id/ivGuestCover"
+                    android:layout_width="48dp"
+                    android:layout_height="48dp"
+                    android:scaleType="centerCrop"
+                    android:src="@drawable/ic_music_note"
+                    android:contentDescription="封面" />
+
+                <LinearLayout
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:layout_marginStart="12dp"
+                    android:orientation="vertical">
+
+                    <TextView
+                        android:id="@+id/tvGuestSongName"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="等待同步..."
+                        android:textColor="@color/mf_st_text_primary"
+                        android:textSize="15sp"
+                        android:maxLines="1"
+                        android:ellipsize="end" />
+
+                    <TextView
+                        android:id="@+id/tvGuestArtist"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="2dp"
+                        android:text=""
+                        android:textColor="@color/mf_st_text_secondary"
+                        android:textSize="12sp"
+                        android:maxLines="1"
+                        android:ellipsize="end" />
+                </LinearLayout>
+
+                <!-- 从机播放状态指示（只读） -->
+                <ImageView
+                    android:id="@+id/ivGuestPlaying"
+                    android:layout_width="32dp"
+                    android:layout_height="32dp"
+                    android:src="@android:drawable/ic_media_play"
+                    android:contentDescription="播放状态"
+                    android:tint="@color/mf_st_cyan"
+                    android:alpha="0.5" />
+            </LinearLayout>
+
+            <!-- 从机播放列表 -->
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="16dp"
+                android:text="房主播放列表"
+                android:textColor="@color/mf_st_text_secondary"
+                android:textSize="13sp" />
+
+            <androidx.recyclerview.widget.RecyclerView
+                android:id="@+id/rvGuestPlaylist"
+                android:layout_width="match_parent"
+                android:layout_height="0dp"
+                android:layout_weight="1"
+                android:layout_marginTop="8dp"
+                android:clipToPadding="false"
+                android:overScrollMode="never" />
+
+            <!-- 退出按钮 -->
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/btnLeaveGuest"
+                style="@style/Widget.Material3.Button.TextButton"
+                android:layout_width="match_parent"
+                android:layout_height="44dp"
+                android:layout_marginBottom="16dp"
+                android:text="离开房间"
+                android:textColor="#FF5252"
+                android:textSize="14sp" />
+
+        </LinearLayout>
+
+    </ViewFlipper>
+</FrameLayout>

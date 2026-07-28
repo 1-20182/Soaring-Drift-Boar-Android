@@ -85,10 +85,13 @@ class PlayerActivity : AppCompatActivity() {
     private var ivControlCoverPrev: ImageView? = null
     private var ivAlbumBgPrev: ImageView? = null
     private var isCoverCrossfading = false
-    // V1 银河粒子壁纸
-    private var galaxyView: com.melodyflow.app.ui.view.GalaxySurfaceView? = null
+    // V1 动态背景容器（运行时塞入 GalaxySurfaceView[Canvas] 或 CosmicBackgroundView[GL]，统一 PlayerBackground 接口）
+    private var backgroundView: com.melodyflow.app.ui.view.PlayerBackground? = null
+    private var galaxyContainer: android.widget.FrameLayout? = null
     // V3 当前行歌词舞台
     private var lyricStageView: com.melodyflow.app.ui.view.LyricStageView? = null
+    // ponytail: 黑胶唱片 View — Canvas 圆形封面 + 40s 旋转，替代 GL 双星球封面盘
+    private var vinylDiscView: com.melodyflow.app.ui.view.VinylDiscView? = null
     // V19: 粒子进度条（替代竖屏频谱，更直观）
     private var particleProgressView: com.melodyflow.app.ui.view.ParticleProgressView? = null
     // V21: 叠加透明 SeekBar（可拖动）
@@ -102,6 +105,11 @@ class PlayerActivity : AppCompatActivity() {
     private var queueObserverJob: kotlinx.coroutines.Job? = null
     // Background blur
     private var bgBlurImage: ImageView? = null
+    // ponytail: Glide CustomTarget 跟踪 — 切歌时必须 clear 旧 Target，否则 onResourceReady 不触发新 Target
+    private var bgBlurTarget: com.bumptech.glide.request.target.CustomTarget<android.graphics.drawable.Drawable>? = null
+    private var galaxyCoverTarget: com.bumptech.glide.request.target.CustomTarget<android.graphics.drawable.Drawable>? = null
+    // F4: 频谱录制器生命周期管理
+    private var spectrumRecorder: com.melodyflow.app.util.SpectrumRecorder? = null
     // V13: bgGradientMask 移除（用 bg_player_scrim 替代）
     // Lyrics preview (landscape mode)
     private var lyricsPreviewContainer: View? = null
@@ -122,8 +130,6 @@ class PlayerActivity : AppCompatActivity() {
 
     private val viewModel: PlayerViewModel by viewModels()
 
-    // V22: 保存原始 night mode，Player 退出时恢复
-    private var savedNightMode = AppCompatDelegate.MODE_NIGHT_FOLLOW_SYSTEM
 
     internal var musicService: MusicService? = null
     private var serviceBound = false
@@ -150,6 +156,8 @@ class PlayerActivity : AppCompatActivity() {
 
     private val serviceConnection = object : ServiceConnection {
         override fun onServiceConnected(name: ComponentName?, binder: IBinder?) {
+            // ponytail: 异步回调时 Activity 可能已销毁
+            if (isFinishing || isDestroyed) return
             musicService = (binder as? MusicService.LocalBinder)?.getService()
             serviceBound = true
             observeMusicServiceStateFlow()
@@ -172,7 +180,10 @@ class PlayerActivity : AppCompatActivity() {
             lifecycle.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.STARTED) {
                 launch {
                     musicService?.currentSongFlow?.collect { song ->
+                        if (isFinishing || isDestroyed) return@collect
                         Logger.d("PlayerActivity", "onSongChanged: song=${song?.name}")
+                        // F2: 接通切歌流到情绪地图采集器——首播和播放器内切歌都触发
+                        moodDataCollector?.onSongChanged(song)
                         song?.let {
                             currentSong = it
                             retainedSong = it
@@ -180,7 +191,7 @@ class PlayerActivity : AppCompatActivity() {
                             updateCoverView(it)
                             loadLyrics(it)
                             // V19: 环形进度 + 粒子进度条归零
-                            galaxyView?.setProgress(0f)
+                            backgroundView?.setProgress(0f)
                             particleProgressView?.setProgress(0f)
                             tvControlTime?.text = "00:00"
                             // Reset lyrics position
@@ -192,17 +203,30 @@ class PlayerActivity : AppCompatActivity() {
                 }
                 launch {
                     musicService?.isPlayingFlow?.collect { isPlaying ->
+                        if (isFinishing || isDestroyed) return@collect
                         retainedIsPlaying = isPlaying
                         viewModel.updatePlayState(isPlaying)
                         updatePlayButtonState(isPlaying)
-                        // V1: 银河粒子壁纸播放态加成（速度 +0.010，亮度 +0.035）
-                        galaxyView?.setPlaying(isPlaying)
+                        // V1: 动态背景播放态加成（速度 +0.010，亮度 +0.035）
+                        backgroundView?.setPlaying(isPlaying)
+                        // ponytail: 黑胶唱片跟随播放/暂停旋转
+                        vinylDiscView?.setPlaying(isPlaying)
                         // V19: 粒子进度条圆点呼吸动画
                         particleProgressView?.setPlaying(isPlaying)
+                        // F2: BeatAnalyzer 重试 — initBeatAnalyzer 时 audioSessionId 可能为 0（MediaPlayer 未 prepare 完），
+                        // 播放状态变化时重试启动，确保 FFT 数据流接通 MoodDataCollector
+                        if (isPlaying) {
+                            val sessionId = musicService?.getAudioSessionId() ?: 0
+                            if (sessionId != 0 && beatAnalyzer?.isRunning() != true) {
+                                beatAnalyzer?.start(sessionId)
+                                android.util.Log.d("PlayerActivity", "BeatAnalyzer retry start: sessionId=$sessionId")
+                            }
+                        }
                     }
                 }
                 launch {
                     musicService?.errorMessageFlow?.collect { message ->
+                        if (isFinishing || isDestroyed) return@collect
                         if (!message.isNullOrEmpty()) {
                             Toast.makeText(this@PlayerActivity, message, Toast.LENGTH_SHORT).show()
                         }
@@ -221,11 +245,18 @@ class PlayerActivity : AppCompatActivity() {
 
     // V20: 节拍分析器
     private var beatAnalyzer: com.melodyflow.app.util.BeatAnalyzer? = null
+    // V3.6: 情绪数据采集
+    private var moodDataCollector: com.melodyflow.app.util.MoodDataCollector? = null
     // V20: 当前视觉预设
     private var currentPreset: com.melodyflow.app.ui.view.VisualPreset = com.melodyflow.app.ui.view.VisualPreset.PRESETS[0]
 
     private val updateProgressRunnable = object : Runnable {
         override fun run() {
+            // ponytail: Activity 销毁后停止 handler 循环，避免访问已销毁 UI
+            if (isFinishing || isDestroyed) {
+                handler.removeCallbacks(this)
+                return
+            }
             musicService?.let { service ->
                 try {
                     val position = service.getCurrentPosition()
@@ -234,7 +265,7 @@ class PlayerActivity : AppCompatActivity() {
                     // V19: 环形进度（galaxy 内）+ 线性粒子进度条 + 时间行
                     if (duration > 0) {
                         val ratio = position.toFloat() / duration.toFloat()
-                        galaxyView?.setProgress(ratio)
+                        backgroundView?.setProgress(ratio)
                         particleProgressView?.setProgress(ratio)
                         tvControlTime?.text = "${formatTime(position.toLong())} / ${formatTime(duration.toLong())}"
                         viewModel.updateProgress(position.toLong(), duration.toLong())
@@ -270,9 +301,8 @@ class PlayerActivity : AppCompatActivity() {
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
-        // V22: Player 永远使用暗黑主题 — 玻璃底栏/控件色值必须匹配暗背景
-        savedNightMode = AppCompatDelegate.getDefaultNightMode()
-        AppCompatDelegate.setDefaultNightMode(AppCompatDelegate.MODE_NIGHT_YES)
+        // ponytail: Player 永远使用暗黑主题 — 用 localNightMode 代替 setDefaultNightMode 避免全局夜模式变化导致其他 Activity 重建崩溃
+        delegate.localNightMode = AppCompatDelegate.MODE_NIGHT_YES
         super.onCreate(savedInstanceState)
         // ponytail: 透明系统栏沉浸式。天花板：未做 edge-to-edge 真实内容延伸到状态栏下，靠 fitsSystemWindows 兜底。
         // 升级路径：WindowCompat.setDecorFitsSystemWindows(false) + ViewCompat.setOnApplyWindowInsetsListener。
@@ -324,6 +354,8 @@ class PlayerActivity : AppCompatActivity() {
         if (song != null) {
             currentSong = song
             retainedSong = song
+            // V3.6: 通知情绪采集器歌曲切换
+            moodDataCollector?.onSongChanged(song)
             updateCoverView(song)
             loadLyrics(song)
         }
@@ -427,12 +459,17 @@ class PlayerActivity : AppCompatActivity() {
     }
 
     override fun onDestroy() {
+        // ponytail: 清理 Glide CustomTarget 必须在 super.onDestroy() 前，否则 Glide.with(activity) 抛 IllegalArgumentException
+        bgBlurTarget?.let { Glide.with(applicationContext).clear(it) }
+        galaxyCoverTarget?.let { Glide.with(applicationContext).clear(it) }
         super.onDestroy()
-        // V22: 恢复原始 night mode，避免影响其他页面
-        AppCompatDelegate.setDefaultNightMode(savedNightMode)
+        // ponytail: 不再恢复全局夜模式（已改用 localNightMode），避免触发其他 Activity 重建
         handler.removeCallbacks(updateProgressRunnable)
         stateFlowObserverJob?.cancel()
         queueObserverJob?.cancel()
+        // F4: 清理频谱录制器，防止 Activity 销毁后录制线程继续运行崩溃
+        spectrumRecorder?.cancel()
+        spectrumRecorder = null
         // V20: 释放节拍分析器
         beatAnalyzer?.stop()
         beatAnalyzer = null
@@ -458,14 +495,20 @@ class PlayerActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
-        BackgroundManager.applyToActivity(this)
+        (application as? com.melodyflow.app.MelodyFlowApp)?.onActivityResumed(this)
+        (backgroundView as? android.opengl.GLSurfaceView)?.onResume()
+        BackgroundManager.applyIfPending(this)
         updateBackgroundOverlayVisibility()
         handler.post(updateProgressRunnable)
     }
 
     override fun onPause() {
         super.onPause()
+        (application as? com.melodyflow.app.MelodyFlowApp)?.onActivityPaused(this)
+        (backgroundView as? android.opengl.GLSurfaceView)?.onPause()
         handler.removeCallbacks(updateProgressRunnable)
+        // F2: Activity 暂停时 flush 情绪数据，防止最后一首歌数据丢失
+        moodDataCollector?.flush()
     }
 
     /**
@@ -522,10 +565,13 @@ class PlayerActivity : AppCompatActivity() {
         tvControlArtist = findViewById(R.id.tvControlArtist)
         tvControlTime = findViewById(R.id.tvControlTime)
         // V1: 银河粒子壁纸（竖横屏都有）
-        galaxyView = findViewById(R.id.galaxyView)
+        galaxyContainer = findViewById(R.id.galaxyView)
+        setupBackground()
+        // ponytail: VinylDiscView 接管封面，关闭 GL 背景封面盘避免双星球冲突
+        (backgroundView as? com.melodyflow.app.ui.view.gl.CosmicBackgroundView)?.coverDiscVisible = false
         // ponytail: 竖屏唱片半径系数加大（0.30f vs 默认 0.21f），提升视觉占比
         if (resources.configuration.orientation == Configuration.ORIENTATION_PORTRAIT) {
-            galaxyView?.setDiscScale(0.30f)
+            backgroundView?.setDiscScale(0.30f)
         }
         // V19: 粒子进度条（竖屏布局）
         particleProgressView = findViewById(R.id.particleProgressView)
@@ -541,6 +587,8 @@ class PlayerActivity : AppCompatActivity() {
         lyricsPreviewContainer = findViewById(R.id.lyricsPreviewContainer)
         // V3: 当前行歌词舞台
         lyricStageView = findViewById(R.id.lyricStageView)
+        // ponytail: 黑胶唱片 — 绑定并接入双击唤起播放队列
+        vinylDiscView = findViewById(R.id.vinylDiscView)
 
         // Lyrics overlay views (fullscreen)
         lyricsFocusOverlay = findViewById(R.id.lyricsFocusOverlay)
@@ -563,7 +611,9 @@ class PlayerActivity : AppCompatActivity() {
                 lastCoverClickTime = now
             }
         }
-        galaxyView?.setOnClickListener(doubleTapListener)
+        galaxyContainer?.setOnClickListener(doubleTapListener)
+        // ponytail: 黑胶唱片同样支持双击唤起播放队列
+        vinylDiscView?.setOnClickListener(doubleTapListener)
 
         // ponytail: 旋转重建后重置 3D 歌词舞台残留属性
         lyricStageView?.let {
@@ -638,6 +688,7 @@ class PlayerActivity : AppCompatActivity() {
         // tvTitle/tvArtist 是 lateinit，调用此方法时已确保初始化（onCreate → initViews 先于任何用户交互）
         val views: List<View> = listOfNotNull(
             lyricStageView,
+            vinylDiscView,
             particleProgressView,
             tvControlTime,
             ivControlCover,
@@ -671,6 +722,8 @@ class PlayerActivity : AppCompatActivity() {
     }
 
     private fun updateCoverView(song: Song) {
+        // ponytail: 防止 Activity 销毁后 Glide 加载崩溃
+        if (isDestroyed) return
         tvTitle.text = song.name
         tvArtist.text = song.artist
         // V21: 同步底栏封面/歌名/歌手
@@ -683,14 +736,15 @@ class PlayerActivity : AppCompatActivity() {
 
         // Clear background blur
         bgBlurImage?.let {
-            Glide.with(this).clear(it)
+            Glide.with(applicationContext).clear(it)
             it.setImageDrawable(null)
         }
 
         if (coverUrl.isBlank()) {
             Logger.w("PlayerActivity", "Cover URL is blank, using placeholder")
             // ponytail: 封面为空时也要清除旧封面，避免切歌后显示上一首封面
-            galaxyView?.setCoverBitmapClear(null)
+            backgroundView?.setCoverBitmapClear(null)
+            vinylDiscView?.setCoverBitmap(null)
             ivControlCover?.setImageResource(R.drawable.ic_music_note)
             return
         }
@@ -699,40 +753,42 @@ class PlayerActivity : AppCompatActivity() {
             // Load background blur only when no custom background is set
             if (!hasCustomBackground()) {
                 bgBlurImage?.let { bgImage ->
-                    Glide.with(this)
-                        .load(coverUrl)
-                        .centerCrop()
-                        .into(object : com.bumptech.glide.request.target.CustomTarget<android.graphics.drawable.Drawable>() {
-                            override fun onResourceReady(
-                                resource: android.graphics.drawable.Drawable,
-                                transition: com.bumptech.glide.request.transition.Transition<in android.graphics.drawable.Drawable>?
-                            ) {
-                                (resource as? android.graphics.drawable.BitmapDrawable)?.bitmap?.let { bmp ->
-                                    lifecycleScope.launch {
-                                        val blurred = withContext(Dispatchers.IO) {
-                                            com.melodyflow.app.util.BlurUtil.blurCover(bmp, sampleSize = 8, brightness = 0.22f, saturation = 1.6f)
+                    bgBlurTarget?.let { Glide.with(applicationContext).clear(it) }
+                    bgBlurTarget = object : com.bumptech.glide.request.target.CustomTarget<android.graphics.drawable.Drawable>() {
+                        override fun onResourceReady(
+                            resource: android.graphics.drawable.Drawable,
+                            transition: com.bumptech.glide.request.transition.Transition<in android.graphics.drawable.Drawable>?
+                        ) {
+                            (resource as? android.graphics.drawable.BitmapDrawable)?.bitmap?.let { bmp ->
+                                lifecycleScope.launch {
+                                    val blurred = withContext(Dispatchers.IO) {
+                                        com.melodyflow.app.util.BlurUtil.blurCover(bmp, sampleSize = 8, brightness = 0.22f, saturation = 1.6f)
+                                    }
+                                    bgImage.setImageBitmap(blurred)
+                                    // V22: 背景 blur crossfade
+                                    ivAlbumBgPrev?.let { prev ->
+                                        bgBlurImage?.drawable?.let { oldDrawable ->
+                                            prev.setImageDrawable(oldDrawable)
+                                            prev.visibility = View.VISIBLE
+                                            prev.alpha = 0.55f
                                         }
-                                        bgImage.setImageBitmap(blurred)
-                                        // V22: 背景 blur crossfade
-                                        ivAlbumBgPrev?.let { prev ->
-                                            bgBlurImage?.drawable?.let { oldDrawable ->
-                                                prev.setImageDrawable(oldDrawable)
-                                                prev.visibility = View.VISIBLE
-                                                prev.alpha = 0.55f
-                                            }
-                                            bgImage.alpha = 0f
-                                            bgImage.animate().alpha(0.55f).setDuration(600).setInterpolator(DecelerateInterpolator(2f)).start()
-                                            prev.animate().alpha(0f).setDuration(600).setInterpolator(DecelerateInterpolator(2f)).withEndAction {
-                                                prev.visibility = View.GONE
-                                            }.start()
-                                        }
+                                        bgImage.alpha = 0f
+                                        bgImage.animate().alpha(0.55f).setDuration(600).setInterpolator(DecelerateInterpolator(2f)).start()
+                                        prev.animate().alpha(0f).setDuration(600).setInterpolator(DecelerateInterpolator(2f)).withEndAction {
+                                            prev.visibility = View.GONE
+                                        }.start()
                                     }
                                 }
                             }
-                            override fun onLoadCleared(placeholder: android.graphics.drawable.Drawable?) {
-                                bgImage.setImageDrawable(null)
-                            }
-                        })
+                        }
+                        override fun onLoadCleared(placeholder: android.graphics.drawable.Drawable?) {
+                            bgImage.setImageDrawable(null)
+                        }
+                    }
+                    Glide.with(applicationContext)
+                        .load(coverUrl)
+                        .centerCrop()
+                        .into(bgBlurTarget!!)
                 }
             }
 
@@ -746,8 +802,8 @@ class PlayerActivity : AppCompatActivity() {
             }
             ivControlCover?.let { iv ->
                 iv.alpha = 0f
-                Glide.with(this).clear(iv)
-                Glide.with(this)
+                Glide.with(applicationContext).clear(iv)
+                Glide.with(applicationContext)
                     .load(coverUrl)
                     .signature(com.bumptech.glide.signature.ObjectKey(coverUrl))
                     .placeholder(R.drawable.ic_music_note)
@@ -762,29 +818,42 @@ class PlayerActivity : AppCompatActivity() {
             }
 
             // V15: 封面恢复 — 圆形清晰封面 + 进度环（歌词居中叠加在封面之上）
-            galaxyView?.let { gv ->
-                Glide.with(this)
+            backgroundView?.let { gv ->
+                galaxyCoverTarget?.let { Glide.with(applicationContext).clear(it) }
+                galaxyCoverTarget = object : com.bumptech.glide.request.target.CustomTarget<android.graphics.drawable.Drawable>() {
+                    override fun onResourceReady(
+                        resource: android.graphics.drawable.Drawable,
+                        transition: com.bumptech.glide.request.transition.Transition<in android.graphics.drawable.Drawable>?
+                    ) {
+                        (resource as? android.graphics.drawable.BitmapDrawable)?.bitmap?.let { bmp ->
+                            // ponytail: 封面交给 VinylDiscView 黑胶，背景盘置空避免双星球封面冲突
+                            vinylDiscView?.setCoverBitmap(bmp)
+                            gv.setCoverBitmapClear(null)
+                            lifecycleScope.launch {
+                                val (primary, secondary) = com.melodyflow.app.util.CoverPalette.extract(bmp)
+                                backgroundView?.setTint(primary, secondary)
+                                vinylDiscView?.setTint(primary)
+                                lyricStageView?.setGradient(primary, secondary)
+                                applyTitleGradient(primary, secondary)
+                                particleProgressView?.setGradient(primary, secondary)
+                                // V3.6: 封面色彩渗透 — 背景/文字/按钮/状态栏全部跟随封面色
+                                val scheme = com.melodyflow.app.util.CoverPalette.extractScheme(bmp)
+                                com.melodyflow.app.ui.view.PlayerColorBinder.apply(
+                                    findViewById(R.id.rootLayout), scheme
+                                )
+                                // V3.6: 歌词颜色同步封面色彩渗透
+                                lyricsFocusAdapter.setColorScheme(scheme)
+                                lyricsPreviewAdapter.setColorScheme(scheme)
+                            }
+                        }
+                    }
+                    override fun onLoadCleared(placeholder: android.graphics.drawable.Drawable?) {}
+                }
+                Glide.with(applicationContext)
                     .load(coverUrl)
                     .signature(com.bumptech.glide.signature.ObjectKey(coverUrl))
                     .centerCrop()
-                    .into(object : com.bumptech.glide.request.target.CustomTarget<android.graphics.drawable.Drawable>() {
-                        override fun onResourceReady(
-                            resource: android.graphics.drawable.Drawable,
-                            transition: com.bumptech.glide.request.transition.Transition<in android.graphics.drawable.Drawable>?
-                        ) {
-                            (resource as? android.graphics.drawable.BitmapDrawable)?.bitmap?.let { bmp ->
-                                gv.setCoverBitmapClear(bmp)
-                                lifecycleScope.launch {
-                                    val (primary, secondary) = com.melodyflow.app.util.CoverPalette.extract(bmp)
-                                    galaxyView?.setTint(primary, secondary)
-                                    lyricStageView?.setGradient(primary, secondary)
-                                    applyTitleGradient(primary, secondary)
-                                    particleProgressView?.setGradient(primary, secondary)
-                                }
-                            }
-                        }
-                        override fun onLoadCleared(placeholder: android.graphics.drawable.Drawable?) {}
-                    })
+                    .into(galaxyCoverTarget!!)
             }
         } catch (e: Exception) {
             Logger.e("PlayerActivity", "Error loading cover: ${e.message}", e)
@@ -1059,7 +1128,7 @@ class PlayerActivity : AppCompatActivity() {
             val coverUrl = song.getCoverUrl()
             if (coverUrl.isNotBlank()) {
                 lyricsMiniCover?.let { iv ->
-                    Glide.with(this)
+                    Glide.with(applicationContext)
                         .load(coverUrl)
                         .placeholder(R.drawable.ic_music_note)
                         .error(R.drawable.ic_music_note)
@@ -1067,7 +1136,7 @@ class PlayerActivity : AppCompatActivity() {
                         .into(iv)
                 }
                 lyricsBgBlur?.let { bg ->
-                    Glide.with(this)
+                    Glide.with(applicationContext)
                         .load(coverUrl)
                         .centerCrop()
                         .transform(jp.wasabeef.glide.transformations.BlurTransformation(25, 3))
@@ -1183,6 +1252,11 @@ class PlayerActivity : AppCompatActivity() {
 
     private fun smoothScrollToCenter(recyclerView: RecyclerView, position: Int) {
         val smoothScroller = object : LinearSmoothScroller(recyclerView.context) {
+            // ponytail: 降低滚动速度让歌词切换更柔和（默认 ~25ms/dp太快）
+            override fun calculateSpeedPerPixel(displayMetrics: android.util.DisplayMetrics): Float {
+                return 0.4f / displayMetrics.densityDpi // ~40ms/inch，参考网易云/AutoLink 效果
+            }
+
             override fun calculateDtToFit(
                 viewStart: Int,
                 viewEnd: Int,
@@ -1404,6 +1478,12 @@ class PlayerActivity : AppCompatActivity() {
 
         // V20: 初始化节拍分析器
         initBeatAnalyzer()
+        // V3.6: 初始化情绪数据采集器
+        moodDataCollector = com.melodyflow.app.util.MoodDataCollector(this)
+        // ponytail: F2 修复 — moodDataCollector 初始化晚于 currentSongFlow 首次发射，
+        // 导致 onSongChanged 被跳过、currentSongId 始终为 null、flush() 空转。
+        // 此处补调一次，确保当前歌曲元信息注入采集器。
+        moodDataCollector?.onSongChanged(currentSong ?: retainedSong)
     }
 
     // V20: 初始化节拍分析器，将 beat level 分发给 GalaxySurfaceView 和 LyricStageView
@@ -1411,9 +1491,18 @@ class PlayerActivity : AppCompatActivity() {
         beatAnalyzer = com.melodyflow.app.util.BeatAnalyzer().apply {
             setListener(object : com.melodyflow.app.util.BeatAnalyzer.BeatListener {
                 override fun onBeatLevel(level: Float) {
-                    galaxyView?.setBeatLevel(level)
+                    backgroundView?.setBeatLevel(level)
                     lyricStageView?.setBeatLevel(level)
                     particleProgressView?.setBeatLevel(level)
+                    // V3.6: 歌词情绪高亮 — beat 驱动当前行字号脉冲
+                    lyricsFocusAdapter?.setBeatLevel(level)
+                }
+
+                override fun onFftBands(bands: FloatArray) {
+                    // V3.6: FFT 驱动高潮检测
+                    lyricsFocusAdapter?.setFftBands(bands)
+                    // V3.6: 情绪数据采样
+                    moodDataCollector?.sample(bands)
                 }
             })
         }
@@ -1423,10 +1512,52 @@ class PlayerActivity : AppCompatActivity() {
         }
     }
 
+    // V22: 动态背景运行时装配 — 按画质分级塞入 Canvas(GalaxySurfaceView) 或 GL(CosmicBackgroundView)
+    private fun setupBackground() {
+        val tier = com.melodyflow.app.ui.view.gl.BackgroundQualityManager.resolveInitialTier(applicationContext)
+        if (tier == com.melodyflow.app.ui.view.gl.QualityTier.FALLBACK_CANVAS) {
+            createCanvasBackground()
+        } else {
+            createGlBackground()
+        }
+        applyPreset(currentPreset)
+    }
+
+    private fun createGlBackground() {
+        val gl = com.melodyflow.app.ui.view.gl.CosmicBackgroundView(this).apply {
+            fallbackListener = object : com.melodyflow.app.ui.view.gl.CosmicBackgroundView.FallbackListener {
+                override fun onFallback() = runOnUiThread { switchToCanvasFallback() }
+            }
+        }
+        galaxyContainer?.removeAllViews()
+        galaxyContainer?.addView(gl)
+        backgroundView = gl
+    }
+
+    private fun createCanvasBackground() {
+        val canvas = com.melodyflow.app.ui.view.GalaxySurfaceView(this)
+        galaxyContainer?.removeAllViews()
+        galaxyContainer?.addView(canvas)
+        backgroundView = canvas
+    }
+
+    // ponytail: GL 探针/编译失败 → 回退 Canvas。防重入：已是 Canvas 直接 return。
+    // 天花板：封面/色调经 updateCoverView 重新填充；playing/progress 由周期回调 ~1s 内自愈（回退为罕见路径）。
+    private fun switchToCanvasFallback() {
+        if (backgroundView is com.melodyflow.app.ui.view.GalaxySurfaceView) return
+        createCanvasBackground()
+        applyPreset(currentPreset)
+        if (resources.configuration.orientation == Configuration.ORIENTATION_PORTRAIT) {
+            backgroundView?.setDiscScale(0.30f)
+        }
+        currentSong?.let { updateCoverView(it) }
+        com.melodyflow.app.util.Logger.w("PlayerActivity", "GL background fallback -> Canvas")
+    }
+
     // V20: 应用视觉预设
     private fun applyPreset(preset: com.melodyflow.app.ui.view.VisualPreset) {
         currentPreset = preset
-        galaxyView?.applyPreset(preset)
+        backgroundView?.applyPreset(preset)
         lyricStageView?.applyPreset(preset)
     }
 
@@ -1434,11 +1565,15 @@ class PlayerActivity : AppCompatActivity() {
     private fun showPresetConfig() {
         val sheet = com.melodyflow.app.ui.view.PresetConfigBottomSheet().apply {
             setCurrentPreset(currentPreset.id)
+            setCurrentScene(currentPreset.sceneId)
             setListener(object : com.melodyflow.app.ui.view.PresetConfigBottomSheet.OnPresetSelectedListener {
                 override fun onPresetSelected(preset: com.melodyflow.app.ui.view.VisualPreset) {
                     applyPreset(preset)
                 }
             })
+            setOnSceneSelectedListener { sceneId ->
+                backgroundView?.let { if (it is com.melodyflow.app.ui.view.gl.CosmicBackgroundView) it.setScene(sceneId) }
+            }
         }
         sheet.show(supportFragmentManager, "PresetConfig")
     }
@@ -1452,12 +1587,6 @@ class PlayerActivity : AppCompatActivity() {
 
         // --- 定时关闭相关控件 ---
         val tvCurrentTimer = view.findViewById<TextView>(R.id.tvCurrentTimer)
-        val btn15Min = view.findViewById<com.google.android.material.button.MaterialButton>(R.id.btn15Min)
-        val btn30Min = view.findViewById<com.google.android.material.button.MaterialButton>(R.id.btn30Min)
-        val btn60Min = view.findViewById<com.google.android.material.button.MaterialButton>(R.id.btn60Min)
-        val btnEndOfSong = view.findViewById<com.google.android.material.button.MaterialButton>(R.id.btnEndOfSong)
-        val btnAfter1Song = view.findViewById<com.google.android.material.button.MaterialButton>(R.id.btnAfter1Song)
-        val btnAfter2Songs = view.findViewById<com.google.android.material.button.MaterialButton>(R.id.btnAfter2Songs)
         val btnCancelTimer = view.findViewById<com.google.android.material.button.MaterialButton>(R.id.btnCancelTimer)
         val btnClose = view.findViewById<com.google.android.material.button.MaterialButton>(R.id.btnClose)
 
@@ -1490,73 +1619,22 @@ class PlayerActivity : AppCompatActivity() {
             btnCancelTimer.visibility = View.GONE
         }
 
-        // 定时关闭 - 按歌曲剩余时长
-        btnEndOfSong.setOnClickListener {
-            Logger.d("PlayerActivity", "btnEndOfSong clicked")
-            musicService?.setSleepTimerEndOfSong()
+        // V3.6: 睡眠定时 — 路由到全屏 SleepTimerActivity（替代旧内联定时按钮区）
+        view.findViewById<View>(R.id.btnSleepTimer)?.setOnClickListener {
+            startActivity(Intent(this, SleepTimerActivity::class.java))
             dialog.dismiss()
-            Toast.makeText(this, "将在当前歌曲播放完毕后关闭", Toast.LENGTH_SHORT).show()
         }
 
-        btnAfter1Song.setOnClickListener {
-            Logger.d("PlayerActivity", "btnAfter1Song clicked")
-            musicService?.setSleepTimerAfterSongs(1)
+        // V3.6: 跨源匹配 — 路由到全屏 CrossMatchActivity（替代旧阻塞式 AlertDialog + BottomSheet）
+        view.findViewById<View>(R.id.btnCrossSource)?.setOnClickListener {
+            startActivity(Intent(this, CrossMatchActivity::class.java))
             dialog.dismiss()
-            Toast.makeText(this, "将在播放完下1首歌曲后关闭", Toast.LENGTH_SHORT).show()
         }
 
-        btnAfter2Songs.setOnClickListener {
-            Logger.d("PlayerActivity", "btnAfter2Songs clicked")
-            musicService?.setSleepTimerAfterSongs(2)
+        // V3.6: 频谱录制 — 路由到全屏 SpectrumStoryActivity（替代旧内联录制逻辑）
+        view.findViewById<View>(R.id.btnSpectrumRecord)?.setOnClickListener {
+            startActivity(Intent(this, SpectrumStoryActivity::class.java))
             dialog.dismiss()
-            Toast.makeText(this, "将在播放完下2首歌曲后关闭", Toast.LENGTH_SHORT).show()
-        }
-
-        // 定时关闭 - 按固定时长
-        btn15Min.setOnClickListener {
-            Logger.d("PlayerActivity", "btn15Min clicked")
-            musicService?.setSleepTimer(15)
-            dialog.dismiss()
-            Toast.makeText(this, "已设置 15 分钟后关闭", Toast.LENGTH_SHORT).show()
-        }
-
-        btn30Min.setOnClickListener {
-            Logger.d("PlayerActivity", "btn30Min clicked")
-            musicService?.setSleepTimer(30)
-            dialog.dismiss()
-            Toast.makeText(this, "已设置 30 分钟后关闭", Toast.LENGTH_SHORT).show()
-        }
-
-        btn60Min.setOnClickListener {
-            Logger.d("PlayerActivity", "btn60Min clicked")
-            musicService?.setSleepTimer(60)
-            dialog.dismiss()
-            Toast.makeText(this, "已设置 60 分钟后关闭", Toast.LENGTH_SHORT).show()
-        }
-
-        // ponytail: 自定义定时——NumberPicker 1-180 分钟，记忆上次值
-        val btnCustomTimer = view.findViewById<com.google.android.material.button.MaterialButton>(R.id.btnCustomTimer)
-        val prefs = getSharedPreferences("MelodyFlow", Context.MODE_PRIVATE)
-        val lastCustomMinutes = prefs.getInt("sleep_timer_custom_minutes", 30)
-        btnCustomTimer.setOnClickListener {
-            val picker = android.widget.NumberPicker(this).apply {
-                minValue = 1
-                maxValue = 180
-                value = lastCustomMinutes
-                wrapSelectorWheel = false
-            }
-            androidx.appcompat.app.AlertDialog.Builder(this)
-                .setTitle("自定义定时（分钟）")
-                .setView(picker)
-                .setPositiveButton("确定") { _, _ ->
-                    val minutes = picker.value
-                    prefs.edit().putInt("sleep_timer_custom_minutes", minutes).apply()
-                    musicService?.setSleepTimer(minutes)
-                    dialog.dismiss()
-                    Toast.makeText(this, "已设置 $minutes 分钟后关闭", Toast.LENGTH_SHORT).show()
-                }
-                .setNegativeButton("取消", null)
-                .show()
         }
 
         // 取消定时
@@ -1661,6 +1739,8 @@ class PlayerActivity : AppCompatActivity() {
 class LyricsFocusAdapter : RecyclerView.Adapter<LyricsFocusAdapter.LyricViewHolder>() {
     private var lyrics = listOf<LyricLine>()
     private var currentIndex = -1
+    // V3.6: 封面色彩渗透 — null 时回退主题色
+    private var colorScheme: com.melodyflow.app.util.CoverPalette.CoverColorScheme? = null
 
     companion object {
         private const val ACTIVE_SIZE = 20f
@@ -1668,6 +1748,11 @@ class LyricsFocusAdapter : RecyclerView.Adapter<LyricsFocusAdapter.LyricViewHold
         private const val INACTIVE_SIZE = 13f
         private const val ACTIVE_ALPHA = 0.85f
         private const val INACTIVE_ALPHA = 0.35f
+    }
+
+    fun setColorScheme(scheme: com.melodyflow.app.util.CoverPalette.CoverColorScheme) {
+        colorScheme = scheme
+        notifyDataSetChanged()
     }
 
     fun setLyrics(newLyrics: List<LyricLine>) {
@@ -1698,14 +1783,14 @@ class LyricsFocusAdapter : RecyclerView.Adapter<LyricsFocusAdapter.LyricViewHold
 
     override fun onBindViewHolder(holder: LyricViewHolder, position: Int, payloads: List<Any>) {
         if (payloads.isNotEmpty()) {
-            holder.bind(lyrics[position], position, currentIndex)
+            holder.bind(lyrics[position], position, currentIndex, colorScheme)
         } else {
             super.onBindViewHolder(holder, position, payloads)
         }
     }
 
     override fun onBindViewHolder(holder: LyricViewHolder, position: Int) {
-        holder.bind(lyrics[position], position, currentIndex)
+        holder.bind(lyrics[position], position, currentIndex, colorScheme)
     }
 
     override fun getItemCount() = lyrics.size
@@ -1713,24 +1798,30 @@ class LyricsFocusAdapter : RecyclerView.Adapter<LyricsFocusAdapter.LyricViewHold
     class LyricViewHolder(itemView: View) : RecyclerView.ViewHolder(itemView) {
         private val tvLyricLine: TextView = itemView.findViewById(R.id.tvLyricLine)
 
-        fun bind(lyric: LyricLine, position: Int, currentIndex: Int) {
+        fun bind(
+            lyric: LyricLine,
+            position: Int,
+            currentIndex: Int,
+            scheme: com.melodyflow.app.util.CoverPalette.CoverColorScheme?
+        ) {
             tvLyricLine.text = lyric.text
 
             when {
                 position == currentIndex -> {
                     tvLyricLine.alpha = ACTIVE_ALPHA
                     tvLyricLine.textSize = ACTIVE_SIZE
-                    tvLyricLine.setTextColor(itemView.context.getColor(R.color.text_primary))
+                    // ponytail: 跟随封面色，null 时回退主题色
+                    tvLyricLine.setTextColor(scheme?.textPrimary ?: itemView.context.getColor(R.color.text_primary))
                 }
                 position == currentIndex + 1 -> {
                     tvLyricLine.alpha = INACTIVE_ALPHA + 0.1f
                     tvLyricLine.textSize = NEXT_SIZE
-                    tvLyricLine.setTextColor(itemView.context.getColor(R.color.text_secondary))
+                    tvLyricLine.setTextColor(scheme?.textSecondary ?: itemView.context.getColor(R.color.text_secondary))
                 }
                 else -> {
                     tvLyricLine.alpha = INACTIVE_ALPHA
                     tvLyricLine.textSize = INACTIVE_SIZE
-                    tvLyricLine.setTextColor(itemView.context.getColor(R.color.text_tertiary))
+                    tvLyricLine.setTextColor(scheme?.textSecondary ?: itemView.context.getColor(R.color.text_tertiary))
                 }
             }
         }

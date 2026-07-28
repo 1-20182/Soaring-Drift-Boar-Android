@@ -1,0 +1,312 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- ponytail: 跨源匹配全屏页 — 顶部玻璃条 + 当前歌曲卡 + 平台分段Tab + 结果列表 + 底部CTA
+     浅色基底；header 固定，card/tabs/results 在 NestedScrollView 内滚动 -->
+<androidx.constraintlayout.widget.ConstraintLayout
+    xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@color/mf_bg_light">
+
+    <!-- ===== 顶部玻璃条（sticky） ===== -->
+    <LinearLayout
+        android:id="@+id/header"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="horizontal"
+        android:gravity="center_vertical"
+        android:background="#D9FEF7FF"
+        android:paddingHorizontal="16dp"
+        android:paddingTop="12dp"
+        android:paddingBottom="12dp"
+        app:layout_constraintTop_toTopOf="parent">
+
+        <ImageView
+            android:id="@+id/btnBack"
+            android:layout_width="40dp"
+            android:layout_height="40dp"
+            android:background="@drawable/mf_glass_ctrl"
+            android:src="@drawable/ic_chevron_left"
+            android:scaleType="center"
+            android:contentDescription="返回"
+            app:tint="@color/mf_text_primary" />
+
+        <LinearLayout
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:orientation="vertical"
+            android:gravity="center"
+            android:layout_marginStart="8dp"
+            android:layout_marginEnd="8dp">
+
+            <TextView
+                android:id="@+id/textTitle"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="跨源匹配"
+                android:textSize="17sp"
+                android:textStyle="bold"
+                android:textColor="@color/mf_text_primary" />
+
+            <TextView
+                android:id="@+id/textSubtitle"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="2dp"
+                android:text="同一首歌的不同版本"
+                android:textSize="11sp"
+                android:textColor="@color/mf_text_tertiary" />
+        </LinearLayout>
+
+        <ImageView
+            android:id="@+id/btnRefresh"
+            android:layout_width="40dp"
+            android:layout_height="40dp"
+            android:background="@drawable/mf_glass_ctrl"
+            android:src="@drawable/ic_refresh"
+            android:scaleType="center"
+            android:contentDescription="刷新"
+            app:tint="@color/mf_visual_blue" />
+    </LinearLayout>
+
+    <!-- ===== 滚动内容：当前歌曲卡 + Tabs + 结果 ===== -->
+    <androidx.core.widget.NestedScrollView
+        android:id="@+id/scrollView"
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:fillViewport="true"
+        android:clipToPadding="false"
+        android:paddingBottom="96dp"
+        app:layout_constraintTop_toBottomOf="@id/header"
+        app:layout_constraintBottom_toTopOf="@id/bottomCta">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical"
+            android:paddingHorizontal="16dp"
+            android:paddingTop="16dp">
+
+            <!-- 当前歌曲卡 -->
+            <LinearLayout
+                android:id="@+id/cardCurrent"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="horizontal"
+                android:gravity="center_vertical"
+                android:background="@drawable/mf_glass_card"
+                android:padding="16dp"
+                android:baselineAligned="false">
+
+                <ImageView
+                    android:id="@+id/imgCurrentCover"
+                    android:layout_width="60dp"
+                    android:layout_height="60dp"
+                    android:contentDescription="@null"
+                    android:src="@drawable/ic_music_note"
+                    android:background="@drawable/mf_circle_bg"
+                    android:backgroundTint="@color/mf_surface_container_high" />
+
+                <LinearLayout
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:orientation="vertical"
+                    android:layout_marginStart="14dp">
+
+                    <TextView
+                        android:id="@+id/textCurrentKicker"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="当前播放"
+                        android:textSize="10sp"
+                        android:textStyle="bold"
+                        android:letterSpacing="0.16"
+                        android:textAllCaps="true"
+                        android:textColor="@color/mf_visual_blue" />
+
+                    <TextView
+                        android:id="@+id/textCurrentTitle"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="4dp"
+                        android:textSize="16sp"
+                        android:textStyle="bold"
+                        android:singleLine="true"
+                        android:ellipsize="end"
+                        android:textColor="@color/mf_text_primary" />
+
+                    <TextView
+                        android:id="@+id/textCurrentArtist"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="2dp"
+                        android:textSize="12sp"
+                        android:singleLine="true"
+                        android:ellipsize="end"
+                        android:textColor="@color/mf_text_tertiary" />
+                </LinearLayout>
+
+                <LinearLayout
+                    android:id="@+id/layoutMatchPill"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:orientation="horizontal"
+                    android:gravity="center_vertical"
+                    android:layout_marginStart="8dp"
+                    android:paddingHorizontal="12dp"
+                    android:paddingVertical="6dp"
+                    android:background="@drawable/mf_pill_bg">
+
+                    <ImageView
+                        android:layout_width="12dp"
+                        android:layout_height="12dp"
+                        android:src="@drawable/ic_search"
+                        android:contentDescription="@null"
+                        app:tint="@color/mf_accent" />
+
+                    <TextView
+                        android:id="@+id/textMatchCount"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="6dp"
+                        android:textSize="11sp"
+                        android:textStyle="bold"
+                        android:textColor="@color/mf_accent" />
+                </LinearLayout>
+            </LinearLayout>
+
+            <!-- 平台分段 Tab -->
+            <LinearLayout
+                android:id="@+id/tabsContainer"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="horizontal"
+                android:background="@drawable/mf_glass_ctrl"
+                android:padding="4dp"
+                android:layout_marginTop="20dp"
+                android:baselineAligned="false">
+
+                <TextView
+                    android:id="@+id/tabNetease"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:gravity="center"
+                    android:paddingVertical="8dp"
+                    android:text="网易云"
+                    android:textSize="13sp"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:id="@+id/tabQq"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:gravity="center"
+                    android:paddingVertical="8dp"
+                    android:text="QQ音乐"
+                    android:textSize="13sp"
+                    android:textStyle="bold" />
+            </LinearLayout>
+
+            <!-- 结果区：列表/骨架/空态 叠放，可见性切换 -->
+            <FrameLayout
+                android:id="@+id/frameResults"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="16dp"
+                android:minHeight="200dp">
+
+                <androidx.recyclerview.widget.RecyclerView
+                    android:id="@+id/rvResults"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:nestedScrollingEnabled="false"
+                    android:clipToPadding="false" />
+
+                <!-- 骨架屏 -->
+                <LinearLayout
+                    android:id="@+id/skeletonView"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical"
+                    android:visibility="gone">
+
+                    <include layout="@layout/item_cross_match_skeleton" android:id="@+id/skel1" />
+                    <include layout="@layout/item_cross_match_skeleton" android:id="@+id/skel2" />
+                    <include layout="@layout/item_cross_match_skeleton" android:id="@+id/skel3" />
+                </LinearLayout>
+
+                <!-- 空态 -->
+                <LinearLayout
+                    android:id="@+id/emptyView"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical"
+                    android:gravity="center"
+                    android:paddingTop="48dp"
+                    android:paddingBottom="48dp"
+                    android:visibility="gone">
+
+                    <ImageView
+                        android:layout_width="72dp"
+                        android:layout_height="72dp"
+                        android:src="@drawable/ic_search"
+                        android:alpha="0.5"
+                        android:contentDescription="@null"
+                        app:tint="@color/mf_text_tertiary" />
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="16dp"
+                        android:text="未找到其他平台的同曲版本"
+                        android:textSize="14sp"
+                        android:textColor="@color/mf_text_tertiary" />
+                </LinearLayout>
+            </FrameLayout>
+        </LinearLayout>
+    </androidx.core.widget.NestedScrollView>
+
+    <!-- ===== 底部固定 CTA（渐隐背景 + accent 胶囊钮） ===== -->
+    <FrameLayout
+        android:id="@+id/bottomCta"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:background="@drawable/mf_bottom_fade"
+        android:paddingTop="24dp"
+        android:paddingBottom="20dp"
+        android:paddingHorizontal="16dp"
+        app:layout_constraintBottom_toBottomOf="parent">
+
+        <LinearLayout
+            android:id="@+id/btnSearchAll"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal"
+            android:gravity="center"
+            android:paddingVertical="16dp"
+            android:background="@drawable/mf_pill_bg"
+            android:backgroundTint="@color/mf_accent"
+            android:elevation="8dp">
+
+            <ImageView
+                android:layout_width="20dp"
+                android:layout_height="20dp"
+                android:src="@drawable/ic_search"
+                android:contentDescription="@null"
+                app:tint="@android:color/white" />
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="8dp"
+                android:text="一键跨源搜索全部版本"
+                android:textSize="15sp"
+                android:textStyle="bold"
+                android:textColor="@android:color/white" />
+        </LinearLayout>
+    </FrameLayout>
+</androidx.constraintlayout.widget.ConstraintLayout>

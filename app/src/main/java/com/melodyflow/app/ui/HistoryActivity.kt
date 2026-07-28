@@ -52,6 +52,7 @@ class HistoryActivity : AppCompatActivity() {
 
         rvSongs = findViewById(R.id.rvSongs)
         rvSongs.layoutManager = LinearLayoutManager(this)
+        rvSongs.itemAnimator = com.melodyflow.app.ui.anim.StaggerItemAnimator()
 
         // Setup empty state views
         tvEmpty = findViewById(R.id.tvEmpty)
@@ -63,6 +64,11 @@ class HistoryActivity : AppCompatActivity() {
         rvSongs.adapter = songAdapter
 
         loadHistory()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        com.melodyflow.app.util.BackgroundManager.applyIfPending(this)
     }
 
     private fun showClearHistoryDialog() {

@@ -56,6 +56,16 @@ class MusicService : MediaBrowserServiceCompat() {
         const val EXTRA_TIMER_MINUTES = "timer_minutes"
         const val EXTRA_TIMER_MODE = "timer_mode"
         const val EXTRA_TIMER_SONGS = "timer_songs"
+        const val ACTION_WIDGET_REFRESH = "com.melodyflow.app.ACTION_WIDGET_REFRESH"
+        const val EXTRA_SONG_TITLE = "song_title"
+        const val EXTRA_SONG_ARTIST = "song_artist"
+        const val EXTRA_SONG_PIC = "song_pic"
+        const val EXTRA_SONG_SOURCE = "song_source"
+        const val EXTRA_IS_PLAYING = "is_playing"
+        const val EXTRA_POSITION = "position"
+        const val EXTRA_DURATION = "duration"
+        private const val WIDGET_PROVIDER_4X1 = "com.melodyflow.app.widget.SpectrumWidgetProvider4x1"
+        private const val WIDGET_PROVIDER_4X2 = "com.melodyflow.app.widget.SpectrumWidgetProvider4x2"
         private const val RETRY_DELAY_MS = 30 * 60 * 1000L // 30 minutes before allowing retry
     }
 
@@ -68,10 +78,34 @@ class MusicService : MediaBrowserServiceCompat() {
 
     private fun notifySongChanged(song: Song?) {
         _currentSong.value = song
+        notifyWidgetRefresh()
     }
 
     private fun notifyPlayStateChanged(isPlaying: Boolean) {
         _isPlaying.value = isPlaying
+        notifyWidgetRefresh()
+    }
+
+    // ponytail: 字符串 ComponentName 定向广播到两个频谱小组件，避免 service 反向 import widget/ 架构违规。
+    // 封面 bitmap 不通过广播传（Binder 上限），由 widget 自行用 Glide 解码 pic URL。
+    private fun notifyWidgetRefresh() {
+        val song = getCurrentSong()
+        val playing = isPlaying()
+        val position = try { mediaPlayer?.currentPosition?.toLong() ?: 0L } catch (_: Exception) { 0L }
+        val duration = try { mediaPlayer?.duration?.toLong() ?: 0L } catch (_: Exception) { 0L }
+        val intent = Intent(ACTION_WIDGET_REFRESH).apply {
+            putExtra(EXTRA_SONG_TITLE, song?.name ?: "")
+            putExtra(EXTRA_SONG_ARTIST, song?.artist ?: "")
+            putExtra(EXTRA_SONG_PIC, song?.pic ?: "")
+            putExtra(EXTRA_SONG_SOURCE, song?.source ?: "")
+            putExtra(EXTRA_IS_PLAYING, playing)
+            putExtra(EXTRA_POSITION, position)
+            putExtra(EXTRA_DURATION, duration)
+        }
+        intent.component = ComponentName(packageName, WIDGET_PROVIDER_4X1)
+        sendBroadcast(intent)
+        intent.component = ComponentName(packageName, WIDGET_PROVIDER_4X2)
+        sendBroadcast(intent)
     }
 
     private fun notifyError(message: String) {
@@ -81,6 +115,8 @@ class MusicService : MediaBrowserServiceCompat() {
     private fun notifySongCompleted() {
         _songCompleted.value = System.currentTimeMillis()
     }
+
+    // ponytail: F7 Widget 已删除，notifyWidgetUpdate 不再需要
 
     // StateFlow-based state management
     private val _currentSong = MutableStateFlow<Song?>(null)
@@ -110,28 +146,54 @@ class MusicService : MediaBrowserServiceCompat() {
     // Audio focus management
     private var audioManager: AudioManager? = null
     private var isAudioFocusGranted = false
+    // ponytail: 记住失去焦点前是否在播放，AUDIOFOCUS_GAIN 时恢复
+    private var wasPlayingBeforeFocusLoss = false
 
     private val audioFocusChangeListener = AudioManager.OnAudioFocusChangeListener { focusChange ->
         when (focusChange) {
             AudioManager.AUDIOFOCUS_LOSS -> {
                 // Permanent loss - pause playback
                 isAudioFocusGranted = false
+                // ponytail: try-catch 防止 mediaPlayer 已被系统回收时 isPlaying 抛异常
+                wasPlayingBeforeFocusLoss = try { mediaPlayer?.isPlaying == true } catch (_: Exception) { false }
                 pause()
             }
             AudioManager.AUDIOFOCUS_LOSS_TRANSIENT -> {
-                // Temporary loss (e.g., notification sound) - pause
+                // Temporary loss (e.g., notification sound, incoming call) - pause
                 isAudioFocusGranted = false
+                wasPlayingBeforeFocusLoss = try { mediaPlayer?.isPlaying == true } catch (_: Exception) { false }
                 pause()
             }
             AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK -> {
-                // Lower volume (duck) - we can keep playing but at lower volume
-                // For simplicity, just pause
-                pause()
+                // Lower volume (duck) — keep playing at reduced volume, do NOT pause
+                // ponytail: 之前错误地调用 pause()，导致切后台收到 CAN_DUCK 时误停播放
+                try {
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                        mediaPlayer?.setVolume(0.2f, 0.2f)
+                    }
+                } catch (_: Exception) {}
             }
             AudioManager.AUDIOFOCUS_GAIN -> {
-                // Regained focus - resume if was playing before
+                // Regained focus - restore volume and resume if was playing before
                 isAudioFocusGranted = true
-                // Don't auto-resume - let user control this
+                try {
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                        mediaPlayer?.setVolume(1.0f, 1.0f)
+                    }
+                } catch (_: Exception) {}
+                if (wasPlayingBeforeFocusLoss && isPlayerPrepared) {
+                    try {
+                        if (mediaPlayer?.isPlaying != true) {
+                            mediaPlayer?.start()
+                            handler.post(updateProgressRunnable)
+                            notifyPlayStateChanged(true)
+                        }
+                    } catch (_: Exception) {
+                        // ponytail: player 在后台可能已被回收，恢复失败时静默处理
+                        android.util.Log.w("MusicService", "Failed to resume after focus gain")
+                    }
+                }
+                wasPlayingBeforeFocusLoss = false
             }
         }
     }
@@ -195,17 +257,36 @@ class MusicService : MediaBrowserServiceCompat() {
     private var sleepTimerMode: SleepTimerMode = SleepTimerMode.OFF
     private var remainingSongsCount: Int = 0
 
+    // V3.6: 渐弱定时器
+    private var volumeFader: com.melodyflow.app.util.VolumeFader? = null
+    private var isSleepFadeInProgress = false
+
     enum class PlayMode {
         SEQUENCE, RANDOM, SINGLE, LOOP
     }
 
     private val updateProgressRunnable = object : Runnable {
         override fun run() {
-            mediaPlayer?.let { player ->
-                if (player.isPlaying) {
-                    updatePlaybackState(PlaybackStateCompat.STATE_PLAYING)
-                    maybePreloadNext(player)
+            try {
+                mediaPlayer?.let { player ->
+                    // ponytail: isPlayerPrepared 为 false 时跳过轮询——player 已损坏或未就绪，
+                    // 后台持续轮询会触发 IllegalStateException 崩溃
+                    if (!isPlayerPrepared) {
+                        handler.removeCallbacks(this)
+                        return
+                    }
+                    if (player.isPlaying) {
+                        updatePlaybackState(PlaybackStateCompat.STATE_PLAYING)
+                        maybePreloadNext(player)
+                        maybeStartSleepFade(player)
+                    }
                 }
+            } catch (e: Exception) {
+                // ponytail: MediaPlayer 在后台可能进入异常状态（如被系统回收），
+                // 停止轮询而不是静默跳过，避免每秒反复触发异常
+                android.util.Log.w("MusicService", "Progress update failed, stopping: ${e.message}")
+                handler.removeCallbacks(this)
+                return
             }
             handler.postDelayed(this, 1000)
         }
@@ -430,8 +511,7 @@ class MusicService : MediaBrowserServiceCompat() {
             ACTION_SLEEP_TIMER_FIRED -> {
                 android.util.Log.d("MusicService", "sleep timer alarm fired!")
                 if (isSleepTimerActive && sleepTimerMode == SleepTimerMode.FIXED_TIME) {
-                    pause()
-                    cancelSleepTimer()
+                    performSleepPause()
                 }
             }
         }
@@ -492,6 +572,11 @@ class MusicService : MediaBrowserServiceCompat() {
             resetPlayback()
             return
         }
+
+        // V3.6: 切歌时取消渐弱，恢复音量
+        volumeFader?.cancel()
+        volumeFader = null
+        isSleepFadeInProgress = false
 
         val song = playlist[currentIndex]
 
@@ -758,7 +843,14 @@ class MusicService : MediaBrowserServiceCompat() {
                         return@setOnPreparedListener
                     }
                     isPlayerPrepared = true
-                    start()
+                    try {
+                        start()
+                    } catch (e: Exception) {
+                        // ponytail: MediaPlayer start() 在后台可能因状态异常抛出 IllegalStateException
+                        android.util.Log.e("MusicService", "MediaPlayer start() failed", e)
+                        isPlayerPrepared = false
+                        return@setOnPreparedListener
+                    }
                     // 应用保存的播放速度（需要 API 23+）
                     if (playbackSpeed != 1.0f && Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
                         try {
@@ -805,6 +897,13 @@ class MusicService : MediaBrowserServiceCompat() {
                         android.util.Log.d("MusicService", "Ignoring onCompletion for old version")
                         return@setOnCompletionListener
                     }
+                    // ponytail: 切后台时 MediaPlayer 可能被系统回收后误触发 onCompletion，
+                    // isPlayerPrepared 为 false 说明 player 已不可用，忽略此回调
+                    if (!isPlayerPrepared) {
+                        android.util.Log.w("MusicService", "Ignoring onCompletion: player not prepared (likely background recycle)")
+                        return@setOnCompletionListener
+                    }
+                    isPlayerPrepared = false
                     notifyPlayStateChanged(false)
                     notifySongCompleted()
                     // Handle sleep timer logic (END_OF_SONG / AFTER_SONGS modes)
@@ -817,13 +916,17 @@ class MusicService : MediaBrowserServiceCompat() {
                         return@setOnCompletionListener
                     }
                     when (playMode) {
-                        PlayMode.SINGLE -> playCurrent()
+                        PlayMode.SINGLE -> {
+                            try { playCurrent() } catch (e: Exception) {
+                                android.util.Log.e("MusicService", "SINGLE replay failed", e)
+                            }
+                        }
                         else -> {
-                            handler.postDelayed({
-                                if (playbackVersion == versionAtStart) {
-                                    playNext()
-                                }
-                            }, 300)
+                            // ponytail: 直接切歌而非 postDelayed 300ms — 延迟期间若 app 在后台，
+                            // MediaPlayer 可能被回收导致 playNext 操作已损坏的 player 崩溃
+                            try { playNext() } catch (e: Exception) {
+                                android.util.Log.e("MusicService", "Auto playNext failed", e)
+                            }
                         }
                     }
                 }
@@ -835,6 +938,9 @@ class MusicService : MediaBrowserServiceCompat() {
                     }
                     android.util.Log.e("MusicService", "MediaPlayer error: what=$what, extra=$extra for song ${song.id}")
                     isPlayerPrepared = false
+                    // ponytail: error 后停止进度更新循环，防止后台持续轮询已损坏的 player
+                    handler.removeCallbacks(updateProgressRunnable)
+                    notifyPlayStateChanged(false)
                     notifyError("播放错误 (what=$what, extra=$extra)")
                     markSongFailed(song.id)
                     // ponytail: 不自动跳下一首，避免无限跳歌循环；用户手动点击下一首
@@ -883,35 +989,49 @@ class MusicService : MediaBrowserServiceCompat() {
             android.util.Log.w("MusicService", "Audio focus not granted, cannot resume playback")
             return
         }
-        mediaPlayer?.let {
-            if (!it.isPlaying) {
-                it.start()
-                updatePlaybackState(PlaybackStateCompat.STATE_PLAYING)
-                startForeground(NOTIFICATION_ID, buildNotification())
-                handler.post(updateProgressRunnable)
-                notifyPlayStateChanged(true)
-            }
-        } ?: playCurrent()
+        try {
+            mediaPlayer?.let {
+                if (!it.isPlaying) {
+                    it.start()
+                    updatePlaybackState(PlaybackStateCompat.STATE_PLAYING)
+                    startForeground(NOTIFICATION_ID, buildNotification())
+                    handler.post(updateProgressRunnable)
+                    notifyPlayStateChanged(true)
+                }
+            } ?: playCurrent()
+        } catch (e: Exception) {
+            android.util.Log.w("MusicService", "play() failed: ${e.message}")
+        }
     }
 
     private fun pause() {
-        mediaPlayer?.let {
-            if (it.isPlaying) {
-                it.pause()
-                updatePlaybackState(PlaybackStateCompat.STATE_PAUSED)
-                stopForeground(false)
-                val notificationManager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-                notificationManager.notify(NOTIFICATION_ID, buildNotification())
-                handler.removeCallbacks(updateProgressRunnable)
-                notifyPlayStateChanged(false)
+        // ponytail: 先停止进度轮询，无论 player 状态如何，防止后台持续轮询
+        handler.removeCallbacks(updateProgressRunnable)
+        try {
+            mediaPlayer?.let {
+                if (it.isPlaying) {
+                    it.pause()
+                    updatePlaybackState(PlaybackStateCompat.STATE_PAUSED)
+                    stopForeground(false)
+                    val notificationManager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+                    notificationManager.notify(NOTIFICATION_ID, buildNotification())
+                    notifyPlayStateChanged(false)
+                }
             }
+        } catch (e: Exception) {
+            // ponytail: MediaPlayer 在后台可能状态异常
+            android.util.Log.w("MusicService", "pause() failed: ${e.message}")
         }
     }
 
     private fun togglePlayPause() {
-        mediaPlayer?.let {
-            if (it.isPlaying) pause() else play()
-        } ?: playCurrent()
+        try {
+            mediaPlayer?.let {
+                if (it.isPlaying) pause() else play()
+            } ?: playCurrent()
+        } catch (e: Exception) {
+            android.util.Log.w("MusicService", "togglePlayPause failed: ${e.message}")
+        }
     }
 
     private fun playNext() {
@@ -949,8 +1069,12 @@ class MusicService : MediaBrowserServiceCompat() {
     }
 
     fun seekTo(position: Int) {
-        mediaPlayer?.seekTo(position)
-        updatePlaybackState(if (mediaPlayer?.isPlaying == true) PlaybackStateCompat.STATE_PLAYING else PlaybackStateCompat.STATE_PAUSED)
+        try {
+            mediaPlayer?.seekTo(position)
+            updatePlaybackState(if (mediaPlayer?.isPlaying == true) PlaybackStateCompat.STATE_PLAYING else PlaybackStateCompat.STATE_PAUSED)
+        } catch (e: Exception) {
+            android.util.Log.w("MusicService", "seekTo failed: ${e.message}")
+        }
     }
 
     fun setPlayMode(mode: PlayMode) { playMode = mode; _playMode.value = mode }
@@ -980,8 +1104,8 @@ class MusicService : MediaBrowserServiceCompat() {
         }
     }
 
-    fun isPlaying(): Boolean = mediaPlayer?.isPlaying ?: false
-    fun getCurrentPosition(): Int = mediaPlayer?.currentPosition ?: 0
+    fun isPlaying(): Boolean = try { mediaPlayer?.isPlaying ?: false } catch (_: Exception) { false }
+    fun getCurrentPosition(): Int = try { mediaPlayer?.currentPosition ?: 0 } catch (_: Exception) { 0 }
     fun getDuration(): Int {
         if (!isPlayerPrepared) return 0
         return try {
@@ -1069,6 +1193,10 @@ class MusicService : MediaBrowserServiceCompat() {
 
     fun cancelSleepTimer() {
         android.util.Log.d("MusicService", "cancelSleepTimer")
+        // V3.6: 取消渐弱
+        volumeFader?.cancel()
+        volumeFader = null
+        isSleepFadeInProgress = false
         // ponytail: 用和 set 相同的 flag 构造 PendingIntent 以确保能 cancel
         val alarmManager = getSystemService(Context.ALARM_SERVICE) as? AlarmManager
         val intent = Intent(this, MusicService::class.java).apply {
@@ -1097,30 +1225,99 @@ class MusicService : MediaBrowserServiceCompat() {
         when (sleepTimerMode) {
             SleepTimerMode.END_OF_SONG -> {
                 android.util.Log.d("MusicService", "handleSleepTimerOnSongCompleted: END_OF_SONG mode, pausing")
-                pause()
-                cancelSleepTimer()
+                performSleepPause()
             }
             SleepTimerMode.AFTER_SONGS -> {
                 remainingSongsCount--
                 android.util.Log.d("MusicService", "handleSleepTimerOnSongCompleted: AFTER_SONGS mode, remaining=$remainingSongsCount")
                 if (remainingSongsCount <= 0) {
-                    pause()
-                    cancelSleepTimer()
+                    performSleepPause()
                 }
             }
             else -> {
-                // FIXED_TIME mode, do nothing here (handled by Handler)
+                // FIXED_TIME mode, do nothing here (handled by AlarmManager)
             }
         }
     }
 
+    // V3.6: 渐弱定时器 — 读取用户配置，决定是渐弱还是硬切
+    private fun getSleepFadeDurationMs(): Long {
+        val prefs = getSharedPreferences("MelodyFlow", MODE_PRIVATE)
+        if (!prefs.getBoolean("sleep_timer_fade_enabled", true)) return 0
+        return prefs.getInt("sleep_timer_fade_duration_sec", 30) * 1000L
+    }
+
+    private fun maybeStartSleepFade(player: android.media.MediaPlayer) {
+        if (isSleepFadeInProgress) return
+        val fadeMs = getSleepFadeDurationMs()
+        if (fadeMs <= 0) return
+        if (!isSleepTimerActive) return
+
+        val duration = try { player.duration } catch (e: Exception) { return } ?: return
+        val position = try { player.currentPosition } catch (e: Exception) { return } ?: return
+        val remaining = duration - position
+
+        // FIXED_TIME: 基于定时器结束时间计算剩余
+        // END_OF_SONG / AFTER_SONGS: 基于歌曲剩余时间计算
+        val shouldStartFade = when (sleepTimerMode) {
+            SleepTimerMode.FIXED_TIME -> {
+                val msUntilTimerEnd = sleepTimerEndTime - System.currentTimeMillis()
+                msUntilTimerEnd in 1..fadeMs
+            }
+            SleepTimerMode.END_OF_SONG, SleepTimerMode.AFTER_SONGS -> {
+                remaining in 1..fadeMs
+            }
+            else -> false
+        }
+
+        if (shouldStartFade) {
+            android.util.Log.d("MusicService", "Starting sleep fade: fadeMs=$fadeMs, remaining=$remaining")
+            isSleepFadeInProgress = true
+            volumeFader = com.melodyflow.app.util.VolumeFader(player, handler)
+            volumeFader?.fadeOut(fadeMs) {
+                android.util.Log.d("MusicService", "Sleep fade complete, pausing")
+                isSleepFadeInProgress = false
+                pause()
+                cancelSleepTimer()
+            }
+        }
+    }
+
+    private fun performSleepPause() {
+        val fadeMs = getSleepFadeDurationMs()
+        val isPlaying = try { mediaPlayer?.isPlaying == true } catch (_: Exception) { false }
+        if (fadeMs > 0 && !isSleepFadeInProgress && isPlaying) {
+            // 渐弱尚未开始（定时器精确触发但歌曲未到末尾），立即启动
+            isSleepFadeInProgress = true
+            volumeFader = try { mediaPlayer?.let { com.melodyflow.app.util.VolumeFader(it, handler) } } catch (_: Exception) { null }
+            if (volumeFader != null) {
+                volumeFader?.fadeOut(fadeMs) {
+                    isSleepFadeInProgress = false
+                    pause()
+                    cancelSleepTimer()
+                }
+            } else {
+                // ponytail: VolumeFader 创建失败，直接暂停
+                isSleepFadeInProgress = false
+                pause()
+                cancelSleepTimer()
+            }
+        } else if (!isSleepFadeInProgress) {
+            // 渐弱禁用或已通过 maybeStartSleepFade 完成
+            pause()
+            cancelSleepTimer()
+        }
+        // 如果 isSleepFadeInProgress == true，渐弱完成后会自动 pause + cancelSleepTimer
+    }
+
     private fun updateMetadata(song: Song) {
+        val duration = try { mediaPlayer?.duration?.toLong() ?: 0 } catch (_: Exception) { 0L }
         val metadata = MediaMetadataCompat.Builder()
             .putString(MediaMetadataCompat.METADATA_KEY_MEDIA_ID, song.id)
             .putString(MediaMetadataCompat.METADATA_KEY_TITLE, song.name)
             .putString(MediaMetadataCompat.METADATA_KEY_ARTIST, song.artist)
             .putString(MediaMetadataCompat.METADATA_KEY_ALBUM, song.album)
-            .putLong(MediaMetadataCompat.METADATA_KEY_DURATION, mediaPlayer?.duration?.toLong() ?: 0)
+            .putLong(MediaMetadataCompat.METADATA_KEY_DURATION, duration)
             .build()
         mediaSession.setMetadata(metadata)
 
@@ -1163,9 +1360,9 @@ class MusicService : MediaBrowserServiceCompat() {
     }
 
     private fun updatePlaybackState(state: Int) {
-        val position = mediaPlayer?.currentPosition?.toLong() ?: 0
+        val position = try { mediaPlayer?.currentPosition?.toLong() ?: 0 } catch (_: Exception) { 0L }
         _playbackProgress.value = position
-        val duration = mediaPlayer?.duration?.toLong() ?: 0
+        val duration = try { mediaPlayer?.duration?.toLong() ?: 0 } catch (_: Exception) { 0L }
         if (duration > 0) {
             _playbackDuration.value = duration
         }

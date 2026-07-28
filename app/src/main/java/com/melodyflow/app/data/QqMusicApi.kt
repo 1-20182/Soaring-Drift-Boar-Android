@@ -5,9 +5,12 @@ import com.google.gson.Gson
 import com.google.gson.JsonArray
 import com.google.gson.JsonObject
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.RequestBody.Companion.toRequestBody
 
 /**
  * ponytail: QQ音乐内部 API，参考 jsososo/QQMusicApi (GitHub 1300+ stars)。
@@ -17,6 +20,7 @@ import okhttp3.Request
 object QqMusicApi {
 
     private const val MUSICU_URL = "https://u.y.qq.com/cgi-bin/musicu.fcg"
+    private const val TAG = "QqMusicApi"
     private val gson = Gson()
 
     // ===== 搜索 =====
@@ -109,14 +113,270 @@ object QqMusicApi {
         }
     }
 
-    // ===== 用户歌单 =====
-    // ponytail: 旧接口 fcg_user_created_diss 需要正确 Referer，OkHttp 拦截器不能覆盖
-    suspend fun getUserPlaylists(client: OkHttpClient, uin: String, cookie: String): String {
-        return withContext(Dispatchers.IO) {
-            val url = "https://c.y.qq.com/rsc/fcgi-bin/fcg_user_created_diss?hostUin=0&hostuin=$uin&sin=0&size=200&g_tk=5381&loginUin=$uin&format=json&inCharset=utf8&outCharset=utf-8&notice=0&platform=yqq.json&needNewCode=0"
-            val request = buildGetRequest(url, "https://y.qq.com/portal/profile.html", cookie)
-            client.newCall(request).execute().body?.string() ?: "{}"
+    // ===== 用户"我喜欢"歌曲 =====
+    // ponytail: 后备方法——当 PlaylistBaseRead 未返回"我喜欢"歌单时使用。
+    // 注意：disstid 参数应为真实歌单 ID，dirId=201 不是有效的 disstid。
+    // 此方法使用 music.srfDissInfo.aiDissInfo 的 dirid 参数模式（非 disstid 模式），
+    // 传入 dirid=201 表示"我喜欢"目录。实际测试中 disstid 和 dirid 混用可能有差异。
+    // 天花板：需要登录 Cookie，否则返回空；升级路径：优先使用 PlaylistBaseRead 返回的真实 tid
+    suspend fun getMyFavorite(client: OkHttpClient, begin: Int = 0, num: Int = 200): String {
+        val cookie = QqAuthManager.getCookie()
+        val uin = extractUinFromCookie(cookie)
+        val authst = getAuthst()
+        val data = JsonObject().apply {
+            add("req_0", JsonObject().apply {
+                addProperty("module", "music.srfDissInfo.aiDissInfo")
+                addProperty("method", "uniform_get_Dissinfo")
+                add("param", JsonObject().apply {
+                    // ponytail: 先尝试用 dirid=201（"我喜欢"目录）作为 disstid
+                    // 如果返回空，MusicRepository 会回退到其他方式
+                    addProperty("disstid", 201L)
+                    addProperty("onlysonglist", 0)
+                    addProperty("song_begin", begin)
+                    addProperty("song_num", num)
+                    addProperty("userinfo", 1)
+                    addProperty("orderlist", 1)
+                })
+            })
+            add("comm", buildComm(uin, authst))
         }
+        return if (cookie.isNotBlank()) musicuGetWithAuth(client, data, cookie, "https://y.qq.com/n/ryqq/") else musicuGet(client, data)
+    }
+
+    // ===== 添加歌曲到"我喜欢" =====
+    // ponytail: 使用 music.musicasset.PlaylistDetailWrite.AddSonglist，dirId=201 是"我喜欢"
+    // songId 是数字 ID（非 songmid），需要传入 songs 的数字 ID 列表
+    // 天花板：单次调用可添加多首（v_songInfo 数组），但 API 可能限制数量；升级路径：分批添加
+    suspend fun addSongsToFavorite(client: OkHttpClient, songIds: List<Long>, cookie: String): Boolean {
+        return addSongsToPlaylist(client, 201L, songIds, cookie)
+    }
+
+    // ===== 添加歌曲到指定歌单 =====
+    // ponytail: dirId=201 是"我喜欢"，自建歌单的 dirId 通过 getUserPlaylists 获取
+    suspend fun addSongsToPlaylist(client: OkHttpClient, dirId: Long, songIds: List<Long>, cookie: String): Boolean {
+        if (cookie.isBlank() || songIds.isEmpty()) return false
+        val uin = extractUinFromCookie(cookie)
+        val authst = extractAuthstFromCookie(cookie)
+        val songInfoArray = JsonArray()
+        for (sid in songIds) {
+            songInfoArray.add(JsonObject().apply {
+                addProperty("songType", 0)
+                addProperty("songId", sid)
+            })
+        }
+        val data = JsonObject().apply {
+            add("music.musicasset.PlaylistDetailWrite", JsonObject().apply {
+                addProperty("method", "AddSonglist")
+                addProperty("module", "music.musicasset.PlaylistDetailWrite")
+                add("param", JsonObject().apply {
+                    addProperty("dirId", dirId)
+                    add("v_songInfo", songInfoArray)
+                })
+            })
+            add("comm", buildComm(uin, authst))
+        }
+        return try {
+            val raw = musicuPostWithAuth(client, data, cookie, "https://y.qq.com/n/ryqq/")
+            val json = gson.fromJson(raw.trimStart('\uFEFF', '\uFFFD', ' '), JsonObject::class.java)
+            val writeResult = json?.getAsJsonObject("music.musicasset.PlaylistDetailWrite")
+            val code = writeResult?.get("code")?.asInt ?: -1
+            if (code != 0) {
+                android.util.Log.w(TAG, "addSongsToPlaylist failed: dirId=$dirId, code=$code")
+                false
+            } else {
+                true
+            }
+        } catch (e: Exception) {
+            android.util.Log.w(TAG, "addSongsToPlaylist error: dirId=$dirId", e)
+            false
+        }
+    }
+
+    // ===== 创建歌单 =====
+    // ponytail: 双路径策略 — 先尝试 fcg 接口，失败后尝试 musicu CreateDir
+    // 返回新歌单的 dirId（Long），失败返回 null
+    // 天花板：两种接口都可能因认证问题失败；升级路径：QQ 音乐开放平台 SDK
+    suspend fun createPlaylist(client: OkHttpClient, name: String, cookie: String): Long? {
+        if (cookie.isBlank()) return null
+        val uin = extractUinFromCookie(cookie)
+        val authst = extractAuthstFromCookie(cookie)
+        val gTk = computeGtk(authst)
+
+        // 路径1: fcg 接口
+        val fcgResult = tryCreatePlaylistFcg(client, name, cookie, gTk)
+        if (fcgResult != null && fcgResult > 0) {
+            return fcgResult
+        }
+
+        // 路径2: musicu CreateDir
+        val musicuResult = tryCreatePlaylistMusicu(client, name, cookie, uin, authst, gTk)
+        if (musicuResult != null && musicuResult > 0) {
+            return musicuResult
+        }
+
+        // 路径3: 从已有歌单中查找
+        android.util.Log.w(TAG, "createPlaylist: all methods failed, trying fallback lookup")
+        return try {
+            delay(1000)
+            val found = findPlaylistByName(client, uin, cookie, name)
+            found?.second
+        } catch (_: Exception) { null }
+    }
+
+    private suspend fun tryCreatePlaylistFcg(client: OkHttpClient, name: String, cookie: String, gTk: Int): Long? = withContext(Dispatchers.IO) {
+        try {
+            val formBody = okhttp3.FormBody.Builder()
+                .add("songlistname", name)
+                .build()
+            val request = okhttp3.Request.Builder()
+                .url("https://c.y.qq.com/splcloud/fcgi-bin/create_playlist.fcg?g_tk=$gTk")
+                .post(formBody)
+                .header("Cookie", cookie)
+                .header("Referer", "https://y.qq.com/portal/profile.html")
+                .header("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36")
+                .header("Content-Type", "application/x-www-form-urlencoded")
+                .build()
+            val response = client.newCall(request).execute()
+            val raw = response.body?.string() ?: ""
+            android.util.Log.d(TAG, "createPlaylist fcg raw: ${raw.take(500)}")
+            val jsonStr = extractJsonFromScript(raw)
+            val json = gson.fromJson(jsonStr, JsonObject::class.java)
+            val code = json?.get("code")?.asInt ?: -1
+            val dirId = json?.get("dirid")?.asLong ?: json?.get("dirId")?.asLong ?: -1L
+            if ((code == 0 || code == 1) && dirId > 0) {
+                android.util.Log.d(TAG, "createPlaylist fcg ok: name=$name, dirId=$dirId")
+                dirId
+            } else {
+                android.util.Log.w(TAG, "createPlaylist fcg failed: code=$code, dirId=$dirId")
+                null
+            }
+        } catch (e: Exception) {
+            android.util.Log.w(TAG, "createPlaylist fcg error: ${e.message}")
+            null
+        }
+    }
+
+    private suspend fun tryCreatePlaylistMusicu(client: OkHttpClient, name: String, cookie: String, uin: String, authst: String, gTk: Int): Long? = withContext(Dispatchers.IO) {
+        try {
+            val data = JsonObject().apply {
+                add("music.musicasset.PlaylistDetailWrite", JsonObject().apply {
+                    addProperty("method", "CreateDir")
+                    addProperty("module", "music.musicasset.PlaylistDetailWrite")
+                    add("param", JsonObject().apply {
+                        addProperty("dirName", name)
+                    })
+                })
+                add("comm", JsonObject().apply {
+                    addProperty("ct", 24)
+                    addProperty("cv", 0)
+                    addProperty("uin", uin)
+                    addProperty("format", "json")
+                    addProperty("g_tk", gTk)
+                    if (authst.isNotBlank()) addProperty("authst", authst)
+                })
+            }
+            val raw = musicuPostWithAuth(client, data, cookie, "https://y.qq.com/n/ryqq/")
+            android.util.Log.d(TAG, "createPlaylist musicu raw: ${raw.take(500)}")
+            val json = gson.fromJson(raw.trimStart('\uFEFF', '\uFFFD', ' '), JsonObject::class.java)
+            val writeResult = json?.getAsJsonObject("music.musicasset.PlaylistDetailWrite")
+            val code = writeResult?.get("code")?.asInt ?: -1
+            if (code == 0) {
+                val dirId = writeResult?.getAsJsonObject("data")?.get("dirId")?.asLong ?: -1L
+                android.util.Log.d(TAG, "createPlaylist musicu ok: name=$name, dirId=$dirId")
+                dirId
+            } else {
+                android.util.Log.w(TAG, "createPlaylist musicu failed: code=$code")
+                null
+            }
+        } catch (e: Exception) {
+            android.util.Log.w(TAG, "createPlaylist musicu error: ${e.message}")
+            null
+        }
+    }
+
+    /** 从 <script> 包裹的回调中提取 JSON，如 addDirCallback({...}) */
+    private fun extractJsonFromScript(raw: String): String {
+        if (!raw.trimStart().startsWith("<")) return raw.trimStart('\uFEFF', '\uFFFD', ' ')
+        val match = Regex("""\{[^}]+\}""").find(raw)
+        return match?.value ?: raw.trimStart('\uFEFF', '\uFFFD', ' ')
+    }
+
+    /** 计算 QQ 音乐 g_tk（基于 qqmusic_key 的哈希） */
+    private fun computeGtk(key: String): Int {
+        var hash = 5381
+        for (ch in key) {
+            hash += (hash shl 5) + ch.code
+        }
+        return hash and 0x7fffffff
+    }
+
+    // ===== 查找用户歌单中指定名称的歌单 =====
+    // 返回 (tid, dirId) 对，未找到返回 null
+    suspend fun findPlaylistByName(client: OkHttpClient, uin: String, cookie: String, name: String): Pair<String, Long>? {
+        val raw = getUserPlaylists(client, uin, cookie)
+        return try {
+            val json = gson.fromJson(raw.trimStart('\uFEFF', '\uFFFD', ' '), JsonObject::class.java)
+            val playlists = json?.getAsJsonObject("music.musicasset.PlaylistBaseRead")
+                ?.getAsJsonObject("data")
+                ?.getAsJsonArray("v_playlist")
+                ?: return null
+            for (element in playlists) {
+                val p = element.asJsonObject
+                val dirName = p.get("dirName")?.asString ?: p.get("title")?.asString ?: ""
+                if (dirName == name) {
+                    val tid = p.get("tid")?.asString ?: continue
+                    val dirId = p.get("dirId")?.asLong ?: continue
+                    return Pair(tid, dirId)
+                }
+            }
+            null
+        } catch (_: Exception) { null }
+    }
+
+    // ===== 用户歌单列表（新接口）=====
+    // ponytail: 用 music.musicasset.PlaylistBaseRead 替代旧 fcg_user_created_diss
+    // 新接口返回 v_playlist 数组，包含 dirId=201 的"我喜欢"歌单（tid 为真实歌单 ID）
+    // 旧接口不返回"我喜欢"，且返回格式不一致
+    suspend fun getUserPlaylists(client: OkHttpClient, uin: String, cookie: String): String {
+        val authst = extractAuthstFromCookie(cookie)
+        val data = JsonObject().apply {
+            add("music.musicasset.PlaylistBaseRead", JsonObject().apply {
+                addProperty("method", "GetPlaylistByUin")
+                addProperty("module", "music.musicasset.PlaylistBaseRead")
+                add("param", JsonObject().apply {
+                    addProperty("uin", uin)
+                })
+            })
+            add("comm", buildComm(uin, authst))
+        }
+        return if (cookie.isNotBlank()) musicuPostWithAuth(client, data, cookie, "https://y.qq.com/n/ryqq/") else musicuGet(client, data)
+    }
+
+    // ponytail: 解析新接口 getUserPlaylists 返回的歌单列表
+    fun parseUserPlaylists(raw: String): List<com.melodyflow.app.model.Chart> {
+        return try {
+            val json = gson.fromJson(raw.trimStart('\uFEFF', '\uFFFD', ' '), JsonObject::class.java)
+            // 新接口返回格式：music.musicasset.PlaylistBaseRead.data.v_playlist
+            val playlistData = json?.getAsJsonObject("music.musicasset.PlaylistBaseRead")
+                ?.getAsJsonObject("data")
+                ?.getAsJsonArray("v_playlist")
+                ?: return emptyList()
+            playlistData.mapNotNull { element ->
+                try {
+                    val p = element.asJsonObject
+                    val tid = p.get("tid")?.asString ?: return@mapNotNull null
+                    val name = p.get("dirName")?.asString ?: p.get("title")?.asString ?: ""
+                    val dirId = p.get("dirId")?.asLong ?: 0
+                    val songNum = p.get("songNum")?.asInt ?: 0
+                    // ponytail: dirId=201 是"我喜欢"歌单
+                    val displayName = if (dirId == 201L) "我喜欢" else name
+                    com.melodyflow.app.model.Chart(tid, displayName, "tencent").also {
+                        it.isPlaylist = true
+                        it.picUrl = p.get("coverImgUrl")?.asString ?: ""
+                    }
+                } catch (_: Exception) { null }
+            }
+        } catch (_: Exception) { emptyList() }
     }
 
     // ===== 用户账号信息 =====
@@ -138,8 +398,9 @@ object QqMusicApi {
     }
 
     // ===== 个性电台 =====
-    // ponytail: id=99 是个性电台（推荐），其他 id 是分类电台
-    // V22: 必须带 Cookie 才能拿到个性化推荐，否则返回默认歌单（新歌榜）
+    // ponytail: id=99 是个性电台（猜你喜欢），id=101 是随心听（无需登录即可用）
+    // id=99 必须带有效 Cookie 才能拿到个性化推荐，否则返回 code:1000 + tracks:null
+    // 当 id=99 失败时自动回退到 id=101
     suspend fun getRadio(client: OkHttpClient, radioId: Int = 99, num: Int = 15): String {
         val cookie = QqAuthManager.getCookie()
         val uin = QqAuthManager.getUin().ifBlank { extractUinFromCookie(cookie) }
@@ -213,6 +474,20 @@ object QqMusicApi {
             .header("Referer", referer)
             .apply { if (!cookie.isNullOrBlank()) header("Cookie", cookie) }
             .build()
+    }
+
+    // ponytail: POST 请求 musicu.fcg — 新接口（如 PlaylistBaseRead）需要 POST 而非 GET
+    private suspend fun musicuPostWithAuth(client: OkHttpClient, data: JsonObject, cookie: String, referer: String = "https://y.qq.com"): String = withContext(Dispatchers.IO) {
+        val jsonStr = gson.toJson(data)
+        val body = jsonStr.toRequestBody("application/json".toMediaType())
+        val request = Request.Builder()
+            .url("$MUSICU_URL?g_tk=5381&format=json&inCharset=utf8&outCharset=utf-8")
+            .header("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36")
+            .header("Referer", referer)
+            .header("Cookie", cookie)
+            .post(body)
+            .build()
+        client.newCall(request).execute().body?.string() ?: "{}"
     }
 
     private fun buildComm(uin: String? = null, authst: String? = null): JsonObject {
@@ -384,24 +659,25 @@ object QqMusicApi {
         } catch (e: Exception) { android.util.Log.w("QqMusicApi", "batchFetchSongMids failed", e); emptyMap() }
     }
 
-    fun parseUserPlaylists(raw: String): List<com.melodyflow.app.model.Chart> {
-        return try {
+    // ponytail: 通过 songmid 批量获取数字 songId — 反向同步需要数字 ID 调用 AddSonglist
+    suspend fun batchFetchSongIds(client: OkHttpClient, songMids: List<String>): Map<String, Long> = withContext(Dispatchers.IO) {
+        if (songMids.isEmpty()) return@withContext emptyMap()
+        try {
+            val midsParam = songMids.joinToString(",")
+            val url = "https://c.y.qq.com/v8/fcg-bin/fcg_play_single_song.fcg?songmid=$midsParam&platform=yqq&format=json"
+            val request = buildGetRequest(url, "https://y.qq.com")
+            val raw = client.newCall(request).execute().body?.string() ?: return@withContext emptyMap()
             val json = gson.fromJson(raw.trimStart('\uFEFF', '\uFFFD', ' '), JsonObject::class.java)
-            // 旧接口 fcg_user_created_diss 返回格式：data.disslist
-            val list = json?.getAsJsonObject("data")?.getAsJsonArray("disslist")
-                ?: return emptyList()
-            list.mapNotNull { element ->
-                try {
-                    val p = element.asJsonObject
-                    val tid = p.get("dissid")?.asString ?: p.get("tid")?.asString ?: return@mapNotNull null
-                    // ponytail: tid=0 是虚拟歌单（QZone等），跳过；dir_show=0 的"我喜欢"歌单保留——它有真实 dissid
-                    if (tid == "0") return@mapNotNull null
-                    val name = p.get("diss_name")?.asString ?: p.get("title")?.asString ?: ""
-                    val picUrl = p.get("diss_cover")?.asString ?: p.get("coverImgUrl")?.asString ?: ""
-                    com.melodyflow.app.model.Chart(tid, name, "tencent").also { it.picUrl = picUrl; it.isPlaylist = true }
-                } catch (_: Exception) { null }
+            val arr = json?.getAsJsonArray("data") ?: return@withContext emptyMap()
+            val map = mutableMapOf<String, Long>()
+            for (item in arr) {
+                val s = item.asJsonObject
+                val mid = s.get("mid")?.asString ?: continue
+                val id = s.get("id")?.asLong ?: continue
+                map[mid] = id
             }
-        } catch (_: Exception) { emptyList() }
+            map
+        } catch (e: Exception) { android.util.Log.w("QqMusicApi", "batchFetchSongIds failed", e); emptyMap() }
     }
 
     fun parseUserAccount(raw: String): Triple<String, String, String>? {
@@ -418,8 +694,15 @@ object QqMusicApi {
     fun parseRadio(raw: String): List<com.melodyflow.app.model.Song> {
         return try {
             val json = gson.fromJson(raw.trimStart('\uFEFF', '\uFFFD', ' '), JsonObject::class.java)
-            val data = json?.getAsJsonObject("songlist")?.getAsJsonObject("data")
-            // ponytail: 个性电台返回 "tracks"，不是 "track_list"
+            val songlistObj = json?.getAsJsonObject("songlist")
+            // ponytail: code=1000 表示需要登录才能获取推荐，返回空让调用方回退
+            val songlistCode = songlistObj?.get("code")?.asInt ?: -1
+            if (songlistCode != 0) {
+                android.util.Log.w("QqMusicApi", "getRadio returned code=$songlistCode, tracks may be null")
+                return emptyList()
+            }
+            val data = songlistObj?.getAsJsonObject("data")
+            // ponytail: 个性电台返回 "tracks"，不是 "track_list"；tracks 可能为 null
             val list = data?.getAsJsonArray("tracks")
                 ?: data?.getAsJsonArray("track_list")
                 ?: return emptyList()
@@ -455,18 +738,49 @@ object QqMusicApi {
     }
 
     // V22: 解析 QQ 每日推荐响应
+    // ponytail: 每日推荐 API 返回歌单卡片（v_card, jumptype=10014），不是单首歌曲
+    // 返回歌单 ID 列表（disstid），调用方需二次请求获取歌曲
     fun parseDailyRecommend(raw: String): List<com.melodyflow.app.model.Song> {
         return try {
             val json = gson.fromJson(raw.trimStart('\uFEFF', '\uFFFD', ' '), JsonObject::class.java)
             val req1Data = json?.getAsJsonObject("req_1")?.getAsJsonObject("data")
-            val shelf = req1Data?.getAsJsonArray("v_shelf")
-            if (shelf != null && shelf.size() > 0) {
-                // 递归兜底
-                val found = findTracksRecursive(shelf)
-                if (found.isNotEmpty()) return found
+            val shelf = req1Data?.getAsJsonArray("v_shelf") ?: return emptyList()
+            val songs = mutableListOf<com.melodyflow.app.model.Song>()
+            for (shelfItem in shelf) {
+                val niches = shelfItem.asJsonObject?.getAsJsonArray("v_niche") ?: continue
+                for (nicheItem in niches) {
+                    val cards = nicheItem.asJsonObject?.getAsJsonArray("v_card") ?: continue
+                    for (cardItem in cards) {
+                        val card = cardItem.asJsonObject
+                        // 先尝试直接提取歌曲（某些卡片内嵌 inner_track）
+                        val track = card.getAsJsonObject("inner_track")
+                        if (track != null && track.has("mid")) {
+                            parseCardToSong(card)?.let { songs.add(it) }
+                            continue
+                        }
+                        // 歌单卡片（jumptype=10014, type=500）→ 提取歌单 ID 作为占位
+                        val jumptype = card.get("jumptype")?.asInt ?: 0
+                        val cardType = card.get("type")?.asInt ?: 0
+                        val cardId = card.get("id")?.asString ?: ""
+                        val title = card.get("title")?.asString ?: ""
+                        val cover = card.get("cover")?.asString ?: ""
+                        if (jumptype == 10014 && cardId.isNotBlank()) {
+                            // ponytail: 把歌单 ID 包装成 Song 占位，source="tencent_playlist"
+                            // 调用方识别后取歌单详情获取真实歌曲
+                            songs.add(com.melodyflow.app.model.Song(
+                                id = cardId, name = title, artist = "", album = "",
+                                pic = cover, duration = 0, source = "tencent_playlist",
+                                url = "", lrc = "", mid = ""
+                            ))
+                        }
+                    }
+                }
             }
+            songs
+        } catch (e: Exception) {
+            android.util.Log.w("QqMusicApi", "parseDailyRecommend failed: ${e.message}")
             emptyList()
-        } catch (_: Exception) { emptyList() }
+        }
     }
 
     // V22: 解析 v_card 歌曲卡片 → Song

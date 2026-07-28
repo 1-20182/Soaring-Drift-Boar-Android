@@ -116,4 +116,14 @@
     <dimen name="text_lg">22sp</dimen>
     <dimen name="text_xl">28sp</dimen>
     <dimen name="text_xxl">36sp</dimen>
+
+    <!-- ============================================================ -->
+    <!-- MelodyFlow 四功能对齐原型 — mf_ 圆角令牌                      -->
+    <!-- 详见 .trae/specs/redesign-four-features-to-prototype/spec.md  -->
+    <!-- ============================================================ -->
+    <dimen name="mf_radius_sm">8dp</dimen>
+    <dimen name="mf_radius_md">12dp</dimen>
+    <dimen name="mf_radius_lg">16dp</dimen>
+    <dimen name="mf_radius_card">22dp</dimen>
+    <dimen name="mf_radius_hero">28dp</dimen>
 </resources>

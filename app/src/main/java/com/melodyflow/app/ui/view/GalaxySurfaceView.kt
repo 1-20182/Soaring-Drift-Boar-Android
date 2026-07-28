@@ -63,7 +63,7 @@ class GalaxySurfaceView @JvmOverloads constructor(
     context: Context,
     attrs: AttributeSet? = null,
     defStyle: Int = 0
-) : SurfaceView(context, attrs, defStyle), SurfaceHolder.Callback, Runnable {
+) : SurfaceView(context, attrs, defStyle), SurfaceHolder.Callback, Runnable, PlayerBackground {
 
     private data class Particle(
         val seed: Double,        // i * 11.37
@@ -106,8 +106,8 @@ class GalaxySurfaceView @JvmOverloads constructor(
     private var ry = 0f
     private var particleCount = DEFAULT_PARTICLE_COUNT
 
-    private var coverBitmap: Bitmap? = null        // 模糊封面（全屏氛围层 alpha .25）
-    private var coverBitmapClear: Bitmap? = null   // 清晰封面（圆形黑胶层 alpha .92）
+    private var coverBitmap: Bitmap? = null        // 模糊封面（大星球氛围层）
+    private var coverBitmapClear: Bitmap? = null   // 清晰封面（小星球封面圆盘）
 
     @Volatile private var running = false
     @Volatile private var isPlaying = false
@@ -116,8 +116,8 @@ class GalaxySurfaceView @JvmOverloads constructor(
     @Volatile private var secondaryColor: Int = COLOR_SECONDARY_DEFAULT
     private val highlightColor: Int = COLOR_HIGHLIGHT
     @Volatile private var opacityValue: Float = 1f
-    @Volatile private var coverRotation = 0f       // 问题 3: 黑胶旋转角度（isPlaying 时递增）
-    // ponytail: discScale 控制清晰封面圆盘半径系数，竖屏可调大（0.30f）提升视觉占比
+    @Volatile private var coverRotation = 0.0      // V23: 小星球公转角度（弧度）
+    // ponytail: discScale 保留接口兼容 PlayerBackground
     @Volatile private var discScale = 0.21f
     // V20: 呼吸镜头微晃偏移（sin/cos 慢速组合，2-4px，0.3-0.5Hz）
     private var breathOffsetX: Float = 0f
@@ -132,7 +132,7 @@ class GalaxySurfaceView @JvmOverloads constructor(
     // ponytail: shader 缓存 — 避免每帧 alloc LinearGradient/RadialGradient，surfaceChanged/setTint 时置 null 重建
     private var bgGradient: LinearGradient? = null
     private var auraGradient: RadialGradient? = null
-    // V14: 环形进度（绕封面唱片边缘）
+    // V23: 环形进度（绕小星球外圈）
     @Volatile private var progressRatio: Float = 0f
     private var ringGradient: LinearGradient? = null
     private val ringRect = RectF()
@@ -257,11 +257,11 @@ class GalaxySurfaceView @JvmOverloads constructor(
         bgLayerBitmap = bmp
     }
 
-    fun setPlaying(playing: Boolean) {
+    override fun setPlaying(playing: Boolean) {
         isPlaying = playing
     }
 
-    fun setBeatLevel(level: Float) {
+    override fun setBeatLevel(level: Float) {
         beatLevel = level.coerceIn(0f, 1f)
     }
 
@@ -287,14 +287,14 @@ class GalaxySurfaceView @JvmOverloads constructor(
         meteors.add(Meteor(startX, startY, vx, vy, 1.0f, len))
     }
 
-    // V14: 环形进度（绕封面唱片边缘）— display-only，无 tap-to-seek
+    // V23: 环形进度（绕小星球外圈）— display-only，无 tap-to-seek
     // ponytail: ceiling — 失去拖动 seek；upgrade：透明 overlay View 角度命中 → seekTo
-    fun setProgress(ratio: Float) {
+    override fun setProgress(ratio: Float) {
         progressRatio = ratio.coerceIn(0f, 1f)
     }
 
     // V13: 封面双色影响粒子 + 星云 — primary/secondary 独立存储，粒子按 lane 选色
-    fun setTint(primary: Int, secondary: Int) {
+    override fun setTint(primary: Int, secondary: Int) {
         primaryColor = primary
         secondaryColor = secondary
         // 颜色变化，shader 失效（bgGradient 纯黑不依赖色，但仍 null 无害）
@@ -304,19 +304,19 @@ class GalaxySurfaceView @JvmOverloads constructor(
         rebuildBgLayer()
     }
 
-    fun setCoverBitmap(bmp: Bitmap?) {
+    override fun setCoverBitmap(bmp: Bitmap?) {
         coverBitmap = bmp?.let { com.melodyflow.app.util.BlurUtil.blurCover(it, sampleSize = 8, brightness = 0.18f, saturation = 1.5f) }
     }
 
-    fun setCoverBitmapClear(bmp: Bitmap?) {
+    override fun setCoverBitmapClear(bmp: Bitmap?) {
         coverBitmapClear = bmp
     }
 
-    /** ponytail: 设置唱片圆盘半径系数。默认 0.21f，竖屏建议 0.30f 提升视觉占比 */
-    fun setDiscScale(scale: Float) { discScale = scale }
+    /** ponytail: 设置封面圆盘半径系数（V23: 兼容接口，双星球模式下由 GalaxySurfaceView 自行计算大小） */
+    override fun setDiscScale(scale: Float) { discScale = scale }
 
     // V20: 应用视觉预设 — 粒子速度/大小/亮度 + 呼吸 + 封面样式
-    fun applyPreset(preset: com.melodyflow.app.ui.view.VisualPreset) {
+    override fun applyPreset(preset: com.melodyflow.app.ui.view.VisualPreset) {
         // 呼吸参数在 drawFrame 中使用，这里暂存
         _breathAmpX = preset.breathAmplitudeX
         _breathAmpY = preset.breathAmplitudeY
@@ -374,11 +374,8 @@ class GalaxySurfaceView @JvmOverloads constructor(
             } finally {
                 holder.unlockCanvasAndPost(canvas)
             }
-            // 黑胶旋转 — 30fps 下每帧 +0.30°（保持 9°/s，黑胶 33⅓ rpm 约简）
-            // V22: 方形封面不旋转
-            if (isPlaying && _coverIsVinyl) {
-                coverRotation = (coverRotation + 0.30f) % 360f
-            }
+            // V23: 小星球公转 — 播放时缓慢公转，暂停时静止
+            // ponytail: coverRotation 现在是弧度，不再需要黑胶唱片旋转逻辑
             try {
                 Thread.sleep(FRAME_INTERVAL_MS)
             } catch (_: InterruptedException) {
@@ -443,96 +440,173 @@ class GalaxySurfaceView @JvmOverloads constructor(
             paint.xfermode = null
         }
 
-        // 2. 封面（模糊层全屏铺底 + 清晰层圆形黑胶旋转）+ V14 环形进度条
-        // V14: Mineradio blur(120px) brightness(0.18) saturate(1.5) scale(1.4)
+        // 2. 大星球（气体巨行星风格，衬托）+ 小星球（封面，公转）
+        // ponytail: V23 双星球效果 — 大星球用封面主色径向渐变，小星球显示封面圆盘
+        // 大星球：中心偏下，半径约 min(W,H)*0.32，封面模糊铺底 + 径向渐变边缘光
+        val bigPlanetRadius = minOf(cssW, cssH) * 0.32f
+        val bigPlanetCx = cx
+        val bigPlanetCy = cy + cssH * 0.04f  // 稍偏下，给小星球轨道留空
+
+        // 大星球模糊封面氛围层（已有 coverBitmap 模糊，限制到大星球范围内）
         coverBitmap?.let { bmp ->
-            val scale = 1.4f
-            val blurSide = maxOf(cssW, cssH) * scale
-            val blurX = cssW * 0.5f - blurSide * 0.5f
-            val blurY = cssH * 0.5f - blurSide * 0.5f
-            coverBlurRect.set(blurX, blurY, blurX + blurSide, blurY + blurSide)
             paint.xfermode = null
             paint.isFilterBitmap = true
-            paint.alpha = ((0.45f * opacity) * 255).toInt().coerceIn(0, 255)
-            canvas.drawBitmap(bmp, null, coverBlurRect, paint)
+            paint.alpha = ((0.55f * opacity) * 255).toInt().coerceIn(0, 255)
+            // 居中裁剪到正方形，缩放到大星球直径
+            val srcW = bmp.width
+            val srcH = bmp.height
+            val srcSize = minOf(srcW, srcH)
+            val srcOffX = (srcW - srcSize) * 0.5f
+            val srcOffY = (srcH - srcSize) * 0.5f
+            coverSrcRect.set(
+                srcOffX.toInt(), srcOffY.toInt(),
+                (srcOffX + srcSize).toInt(), (srcOffY + srcSize).toInt()
+            )
+            // 圆形裁剪大星球
+            coverPath.reset()
+            coverPath.addCircle(bigPlanetCx, bigPlanetCy, bigPlanetRadius, Path.Direction.CW)
+            canvas.save()
+            canvas.clipPath(coverPath)
+            coverClearRect.set(
+                bigPlanetCx - bigPlanetRadius, bigPlanetCy - bigPlanetRadius,
+                bigPlanetCx + bigPlanetRadius, bigPlanetCy + bigPlanetRadius
+            )
+            canvas.drawBitmap(bmp, coverSrcRect, coverClearRect, paint)
+            canvas.restore()
         }
 
+        // 大星球边缘光晕（径向渐变 — 中心透明，边缘 primary 色薄环）
+        val bigPlanetGlow = RadialGradient(
+            bigPlanetCx, bigPlanetCy, bigPlanetRadius,
+            intArrayOf(0x00000000, 0x00000000, (primaryColor and 0x00FFFFFF) or 0x33000000),
+            floatArrayOf(0f, 0.75f, 1f),
+            Shader.TileMode.CLAMP
+        )
+        paint.xfermode = null
+        paint.shader = bigPlanetGlow
+        paint.alpha = op255
+        canvas.drawCircle(bigPlanetCx, bigPlanetCy, bigPlanetRadius, paint)
+        paint.shader = null
+
+        // 大星球暗面（右下角阴影模拟光照）
+        val shadowGrad = RadialGradient(
+            bigPlanetCx + bigPlanetRadius * 0.3f, bigPlanetCy + bigPlanetRadius * 0.3f,
+            bigPlanetRadius * 1.1f,
+            0x00000000, 0x99000000, Shader.TileMode.CLAMP
+        )
+        paint.shader = shadowGrad
+        paint.alpha = op255
+        canvas.drawCircle(bigPlanetCx, bigPlanetCy, bigPlanetRadius, paint)
+        paint.shader = null
+
+        // V23: 大星球大气层光环（类 Saturn 环，扁椭圆）— 增强行星感
+        paint.xfermode = null
+        paint.style = Paint.Style.STROKE
+        val ringW = bigPlanetRadius * 1.6f
+        val ringH = bigPlanetRadius * 0.18f  // 极扁，模拟视角倾斜
+        val ringOuterStroke = 3f * dpr
+        val ringInnerStroke = 1.5f * dpr
+        // 外环（淡 primary 色）
+        paint.strokeWidth = ringOuterStroke
+        paint.color = (primaryColor and 0x00FFFFFF) or 0x2AFFFFFF.toInt()
+        paint.pathEffect = null
+        canvas.save()
+        canvas.scale(1f, ringH / ringW, bigPlanetCx, bigPlanetCy)  // 压缩 Y 模拟透视
+        canvas.drawCircle(bigPlanetCx, bigPlanetCy, ringW, paint)
+        // 内环（更淡 secondary 色）
+        paint.strokeWidth = ringInnerStroke
+        paint.color = (secondaryColor and 0x00FFFFFF) or 0x18FFFFFF.toInt()
+        canvas.drawCircle(bigPlanetCx, bigPlanetCy, ringW * 0.85f, paint)
+        canvas.restore()
+        paint.style = Paint.Style.FILL
+
+        // 小星球（封面圆盘）— 围绕大星球公转
         coverBitmapClear?.let { bmp ->
-            if (_coverIsVinyl) {
-                // 唱片风格：圆形裁剪 + 旋转
-                val radius = minOf(cssW, cssH) * discScale
-                canvas.save()
-                canvas.rotate(coverRotation, cx, cy)
-                coverPath.reset()
-                coverPath.addCircle(cx, cy, radius, Path.Direction.CW)
-                canvas.clipPath(coverPath)
-                val srcW = bmp.width
-                val srcH = bmp.height
-                val srcSize = minOf(srcW, srcH)
-                val srcOffX = (srcW - srcSize) * 0.5f
-                val srcOffY = (srcH - srcSize) * 0.5f
-                coverSrcRect.set(
-                    srcOffX.toInt(), srcOffY.toInt(),
-                    (srcOffX + srcSize).toInt(), (srcOffY + srcSize).toInt()
-                )
-                coverClearRect.set(cx - radius, cy - radius, cx + radius, cy + radius)
-                paint.xfermode = null
-                paint.alpha = ((0.92f * opacity) * 255).toInt().coerceIn(0, 255)
-                canvas.drawBitmap(bmp, coverSrcRect, coverClearRect, paint)
-                canvas.restore()
-            } else {
-                // V22: 方形封面风格（nebula 预设）— 圆角矩形，不旋转
-                val side = minOf(cssW, cssH) * discScale * 1.5f
-                val cornerRadius = 16f * dpr
-                val half = side * 0.5f
-                coverPath.reset()
-                coverPath.addRoundRect(cx - half, cy - half, cx + half, cy + half, cornerRadius, cornerRadius, Path.Direction.CW)
-                canvas.save()
-                canvas.clipPath(coverPath)
-                val srcW = bmp.width
-                val srcH = bmp.height
-                val srcSize = minOf(srcW, srcH)
-                val srcOffX = (srcW - srcSize) * 0.5f
-                val srcOffY = (srcH - srcSize) * 0.5f
-                coverSrcRect.set(
-                    srcOffX.toInt(), srcOffY.toInt(),
-                    (srcOffX + srcSize).toInt(), (srcOffY + srcSize).toInt()
-                )
-                coverClearRect.set(cx - half, cy - half, cx + half, cy + half)
-                paint.xfermode = null
-                paint.alpha = ((0.92f * opacity) * 255).toInt().coerceIn(0, 255)
-                canvas.drawBitmap(bmp, coverSrcRect, coverClearRect, paint)
-                canvas.restore()
-            }
-        }
+            val smallPlanetRadius = minOf(cssW, cssH) * 0.11f
+            // 公转角度：播放时旋转，暂停时静止（弧度/帧）
+            val orbitSpeed = if (isPlaying) 0.012 + beatLevel.toDouble() * 0.004 else 0.0
+            coverRotation += orbitSpeed
+            // 椭圆轨道参数
+            val orbitRx = bigPlanetRadius * 1.25f
+            val orbitRy = bigPlanetRadius * 0.75f
+            val smallPlanetCx = (bigPlanetCx + cos(coverRotation) * orbitRx).toFloat()
+            val smallPlanetCy = (bigPlanetCy + sin(coverRotation) * orbitRy * 0.6f).toFloat()  // Y 压缩模拟透视
 
-        // V14: 环形进度条（绕封面唱片边缘）— 仅唱片风格显示
-        // ponytail: display-only 无 tap-to-seek（ceiling）；shadowLayer 仅 1 次 drawArc，perf 可接受
-        if (_coverIsVinyl) run {
-            val coverRadius = minOf(cssW, cssH) * discScale
-            val ringRadius = coverRadius + 8f
-            ringRect.set(cx - ringRadius, cy - ringRadius, cx + ringRadius, cy + ringRadius)
+            // 绘制轨道虚线（极淡）
             paint.xfermode = null
-            paint.shader = null
             paint.style = Paint.Style.STROKE
-            paint.strokeWidth = 3f
-            paint.color = 0x33FFFFFF
-            canvas.drawArc(ringRect, 0f, 360f, false, paint)
-            if (progressRatio > 0f) {
-                if (ringGradient == null) {
-                    ringGradient = LinearGradient(
-                        cx - ringRadius, cy - ringRadius,
-                        cx + ringRadius, cy + ringRadius,
-                        primaryColor, secondaryColor, Shader.TileMode.CLAMP
-                    )
+            paint.strokeWidth = 0.8f
+            paint.color = (primaryColor and 0x00FFFFFF) or 0x14FFFFFF.toInt()
+            paint.pathEffect = android.graphics.DashPathEffect(floatArrayOf(3f, 6f), 0f)
+            val orbitPath = Path().apply {
+                // 椭圆轨道
+                for (i in 0..360 step 3) {
+                    val rad = Math.toRadians(i.toDouble())
+                    val ox = (bigPlanetCx + cos(rad) * orbitRx).toFloat()
+                    val oy = (bigPlanetCy + sin(rad) * orbitRy * 0.6f).toFloat()
+                    if (i == 0) moveTo(ox, oy)
+                    else lineTo(ox, oy)
                 }
-                paint.shader = ringGradient
-                paint.setShadowLayer(8f, 0f, 0f, primaryColor)
-                canvas.drawArc(ringRect, -90f, progressRatio * 360f, false, paint)
-                paint.setShadowLayer(0f, 0f, 0f, 0)
-                paint.shader = null
+                close()
             }
-            paint.style = Paint.Style.FILL  // reset 给粒子绘制
+            canvas.drawPath(orbitPath, paint)
+            paint.pathEffect = null
+            paint.style = Paint.Style.FILL
+
+            // 小星球阴影（投影）
+            paint.color = 0x33000000
+            canvas.drawCircle(smallPlanetCx + 3f * dpr, smallPlanetCy + 3f * dpr, smallPlanetRadius, paint)
+
+            // 小星球封面
+            val srcW = bmp.width
+            val srcH = bmp.height
+            val srcSize = minOf(srcW, srcH)
+            val srcOffX = (srcW - srcSize) * 0.5f
+            val srcOffY = (srcH - srcSize) * 0.5f
+            coverSrcRect.set(
+                srcOffX.toInt(), srcOffY.toInt(),
+                (srcOffX + srcSize).toInt(), (srcOffY + srcSize).toInt()
+            )
+            coverPath.reset()
+            coverPath.addCircle(smallPlanetCx, smallPlanetCy, smallPlanetRadius, Path.Direction.CW)
+            canvas.save()
+            canvas.clipPath(coverPath)
+            coverClearRect.set(
+                smallPlanetCx - smallPlanetRadius, smallPlanetCy - smallPlanetRadius,
+                smallPlanetCx + smallPlanetRadius, smallPlanetCy + smallPlanetRadius
+            )
+            paint.xfermode = null
+            paint.alpha = ((0.95f * opacity) * 255).toInt().coerceIn(0, 255)
+            canvas.drawBitmap(bmp, coverSrcRect, coverClearRect, paint)
+            canvas.restore()
+
+            // 小星球边缘光环
+            paint.xfermode = null
+            paint.style = Paint.Style.STROKE
+            paint.strokeWidth = 1.5f
+            paint.color = (primaryColor and 0x00FFFFFF) or 0x66FFFFFF.toInt()
+            canvas.drawCircle(smallPlanetCx, smallPlanetCy, smallPlanetRadius, paint)
+
+            // V23: 环形进度（小星球外圈）— 播放进度可视化
+            if (progressRatio > 0f) {
+                val ringStrokeW = 2.5f * dpr
+                val ringRadius = smallPlanetRadius + 4f * dpr
+                paint.strokeWidth = ringStrokeW
+                paint.strokeCap = android.graphics.Paint.Cap.ROUND
+                // 背景轨道
+                paint.color = 0x1AFFFFFF
+                ringRect.set(
+                    smallPlanetCx - ringRadius, smallPlanetCy - ringRadius,
+                    smallPlanetCx + ringRadius, smallPlanetCy + ringRadius
+                )
+                canvas.drawArc(ringRect, -90f, 360f, false, paint)
+                // 进度弧
+                paint.color = (primaryColor and 0x00FFFFFF) or 0xCC000000.toInt()
+                canvas.drawArc(ringRect, -90f, progressRatio * 360f, false, paint)
+                paint.strokeCap = android.graphics.Paint.Cap.BUTT
+            }
+
+            paint.style = Paint.Style.FILL
         }
 
         // 3. 粒子 + aura（加法混合 'lighter'）

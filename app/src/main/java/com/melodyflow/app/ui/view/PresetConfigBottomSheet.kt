@@ -27,8 +27,13 @@ class PresetConfigBottomSheet : BottomSheetDialogFragment() {
         fun onPresetSelected(preset: VisualPreset)
     }
 
+    // ponytail: fun interface → SAM 转换，使 setOnSceneSelectedListener { sceneId -> ... } lambda 合法
+    fun interface OnSceneSelectedListener { fun onSceneSelected(sceneId: String) }
+
     private var listener: OnPresetSelectedListener? = null
     private var currentPresetId: String = VisualPreset.PRESETS[0].id
+    private var sceneListener: OnSceneSelectedListener? = null
+    private var currentSceneId: String = "solar"
 
     fun setListener(l: OnPresetSelectedListener) {
         listener = l
@@ -36,6 +41,14 @@ class PresetConfigBottomSheet : BottomSheetDialogFragment() {
 
     fun setCurrentPreset(id: String) {
         currentPresetId = id
+    }
+
+    fun setOnSceneSelectedListener(l: OnSceneSelectedListener) {
+        sceneListener = l
+    }
+
+    fun setCurrentScene(id: String) {
+        currentSceneId = id
     }
 
     @SuppressLint("SetTextI18n")
@@ -88,6 +101,41 @@ class PresetConfigBottomSheet : BottomSheetDialogFragment() {
             LinearLayout.LayoutParams.MATCH_PARENT,
             LinearLayout.LayoutParams.WRAP_CONTENT
         ).apply { topMargin = 16 })
+
+        // 场景 Chips（GL 宇宙背景：仅保留太阳系）
+        TextView(context).apply {
+            text = "宇宙场景"
+            textSize = 16f
+            setTextColor(0xFFE0E0E0.toInt())
+            root.addView(this, LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = 28 })
+        }
+
+        val sceneGroup = ChipGroup(context).apply { isSingleSelection = true }
+        listOf(
+            "solar" to "太阳系"
+        ).forEach { (id, label) ->
+            Chip(context).apply {
+                text = label
+                isCheckable = true
+                isChecked = id == currentSceneId
+                setChipBackgroundColorResource(R.color.surface_variant)
+                setTextColor(0xFFE0E0E0.toInt())
+                setOnCheckedChangeListener { _, checked ->
+                    if (checked) {
+                        currentSceneId = id
+                        sceneListener?.onSceneSelected(id)
+                    }
+                }
+                sceneGroup.addView(this)
+            }
+        }
+        root.addView(sceneGroup, LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT,
+            LinearLayout.LayoutParams.WRAP_CONTENT
+        ).apply { topMargin = 12 })
 
         // 描述区
         val descText = TextView(context).apply {

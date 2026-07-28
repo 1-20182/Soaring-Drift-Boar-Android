@@ -85,6 +85,10 @@
                                 android:lineSpacingMultiplier="0.98"
                                 android:maxLines="3"
                                 android:ellipsize="end"
+                                app:autoSizeTextType="uniform"
+                                app:autoSizeMinTextSize="22sp"
+                                app:autoSizeMaxTextSize="34sp"
+                                app:autoSizeStepGranularity="1sp"
                                 app:layout_constraintTop_toBottomOf="@id/tvKicker"
                                 app:layout_constraintStart_toStartOf="parent"
                                 app:layout_constraintEnd_toStartOf="@id/homeDiscView" />
@@ -101,6 +105,10 @@
                                 android:lineSpacingMultiplier="1.62"
                                 android:maxLines="3"
                                 android:ellipsize="end"
+                                app:autoSizeTextType="uniform"
+                                app:autoSizeMinTextSize="11sp"
+                                app:autoSizeMaxTextSize="13sp"
+                                app:autoSizeStepGranularity="1sp"
                                 app:layout_constraintTop_toBottomOf="@id/tvHomeTitle"
                                 app:layout_constraintStart_toStartOf="parent"
                                 app:layout_constraintEnd_toStartOf="@id/homeDiscView" />

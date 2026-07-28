@@ -59,6 +59,11 @@ class PlaylistImportActivity : AppCompatActivity() {
         }.attach()
     }
 
+    override fun onResume() {
+        super.onResume()
+        com.melodyflow.app.util.BackgroundManager.applyIfPending(this)
+    }
+
     class ImportPagerAdapter(fa: FragmentActivity) : FragmentStateAdapter(fa) {
         override fun getItemCount() = 2
         override fun createFragment(position: Int): Fragment {

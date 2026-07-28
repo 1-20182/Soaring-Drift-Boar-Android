@@ -85,6 +85,10 @@
                             android:lineSpacingMultiplier="0.98"
                             android:maxLines="3"
                             android:ellipsize="end"
+                            app:autoSizeTextType="uniform"
+                            app:autoSizeMinTextSize="22sp"
+                            app:autoSizeMaxTextSize="34sp"
+                            app:autoSizeStepGranularity="1sp"
                             app:layout_constraintTop_toBottomOf="@id/tvKicker"
                             app:layout_constraintStart_toStartOf="parent"
                             app:layout_constraintEnd_toStartOf="@id/homeDiscView" />
@@ -101,6 +105,10 @@
                             android:lineSpacingMultiplier="1.62"
                             android:maxLines="3"
                             android:ellipsize="end"
+                            app:autoSizeTextType="uniform"
+                            app:autoSizeMinTextSize="11sp"
+                            app:autoSizeMaxTextSize="13sp"
+                            app:autoSizeStepGranularity="1sp"
                             app:layout_constraintTop_toBottomOf="@id/tvHomeTitle"
                             app:layout_constraintStart_toStartOf="parent"
                             app:layout_constraintEnd_toStartOf="@id/homeDiscView" />
@@ -525,6 +533,134 @@
                     </com.google.android.material.card.MaterialCardView>
 
                 </LinearLayout>
+
+                <!-- V4: 音迹报告入口卡片 -->
+                <com.google.android.material.card.MaterialCardView
+                    android:id="@+id/cardSoundTrail"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="@dimen/spacing_xl"
+                    app:cardCornerRadius="20dp"
+                    app:cardElevation="0dp"
+                    app:strokeWidth="0dp"
+                    app:cardBackgroundColor="#0E0E14"
+                    android:foreground="?attr/selectableItemBackground">
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:orientation="vertical"
+                        android:padding="20dp">
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="MELODYFLOW"
+                            android:textColor="@color/mf_champagne"
+                            android:textSize="10sp"
+                            android:textStyle="bold"
+                            android:letterSpacing="0.14" />
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="8dp"
+                            android:text="你的音迹"
+                            android:textColor="@color/mf_text_primary"
+                            android:textSize="24sp"
+                            android:textStyle="bold" />
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="4dp"
+                            android:text="查看你的听歌报告"
+                            android:textColor="@color/mf_text_secondary"
+                            android:textSize="13sp" />
+
+                        <View
+                            android:layout_width="60dp"
+                            android:layout_height="3dp"
+                            android:layout_marginTop="12dp"
+                            android:background="@color/mf_accent" />
+
+                    </LinearLayout>
+
+                    <!-- 光晕效果 -->
+                    <View
+                        android:layout_width="200dp"
+                        android:layout_height="200dp"
+                        android:layout_gravity="end|top"
+                        android:layout_marginTop="-60dp"
+                        android:layout_marginEnd="-40dp"
+                        android:background="@drawable/mf_st_card_bg"
+                        android:alpha="0.3" />
+
+                </com.google.android.material.card.MaterialCardView>
+
+                <!-- 一起听歌入口卡片 -->
+                <com.google.android.material.card.MaterialCardView
+                    android:id="@+id/cardListenTogether"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="@dimen/spacing_base"
+                    app:cardCornerRadius="20dp"
+                    app:cardElevation="0dp"
+                    app:strokeWidth="0dp"
+                    app:cardBackgroundColor="#0E0E14"
+                    android:foreground="?attr/selectableItemBackground">
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:orientation="vertical"
+                        android:padding="20dp">
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="SYNC"
+                            android:textColor="@color/mf_visual_blue"
+                            android:textSize="10sp"
+                            android:textStyle="bold"
+                            android:letterSpacing="0.14" />
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="8dp"
+                            android:text="一起听歌"
+                            android:textColor="@color/mf_text_primary"
+                            android:textSize="24sp"
+                            android:textStyle="bold" />
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="4dp"
+                            android:text="与好友同步听歌"
+                            android:textColor="@color/mf_text_secondary"
+                            android:textSize="13sp" />
+
+                        <View
+                            android:layout_width="60dp"
+                            android:layout_height="3dp"
+                            android:layout_marginTop="12dp"
+                            android:background="@color/mf_visual_blue" />
+
+                    </LinearLayout>
+
+                    <!-- 光晕效果 -->
+                    <View
+                        android:layout_width="200dp"
+                        android:layout_height="200dp"
+                        android:layout_gravity="end|top"
+                        android:layout_marginTop="-60dp"
+                        android:layout_marginEnd="-40dp"
+                        android:background="@drawable/mf_st_card_bg"
+                        android:alpha="0.3" />
+
+                </com.google.android.material.card.MaterialCardView>
 
                 <!-- Recent played section -->
                 <com.google.android.material.textview.MaterialTextView

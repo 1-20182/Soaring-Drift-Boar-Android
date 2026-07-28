@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 瀑布流卡片 — glass-morphism: dark gradient + accent glow + border -->
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content">
+
+    <LinearLayout
+        android:id="@+id/cardRoot"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:background="@drawable/mf_st_card_bg"
+        android:elevation="12dp"
+        android:clipChildren="false"
+        android:clipToPadding="false">
+
+        <!-- Accent glow at top — radial gradient matching HTML card-accent-glow -->
+        <com.melodyflow.app.ui.soundtrail.GlowView
+            android:id="@+id/cardGlow"
+            android:layout_width="match_parent"
+            android:layout_height="200dp" />
+
+        <FrameLayout
+            android:id="@+id/cardContent"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="-100dp"
+            android:padding="28dp" />
+
+    </LinearLayout>
+
+</FrameLayout>

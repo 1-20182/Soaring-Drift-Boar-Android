@@ -32,6 +32,7 @@
         android:layout_marginBottom="8dp"
         android:visibility="gone"/>
 
+    <!-- ========== 分区1：睡眠定时（路由到 SleepTimerActivity） ========== -->
     <com.google.android.material.card.MaterialCardView
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
@@ -43,129 +44,50 @@
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:orientation="vertical"
-            android:padding="8dp">
+            android:orientation="horizontal"
+            android:gravity="center_vertical"
+            android:padding="12dp">
 
-            <TextView
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:text="定时关闭"
-                android:textSize="14sp"
-                android:textColor="@color/text_secondary"
-                android:layout_marginStart="8dp"
-                android:layout_marginBottom="8dp"/>
-
-            <TextView
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:text="按歌曲剩余时长"
-                android:textSize="12sp"
-                android:textColor="@color/text_tertiary"
-                android:layout_marginStart="8dp"
-                android:layout_marginBottom="6dp"/>
+            <ImageView
+                android:layout_width="28dp"
+                android:layout_height="28dp"
+                android:src="@drawable/ic_timer"
+                android:contentDescription="睡眠定时"
+                app:tint="@color/text_primary"/>
 
             <LinearLayout
-                android:layout_width="match_parent"
+                android:layout_width="0dp"
                 android:layout_height="wrap_content"
-                android:orientation="horizontal">
+                android:layout_weight="1"
+                android:orientation="vertical"
+                android:layout_marginStart="12dp">
 
-                <com.google.android.material.button.MaterialButton
-                    android:id="@+id/btnEndOfSong"
-                    android:layout_width="0dp"
+                <TextView
+                    android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:layout_weight="1"
-                    android:text="播放完当前"
-                    android:textSize="12sp"
-                    app:cornerRadius="8dp"
-                    style="@style/Widget.MaterialComponents.Button.OutlinedButton"
-                    android:layout_margin="3dp"/>
+                    android:text="睡眠定时"
+                    android:textSize="15sp"
+                    android:textColor="@color/text_primary"
+                    android:textStyle="bold"/>
 
-                <com.google.android.material.button.MaterialButton
-                    android:id="@+id/btnAfter1Song"
-                    android:layout_width="0dp"
+                <TextView
+                    android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:layout_weight="1"
-                    android:text="再播1首"
+                    android:text="渐弱关闭、预设时长、播完本曲"
                     android:textSize="12sp"
-                    app:cornerRadius="8dp"
-                    style="@style/Widget.MaterialComponents.Button.OutlinedButton"
-                    android:layout_margin="3dp"/>
-
-                <com.google.android.material.button.MaterialButton
-                    android:id="@+id/btnAfter2Songs"
-                    android:layout_width="0dp"
-                    android:layout_height="wrap_content"
-                    android:layout_weight="1"
-                    android:text="再播2首"
-                    android:textSize="12sp"
-                    app:cornerRadius="8dp"
-                    style="@style/Widget.MaterialComponents.Button.OutlinedButton"
-                    android:layout_margin="3dp"/>
+                    android:textColor="@color/text_tertiary"
+                    android:layout_marginTop="2dp"/>
 
             </LinearLayout>
 
-            <TextView
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:text="按固定时长"
-                android:textSize="12sp"
-                android:textColor="@color/text_tertiary"
-                android:layout_marginStart="8dp"
-                android:layout_marginTop="8dp"
-                android:layout_marginBottom="6dp"/>
-
-            <LinearLayout
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:orientation="horizontal">
-
-                <com.google.android.material.button.MaterialButton
-                    android:id="@+id/btn15Min"
-                    android:layout_width="0dp"
-                    android:layout_height="wrap_content"
-                    android:layout_weight="1"
-                    android:text="15分钟"
-                    android:textSize="12sp"
-                    app:cornerRadius="8dp"
-                    style="@style/Widget.MaterialComponents.Button.OutlinedButton"
-                    android:layout_margin="3dp"/>
-
-                <com.google.android.material.button.MaterialButton
-                    android:id="@+id/btn30Min"
-                    android:layout_width="0dp"
-                    android:layout_height="wrap_content"
-                    android:layout_weight="1"
-                    android:text="30分钟"
-                    android:textSize="12sp"
-                    app:cornerRadius="8dp"
-                    style="@style/Widget.MaterialComponents.Button.OutlinedButton"
-                    android:layout_margin="3dp"/>
-
-                <com.google.android.material.button.MaterialButton
-                    android:id="@+id/btn60Min"
-                    android:layout_width="0dp"
-                    android:layout_height="wrap_content"
-                    android:layout_weight="1"
-                    android:text="60分钟"
-                    android:textSize="12sp"
-                    app:cornerRadius="8dp"
-                    style="@style/Widget.MaterialComponents.Button.OutlinedButton"
-                    android:layout_margin="3dp"/>
-
-            </LinearLayout>
-
-            <!-- ponytail: 自定义定时按钮（1-180分钟，记忆上次值） -->
             <com.google.android.material.button.MaterialButton
-                android:id="@+id/btnCustomTimer"
-                android:layout_width="match_parent"
+                android:id="@+id/btnSleepTimer"
+                android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="自定义时长"
-                android:textSize="12sp"
-                app:cornerRadius="8dp"
-                style="@style/Widget.MaterialComponents.Button.OutlinedButton"
-                android:layout_marginStart="3dp"
-                android:layout_marginEnd="3dp"
-                android:layout_marginTop="6dp"/>
+                android:text="打开"
+                android:textSize="13sp"
+                style="@style/Widget.MaterialComponents.Button.TextButton"
+                app:cornerRadius="8dp"/>
 
         </LinearLayout>
     </com.google.android.material.card.MaterialCardView>
@@ -426,6 +348,128 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:text="分享"
+                android:textSize="13sp"
+                style="@style/Widget.MaterialComponents.Button.TextButton"
+                app:cornerRadius="8dp"/>
+
+        </LinearLayout>
+    </com.google.android.material.card.MaterialCardView>
+
+    <!-- V3.6: 分区6：跨源匹配 -->
+    <com.google.android.material.card.MaterialCardView
+        android:id="@+id/cardCrossSource"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        app:cardBackgroundColor="@color/background"
+        app:cardCornerRadius="12dp"
+        app:cardElevation="0dp"
+        android:layout_marginBottom="16dp">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal"
+            android:gravity="center_vertical"
+            android:padding="12dp">
+
+            <ImageView
+                android:layout_width="28dp"
+                android:layout_height="28dp"
+                android:src="@drawable/ic_search"
+                android:contentDescription="跨源搜索"
+                app:tint="@color/text_primary"/>
+
+            <LinearLayout
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:orientation="vertical"
+                android:layout_marginStart="12dp">
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="跨源匹配"
+                    android:textSize="15sp"
+                    android:textColor="@color/text_primary"
+                    android:textStyle="bold"/>
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="在其他平台搜索同曲版本"
+                    android:textSize="12sp"
+                    android:textColor="@color/text_tertiary"
+                    android:layout_marginTop="2dp"/>
+
+            </LinearLayout>
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/btnCrossSource"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="搜索"
+                android:textSize="13sp"
+                style="@style/Widget.MaterialComponents.Button.TextButton"
+                app:cornerRadius="8dp"/>
+
+        </LinearLayout>
+    </com.google.android.material.card.MaterialCardView>
+
+    <!-- V3.6: 分区7：频谱录制 -->
+    <com.google.android.material.card.MaterialCardView
+        android:id="@+id/cardSpectrumRecord"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        app:cardBackgroundColor="@color/background"
+        app:cardCornerRadius="12dp"
+        app:cardElevation="0dp"
+        android:layout_marginBottom="16dp">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal"
+            android:gravity="center_vertical"
+            android:padding="12dp">
+
+            <ImageView
+                android:layout_width="28dp"
+                android:layout_height="28dp"
+                android:src="@drawable/ic_music_note"
+                android:contentDescription="频谱录制"
+                app:tint="@color/text_primary"/>
+
+            <LinearLayout
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:orientation="vertical"
+                android:layout_marginStart="12dp">
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="频谱录制"
+                    android:textSize="15sp"
+                    android:textColor="@color/text_primary"
+                    android:textStyle="bold"/>
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="录制 10 秒频谱视频并分享"
+                    android:textSize="12sp"
+                    android:textColor="@color/text_tertiary"
+                    android:layout_marginTop="2dp"/>
+
+            </LinearLayout>
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/btnSpectrumRecord"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="录制"
                 android:textSize="13sp"
                 style="@style/Widget.MaterialComponents.Button.TextButton"
                 app:cornerRadius="8dp"/>

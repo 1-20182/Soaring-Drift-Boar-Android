@@ -1,7 +1,9 @@
 package com.melodyflow.app.ui
 
 import android.app.AlertDialog
+import android.content.ComponentName
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
@@ -18,6 +20,7 @@ import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import com.google.android.material.appbar.MaterialToolbar
 import com.google.android.material.button.MaterialButton
+import com.google.android.material.progressindicator.LinearProgressIndicator
 import com.google.android.material.slider.Slider
 import com.google.android.material.switchmaterial.SwitchMaterial
 import com.melodyflow.app.BuildConfig
@@ -25,9 +28,12 @@ import com.melodyflow.app.R
 import com.melodyflow.app.data.BackupManager
 import com.melodyflow.app.data.CacheManager
 import com.melodyflow.app.data.LocalScanService
+import com.melodyflow.app.util.FavoriteSyncManager
+import com.melodyflow.app.util.FavoriteSyncWorker
 import com.melodyflow.app.util.ProxyLine
 import com.melodyflow.app.util.UpdateChecker
 import com.melodyflow.app.viewmodel.SettingsViewModel
+import com.melodyflow.app.listentogether.ListenTogetherManager
 import com.melodyflow.app.ui.onboarding.OnboardingManager
 import com.melodyflow.app.ui.onboarding.OnboardingOverlay
 import kotlinx.coroutines.CoroutineScope
@@ -56,8 +62,17 @@ class SettingsActivity : AppCompatActivity() {
     private lateinit var btnAddScanDir: MaterialButton
     private lateinit var ivBackgroundPreview: ImageView
     private lateinit var btnSelectBackground: MaterialButton
+    private lateinit var btnConfirmBackground: MaterialButton
     private lateinit var btnResetBackground: MaterialButton
     private lateinit var gradientPresetGroup: RadioGroup
+    private lateinit var switchSyncNetease: SwitchMaterial
+    private lateinit var switchSyncQq: SwitchMaterial
+    private lateinit var btnManualSync: MaterialButton
+    private lateinit var tvLastSyncTime: TextView
+    private lateinit var switchAutoSync: SwitchMaterial
+    private lateinit var layoutAutoSyncFreq: LinearLayout
+    private lateinit var toggleSyncFreq: com.google.android.material.button.MaterialButtonToggleGroup
+    private lateinit var etSyncPlaylistName: com.google.android.material.textfield.TextInputEditText
     private lateinit var rgStartupPage: RadioGroup
     private lateinit var rbStartupHome: RadioButton
     private lateinit var rbStartupAI: RadioButton
@@ -72,6 +87,7 @@ class SettingsActivity : AppCompatActivity() {
     private val cacheManager: CacheManager by lazy { CacheManager.getInstance(this) }
     private val backupManager: BackupManager by lazy { BackupManager.getInstance(this) }
     private val localScanService: LocalScanService by lazy { LocalScanService.getInstance(this) }
+    private val repository by lazy { com.melodyflow.app.data.MusicRepository.getInstance(this) }
 
     private lateinit var viewModel: SettingsViewModel
 
@@ -83,6 +99,9 @@ class SettingsActivity : AppCompatActivity() {
         intArrayOf(0xFFFF9A9E.toInt(), 0xFFFECFEF.toInt()),    // Peach gradient
         intArrayOf(0xFFFA709A.toInt(), 0xFFFEE140.toInt())     // Orange gradient
     )
+
+    /** 预览中的渐变色（未确认），null = 无待确认的渐变预览 */
+    private var pendingGradient: IntArray? = null
 
     private val pickImageLauncher = registerForActivityResult(
         ActivityResultContracts.GetContent()
@@ -137,8 +156,19 @@ class SettingsActivity : AppCompatActivity() {
         // --- Background ---
         ivBackgroundPreview = findViewById(R.id.ivBackgroundPreview)
         btnSelectBackground = findViewById(R.id.btnSelectBackground)
+        btnConfirmBackground = findViewById(R.id.btnConfirmBackground)
         btnResetBackground = findViewById(R.id.btnResetBackground)
         gradientPresetGroup = findViewById(R.id.gradientPresetGroup)
+
+        // --- Sync ---
+        switchSyncNetease = findViewById(R.id.switchSyncNetease)
+        switchSyncQq = findViewById(R.id.switchSyncQq)
+        btnManualSync = findViewById(R.id.btnManualSync)
+        tvLastSyncTime = findViewById(R.id.tvLastSyncTime)
+        switchAutoSync = findViewById(R.id.switchAutoSync)
+        layoutAutoSyncFreq = findViewById(R.id.layoutAutoSyncFreq)
+        toggleSyncFreq = findViewById(R.id.toggleSyncFreq)
+        etSyncPlaylistName = findViewById(R.id.etSyncPlaylistName)
 
         // Initialize data
         updateCacheSize()
@@ -148,6 +178,7 @@ class SettingsActivity : AppCompatActivity() {
         setupVersionDisplay()
         setupBackupSettings()
         setupScanDirectoryManagement()
+        setupSyncSettings()
 
         // --- Click listeners ---
         btnClearAllCache.setOnClickListener { clearAllCache() }
@@ -158,12 +189,13 @@ class SettingsActivity : AppCompatActivity() {
         btnSelectBackground.setOnClickListener {
             pickImageLauncher.launch("image/*")
         }
+        btnConfirmBackground.setOnClickListener { confirmBackground() }
         btnResetBackground.setOnClickListener { resetBackground() }
         btnAddScanDir.setOnClickListener {
             pickDirLauncher.launch(null)
         }
         gradientPresetGroup.setOnCheckedChangeListener { _, checkedId ->
-            applyGradientPreset(checkedId)
+            previewGradientPreset(checkedId)
         }
 
         val mainPrefs = getSharedPreferences("MelodyFlow", MODE_PRIVATE)
@@ -205,6 +237,9 @@ class SettingsActivity : AppCompatActivity() {
         // Proxy configuration
         setupProxyConfig()
 
+        // Firebase URL for 一起听歌
+        setupFirebaseConfig()
+
         // Donate button (v3.0 LibraryFragment rewrite removed the original entry; restored here)
         findViewById<com.google.android.material.button.MaterialButton>(R.id.btnDonate)?.setOnClickListener {
             startActivity(Intent(this, DonateActivity::class.java))
@@ -219,6 +254,10 @@ class SettingsActivity : AppCompatActivity() {
         // Splash frequency toggle
         setupSplashFrequencyToggle()
         setupPromoteFrequencyToggle()
+        setupBgQualityOverrideToggle()
+
+        // Custom icon picker
+        setupIconPicker()
 
         observeViewModel()
     }
@@ -306,6 +345,7 @@ class SettingsActivity : AppCompatActivity() {
                         val ms = checker.testLatency(line)
                         latencyMap[line.id] = ms
                         withContext(Dispatchers.Main) {
+                            if (isFinishing || isDestroyed) return@withContext
                             updateLatencyLabel(tvLatency, ms)
                             text = "测速"
                             isEnabled = true
@@ -330,10 +370,12 @@ class SettingsActivity : AppCompatActivity() {
                     val ms = checker.testLatency(line)
                     latencyMap[line.id] = ms
                     withContext(Dispatchers.Main) {
+                        if (isFinishing || isDestroyed) return@withContext
                         lineViews[line.id]?.let { updateLatencyLabel(it, ms) }
                     }
                 }
                 withContext(Dispatchers.Main) {
+                    if (isFinishing || isDestroyed) return@withContext
                     btnTestAll.isEnabled = true
                     btnTestAll.text = "一键测速"
 
@@ -358,32 +400,162 @@ class SettingsActivity : AppCompatActivity() {
         }
     }
 
+    private fun setupFirebaseConfig() {
+        val etUrl = findViewById<com.google.android.material.textfield.TextInputEditText>(R.id.etFirebaseUrl)
+        val btnSave = findViewById<com.google.android.material.button.MaterialButton>(R.id.btnSaveFirebaseUrl)
+
+        // 显示当前配置
+        etUrl?.setText(ListenTogetherManager.getFirebaseUrl(this))
+
+        btnSave?.setOnClickListener {
+            val url = etUrl?.text.toString().trim()
+            if (url.isNotBlank() && !url.startsWith("https://")) {
+                android.widget.Toast.makeText(this, "地址需以 https:// 开头", android.widget.Toast.LENGTH_SHORT).show()
+                return@setOnClickListener
+            }
+            ListenTogetherManager.saveFirebaseUrl(this, url)
+            android.widget.Toast.makeText(this, if (url.isBlank()) "已清除" else "已保存", android.widget.Toast.LENGTH_SHORT).show()
+        }
+    }
+
     private fun updateLatencyLabel(tv: TextView, ms: Long) {
+        // ponytail: 用高对比度色替代 holo_ 系列（深色模式 holo 红绿在暗底上不可读）
+        val red = getColor(com.google.android.material.R.color.design_default_color_error)
+        val green = getColor(android.R.color.holo_green_light)
+        val orange = getColor(android.R.color.holo_orange_light)
         when {
             ms < 0 -> {
                 tv.text = "不可用"
-                tv.setTextColor(resources.getColor(android.R.color.holo_red_dark, theme))
+                tv.setTextColor(red)
             }
             ms < 500 -> {
                 tv.text = "${ms}ms"
-                tv.setTextColor(resources.getColor(android.R.color.holo_green_dark, theme))
+                tv.setTextColor(green)
             }
             ms < 2000 -> {
                 tv.text = "${ms}ms"
-                tv.setTextColor(resources.getColor(android.R.color.holo_orange_dark, theme))
+                tv.setTextColor(orange)
             }
             else -> {
                 tv.text = "${ms}ms"
-                tv.setTextColor(resources.getColor(android.R.color.holo_red_dark, theme))
+                tv.setTextColor(red)
+            }
+        }
+    }
+
+    // ponytail: 自定义图标选择 — 14 种图标通过 activity-alias 切换
+    private fun setupIconPicker() {
+        val container = findViewById<LinearLayout>(R.id.iconPickerContainer) ?: return
+        val tvCurrent = findViewById<TextView>(R.id.tvCurrentIconName) ?: return
+
+        data class IconOption(val aliasSuffix: String, val drawableName: String, val label: String)
+
+        val icons = listOf(
+            IconOption("default", "mf_icon_24_pastel_rainbow_note", "彩虹音符（默认）"),
+            IconOption("02_indigo_neon", "mf_icon_02_indigo_neon", "靛蓝霓虹"),
+            IconOption("04_coral_sunset_play", "mf_icon_04_coral_sunset_play", "珊瑚日落"),
+            IconOption("05_pink_coral_note", "mf_icon_05_pink_coral_note", "粉红珊瑚"),
+            IconOption("07_coral_cream_headphones", "mf_icon_07_coral_cream_headphones", "奶油耳机"),
+            IconOption("08_mint_vinyl", "mf_icon_08_mint_vinyl", "薄荷黑胶"),
+            IconOption("10_emerald_gold_play", "mf_icon_10_emerald_gold_play", "翡翠金辉"),
+            IconOption("11_sage_peach_ring", "mf_icon_11_sage_peach_ring", "鼠尾草桃环"),
+            IconOption("19_magenta_cyan_spectrum", "mf_icon_19_magenta_cyan_spectrum", "品红光谱"),
+            IconOption("21_amber_retro_vinyl", "mf_icon_21_amber_retro_vinyl", "琥珀复古"),
+            IconOption("26_pastel_play_button", "mf_icon_26_pastel_play_button", "柔彩播放"),
+            IconOption("27_pastel_mint_vinyl", "mf_icon_27_pastel_mint_vinyl", "柔薄荷胶"),
+            IconOption("28_peach_lavender_headphones", "mf_icon_28_peach_lavender_headphones", "桃薰耳机"),
+            IconOption("30_dark_neon_pink_note", "mf_icon_30_dark_neon_pink_note", "暗霓虹粉"),
+        )
+
+        val pkg = packageName
+        val pm = packageManager
+        val prefs = getSharedPreferences("MelodyFlow", MODE_PRIVATE)
+        val currentAlias = prefs.getString("icon_alias", "default") ?: "default"
+
+        tvCurrent.text = icons.find { it.aliasSuffix == currentAlias }?.label ?: "默认"
+
+        val dens = resources.displayMetrics.density
+        val accentColor = resources.getColor(R.color.mf_accent, theme)
+        val selectedBorder = GradientDrawable().apply {
+            shape = GradientDrawable.RECTANGLE
+            cornerRadius = 14 * dens
+            setStroke((2 * dens).toInt(), accentColor)
+            setColor(0x1A000000) // 10% black tint
+        }
+        val unselectedBorder = GradientDrawable().apply {
+            shape = GradientDrawable.RECTANGLE
+            cornerRadius = 14 * dens
+            setStroke((1 * dens).toInt(), 0x1A000000) // thin subtle border
+        }
+
+        for (icon in icons) {
+            val iconSize = (56 * dens).toInt()
+            val padding = (8 * dens).toInt()
+            val selected = icon.aliasSuffix == currentAlias
+
+            val wrapper = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                gravity = Gravity.CENTER_HORIZONTAL
+                layoutParams = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.WRAP_CONTENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT
+                ).apply { setMargins(padding, 0, padding, 0) }
+            }
+
+            val iv = ImageView(this).apply {
+                layoutParams = LinearLayout.LayoutParams(iconSize, iconSize)
+                scaleType = ImageView.ScaleType.FIT_CENTER
+                setImageResource(
+                    resources.getIdentifier(icon.drawableName, "drawable", pkg)
+                )
+                val pad = (6 * dens).toInt()
+                setPadding(pad, pad, pad, pad)
+                background = if (selected) selectedBorder.constantState?.newDrawable()?.mutate()
+                    else unselectedBorder.constantState?.newDrawable()?.mutate()
+            }
+
+            val tv = TextView(this).apply {
+                text = icon.label.take(4)
+                textSize = 10f
+                setTextColor(
+                    if (selected) accentColor
+                    else resources.getColor(R.color.text_secondary, theme)
+                )
+                gravity = Gravity.CENTER
+                maxLines = 1
+                setPadding(0, (4 * dens).toInt(), 0, 0)
+            }
+
+            wrapper.addView(iv)
+            wrapper.addView(tv)
+            container.addView(wrapper)
+
+            wrapper.setOnClickListener {
+                if (icon.aliasSuffix == currentAlias) return@setOnClickListener
+
+                for (other in icons) {
+                    val otherAliasName = "$pkg.alias_icon_${other.aliasSuffix}"
+                    val otherAlias = ComponentName(pkg, otherAliasName)
+                    pm.setComponentEnabledSetting(
+                        otherAlias,
+                        if (other.aliasSuffix == icon.aliasSuffix)
+                            PackageManager.COMPONENT_ENABLED_STATE_ENABLED
+                        else
+                            PackageManager.COMPONENT_ENABLED_STATE_DISABLED,
+                        PackageManager.DONT_KILL_APP
+                    )
+                }
+
+                prefs.edit().putString("icon_alias", icon.aliasSuffix).apply()
+                tvCurrent.text = icon.label
+                Toast.makeText(this, "图标已切换为「${icon.label}」", Toast.LENGTH_SHORT).show()
+                recreate()
             }
         }
     }
 
     private fun setupSplashFrequencyToggle() {
         val toggle = findViewById<com.google.android.material.button.MaterialButtonToggleGroup>(R.id.toggleSplashFrequency) ?: return
-        val btnEveryTime = findViewById<com.google.android.material.button.MaterialButton>(R.id.btnSplashEveryTime) ?: return
-        val btnUpdateOnly = findViewById<com.google.android.material.button.MaterialButton>(R.id.btnSplashUpdateOnly) ?: return
-        val btnNever = findViewById<com.google.android.material.button.MaterialButton>(R.id.btnSplashNever) ?: return
 
         val prefs = getSharedPreferences("MelodyFlow", MODE_PRIVATE)
         val current = prefs.getString("splash_frequency", "update_only") ?: "update_only"
@@ -427,9 +599,25 @@ class SettingsActivity : AppCompatActivity() {
         }
     }
 
+    private fun setupBgQualityOverrideToggle() {
+        val sw = findViewById<SwitchMaterial>(R.id.switchBgQualityOverride) ?: return
+        val prefs = getSharedPreferences("MelodyFlow", MODE_PRIVATE)
+        sw.isChecked = prefs.getBoolean("bg_quality_override", false)
+        sw.setOnCheckedChangeListener { _, checked ->
+            prefs.edit().putBoolean("bg_quality_override", checked).apply()
+            com.melodyflow.app.ui.view.gl.BackgroundQualityManager.clearCache(this)
+        }
+    }
+
     override fun onResume() {
         super.onResume()
-        com.melodyflow.app.util.BackgroundManager.applyToActivity(this)
+        (application as? com.melodyflow.app.MelodyFlowApp)?.onActivityResumed(this)
+        com.melodyflow.app.util.BackgroundManager.applyIfPending(this)
+    }
+
+    override fun onPause() {
+        super.onPause()
+        (application as? com.melodyflow.app.MelodyFlowApp)?.onActivityPaused(this)
     }
 
     private fun observeViewModel() {
@@ -516,6 +704,7 @@ class SettingsActivity : AppCompatActivity() {
                         // Clear music cache via ViewModel
                         viewModel.clearAllCache()
                     }
+                    if (isFinishing || isDestroyed) return@launch
                     updateCacheSize()
                     updateTotalCacheSize()
                     Toast.makeText(this@SettingsActivity, "全部缓存已清除", Toast.LENGTH_SHORT).show()
@@ -530,7 +719,12 @@ class SettingsActivity : AppCompatActivity() {
             val radioButton = RadioButton(this).apply {
                 id = index + 1
                 buttonDrawable = null
-                setPadding(8, 8, 8, 8)
+                setPadding(8, 16, 8, 16)
+                layoutParams = RadioGroup.LayoutParams(
+                    0,  // width=0, 用 weight 分配
+                    (48 * resources.displayMetrics.density).toInt(),  // 48dp 高，足够宽容易点击
+                    1f  // weight
+                )
             }
             val gradientDrawable = GradientDrawable(
                 GradientDrawable.Orientation.LEFT_RIGHT,
@@ -547,6 +741,170 @@ class SettingsActivity : AppCompatActivity() {
     private fun setupVersionDisplay() {
         val tvVersion = findViewById<TextView>(R.id.tvVersion)
         tvVersion.text = getString(R.string.setting_version, BuildConfig.VERSION_NAME)
+    }
+
+    // ============================================================
+    // Sync Settings
+    // ============================================================
+
+    private fun setupSyncSettings() {
+        val syncManager = FavoriteSyncManager
+        switchSyncNetease.isChecked = syncManager.neteaseSyncEnabled
+        switchSyncQq.isChecked = syncManager.qqSyncEnabled
+        switchAutoSync.isChecked = syncManager.autoSyncEnabled
+        etSyncPlaylistName.setText(syncManager.syncPlaylistName)
+
+        switchSyncNetease.setOnCheckedChangeListener { _, isChecked ->
+            syncManager.neteaseSyncEnabled = isChecked
+            Toast.makeText(this, if (isChecked) "网易云同步已开启" else "网易云同步已关闭", Toast.LENGTH_SHORT).show()
+        }
+
+        switchSyncQq.setOnCheckedChangeListener { _, isChecked ->
+            syncManager.qqSyncEnabled = isChecked
+            Toast.makeText(this, if (isChecked) "QQ同步已开启" else "QQ同步已关闭", Toast.LENGTH_SHORT).show()
+        }
+
+        // ===== 自动同步开关 =====
+        layoutAutoSyncFreq.visibility = if (syncManager.autoSyncEnabled) View.VISIBLE else View.GONE
+        switchAutoSync.setOnCheckedChangeListener { _, isChecked ->
+            syncManager.autoSyncEnabled = isChecked
+            layoutAutoSyncFreq.visibility = if (isChecked) View.VISIBLE else View.GONE
+            FavoriteSyncWorker.scheduleAutoSync(this)
+            Toast.makeText(this, if (isChecked) "自动同步已开启" else "自动同步已关闭", Toast.LENGTH_SHORT).show()
+        }
+
+        // ===== 自动同步频率 =====
+        val freqMap = mapOf(R.id.btnFreq1h to 1, R.id.btnFreq6h to 6, R.id.btnFreq12h to 12, R.id.btnFreq24h to 24)
+        val currentFreq = syncManager.autoSyncIntervalHours
+        val checkId = freqMap.entries.find { it.value == currentFreq }?.key ?: R.id.btnFreq6h
+        toggleSyncFreq.check(checkId)
+        toggleSyncFreq.addOnButtonCheckedListener { _, checkedId, isChecked ->
+            if (isChecked) {
+                val hours = freqMap[checkedId] ?: 6
+                syncManager.autoSyncIntervalHours = hours
+                FavoriteSyncWorker.scheduleAutoSync(this)
+                Toast.makeText(this, "同步频率已设为${hours}小时", Toast.LENGTH_SHORT).show()
+            }
+        }
+
+        // ===== 歌单名称 =====
+        etSyncPlaylistName.setOnFocusChangeListener { _, hasFocus ->
+            if (!hasFocus) {
+                val newName = etSyncPlaylistName.text?.toString()?.trim()?.ifBlank { "MelodyFlow收藏" } ?: "MelodyFlow收藏"
+                if (newName != syncManager.syncPlaylistName) {
+                    syncManager.syncPlaylistName = newName
+                    syncManager.clearCachedPlaylistIds()
+                    Toast.makeText(this, "歌单名称已更新为：$newName", Toast.LENGTH_SHORT).show()
+                }
+            }
+        }
+
+        // ===== 手动同步 + 可视化进度对话框 =====
+        btnManualSync.setOnClickListener {
+            // 构建进度对话框布局
+            val dialogLayout = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(dp32, dp32 / 2, dp32, dp32 / 2)
+            }
+            val progressBar = LinearProgressIndicator(this).apply {
+                layoutParams = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT
+                )
+                max = 100
+                progress = 0
+            }
+            val progressText = TextView(this).apply {
+                textSize = 14f
+                setTextColor(resources.getColor(R.color.text_secondary, theme))
+                setPadding(0, dp8, 0, 0)
+            }
+            dialogLayout.addView(progressBar)
+            dialogLayout.addView(progressText)
+
+            val progressDialog = com.google.android.material.dialog.MaterialAlertDialogBuilder(this)
+                .setTitle("同步进度")
+                .setView(dialogLayout)
+                .setCancelable(false)
+                .setNegativeButton("后台运行") { dialog, _ ->
+                    dialog.dismiss()
+                }
+                .create()
+
+            progressDialog.show()
+
+            btnManualSync.isEnabled = false
+            btnManualSync.text = "同步中..."
+
+            lifecycleScope.launch {
+                try {
+                    val progressJob = launch {
+                        syncManager.progressFlow.collect { p ->
+                            if (isFinishing || isDestroyed) return@collect
+                            val text = if (p.isDone) {
+                                val r = p.result
+                                progressBar.progress = 100
+                                buildString {
+                                    append("同步完成！\n")
+                                    append("网易云：${r?.neteaseSynced ?: 0}首成功")
+                                    if ((r?.neteaseFailed ?: 0) > 0) append("，${r?.neteaseFailed}首失败")
+                                    append("\nQQ音乐：${r?.qqSynced ?: 0}首成功")
+                                    if ((r?.qqFailed ?: 0) > 0) append("，${r?.qqFailed}首失败")
+                                }
+                            } else {
+                                val pct = if (p.total > 0) p.current * 100 / p.total else 0
+                                progressBar.progress = pct
+                                "${p.stage} ${p.current}/${p.total}\n当前：${p.songName}"
+                            }
+                            progressText.text = text
+                        }
+                    }
+                    val favorites = repository.getAllFavoritesDirect()
+                    syncManager.syncFavorites(favorites, repository)
+                    kotlinx.coroutines.delay(1500)
+                    progressJob.cancel()
+                    updateLastSyncTime()
+                    if (!isFinishing && !isDestroyed) {
+                        val r = syncManager.progressFlow.value.result
+                        val msg = buildString {
+                            append("同步完成：")
+                            append("网易云${r?.neteaseSynced ?: 0}首")
+                            if ((r?.neteaseFailed ?: 0) > 0) append("(失败${r?.neteaseFailed}首)")
+                            append("，QQ音乐${r?.qqSynced ?: 0}首")
+                            if ((r?.qqFailed ?: 0) > 0) append("(失败${r?.qqFailed}首)")
+                            if ((r?.totalSynced ?: 0) == 0 && (r?.totalFailed ?: 0) > 0) {
+                                append("\n请检查是否已登录对应平台")
+                            }
+                        }
+                        progressDialog.dismiss()
+                        Toast.makeText(this@SettingsActivity, msg, Toast.LENGTH_LONG).show()
+                    }
+                } catch (e: Exception) {
+                    if (!isFinishing && !isDestroyed) {
+                        progressDialog.dismiss()
+                        Toast.makeText(this@SettingsActivity, "同步失败: ${e.message}", Toast.LENGTH_SHORT).show()
+                    }
+                } finally {
+                    if (!isFinishing && !isDestroyed) {
+                        btnManualSync.isEnabled = true
+                        btnManualSync.text = "立即同步"
+                    }
+                }
+            }
+        }
+
+        updateLastSyncTime()
+    }
+
+    private fun updateLastSyncTime() {
+        val prefs = getSharedPreferences("MelodyFlow", MODE_PRIVATE)
+        val lastTime = prefs.getLong("last_sync_time", 0)
+        if (lastTime > 0) {
+            val sdf = java.text.SimpleDateFormat("yyyy-MM-dd HH:mm", java.util.Locale.getDefault())
+            tvLastSyncTime.text = "上次同步：${sdf.format(java.util.Date(lastTime))}"
+        } else {
+            tvLastSyncTime.text = "上次同步：从未"
+        }
     }
 
     // ============================================================
@@ -567,16 +925,20 @@ class SettingsActivity : AppCompatActivity() {
         lifecycleScope.launch {
             try {
                 val file = backupManager.exportBackup()
+                if (isFinishing || isDestroyed) return@launch
                 Toast.makeText(
                     this@SettingsActivity,
                     "备份已导出至: ${file.absolutePath}",
                     Toast.LENGTH_LONG
                 ).show()
             } catch (e: Exception) {
+                if (isFinishing || isDestroyed) return@launch
                 Toast.makeText(this@SettingsActivity, "导出失败: ${e.message}", Toast.LENGTH_SHORT).show()
             } finally {
-                btnExportBackup.isEnabled = true
-                btnExportBackup.text = "导出备份"
+                if (!isFinishing && !isDestroyed) {
+                    btnExportBackup.isEnabled = true
+                    btnExportBackup.text = "导出备份"
+                }
             }
         }
     }
@@ -593,17 +955,21 @@ class SettingsActivity : AppCompatActivity() {
             try {
                 val file = copyUriToTempFile(uri)
                 if (file == null) {
-                    Toast.makeText(this@SettingsActivity, "无法读取备份文件", Toast.LENGTH_SHORT).show()
+                    if (!isFinishing && !isDestroyed)
+                        Toast.makeText(this@SettingsActivity, "无法读取备份文件", Toast.LENGTH_SHORT).show()
                     return@launch
                 }
 
                 // Preview the backup first
                 val preview = backupManager.previewBackup(file)
                 if (preview == null) {
-                    Toast.makeText(this@SettingsActivity, "无效的备份文件", Toast.LENGTH_SHORT).show()
+                    if (!isFinishing && !isDestroyed)
+                        Toast.makeText(this@SettingsActivity, "无效的备份文件", Toast.LENGTH_SHORT).show()
                     file.delete()
                     return@launch
                 }
+
+                if (isFinishing || isDestroyed) { file.delete(); return@launch }
 
                 // Show confirmation dialog with preview info
                 val dateFormat = java.text.SimpleDateFormat("yyyy-MM-dd HH:mm:ss", java.util.Locale.getDefault())
@@ -626,10 +992,12 @@ class SettingsActivity : AppCompatActivity() {
                                 file,
                                 BackupManager.ImportOptions()
                             )
-                            if (success) {
-                                Toast.makeText(this@SettingsActivity, "备份导入成功", Toast.LENGTH_SHORT).show()
-                            } else {
-                                Toast.makeText(this@SettingsActivity, "备份导入失败", Toast.LENGTH_SHORT).show()
+                            if (!isFinishing && !isDestroyed) {
+                                if (success) {
+                                    Toast.makeText(this@SettingsActivity, "备份导入成功", Toast.LENGTH_SHORT).show()
+                                } else {
+                                    Toast.makeText(this@SettingsActivity, "备份导入失败", Toast.LENGTH_SHORT).show()
+                                }
                             }
                             file.delete()
                         }
@@ -639,10 +1007,13 @@ class SettingsActivity : AppCompatActivity() {
                     }
                     .show()
             } catch (e: Exception) {
-                Toast.makeText(this@SettingsActivity, "导入失败: ${e.message}", Toast.LENGTH_SHORT).show()
+                if (!isFinishing && !isDestroyed)
+                    Toast.makeText(this@SettingsActivity, "导入失败: ${e.message}", Toast.LENGTH_SHORT).show()
             } finally {
-                btnImportBackup.isEnabled = true
-                btnImportBackup.text = "导入备份"
+                if (!isFinishing && !isDestroyed) {
+                    btnImportBackup.isEnabled = true
+                    btnImportBackup.text = "导入备份"
+                }
             }
         }
     }
@@ -764,27 +1135,47 @@ class SettingsActivity : AppCompatActivity() {
     // Background & Gradient
     // ============================================================
 
-    private fun applyGradientPreset(checkedId: Int) {
+    /** 渐变选择 → 仅预览，不持久化，显示确认按钮 */
+    private fun previewGradientPreset(checkedId: Int) {
         val index = checkedId - 1
         if (index >= 0 && index < gradientPresets.size) {
-            val editor = getSharedPreferences("MelodyFlow", MODE_PRIVATE).edit()
-            editor.putInt("gradient_start", gradientPresets[index][0])
-            editor.putInt("gradient_end", gradientPresets[index][1])
-            editor.apply()
-
-            // 删除旧的图片背景，确保渐变优先
-            if (bgFile.exists()) bgFile.delete()
-
-            // 清除缓存并立即应用到当前 Activity
-            com.melodyflow.app.util.BackgroundManager.clearCache()
-            com.melodyflow.app.util.BackgroundManager.applyToActivity(this)
-
-            // 通知其他 Activity 更新背景
-            sendBroadcast(Intent("com.melodyflow.app.BACKGROUND_CHANGED"))
-
-            loadBackgroundPreview()
-            Toast.makeText(this, "背景已更新", Toast.LENGTH_SHORT).show()
+            pendingGradient = gradientPresets[index]
+            // 预览：更新预览图
+            val gradientDrawable = GradientDrawable(
+                GradientDrawable.Orientation.LEFT_RIGHT,
+                intArrayOf(gradientPresets[index][0], gradientPresets[index][1])
+            ).apply { cornerRadius = 12f }
+            ivBackgroundPreview.background = gradientDrawable
+            ivBackgroundPreview.setImageDrawable(null)
+            btnConfirmBackground.visibility = View.VISIBLE
+        } else {
+            pendingGradient = null
+            btnConfirmBackground.visibility = View.GONE
         }
+    }
+
+    /** 确认使用当前预览的背景（渐变或图片），持久化 + 热更换 */
+    private fun confirmBackground() {
+        val grad = pendingGradient
+        if (grad != null) {
+            // 确认渐变
+            val editor = getSharedPreferences("MelodyFlow", MODE_PRIVATE).edit()
+            editor.putInt("gradient_start", grad[0])
+            editor.putInt("gradient_end", grad[1])
+            editor.apply()
+            if (bgFile.exists()) bgFile.delete()
+            pendingGradient = null
+        }
+        // 图片背景已在 saveBackground 中写入文件，无需额外持久化
+
+        // 热更换：标记 + 广播 + 当前页面刷新
+        com.melodyflow.app.util.BackgroundManager.pendingUpdate = true
+        com.melodyflow.app.util.BackgroundManager.applyToActivity(this)
+        sendBroadcast(Intent("com.melodyflow.app.BACKGROUND_CHANGED"))
+
+        btnConfirmBackground.visibility = View.GONE
+        loadBackgroundPreview()
+        Toast.makeText(this, "背景已应用", Toast.LENGTH_SHORT).show()
     }
 
     private fun updateCacheSize() {
@@ -854,17 +1245,15 @@ class SettingsActivity : AppCompatActivity() {
             }
             if (!bitmap.isRecycled) bitmap.recycle()
             gradientPresetGroup.clearCheck()
+            pendingGradient = null
 
-            // Clear background cache so new background takes effect immediately
-            com.melodyflow.app.util.BackgroundManager.clearCache()
-            // Apply new background to this activity
-            com.melodyflow.app.util.BackgroundManager.applyToActivity(this)
-
-            // Send broadcast to notify other activities to update background
-            sendBroadcast(Intent("com.melodyflow.app.BACKGROUND_CHANGED"))
-
-            loadBackgroundPreview()
-            Toast.makeText(this, "背景已设置", Toast.LENGTH_SHORT).show()
+            // 预览：更新预览图 + 显示确认按钮（不立即应用到全局）
+            com.bumptech.glide.Glide.with(this)
+                .load(bgFile)
+                .centerCrop()
+                .into(ivBackgroundPreview)
+            btnConfirmBackground.visibility = View.VISIBLE
+            Toast.makeText(this, "已选择图片，点击「确认使用此背景」应用", Toast.LENGTH_LONG).show()
         } catch (e: Exception) {
             android.util.Log.e("SettingsActivity", "save background failed", e)
             Toast.makeText(this, "设置失败", Toast.LENGTH_SHORT).show()
@@ -907,14 +1296,14 @@ class SettingsActivity : AppCompatActivity() {
         editor.remove("gradient_end")
         editor.apply()
         gradientPresetGroup.clearCheck()
+        pendingGradient = null
 
-        // Clear background cache and apply
-        com.melodyflow.app.util.BackgroundManager.clearCache()
+        // 热更换
+        com.melodyflow.app.util.BackgroundManager.pendingUpdate = true
         com.melodyflow.app.util.BackgroundManager.applyToActivity(this)
-
-        // Send broadcast to notify other activities
         sendBroadcast(Intent("com.melodyflow.app.BACKGROUND_CHANGED"))
 
+        btnConfirmBackground.visibility = View.GONE
         loadBackgroundPreview()
         Toast.makeText(this, "已恢复默认背景", Toast.LENGTH_SHORT).show()
     }
@@ -991,7 +1380,7 @@ class SettingsActivity : AppCompatActivity() {
                     btnUpdateNow.text = "立即更新"
                     progressBar.visibility = View.GONE
                     tvProgress.text = "下载失败，请检查网络或代理设置"
-                    tvProgress.setTextColor(getColor(android.R.color.holo_red_dark))
+                    tvProgress.setTextColor(getColor(com.google.android.material.R.color.design_default_color_error))
                 }
             }
         }

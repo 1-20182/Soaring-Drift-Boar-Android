@@ -15,4 +15,9 @@ class DonateActivity : AppCompatActivity() {
         val toolbar: MaterialToolbar = findViewById(R.id.toolbar)
         toolbar.setNavigationOnClickListener { finish() }
     }
+
+    override fun onResume() {
+        super.onResume()
+        com.melodyflow.app.util.BackgroundManager.applyIfPending(this)
+    }
 }

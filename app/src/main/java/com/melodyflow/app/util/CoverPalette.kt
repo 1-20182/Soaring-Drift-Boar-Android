@@ -41,4 +41,38 @@ object CoverPalette {
         hsv[0] = (hsv[0] + shift * 360f) % 360f
         return Color.HSVToColor(argb ushr 24, hsv)
     }
+
+    // ============ V3.6: 封面色彩渗透 — 完整色板 ============
+
+    data class CoverColorScheme(
+        val primary: Int,       // 主色（vibrant/dominant）
+        val secondary: Int,     // 副色（muted/darkVibrant）
+        val background: Int,    // 背景遮罩色（darkMuted，深色基调）
+        val accent: Int,        // 强调色（lightVibrant，按钮）
+        val textPrimary: Int,   // 主文字色（ensureReadable 后的 primary）
+        val textSecondary: Int  // 副文字色（ensureReadable 后的 secondary）
+    )
+
+    suspend fun extractScheme(bitmap: Bitmap): CoverColorScheme = withContext(Dispatchers.Default) {
+        val palette = Palette.from(bitmap).generate()
+        val rawPrimary = (palette.vibrantSwatch ?: palette.dominantSwatch)?.rgb
+            ?: 0xFF00F5D4.toInt()
+        val rawSecondary = (palette.mutedSwatch
+            ?: palette.darkVibrantSwatch
+            ?: palette.lightVibrantSwatch)?.rgb
+            ?: hueShift(rawPrimary, 0.08f)
+        val rawBackground = (palette.darkMutedSwatch ?: palette.mutedSwatch)?.rgb
+            ?: 0xFF1A1A2E.toInt()
+        val rawAccent = (palette.lightVibrantSwatch ?: palette.lightMutedSwatch)?.rgb
+            ?: hueShift(rawPrimary, -0.12f)
+
+        CoverColorScheme(
+            primary = ensureReadable(rawPrimary),
+            secondary = ensureReadable(rawSecondary),
+            background = rawBackground,
+            accent = ensureReadable(rawAccent),
+            textPrimary = ensureReadable(rawPrimary),
+            textSecondary = ensureReadable(rawSecondary)
+        )
+    }
 }

@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- ponytail: 频谱小组件上一曲/下一曲钮——accent 半透明底 + accent 描边药丸 -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android"
+    android:shape="rectangle">
+    <solid android:color="@color/mf_accent_soft" />
+    <stroke
+        android:width="1dp"
+        android:color="@color/mf_accent" />
+    <corners android:radius="@dimen/corner_radius_pill" />
+</shape>

@@ -29,7 +29,9 @@ data class VisualPreset(
     val lyricFocusScale: Float = 1.05f,
     val lyricBreathAmplitude: Float = 1.2f,
     // 背景色调
-    val bgTintAlpha: Float = 0.12f            // 背景主色色调 alpha
+    val bgTintAlpha: Float = 0.12f,           // 背景主色色调 alpha
+    // GL 宇宙场景（CosmicBackgroundView 用；Canvas GalaxySurfaceView 忽略）
+    val sceneId: String = "horizon"
 ) {
     enum class CoverStyle {
         VINYL,      // 圆形黑胶唱片旋转
@@ -51,7 +53,8 @@ data class VisualPreset(
                 lyricGlowRadius = 8f,
                 lyricFocusScale = 1.05f,
                 lyricBreathAmplitude = 1.2f,
-                bgTintAlpha = 0.12f
+                bgTintAlpha = 0.12f,
+                sceneId = "horizon"
             ),
             VisualPreset(
                 id = "vinyl",
@@ -68,7 +71,8 @@ data class VisualPreset(
                 lyricGlowRadius = 12f,
                 lyricFocusScale = 1.02f,
                 lyricBreathAmplitude = 0.8f,
-                bgTintAlpha = 0.08f
+                bgTintAlpha = 0.08f,
+                sceneId = "solar"
             ),
             VisualPreset(
                 id = "nebula",
@@ -86,7 +90,8 @@ data class VisualPreset(
                 lyricGlowRadius = 10f,
                 lyricFocusScale = 1.08f,
                 lyricBreathAmplitude = 1.5f,
-                bgTintAlpha = 0.18f
+                bgTintAlpha = 0.18f,
+                sceneId = "solar"
             )
         )
 

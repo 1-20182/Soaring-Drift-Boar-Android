@@ -5,6 +5,29 @@
 格式基于 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.0.0/)，
 并且本项目遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [3.6.0] - 2026-07-28
+
+### Added
+- 自定义背景热更换：选择渐变/图片背景后点击「确认使用此背景」立即生效，无需重启应用
+- BackgroundManager.pendingUpdate 标记机制：所有 Activity 在 onResume 时检测并刷新背景
+
+### Changed
+- 所有 Activity 的 onResume 背景刷新从 applyToActivity 改为 applyIfPending，仅在有变更时刷新，减少不必要的重绘
+- 网易云反向收藏同步：同步前先 await Cookie 刷新完成，避免异步竞态导致首次同步 100% 失败
+- QR/Cookie 登录用户：同步前用 getUserAccount 验证 Cookie 有效性，过期时提前提示重新登录
+- 创建歌单和添加歌曲 API 遇到 code=301（Cookie 过期）立即中止，避免后续批次全部失败
+
+### Fixed
+- 修复自定义背景设置后需重启应用才能生效——新增「确认使用此背景」按钮，预览→确认→热更换
+- 修复网易云反向收藏首次手动同步 100% 失败——根因：Cookie 异步刷新竞态，同步时新 Cookie 未就绪
+- 修复 QR/Cookie 导入登录用户反向收藏永远失败——无法自动刷新 Cookie，现增加有效性检查并提示
+
+### Removed
+- 删除 8 个僵尸布局文件：bottom_sheet_more、bottom_sheet_playlist、4 个 fragment_login_*、overlay_lyrics_focus、template_sliding_pane
+- 删除 BackgroundManager 空方法 clearCache() 及 3 处空调用
+- 删除 SettingsActivity 中 3 个未使用变量（btnEveryTime/btnUpdateOnly/btnNever）
+- 删除 BackgroundManager 未使用 import DisplayMetrics
+
 ## [3.5.0] - 2026-07-22
 
 ### Changed

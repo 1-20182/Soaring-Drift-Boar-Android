@@ -1,0 +1,22 @@
+package com.melodyflow.app.util
+
+import android.graphics.Bitmap
+
+/**
+ * ponytail: mf_-prefixed entry point for the four-feature redesign.
+ * Delegates to existing [CoverPalette] (vibrant→dominant / muted→darkVibrant + ensureReadable) —
+ * reuse over duplicate. Spec wants (mf_primary, mf_accent) fallback on extraction failure;
+ * CoverPalette's internal青色 #00F5D4 fallback fires on empty swatches, detected here and
+ * substituted with mf_ tokens (#6750A4 / #00B89A).
+ * 天花板：极小/纯色封面可能误判（dominantSwatch 凑巧等于青色），不影响功能仅色相略偏。
+ * 升级路径：若需更精准的失败检测，可让 CoverPalette 返回 Result 或 nullable。
+ */
+object CoverPaletteExtractor {
+    private const val COVER_FALLBACK = 0xFF00F5D4.toInt()
+    private val MF_FALLBACK = 0xFF6750A4.toInt() to 0xFF00B89A.toInt() // mf_primary, mf_accent
+
+    suspend fun extract(bitmap: Bitmap): Pair<Int, Int> {
+        val (primary, secondary) = CoverPalette.extract(bitmap)
+        return if (primary == COVER_FALLBACK) MF_FALLBACK else primary to secondary
+    }
+}

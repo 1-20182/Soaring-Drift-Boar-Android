@@ -69,4 +69,6 @@
 
     <string name="widget_calendar_desc">音乐日历 - 月视图</string>
     <string name="widget_today_desc">今日音乐推荐</string>
+    <string name="widget_spectrum_4x1_desc">频谱小组件 4x1</string>
+    <string name="widget_spectrum_4x2_desc">频谱小组件 4x2</string>
 </resources>

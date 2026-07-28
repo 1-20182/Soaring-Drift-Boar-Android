@@ -389,4 +389,8 @@ class HomeDiscView @JvmOverloads constructor(
             stopBeatPulse()
         }
     }
+
+    companion object {
+        // ponytail: F7 — Widget 已删除，drawSpectrumToBitmap 僵尸代码已清理
+    }
 }

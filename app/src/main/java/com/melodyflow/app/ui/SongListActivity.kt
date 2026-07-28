@@ -78,6 +78,7 @@ class SongListActivity : AppCompatActivity() {
         } else {
             LinearLayoutManager(this)
         }
+        rvSongs.itemAnimator = com.melodyflow.app.ui.anim.StaggerItemAnimator()
 
         songAdapter = SongAdapter(
             onItemClick = { song, position -> playSong(song, position) },
@@ -100,6 +101,7 @@ class SongListActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
+        com.melodyflow.app.util.BackgroundManager.applyIfPending(this)
         refreshCacheState()
     }
 

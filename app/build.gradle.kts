@@ -16,8 +16,8 @@ android {
         applicationId = "com.melodyflow.app"
         minSdk = 21
         targetSdk = 34
-        versionCode = 22
-        versionName = "3.5.0"
+        versionCode = 23
+        versionName = "3.6.0"
     }
 
     testOptions {
@@ -129,6 +129,13 @@ dependencies {
 
     // WorkManager
     implementation("androidx.work:work-runtime-ktx:2.9.0")
+
+    // NanoHTTPD/NanoWSD — 一起听歌：房主手机内嵌 WebSocket 服务器
+    implementation("org.nanohttpd:nanohttpd:2.3.1")
+    implementation("org.nanohttpd:nanohttpd-websocket:2.3.1")
+
+    // Firebase Realtime Database — 一起听歌异地连接（无需 google-services.json，代码初始化）
+    implementation("com.google.firebase:firebase-database-ktx:21.0.0")
 
     // Test dependencies
     // mockito 5.x 默认 inline mock maker，支持 final 类 + suspend + JDK 21

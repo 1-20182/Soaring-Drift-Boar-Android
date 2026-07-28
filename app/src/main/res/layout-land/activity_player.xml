@@ -35,8 +35,8 @@
         android:scaleY="1.4"
         android:transitionName="coverTransition" />
 
-    <!-- ============ 银河粒子壁纸 ============ -->
-    <com.melodyflow.app.ui.view.GalaxySurfaceView
+    <!-- ============ 动态背景容器（运行时塞入 GalaxySurfaceView[Canvas] 或 CosmicBackgroundView[GL]） ============ -->
+    <FrameLayout
         android:id="@+id/galaxyView"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
@@ -110,13 +110,35 @@
         app:layout_constraintTop_toTopOf="parent"
         app:tint="?attr/colorOnSurfaceVariant" />
 
-    <!-- ============ 歌名/歌手 — 横屏居中上方 ============ -->
+    <!-- ============ 三列分栏指引线（左歌名 / 中黑胶山谷 / 右歌词） ============ -->
+    <androidx.constraintlayout.widget.Guideline
+        android:id="@+id/guideCenterStart"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        app:layout_constraintGuide_percent="0.35" />
+
+    <androidx.constraintlayout.widget.Guideline
+        android:id="@+id/guideCenterEnd"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        app:layout_constraintGuide_percent="0.65" />
+
+    <!-- 山谷 Y 锚线：地平线 HORIZON(p.y=-0.12 → 屏幕 62%)，黑胶坐落于此 -->
+    <androidx.constraintlayout.widget.Guideline
+        android:id="@+id/guideValleyY"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:orientation="horizontal"
+        app:layout_constraintGuide_percent="0.62" />
+
+    <!-- ============ 歌名/歌手 — 左列垂直居中 ============ -->
     <TextView
         android:id="@+id/tvTitle"
         android:layout_width="0dp"
         android:layout_height="wrap_content"
-        android:layout_marginHorizontal="48dp"
-        android:layout_marginTop="4dp"
+        android:layout_marginHorizontal="12dp"
         android:ellipsize="end"
         android:gravity="center"
         android:maxLines="1"
@@ -124,15 +146,17 @@
         android:textColor="?attr/colorOnSurface"
         android:textSize="24sp"
         android:textStyle="bold"
-        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintBottom_toTopOf="@id/particleProgressView"
+        app:layout_constraintEnd_toStartOf="@id/guideCenterStart"
         app:layout_constraintStart_toStartOf="parent"
-        app:layout_constraintTop_toBottomOf="@id/btnClose" />
+        app:layout_constraintTop_toBottomOf="@id/btnClose"
+        app:layout_constraintVertical_bias="0.5" />
 
     <TextView
         android:id="@+id/tvArtist"
         android:layout_width="0dp"
         android:layout_height="wrap_content"
-        android:layout_marginHorizontal="48dp"
+        android:layout_marginHorizontal="12dp"
         android:layout_marginTop="4dp"
         android:ellipsize="end"
         android:gravity="center"
@@ -140,20 +164,32 @@
         android:letterSpacing="0.02"
         android:textColor="?attr/colorOnSurfaceVariant"
         android:textSize="14sp"
-        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintEnd_toStartOf="@id/guideCenterStart"
         app:layout_constraintStart_toStartOf="parent"
         app:layout_constraintTop_toBottomOf="@id/tvTitle" />
 
-    <!-- ============ 3D 歌词舞台 ============ -->
+    <!-- ============ 黑胶唱片（中列，坐落山谷水平中央） ============ -->
+    <com.melodyflow.app.ui.view.VinylDiscView
+        android:id="@+id/vinylDiscView"
+        android:layout_width="100dp"
+        android:layout_height="100dp"
+        android:clickable="true"
+        android:focusable="true"
+        app:layout_constraintTop_toTopOf="@id/guideValleyY"
+        app:layout_constraintBottom_toBottomOf="@id/guideValleyY"
+        app:layout_constraintEnd_toStartOf="@id/guideCenterEnd"
+        app:layout_constraintStart_toStartOf="@id/guideCenterStart" />
+
+    <!-- ============ 3D 歌词舞台（右列） ============ -->
     <FrameLayout
         android:id="@+id/lyricsPreviewContainer"
         android:layout_width="0dp"
         android:layout_height="0dp"
-        android:layout_marginHorizontal="48dp"
+        android:layout_marginEnd="24dp"
         app:layout_constraintBottom_toTopOf="@id/particleProgressView"
         app:layout_constraintEnd_toEndOf="parent"
-        app:layout_constraintStart_toStartOf="parent"
-        app:layout_constraintTop_toBottomOf="@id/tvArtist">
+        app:layout_constraintStart_toStartOf="@id/guideCenterEnd"
+        app:layout_constraintTop_toBottomOf="@id/btnClose">
 
         <com.melodyflow.app.ui.view.LyricStageView
             android:id="@+id/lyricStageView"

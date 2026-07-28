@@ -15,6 +15,8 @@ object NeteaseAuthManager {
     private const val KEY_NICKNAME = "nickname"
     private const val KEY_AVATAR = "avatar"
     private const val KEY_LOGIN_TYPE = "login_type" // "phone" | "qr" | "anonymous" | ""
+    private const val KEY_SAVED_PHONE = "saved_phone"
+    private const val KEY_SAVED_PASSWORD_MD5 = "saved_password_md5"
 
     private var prefs: SharedPreferences? = null
     private val listeners = CopyOnWriteArrayList<(Boolean) -> Unit>()
@@ -54,6 +56,21 @@ object NeteaseAuthManager {
         }
         notifyListeners(true)
     }
+
+    /** 保存手机号登录凭据（用于Cookie过期时自动重新登录） */
+    fun savePhoneCredentials(phone: String, passwordMd5: String) {
+        prefs?.edit()?.apply {
+            putString(KEY_SAVED_PHONE, phone)
+            putString(KEY_SAVED_PASSWORD_MD5, passwordMd5)
+            apply()
+        }
+    }
+
+    fun getSavedPhone(): String = prefs?.getString(KEY_SAVED_PHONE, "") ?: ""
+
+    fun getSavedPasswordMd5(): String = prefs?.getString(KEY_SAVED_PASSWORD_MD5, "") ?: ""
+
+    fun hasSavedCredentials(): Boolean = getSavedPhone().isNotBlank() && getSavedPasswordMd5().isNotBlank()
 
     fun clearLogin() {
         prefs?.edit()?.clear()?.apply()

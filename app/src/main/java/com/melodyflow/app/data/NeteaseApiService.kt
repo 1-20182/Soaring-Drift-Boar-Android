@@ -146,6 +146,25 @@ interface NeteaseApiService {
         @Query("offset") offset: Int = 0
     ): ResponseBody
 
+    // ponytail: 创建歌单 — POST /playlist/create，privacy: 0=公开, 10=隐私
+    @FormUrlEncoded
+    @POST("playlist/create")
+    suspend fun createPlaylist(
+        @Field("name") name: String,
+        @Field("privacy") privacy: Int = 10,
+        @Field("timestamp") timestamp: Long
+    ): ResponseBody
+
+    // ponytail: 添加/删除歌曲到歌单 — POST /playlist/tracks，op: add/del
+    @FormUrlEncoded
+    @POST("playlist/tracks")
+    suspend fun playlistTracks(
+        @Field("op") op: String,
+        @Field("pid") pid: String,
+        @Field("tracks") tracks: String,
+        @Field("timestamp") timestamp: Long
+    ): ResponseBody
+
     companion object {
         const val BASE_URL = "https://163api.qijieya.cn/"
     }

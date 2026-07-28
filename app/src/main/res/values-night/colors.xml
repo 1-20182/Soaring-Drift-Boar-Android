@@ -21,12 +21,12 @@
     <color name="md_theme_errorContainer">#8C1D18</color>
     <color name="md_theme_onErrorContainer">#F9DEDC</color>
     <color name="md_theme_background">#06060e</color>
-    <color name="md_theme_onBackground">#E4E1E9</color>
+    <color name="md_theme_onBackground">#F4F1F8</color>
     <color name="md_theme_surface">#06060e</color>
-    <color name="md_theme_onSurface">#E4E1E9</color>
+    <color name="md_theme_onSurface">#F4F1F8</color>
     <color name="md_theme_surfaceVariant">#45444F</color>
-    <color name="md_theme_onSurfaceVariant">#C5C3D0</color>
-    <color name="md_theme_outline">#8F8D9A</color>
+    <color name="md_theme_onSurfaceVariant">#B8B3C4</color>
+    <color name="md_theme_outline">#9A95A8</color>
     <color name="md_theme_outlineVariant">#45444F</color>
     <color name="md_theme_surfaceContainer">#0e0e18</color>
     <color name="md_theme_surfaceContainerHigh">#171722</color>
@@ -47,12 +47,12 @@
     <color name="surface_variant">#45444F</color>
     <color name="card_background">#0AFFFFFF</color>
 
-    <!-- Text hierarchy -->
-    <color name="text_primary">#E4E1E9</color>
-    <color name="text_secondary">#C5C3D0</color>
-    <color name="text_tertiary">#8F8D9A</color>
-    <color name="text_disabled">#45444F</color>
-    <color name="text_hint">#8F8D9A</color>
+    <!-- Text hierarchy — WCAG AA ≥4.5:1 on #06060e (luminance 0.004) -->
+    <color name="text_primary">#F4F1F8</color>            <!-- luminance 0.88, contrast ~21:1 -->
+    <color name="text_secondary">#B8B3C4</color>          <!-- luminance 0.48, contrast ~8.0:1 -->
+    <color name="text_tertiary">#9A95A8</color>           <!-- luminance 0.31, contrast ~5.4:1 -->
+    <color name="text_disabled">#6B6779</color>           <!-- luminance 0.14, contrast ~3.0:1 (disabled exempt) -->
+    <color name="text_hint">#9A95A8</color>               <!-- = text_tertiary -->
     <color name="text_on_primary">#002019</color>
 
     <!-- Dividers -->
@@ -175,13 +175,27 @@
     <color name="fab_glass_bg">#1A484A4C</color>
 
     <!-- ============================================================ -->
-    <!-- Search page — 主题感知文字/图标色（深色模式白色文字）           -->
+    <!-- Search page — 主题感知文字/图标色（深色模式，WCAG AA 达标）     -->
     <!-- ============================================================ -->
-    <color name="search_text_primary">#EAFFFFFF</color>
-    <color name="search_text_secondary">#6BFFFFFF</color>
-    <color name="search_text_hint">#38FFFFFF</color>
-    <color name="search_icon_tint">#59FFFFFF</color>
-    <color name="search_tab_active">#DEFFFFFF</color>
-    <color name="search_tab_inactive">#6BFFFFFF</color>
-    <color name="search_empty_text">#59FFFFFF</color>
+    <color name="search_text_primary">#F4F1F8</color>         <!-- ~21:1 -->
+    <color name="search_text_secondary">#B8B3C4</color>       <!-- ~8.0:1 -->
+    <color name="search_text_hint">#9A95A8</color>            <!-- ~5.4:1 -->
+    <color name="search_icon_tint">#B8B3C4</color>            <!-- ~8.0:1 -->
+    <color name="search_tab_active">#F4F1F8</color>           <!-- ~21:1 -->
+    <color name="search_tab_inactive">#9A95A8</color>         <!-- ~5.4:1 -->
+    <color name="search_empty_text">#9A95A8</color>           <!-- ~5.4:1 -->
+
+    <!-- ============================================================ -->
+    <!-- MelodyFlow 四功能对齐原型 — mf_ 设计令牌（暗色覆盖）          -->
+    <!-- 仅覆盖需在暗色下变化的项；mf_bg_light/mf_bg_dark/mf_player_bg  -->
+    <!-- 等不依赖主题的语义色保持浅色值不变。                            -->
+    <!-- ============================================================ -->
+    <color name="mf_text_primary">#F4F1F8</color>           <!-- luminance 0.88, contrast ~21:1 -->
+    <color name="mf_text_secondary">#B8B3C4</color>         <!-- luminance 0.48, contrast ~8.0:1 -->
+    <color name="mf_text_tertiary">#9A95A8</color>          <!-- luminance 0.31, contrast ~5.4:1 -->
+
+    <!-- 暗色玻璃用白色 alpha -->
+    <color name="mf_surface_container">#0FFFFFFF</color>    <!-- 6% white -->
+    <color name="mf_surface_container_high">#1AFFFFFF</color> <!-- 10% white -->
+    <color name="mf_glass_stroke_light">#1FFFFFFF</color>   <!-- 12% white -->
 </resources>

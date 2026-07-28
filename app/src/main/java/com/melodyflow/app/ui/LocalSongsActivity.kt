@@ -18,4 +18,9 @@ class LocalSongsActivity : AppCompatActivity() {
                 .commit()
         }
     }
+
+    override fun onResume() {
+        super.onResume()
+        com.melodyflow.app.util.BackgroundManager.applyIfPending(this)
+    }
 }

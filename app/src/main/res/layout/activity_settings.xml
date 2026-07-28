@@ -355,6 +355,217 @@
                 </LinearLayout>
             </com.google.android.material.card.MaterialCardView>
 
+            <!-- ========== Sync Settings Card ========== -->
+            <com.google.android.material.card.MaterialCardView
+                style="@style/Widget.MelodyFlow.GlassCard"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="@dimen/spacing_md">
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical"
+                    android:padding="@dimen/spacing_base">
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="收藏反向同步"
+                        android:textColor="@color/text_primary"
+                        android:textSize="@dimen/text_size_section"
+                        android:textStyle="bold" />
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="@dimen/spacing_sm"
+                        android:text="将本软件收藏的歌曲同步至网易云音乐的自建歌单"
+                        android:textColor="@color/text_secondary"
+                        android:textSize="@dimen/text_size_subtitle" />
+
+                    <!-- Netease sync toggle -->
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="@dimen/spacing_md"
+                        android:gravity="center_vertical"
+                        android:orientation="horizontal">
+
+                        <TextView
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:text="同步至网易云音乐"
+                            android:textColor="@color/text_primary"
+                            android:textSize="@dimen/text_size_subtitle" />
+
+                        <com.google.android.material.switchmaterial.SwitchMaterial
+                            android:id="@+id/switchSyncNetease"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content" />
+                    </LinearLayout>
+
+                    <!-- QQ sync toggle: 隐藏，QQ音乐同步暂不可用 -->
+                    <LinearLayout
+                        android:id="@+id/layoutSyncQq"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="@dimen/spacing_sm"
+                        android:gravity="center_vertical"
+                        android:orientation="horizontal"
+                        android:visibility="gone">
+
+                        <TextView
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:text="同步至QQ音乐"
+                            android:textColor="@color/text_primary"
+                            android:textSize="@dimen/text_size_subtitle" />
+
+                        <com.google.android.material.switchmaterial.SwitchMaterial
+                            android:id="@+id/switchSyncQq"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content" />
+                    </LinearLayout>
+
+                    <!-- Sync playlist name -->
+                    <com.google.android.material.textfield.TextInputLayout
+                        android:id="@+id/tilSyncPlaylistName"
+                        style="@style/Widget.MaterialComponents.TextInputLayout.OutlinedBox"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="@dimen/spacing_sm"
+                        android:hint="同步歌单名称"
+                        app:boxCornerRadiusTopStart="12dp"
+                        app:boxCornerRadiusTopEnd="12dp"
+                        app:boxCornerRadiusBottomStart="12dp"
+                        app:boxCornerRadiusBottomEnd="12dp">
+
+                        <com.google.android.material.textfield.TextInputEditText
+                            android:id="@+id/etSyncPlaylistName"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:inputType="text"
+                            android:singleLine="true"
+                            android:textSize="14sp" />
+                    </com.google.android.material.textfield.TextInputLayout>
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="@dimen/spacing_xs"
+                        android:text="歌曲将同步到此名称的歌单中（如不存在会自动创建），不会影响您原有的我喜欢"
+                        android:textColor="@color/text_disabled"
+                        android:textSize="@dimen/text_size_body" />
+
+                    <!-- Manual sync button -->
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/btnManualSync"
+                        style="@style/Widget.MelodyFlow.Button.Outline"
+                        android:layout_width="wrap_content"
+                        android:layout_height="40dp"
+                        android:layout_marginTop="@dimen/spacing_md"
+                        android:text="立即同步" />
+
+                    <!-- Last sync time -->
+                    <TextView
+                        android:id="@+id/tvLastSyncTime"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="@dimen/spacing_xs"
+                        android:text="上次同步：从未"
+                        android:textColor="@color/text_disabled"
+                        android:textSize="@dimen/text_size_body" />
+
+                    <!-- Auto sync toggle -->
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="@dimen/spacing_md"
+                        android:gravity="center_vertical"
+                        android:orientation="horizontal">
+
+                        <TextView
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:text="自动同步"
+                            android:textColor="@color/text_primary"
+                            android:textSize="@dimen/text_size_subtitle" />
+
+                        <com.google.android.material.switchmaterial.SwitchMaterial
+                            android:id="@+id/switchAutoSync"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content" />
+                    </LinearLayout>
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="@dimen/spacing_xs"
+                        android:text="开启后将按设定频率自动在后台同步收藏"
+                        android:textColor="@color/text_disabled"
+                        android:textSize="@dimen/text_size_body" />
+
+                    <!-- Auto sync frequency -->
+                    <LinearLayout
+                        android:id="@+id/layoutAutoSyncFreq"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="@dimen/spacing_sm"
+                        android:gravity="center_vertical"
+                        android:orientation="horizontal"
+                        android:visibility="gone">
+
+                        <TextView
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:text="同步频率"
+                            android:textColor="@color/text_secondary"
+                            android:textSize="@dimen/text_size_subtitle" />
+
+                        <com.google.android.material.button.MaterialButtonToggleGroup
+                            android:id="@+id/toggleSyncFreq"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            app:singleSelection="true">
+
+                            <com.google.android.material.button.MaterialButton
+                                android:id="@+id/btnFreq1h"
+                                style="@style/Widget.MelodyFlow.Button.Outline"
+                                android:layout_width="wrap_content"
+                                android:layout_height="36dp"
+                                android:text="1小时" />
+
+                            <com.google.android.material.button.MaterialButton
+                                android:id="@+id/btnFreq6h"
+                                style="@style/Widget.MelodyFlow.Button.Outline"
+                                android:layout_width="wrap_content"
+                                android:layout_height="36dp"
+                                android:text="6小时" />
+
+                            <com.google.android.material.button.MaterialButton
+                                android:id="@+id/btnFreq12h"
+                                style="@style/Widget.MelodyFlow.Button.Outline"
+                                android:layout_width="wrap_content"
+                                android:layout_height="36dp"
+                                android:text="12小时" />
+
+                            <com.google.android.material.button.MaterialButton
+                                android:id="@+id/btnFreq24h"
+                                style="@style/Widget.MelodyFlow.Button.Outline"
+                                android:layout_width="wrap_content"
+                                android:layout_height="36dp"
+                                android:text="24小时" />
+                        </com.google.android.material.button.MaterialButtonToggleGroup>
+                    </LinearLayout>
+
+                </LinearLayout>
+            </com.google.android.material.card.MaterialCardView>
+
             <!-- ========== Default Platform Card ========== -->
             <com.google.android.material.card.MaterialCardView
                 style="@style/Widget.MelodyFlow.GlassCard"
@@ -410,13 +621,13 @@
                 </LinearLayout>
             </com.google.android.material.card.MaterialCardView>
 
-            <!-- Gradient Preset Card (V21: 自定义背景已取消，隐藏) -->
+            <!-- Gradient Preset Card (V23: 自定义背景恢复) -->
             <com.google.android.material.card.MaterialCardView
                 style="@style/Widget.MelodyFlow.GlassCard"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="@dimen/spacing_md"
-                android:visibility="gone">
+                android:visibility="visible">
 
                 <LinearLayout
                     android:layout_width="match_parent"
@@ -450,13 +661,13 @@
                 </LinearLayout>
             </com.google.android.material.card.MaterialCardView>
 
-            <!-- Custom Background Card (V21: 自定义背景已取消，隐藏) -->
+            <!-- Custom Background Card (V23: 自定义背景恢复) -->
             <com.google.android.material.card.MaterialCardView
                 style="@style/Widget.MelodyFlow.GlassCard"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="@dimen/spacing_md"
-                android:visibility="gone">
+                android:visibility="visible">
 
                 <LinearLayout
                     android:layout_width="match_parent"
@@ -496,6 +707,15 @@
                         android:layout_height="40dp"
                         android:layout_marginTop="@dimen/spacing_md"
                         android:text="选择图片" />
+
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/btnConfirmBackground"
+                        style="@style/Widget.MelodyFlow.Button.Primary"
+                        android:layout_width="wrap_content"
+                        android:layout_height="40dp"
+                        android:layout_marginTop="@dimen/spacing_sm"
+                        android:text="确认使用此背景"
+                        android:visibility="gone" />
 
                     <com.google.android.material.button.MaterialButton
                         android:id="@+id/btnResetBackground"
@@ -588,6 +808,54 @@
                         android:layout_height="wrap_content"
                         android:layout_marginTop="@dimen/spacing_sm"
                         android:orientation="vertical" />
+
+                    <!-- Firebase URL for 一起听歌 异地连接 -->
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="@dimen/spacing_lg"
+                        android:text="一起听歌 · 异地连接"
+                        android:textColor="@color/text_primary"
+                        android:textSize="@dimen/text_size_subtitle"
+                        android:textStyle="bold" />
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="@dimen/spacing_xs"
+                        android:text="输入 Firebase 数据库地址即可启用异地一起听歌"
+                        android:textColor="@color/text_secondary"
+                        android:textSize="@dimen/text_size_small" />
+
+                    <com.google.android.material.textfield.TextInputLayout
+                        android:id="@+id/tilFirebaseUrl"
+                        style="@style/Widget.MaterialComponents.TextInputLayout.OutlinedBox"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="@dimen/spacing_sm"
+                        android:hint="https://your-project.firebaseio.com"
+                        app:boxCornerRadiusTopStart="12dp"
+                        app:boxCornerRadiusTopEnd="12dp"
+                        app:boxCornerRadiusBottomStart="12dp"
+                        app:boxCornerRadiusBottomEnd="12dp">
+
+                        <com.google.android.material.textfield.TextInputEditText
+                            android:id="@+id/etFirebaseUrl"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:inputType="textUri"
+                            android:singleLine="true"
+                            android:textSize="14sp" />
+                    </com.google.android.material.textfield.TextInputLayout>
+
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/btnSaveFirebaseUrl"
+                        style="@style/Widget.MelodyFlow.Button.Outline"
+                        android:layout_width="wrap_content"
+                        android:layout_height="36dp"
+                        android:layout_marginTop="@dimen/spacing_xs"
+                        android:text="保存"
+                        android:textSize="13sp" />
 
                     <com.google.android.material.button.MaterialButton
                         android:id="@+id/btnDonate"
@@ -686,6 +954,72 @@
                             android:layout_height="36dp"
                             android:text="从不" />
                     </com.google.android.material.button.MaterialButtonToggleGroup>
+
+                    <!-- 背景质量覆盖 -->
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="@dimen/spacing_lg"
+                        android:text="强制最高背景质量"
+                        android:textColor="@color/text_primary"
+                        android:textSize="@dimen/text_size_subtitle"
+                        android:textStyle="bold" />
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="@dimen/spacing_xs"
+                        android:text="忽略设备性能检测，始终使用高质量动态背景"
+                        android:textColor="@color/text_secondary"
+                        android:textSize="@dimen/text_size_small" />
+
+                    <com.google.android.material.switchmaterial.SwitchMaterial
+                        android:id="@+id/switchBgQualityOverride"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="@dimen/spacing_xs"
+                        android:text="启用" />
+
+                    <!-- 自定义图标 -->
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="@dimen/spacing_lg"
+                        android:text="自定义图标"
+                        android:textColor="@color/text_primary"
+                        android:textSize="@dimen/text_size_subtitle"
+                        android:textStyle="bold" />
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="@dimen/spacing_xs"
+                        android:text="选择桌面快捷方式图标风格（切换后桌面图标会短暂消失后恢复）"
+                        android:textColor="@color/text_secondary"
+                        android:textSize="@dimen/text_size_small" />
+
+                    <HorizontalScrollView
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="@dimen/spacing_md"
+                        android:scrollbars="none">
+
+                        <LinearLayout
+                            android:id="@+id/iconPickerContainer"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:orientation="horizontal"
+                            android:gravity="center_vertical" />
+
+                    </HorizontalScrollView>
+
+                    <TextView
+                        android:id="@+id/tvCurrentIconName"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="@dimen/spacing_xs"
+                        android:textColor="@color/mf_accent"
+                        android:textSize="@dimen/text_size_small" />
                 </LinearLayout>
             </com.google.android.material.card.MaterialCardView>
 

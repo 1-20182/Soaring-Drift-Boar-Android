@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- ponytail: 四角红框取景器 — 单个 vector 缩放覆盖录制卡，viewport 100 自适应任意尺寸 -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="260dp"
+    android:height="260dp"
+    android:viewportWidth="100"
+    android:viewportHeight="100">
+    <path
+        android:strokeColor="#FF3B30"
+        android:strokeWidth="1.4"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:pathData="M3,9 L3,3 L9,3 M91,3 L97,3 L97,9 M97,91 L97,97 L91,97 M9,97 L3,97 L3,91" />
+</vector>

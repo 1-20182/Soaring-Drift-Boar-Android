@@ -87,6 +87,7 @@ class HomeFragmentV3 : Fragment() {
         setupRecyclerViews()
         setupDiscView()
         setupMosaicClicks()
+        setupSoundTrailCard()
         observeViewModel()
         observeRecentPlayed()
 
@@ -132,16 +133,20 @@ class HomeFragmentV3 : Fragment() {
 
     // ponytail: 可爱活泼风格问候语——与 promote dialog 同语气
     private val morningGreetings = listOf(
-        "早上好呀主人～☀️", "早安～新的一天开始啦！🌟", "早上好！今天也要元气满满哦～✨"
+        "早上好呀主人～☀️", "早安～新的一天开始啦！🌟", "早上好！今天也要元气满满哦～✨",
+        "早安～微风和旋律都在等你呢！", "早上好呀～用一首歌唤醒今天吧！🎶"
     )
     private val noonGreetings = listOf(
-        "中午好呀～该吃午饭啦！🍜", "午安～记得休息一下哦！💕", "中午好！吃饱了才有力气听歌呀～😋"
+        "中午好呀～该吃午饭啦！🍜", "午安～记得休息一下哦！💕", "中午好！吃饱了才有力气听歌呀～😋",
+        "午安～让音乐陪你度过悠闲午休吧！", "中午好呀～饭后听首歌最舒服啦～💤"
     )
     private val afternoonGreetings = listOf(
-        "下午好呀～来首好歌提提神？🎵", "午安～人家陪你度过下午时光！💖", "下午好！继续加油哦～🌟"
+        "下午好呀～来首好歌提提神？🎵", "午安～人家陪你度过下午时光！💖", "下午好！继续加油哦～🌟",
+        "下午好～来杯下午茶配音乐如何？☕", "午后时光～让人家的旋律驱赶困意吧！"
     )
     private val eveningGreetings = listOf(
-        "晚上好呀～今天辛苦啦！🌙", "晚上好～让人家陪你放松一下吧！✨", "晚上好！今晚想听什么歌呀？🎶"
+        "晚上好呀～今天辛苦啦！🌙", "晚上好～让人家陪你放松一下吧！✨", "晚上好！今晚想听什么歌呀？🎶",
+        "晚上好～夜色温柔，音乐更配哦！", "晚安前再来一首吧～人家舍不得你走！🥺"
     )
 
     private val cuteSubs = listOf(
@@ -166,6 +171,10 @@ class HomeFragmentV3 : Fragment() {
         tvKicker.text = "MELODYFLOW"
         tvHomeTitle.text = greeting
         tvHomeSub.text = cuteSubs.random()
+        // V4: 点击副标题跳转音迹报告
+        tvHomeSub.setOnClickListener {
+            startActivity(Intent(requireContext(), SoundTrailActivity::class.java))
+        }
     }
 
     // ============ Chip group (home-quick-row) ============
@@ -224,14 +233,32 @@ class HomeFragmentV3 : Fragment() {
 
     private fun setupMosaicClicks() {
         binding.mosaicCell1!!.setOnClickListener {
+            animateViewClick(it)
             binding.cardRadio?.performClick()
         }
         binding.mosaicCell2!!.setOnClickListener {
+            animateViewClick(it)
             binding.rvRecent.scrollToPosition(0)
         }
         binding.mosaicCell3!!.setOnClickListener {
+            animateViewClick(it)
             binding.rvCharts.scrollToPosition(0)
         }
+    }
+
+    /** ponytail: 视图点击缩放反馈 — 与 chip 动画一致 */
+    private fun animateViewClick(v: View) {
+        v.animate().scaleX(0.92f).scaleY(0.92f).setDuration(80)
+            .withEndAction {
+                v.animate().scaleX(1f).scaleY(1f)
+                    .setDuration(200).setInterpolator(android.view.animation.OvershootInterpolator(1.2f)).start()
+            }.start()
+    }
+
+    private fun setupSoundTrailCard() {
+        // TODO: 重新设计后开放入口
+        binding.cardSoundTrail?.visibility = View.GONE
+        binding.cardListenTogether?.visibility = View.GONE
     }
 
     // ============ RecyclerView 配置 ============
@@ -558,7 +585,7 @@ class HomeFragmentV3 : Fragment() {
         if (songs.isEmpty()) {
             val tv = android.widget.TextView(container.context).apply {
                 text = "暂无数据"
-                setTextColor(android.graphics.Color.GRAY)
+                setTextColor(ContextCompat.getColor(context, R.color.mf_text_tertiary))
                 textSize = 13f
                 gravity = android.view.Gravity.CENTER
                 layoutParams = FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT)

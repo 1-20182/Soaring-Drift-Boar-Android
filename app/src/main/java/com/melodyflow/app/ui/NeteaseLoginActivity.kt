@@ -365,6 +365,16 @@ class NeteaseLoginActivity : androidx.appcompat.app.AppCompatActivity() {
     private fun onLoginSuccess(cookie: String, uid: Long, nickname: String, avatar: String, type: String) {
         Log.i(TAG, "onLoginSuccess: type=$type uid=$uid cookieLen=${cookie.length} cookiePreview=${cookie.take(80)}")
         NeteaseAuthManager.saveLogin(cookie, uid, nickname, avatar, type)
+        // ponytail: 保存手机号+密码凭据，用于Cookie过期时自动刷新
+        if (type == "phone") {
+            val phone = findViewById<com.google.android.material.textfield.TextInputEditText>(R.id.etPhone)?.text?.toString()?.trim() ?: ""
+            val password = findViewById<com.google.android.material.textfield.TextInputEditText>(R.id.etPassword)?.text?.toString()?.trim() ?: ""
+            if (phone.isNotBlank() && password.isNotBlank()) {
+                val md5 = java.security.MessageDigest.getInstance("MD5").digest(password.toByteArray())
+                    .joinToString("") { "%02x".format(it) }
+                NeteaseAuthManager.savePhoneCredentials(phone, md5)
+            }
+        }
         setResult(Activity.RESULT_OK)
         finish()
     }

@@ -75,6 +75,8 @@ class MusicRepository private constructor(context: Context) {
 
     private val client: OkHttpClient
 
+    fun getOkClient(): OkHttpClient = client
+
     private val retrofit: Retrofit
 
     private val api: MusicApiService
@@ -167,6 +169,190 @@ class MusicRepository private constructor(context: Context) {
             .build()
 
         qishuiApi = qishuiRetrofit.create(QishuiApiService::class.java)
+    }
+
+    /**
+     * ponytail: 网易云歌曲收藏/取消收藏 — 调用 163api like 接口。
+     * 需要 Cookie（NeteaseAuthManager），否则返回 false。
+     */
+    suspend fun likeNeteaseSong(songId: String, like: Boolean): Boolean = withContext(Dispatchers.IO) {
+        try {
+            val cookie = NeteaseAuthManager.getCookie()
+            if (cookie.isBlank()) {
+                android.util.Log.w("MusicRepo", "likeNeteaseSong: no cookie, songId=$songId")
+                return@withContext false
+            }
+            // ponytail: like 接口用独立短超时 client，避免被 524 长超时拖垮批量同步
+            val likeClient = client.newBuilder()
+                .connectTimeout(5, TimeUnit.SECONDS)
+                .readTimeout(10, TimeUnit.SECONDS)
+                .build()
+            val likeRetrofit = Retrofit.Builder()
+                .baseUrl(NeteaseApiService.BASE_URL)
+                .client(likeClient)
+                .addConverterFactory(ScalarsConverterFactory.create())
+                .addConverterFactory(GsonConverterFactory.create())
+                .build()
+            val likeApi = likeRetrofit.create(NeteaseApiService::class.java)
+            val response = likeApi.likeSong(songId, like, System.currentTimeMillis()).string()
+            val body = response.trimStart('\uFEFF', '\uFFFD', ' ')
+            val json = gson.fromJson(body, com.google.gson.JsonObject::class.java)
+            val code = json?.get("code")?.asInt ?: -1
+            android.util.Log.d("MusicRepo", "likeNeteaseSong: songId=$songId, code=$code")
+            if (code != 200) {
+                android.util.Log.w("MusicRepo", "likeNeteaseSong FAILED: songId=$songId, code=$code, message=${json?.get("message")?.asString}")
+            }
+            code == 200
+        } catch (e: Exception) {
+            android.util.Log.w("MusicRepo", "likeNeteaseSong error: $songId - ${e.message}")
+            false
+        }
+    }
+
+    // ===== 歌单同步：创建/查找歌单 =====
+
+    /**
+     * 网易云：创建歌单，返回歌单 ID；失败返回 null
+     */
+    suspend fun createNeteasePlaylist(name: String): String? = withContext(Dispatchers.IO) {
+        try {
+            val cookie = NeteaseAuthManager.getCookie()
+            if (cookie.isBlank()) return@withContext null
+            val response = neteaseApi.createPlaylist(name, 10, System.currentTimeMillis()).string()
+            val body = response.trimStart('\uFEFF', '\uFFFD', ' ')
+            android.util.Log.d("MusicRepo", "createNeteasePlaylist full resp: $body")
+            val json = gson.fromJson(body, com.google.gson.JsonObject::class.java)
+            val code = json?.get("code")?.asInt ?: -1
+            if (code == 200) {
+                val pid = json.getAsJsonObject("playlist")?.get("id")?.asString
+                android.util.Log.d("MusicRepo", "createNeteasePlaylist: name=$name, pid=$pid")
+                pid
+            } else if (code == 301) {
+                android.util.Log.w("MusicRepo", "createNeteasePlaylist: cookie expired (301)")
+                null
+            } else {
+                android.util.Log.w("MusicRepo", "createNeteasePlaylist failed: code=$code, body=${body.take(300)}")
+                null
+            }
+        } catch (e: Exception) {
+            android.util.Log.w("MusicRepo", "createNeteasePlaylist error: ${e.message}")
+            null
+        }
+    }
+
+    /**
+     * 网易云：查找用户歌单中指定名称的歌单 ID；未找到返回 null
+     */
+    suspend fun findNeteasePlaylistByName(uid: Long, name: String): String? = withContext(Dispatchers.IO) {
+        try {
+            val cookie = NeteaseAuthManager.getCookie()
+            if (cookie.isBlank()) return@withContext null
+            val response = neteaseApi.getUserPlaylists(uid, 50, System.currentTimeMillis()).string()
+            val body = response.trimStart('\uFEFF', '\uFFFD', ' ')
+            android.util.Log.d("MusicRepo", "findNeteasePlaylistByName resp: ${body.take(300)}")
+            val json = gson.fromJson(body, com.google.gson.JsonObject::class.java)
+            val playlists = json?.getAsJsonArray("playlist") ?: return@withContext null
+            android.util.Log.d("MusicRepo", "findNeteasePlaylistByName: found ${playlists.size()} playlists")
+            for (element in playlists) {
+                val p = element.asJsonObject
+                val pName = p.get("name")?.asString ?: ""
+                val pId = p.get("id")?.asString ?: ""
+                val subscribed = p.get("subscribed")?.asBoolean ?: false
+                val creatorUid = p.getAsJsonObject("creator")?.get("userId")?.asLong ?: 0L
+                android.util.Log.d("MusicRepo", "  playlist: id=$pId, name=$pName, subscribed=$subscribed, creatorUid=$creatorUid")
+                // 只匹配用户自建歌单（非订阅，且创建者 uid 匹配）
+                if (pName == name && !subscribed && creatorUid == uid) {
+                    return@withContext pId
+                }
+            }
+            null
+        } catch (e: Exception) {
+            android.util.Log.w("MusicRepo", "findNeteasePlaylistByName error: ${e.message}")
+            null
+        }
+    }
+
+    /**
+     * 网易云：添加歌曲到指定歌单（批量，逗号分隔 ID）
+     */
+    suspend fun addSongsToNeteasePlaylist(playlistId: String, songIds: List<String>): Boolean = withContext(Dispatchers.IO) {
+        try {
+            val cookie = NeteaseAuthManager.getCookie()
+            if (cookie.isBlank() || songIds.isEmpty()) return@withContext false
+            // ponytail: 163api /playlist/tracks 需要分批添加，每批最多 50 首
+            var allOk = true
+            songIds.chunked(50).forEach { batch ->
+                val tracks = batch.joinToString(",")
+                val response = neteaseApi.playlistTracks("add", playlistId, tracks, System.currentTimeMillis()).string()
+                val body = response.trimStart('\uFEFF', '\uFFFD', ' ')
+                android.util.Log.d("MusicRepo", "addSongsToNeteasePlaylist resp: ${body.take(500)}")
+                val json = gson.fromJson(body, com.google.gson.JsonObject::class.java)
+                val code = json?.get("code")?.asInt ?: -1
+                val bodyCode = json?.getAsJsonObject("body")?.get("code")?.asInt
+                val effectiveCode = bodyCode ?: code
+                // code 200 = 添加成功; code 502 = 歌单歌曲重复（已添加过，算成功）
+                if (effectiveCode == 200 || effectiveCode == 502) {
+                    android.util.Log.d("MusicRepo", "addSongsToNeteasePlaylist batch ok: count=${batch.size}, code=$effectiveCode")
+                } else if (effectiveCode == 301) {
+                    // ponytail: Cookie 对 POST 接口已过期——立即中止，避免后续批次全部失败
+                    android.util.Log.w("MusicRepo", "addSongsToNeteasePlaylist: cookie expired (301), aborting")
+                    return@withContext false
+                } else {
+                    val msg = json?.get("message")?.asString ?: ""
+                    android.util.Log.w("MusicRepo", "addSongsToNeteasePlaylist batch failed: code=$effectiveCode, msg=$msg")
+                    allOk = false
+                }
+            }
+            allOk
+        } catch (e: Exception) {
+            android.util.Log.w("MusicRepo", "addSongsToNeteasePlaylist error: ${e.message}")
+            false
+        }
+    }
+
+    /**
+     * 获取网易云用户 UID
+     */
+    suspend fun getNeteaseUid(): Long? = withContext(Dispatchers.IO) {
+        try {
+            val cookie = NeteaseAuthManager.getCookie()
+            if (cookie.isBlank()) return@withContext null
+            val response = neteaseApi.getUserAccount().string()
+            val body = response.trimStart('\uFEFF', '\uFFFD', ' ')
+            android.util.Log.d("MusicRepo", "getNeteaseUid resp: ${body.take(300)}")
+            val json = gson.fromJson(body, com.google.gson.JsonObject::class.java)
+            val uid = json?.getAsJsonObject("account")?.get("id")?.asLong
+            android.util.Log.d("MusicRepo", "getNeteaseUid: uid=$uid")
+            uid
+        } catch (e: Exception) {
+            android.util.Log.w("MusicRepo", "getNeteaseUid error: ${e.message}")
+            null
+        }
+    }
+
+    /**
+     * QQ音乐：创建歌单并返回 dirId，失败返回 null
+     */
+    suspend fun createQqPlaylist(name: String): Long? {
+        val cookie = QqAuthManager.getCookie()
+        return QqMusicApi.createPlaylist(getOkClient(), name, cookie)
+    }
+
+    /**
+     * QQ音乐：查找指定名称歌单的 (tid, dirId)；未找到返回 null
+     */
+    suspend fun findQqPlaylistByName(name: String): Pair<String, Long>? {
+        val cookie = QqAuthManager.getCookie()
+        val uin = QqAuthManager.getUin().ifBlank { QqMusicApi.extractUinFromCookie(cookie) }
+        return QqMusicApi.findPlaylistByName(getOkClient(), uin, cookie, name)
+    }
+
+    /**
+     * QQ音乐：添加歌曲到指定歌单
+     */
+    suspend fun addSongsToQqPlaylist(dirId: Long, songIds: List<Long>): Boolean {
+        val cookie = QqAuthManager.getCookie()
+        return QqMusicApi.addSongsToPlaylist(getOkClient(), dirId, songIds, cookie)
     }
 
     companion object {
@@ -794,15 +980,22 @@ class MusicRepository private constructor(context: Context) {
         return try {
             val currentSource = source ?: MusicSourceManager.getCurrentSource()
             if (currentSource == MusicSource.QQ) {
-                // ponytail: 排行榜 topId（小数字 < 1000）和歌单 disstid（大数字）走不同 API
-                val isToplist = id.toIntOrNull()?.let { it < 1000 } == true
-                android.util.Log.d("MusicRepo", "getPlaylist QQ: id=$id, isToplist=$isToplist")
-                val songs = if (isToplist) {
-                    val raw = QqMusicApi.getToplist(client, id.toInt())
-                    QqMusicApi.parseToplist(client, raw)
-                } else {
-                    val raw = QqMusicApi.getPlaylist(client, id)
+                // ponytail: id=="0" 是 QQ 音乐"我喜欢"特殊歌单，走 getMyFavorite
+                val songs = if (id == "0") {
+                    android.util.Log.d("MusicRepo", "getPlaylist QQ: id=0, fetching QQ favorite songs")
+                    val raw = QqMusicApi.getMyFavorite(client)
                     QqMusicApi.parsePlaylist(raw)
+                } else {
+                    // 排行榜 topId（小数字 < 1000）和歌单 disstid（大数字）走不同 API
+                    val isToplist = id.toIntOrNull()?.let { it < 1000 } == true
+                    android.util.Log.d("MusicRepo", "getPlaylist QQ: id=$id, isToplist=$isToplist")
+                    if (isToplist) {
+                        val raw = QqMusicApi.getToplist(client, id.toInt())
+                        QqMusicApi.parseToplist(client, raw)
+                    } else {
+                        val raw = QqMusicApi.getPlaylist(client, id)
+                        QqMusicApi.parsePlaylist(raw)
+                    }
                 }
                 android.util.Log.d("MusicRepo", "getPlaylist QQ: parsed ${songs.size} songs")
                 chartCache[id] = Pair(songs, System.currentTimeMillis())
@@ -870,6 +1063,9 @@ class MusicRepository private constructor(context: Context) {
     suspend fun clearFavorites() {
         favoriteDao.clearAll()
     }
+
+    /** ponytail: 直接获取所有收藏（非 Flow），供 FavoriteSyncManager 使用 */
+    suspend fun getAllFavoritesDirect(): List<FavoriteEntity> = favoriteDao.getAllOnce()
 
     // ============================================================
     // History
@@ -1072,6 +1268,15 @@ class MusicRepository private constructor(context: Context) {
                 val md5 = MessageDigest.getInstance("MD5").digest(password.toByteArray())
                     .joinToString("") { "%02x".format(it) }
                 neteaseApi.loginByPhone(phone, md5, timestamp = System.currentTimeMillis()).string()
+            } catch (e: HttpException) { extractBody(e) }
+        }
+    }
+
+    /** ponytail: 传入已 MD5 的密码，跳过二次哈希——用于 Cookie 自动刷新 */
+    suspend fun loginByPhoneWithMd5(phone: String, passwordMd5: String): String = withContext(Dispatchers.IO) {
+        networkSemaphore.withPermit {
+            try {
+                neteaseApi.loginByPhone(phone, passwordMd5, timestamp = System.currentTimeMillis()).string()
             } catch (e: HttpException) { extractBody(e) }
         }
     }
@@ -1309,7 +1514,16 @@ class MusicRepository private constructor(context: Context) {
             val uin = QqMusicApi.extractUinFromCookie(cookie)
             if (cookie.isBlank() || uin.isBlank()) return@withContext ApiResult.Success(emptyList())
             val raw = QqMusicApi.getUserPlaylists(client, uin, cookie)
-            ApiResult.Success(QqMusicApi.parseUserPlaylists(raw))
+            val playlists = QqMusicApi.parseUserPlaylists(raw).toMutableList()
+            // ponytail: 新接口 PlaylistBaseRead 已包含"我喜欢"歌单（dirId=201，带真实 tid）
+            // 如果新接口未返回"我喜欢"，手动插入 id="0" 作为后备（走 getMyFavorite）
+            if (playlists.none { it.name == "我喜欢" }) {
+                val fav = com.melodyflow.app.model.Chart("0", "我喜欢", "tencent").also {
+                    it.isPlaylist = true
+                }
+                playlists.add(0, fav)
+            }
+            ApiResult.Success(playlists.toList())
         } catch (e: Exception) {
             ApiResult.Error(e)
         }
@@ -1325,24 +1539,42 @@ class MusicRepository private constructor(context: Context) {
     suspend fun getQqRadio(): ApiResult<List<Song>> = withContext(Dispatchers.IO) {
         try {
             val raw = QqMusicApi.getRadio(client)
-            ApiResult.Success(QqMusicApi.parseRadio(raw))
+            val songs = QqMusicApi.parseRadio(raw)
+            // ponytail: radioId=99（猜你喜欢）需要登录，失败时回退到 radioId=101（随心听）
+            if (songs.isEmpty()) {
+                android.util.Log.w("MusicRepository", "QQ radio id=99 returned empty, falling back to id=101")
+                val fallbackRaw = QqMusicApi.getRadio(client, radioId = 101)
+                ApiResult.Success(QqMusicApi.parseRadio(fallbackRaw))
+            } else {
+                ApiResult.Success(songs)
+            }
         } catch (e: Exception) {
             ApiResult.Error(e)
         }
     }
 
-    // V22: QQ 每日推荐 — 比 getRadio 更精准的个性化推荐
+    // V22: QQ 每日推荐 — 返回歌单推荐卡片，提取第一个歌单的歌曲
     suspend fun getQqDailyRecommend(): ApiResult<List<Song>> = withContext(Dispatchers.IO) {
         try {
             val raw = QqMusicApi.getDailyRecommend(client)
-            val songs = QqMusicApi.parseDailyRecommend(raw)
-            if (songs.isEmpty()) {
-                // 每日推荐解析失败时回退到猜你喜欢电台
-                val fallbackRaw = QqMusicApi.getRadio(client)
-                ApiResult.Success(QqMusicApi.parseRadio(fallbackRaw))
-            } else {
-                ApiResult.Success(songs)
+            val items = QqMusicApi.parseDailyRecommend(raw)
+            // ponytail: 每日推荐返回歌单卡片，取第一个歌单获取实际歌曲
+            val playlistItem = items.firstOrNull { it.source == "tencent_playlist" }
+            if (playlistItem != null) {
+                try {
+                    val playlistRaw = QqMusicApi.getPlaylist(client, playlistItem.id)
+                    val playlistSongs = QqMusicApi.parsePlaylist(playlistRaw)
+                    if (playlistSongs.isNotEmpty()) {
+                        return@withContext ApiResult.Success(playlistSongs)
+                    }
+                } catch (e: Exception) {
+                    android.util.Log.w("MusicRepository", "Failed to fetch QQ daily playlist ${playlistItem.id}: ${e.message}")
+                }
             }
+            // 歌单获取失败或无歌单卡片，回退到电台
+            android.util.Log.w("MusicRepository", "QQ daily recommend fallback to radio")
+            val fallbackRaw = QqMusicApi.getRadio(client)
+            ApiResult.Success(QqMusicApi.parseRadio(fallbackRaw))
         } catch (e: Exception) {
             // 回退到电台
             try {

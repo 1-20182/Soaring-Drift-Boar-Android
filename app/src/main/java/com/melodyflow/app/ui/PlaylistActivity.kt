@@ -141,6 +141,7 @@ class PlaylistActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
+        com.melodyflow.app.util.BackgroundManager.applyIfPending(this)
         if (serviceBound) {
             updatePlaylist()
         }

@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- ponytail: 匹配度进度条填充 — visual_blue→accent 横向渐变（非 100% 卡片） -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android"
+    android:shape="rectangle">
+    <gradient
+        android:angle="0"
+        android:startColor="@color/mf_visual_blue"
+        android:endColor="@color/mf_accent"
+        android:type="linear" />
+    <corners android:radius="999dp" />
+</shape>

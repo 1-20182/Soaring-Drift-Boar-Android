@@ -1,0 +1,57 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- ponytail: 骨架屏占位卡 — 玻璃卡底 + 灰色圆角条，配合 mf_skeleton_pulse 模拟 shimmer -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:orientation="vertical"
+    android:background="@drawable/mf_glass_card"
+    android:padding="16dp"
+    android:layout_marginBottom="12dp">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="horizontal"
+        android:gravity="center_vertical"
+        android:baselineAligned="false">
+
+        <View
+            android:layout_width="40dp"
+            android:layout_height="40dp"
+            android:background="@drawable/mf_pill_bg"
+            android:backgroundTint="@color/mf_surface_container_high" />
+
+        <LinearLayout
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:orientation="vertical"
+            android:layout_marginStart="12dp">
+
+            <View
+                android:layout_width="120dp"
+                android:layout_height="10dp"
+                android:background="@drawable/mf_pill_bg"
+                android:backgroundTint="@color/mf_surface_container_highest" />
+
+            <View
+                android:layout_width="60dp"
+                android:layout_height="8dp"
+                android:layout_marginTop="8dp"
+                android:background="@drawable/mf_pill_bg"
+                android:backgroundTint="@color/mf_surface_container_high" />
+        </LinearLayout>
+
+        <View
+            android:layout_width="40dp"
+            android:layout_height="40dp"
+            android:background="@drawable/mf_circle_bg"
+            android:backgroundTint="@color/mf_surface_container_high" />
+    </LinearLayout>
+
+    <View
+        android:layout_width="match_parent"
+        android:layout_height="5dp"
+        android:layout_marginTop="16dp"
+        android:background="@drawable/mf_progress_track" />
+</LinearLayout>

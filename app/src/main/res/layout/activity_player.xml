@@ -34,8 +34,8 @@
         android:scaleY="1.4"
         android:transitionName="coverTransition" />
 
-    <!-- ============ 银河粒子壁纸 ============ -->
-    <com.melodyflow.app.ui.view.GalaxySurfaceView
+    <!-- ============ 动态背景容器（运行时塞入 GalaxySurfaceView[Canvas] 或 CosmicBackgroundView[GL]） ============ -->
+    <FrameLayout
         android:id="@+id/galaxyView"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
@@ -44,6 +44,7 @@
 
     <!-- 边缘渐变遮罩 -->
     <View
+        android:id="@+id/scrimOverlay"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
         android:background="@drawable/bg_player_scrim" />
@@ -143,7 +144,15 @@
         app:layout_constraintStart_toStartOf="parent"
         app:layout_constraintTop_toBottomOf="@id/tvTitle" />
 
-    <!-- ============ 3D 歌词舞台 ============ -->
+    <!-- 山谷 Y 锚线：对应地平线 HORIZON(p.y=-0.12 → 屏幕 62%)，黑胶坐落于此 -->
+    <androidx.constraintlayout.widget.Guideline
+        android:id="@+id/guideValleyY"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:orientation="horizontal"
+        app:layout_constraintGuide_percent="0.62" />
+
+    <!-- ============ 3D 歌词舞台（当前行，黑胶上方） ============ -->
     <com.melodyflow.app.ui.view.LyricStageView
         android:id="@+id/lyricStageView"
         android:layout_width="0dp"
@@ -152,10 +161,22 @@
         android:clickable="false"
         android:focusable="false"
         android:visibility="gone"
-        app:layout_constraintBottom_toTopOf="@id/particleProgressView"
+        app:layout_constraintBottom_toTopOf="@id/vinylDiscView"
         app:layout_constraintEnd_toEndOf="parent"
         app:layout_constraintStart_toStartOf="parent"
         app:layout_constraintTop_toBottomOf="@id/tvArtist" />
+
+    <!-- ============ 黑胶唱片（坐落山谷，屏幕水平中央） ============ -->
+    <com.melodyflow.app.ui.view.VinylDiscView
+        android:id="@+id/vinylDiscView"
+        android:layout_width="120dp"
+        android:layout_height="120dp"
+        android:clickable="true"
+        android:focusable="true"
+        app:layout_constraintTop_toTopOf="@id/guideValleyY"
+        app:layout_constraintBottom_toBottomOf="@id/guideValleyY"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintEnd_toEndOf="parent" />
 
     <!-- ============ 粒子进度条 ============ -->
     <com.melodyflow.app.ui.view.ParticleProgressView
