@@ -31,7 +31,12 @@ data class VisualPreset(
     // 背景色调
     val bgTintAlpha: Float = 0.12f,           // 背景主色色调 alpha
     // GL 宇宙场景（CosmicBackgroundView 用；Canvas GalaxySurfaceView 忽略）
-    val sceneId: String = "horizon"
+    val sceneId: String = "horizon",
+    // 曲风预设三色（0 = 跟随封面色；非 0 = 预设基色，封面色叠加其上）
+    val primaryColor: Int = 0,
+    val secondaryColor: Int = 0,
+    // 节拍强度系数（1.0 = 标准；>1 强节拍曲风；<1 柔和曲风）
+    val beatIntensity: Float = 1.0f
 ) {
     enum class CoverStyle {
         VINYL,      // 圆形黑胶唱片旋转
@@ -92,7 +97,56 @@ data class VisualPreset(
                 lyricBreathAmplitude = 1.5f,
                 bgTintAlpha = 0.18f,
                 sceneId = "solar"
-            )
+            ),
+            // ---- F1-F9 曲风预设（每个严格对应一种 sceneId + 三色 + 节拍系数）----
+            VisualPreset(id="synthgrid", name="合成波",
+                description="F1 电子 · 复古网格落日", sceneId="synthgrid",
+                primaryColor=0xFFD933F2.toInt(), secondaryColor=0xFF4D1A8C.toInt(),
+                beatIntensity=1.3f),
+            VisualPreset(id="aurapulse", name="俱乐部",
+                description="F2 舞曲 · 光晕脉冲", sceneId="aurapulse",
+                primaryColor=0xFFD926F2.toInt(), secondaryColor=0xFF260D59.toInt(),
+                beatIntensity=1.5f),
+            VisualPreset(id="lightfog", name="梦幻",
+                description="F3 梦幻流行 · 轻雾光斑", sceneId="lightfog",
+                primaryColor=0xFF9966CC.toInt(), secondaryColor=0xFF4D598C.toInt(),
+                beatIntensity=0.5f),
+            VisualPreset(id="epicvista", name="史诗",
+                description="F4 摇滚金属 · 壮阔远景", sceneId="epicvista",
+                primaryColor=0xFFCC5933.toInt(), secondaryColor=0xFF59261A.toInt(),
+                beatIntensity=1.0f),
+            VisualPreset(id="rain", name="Lo-fi",
+                description="F5 嘻哈 · 雨窗氛围", sceneId="rain",
+                primaryColor=0xFFFF9E38.toInt(), secondaryColor=0xFF4D3373.toInt(),
+                beatIntensity=0.4f),
+            VisualPreset(id="soundwave", name="BoomBap",
+                description="F5 嘻哈 · 声波节拍", sceneId="soundwave",
+                primaryColor=0xFFE67326.toInt(), secondaryColor=0xFF40261A.toInt(),
+                beatIntensity=1.1f),
+            VisualPreset(id="jazzmood", name="爵士",
+                description="F6 爵士 · 暖调氛围", sceneId="jazzmood",
+                primaryColor=0xFF995926.toInt(), secondaryColor=0xFF33261A.toInt(),
+                beatIntensity=0.6f),
+            VisualPreset(id="prismbeam", name="融合爵士",
+                description="F6 融合 · 棱镜光束", sceneId="prismbeam",
+                primaryColor=0xFFB366E6.toInt(), secondaryColor=0xFF4D80B3.toInt(),
+                beatIntensity=0.8f),
+            VisualPreset(id="forestwarm", name="民谣",
+                description="F7 民谣 · 秋林暖光", sceneId="forestwarm",
+                primaryColor=0xFFFF8C33.toInt(), secondaryColor=0xFF73401A.toInt(),
+                beatIntensity=0.4f),
+            VisualPreset(id="mistyhighland", name="凯尔特",
+                description="F7 凯尔特 · 迷雾高地", sceneId="mistyhighland",
+                primaryColor=0xFF4D7359.toInt(), secondaryColor=0xFF334D40.toInt(),
+                beatIntensity=0.5f),
+            VisualPreset(id="inkwash", name="水墨",
+                description="F9 世界 · 水墨山水", sceneId="inkwash",
+                primaryColor=0xFF403833.toInt(), secondaryColor=0xFF8C8073.toInt(),
+                beatIntensity=0.5f),
+            VisualPreset(id="minimallight", name="极简",
+                description="F8 古典现代 · 极简光", sceneId="minimallight",
+                primaryColor=0xFF66738C.toInt(), secondaryColor=0xFF333847.toInt(),
+                beatIntensity=0.4f)
         )
 
         fun getById(id: String): VisualPreset =

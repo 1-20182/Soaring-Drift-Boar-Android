@@ -38,7 +38,7 @@
         <activity
             android:name=".ui.SplashActivity"
             android:exported="true"
-            android:theme="@style/Theme.MelodyFlow.NoActionBar" />
+            android:theme="@style/Theme.MelodyFlow.Splash" />
 
         <!-- ponytail: 自定义图标 — 每个 activity-alias 对应一种图标，切换时启用目标 alias 并禁用其他 -->
         <!-- 默认：pastel_rainbow_note（24号图标） -->

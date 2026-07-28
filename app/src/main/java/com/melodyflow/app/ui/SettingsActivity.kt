@@ -234,6 +234,14 @@ class SettingsActivity : AppCompatActivity() {
             checkForUpdate()
         }
 
+        // Feedback button → open QQ group link
+        findViewById<com.google.android.material.button.MaterialButton>(R.id.btnSettingsFeedback)?.setOnClickListener {
+            val clipboard = getSystemService(CLIPBOARD_SERVICE) as android.content.ClipboardManager
+            clipboard.setPrimaryClip(android.content.ClipData.newPlainText("QQ群号", "1070171969"))
+            Toast.makeText(this, "群号 1070171969 已复制到剪贴板", Toast.LENGTH_SHORT).show()
+            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://qm.qq.com/q/eDv9IMrsI2")))
+        }
+
         // Proxy configuration
         setupProxyConfig()
 

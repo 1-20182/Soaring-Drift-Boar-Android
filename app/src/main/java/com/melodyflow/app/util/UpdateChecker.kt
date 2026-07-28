@@ -68,18 +68,18 @@ class UpdateChecker(private val context: Context) {
         /** Preset download lines for accessing GitHub from China */
         val PROXY_LINES = listOf(
             ProxyLine(
-                id = "moeyy",
-                label = "Moeyy 镜像",
-                apiUrl = "https://moeyy.cn/gh-proxy/https://api.github.com/repos/1-20182/melodyflow-android/releases/latest",
-                downloadPrefix = "https://moeyy.cn/gh-proxy/",
-                description = "国内加速，延迟最低"
+                id = "direct",
+                label = "直连 GitHub",
+                apiUrl = GITHUB_API,
+                downloadPrefix = "",
+                description = "直接访问，速度最快"
             ),
             ProxyLine(
                 id = "gh_proxy_com",
                 label = "GH-Proxy 镜像",
                 apiUrl = "https://gh-proxy.com/https://api.github.com/repos/1-20182/melodyflow-android/releases/latest",
                 downloadPrefix = "https://gh-proxy.com/",
-                description = "国内加速，稳定可用"
+                description = "国内加速，备用线路"
             ),
             ProxyLine(
                 id = "gh_idayer",
@@ -87,13 +87,6 @@ class UpdateChecker(private val context: Context) {
                 apiUrl = "https://gh.idayer.com/https://api.github.com/repos/1-20182/melodyflow-android/releases/latest",
                 downloadPrefix = "https://gh.idayer.com/",
                 description = "国内加速，备用线路"
-            ),
-            ProxyLine(
-                id = "direct",
-                label = "直连 GitHub",
-                apiUrl = GITHUB_API,
-                downloadPrefix = "",
-                description = "无需代理，直接访问"
             )
         )
     }
@@ -289,7 +282,7 @@ class UpdateChecker(private val context: Context) {
 
     /** Get selected proxy line, defaults to fastest mirror */
     fun getSelectedLine(): ProxyLine {
-        val id = prefs.getString(PREF_SELECTED_LINE, "moeyy") ?: "moeyy"
+        val id = prefs.getString(PREF_SELECTED_LINE, "direct") ?: "direct"
         return PROXY_LINES.find { it.id == id } ?: PROXY_LINES[0]
     }
 

@@ -17,7 +17,7 @@ import javax.microedition.khronos.opengles.GL10
  * ponytail: 宇宙动态背景 GL 视图 —— PlayerBackground 的 GL 实现，drop-in 替换 GalaxySurfaceView。
  *
  * 渲染管线（D1/D2/D3）：
- * 1. 宇宙场景 fullscreen shader（4 场景，见 gl/Shader.kt），预编译交错编译（D4）
+ * 1. 宇宙场景 fullscreen shader（17 场景，见 ShaderLibrary），预编译交错编译（D4）
  * 2. HALF_RES tier → 半分辨率 FBO 渲染 + 全屏纹理 blit 上采样（GLES2 无 glBlitFramebuffer，用 quad 采样）
  * 3. 封面唱片 + 进度环（CoverDiscRenderer）叠加于全分辨率 framebuffer
  * 4. runtime 探针：前 60 帧测 median 帧时间 → >50ms 回退 Canvas / >33ms 降半分辨率（D8）
@@ -76,7 +76,7 @@ void main(){ gl_FragColor = texture2D(uTex, vUv); }
     }
 
     override fun setBeatLevel(level: Float) {
-        queueEvent { renderer.beat = level.coerceIn(0f, 1f) }
+        queueEvent { renderer.beat = (level * renderer.beatIntensity).coerceIn(0f, 1f) }
     }
 
     override fun setProgress(ratio: Float) {
@@ -106,7 +106,16 @@ void main(){ gl_FragColor = texture2D(uTex, vUv); }
 
     override fun applyPreset(preset: VisualPreset) {
         val scene = preset.sceneId
-        queueEvent { renderer.targetScene(sceneId = scene) }
+        // ponytail: 曲风预设注入三色 + 节拍系数；primaryColor=0 时保留封面色驱动（旧预设兼容）
+        val p = if (preset.primaryColor != 0) intToRgb(preset.primaryColor) else null
+        val s = if (preset.secondaryColor != 0) intToRgb(preset.secondaryColor) else null
+        val bi = preset.beatIntensity
+        queueEvent {
+            renderer.targetScene(sceneId = scene)
+            if (p != null) renderer.primary = p
+            if (s != null) renderer.secondary = s
+            renderer.beatIntensity = bi
+        }
     }
 
     /** 外部（场景 ChipGroup）切换场景 */
@@ -126,6 +135,7 @@ void main(){ gl_FragColor = texture2D(uTex, vUv); }
         var primary = floatArrayOf(0.4f, 0.5f, 0.9f)
         var secondary = floatArrayOf(0.6f, 0.3f, 0.7f)
         var discScale = 0.21f
+        var beatIntensity = 1f    // 预设节拍系数（applyPreset 注入；setBeatLevel 乘以此值）
         private var time = 0f
         private var coverRotation = 0f
         private var lastNanos = 0L

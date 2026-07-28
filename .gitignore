@@ -109,6 +109,18 @@ gradle-tmp/
 .trae/
 design/
 
+# AI / prototype temp files
+.edge_tmp/
+_pptx_build_tmp.py
+_test_cover.png
+db_raw.bin
+cosmic-background-prototype.html
+melodyflow-prototype/
+melodyflow-wrapped/
+app-icon-design/
+s1_main.png
+s2_home.png
+
 # Debug / dump files — never commit these
 ui*.xml
 dump*.xml

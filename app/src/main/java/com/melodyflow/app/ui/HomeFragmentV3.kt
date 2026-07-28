@@ -73,6 +73,7 @@ class HomeFragmentV3 : Fragment() {
     private val tvHomeSub get() = binding.tvHomeSub!!
     private val homeDiscView get() = binding.homeDiscView!!
     private val chipGroup get() = binding.chipGroup!!
+    private val tvMarqueeFeedback get() = binding.tvMarqueeFeedback!!
 
     override fun onCreateView(inflater: LayoutInflater, container: ViewGroup?, savedInstanceState: Bundle?): View {
         _binding = FragmentHomeV3Binding.inflate(inflater, container, false)
@@ -88,6 +89,7 @@ class HomeFragmentV3 : Fragment() {
         setupDiscView()
         setupMosaicClicks()
         setupSoundTrailCard()
+        setupMarqueeFeedback()
         observeViewModel()
         observeRecentPlayed()
 
@@ -261,6 +263,110 @@ class HomeFragmentV3 : Fragment() {
         binding.cardListenTogether?.visibility = View.GONE
     }
 
+    // ============ 反馈通道横幅 ============
+
+    private fun setupMarqueeFeedback() {
+        tvMarqueeFeedback.isSelected = true  // ponytail: marquee 必须设为 selected 才会滚动
+        tvMarqueeFeedback.setOnClickListener { showFeedbackDialog() }
+    }
+
+    internal fun showFeedbackDialog() {
+        val dialog = com.google.android.material.bottomsheet.BottomSheetDialog(requireContext())
+        val ctx = dialog.context
+        val dp = ctx.resources.displayMetrics.density
+
+        val root = android.widget.LinearLayout(ctx).apply {
+            orientation = android.widget.LinearLayout.VERTICAL
+            setPadding((20 * dp).toInt(), (24 * dp).toInt(), (20 * dp).toInt(), (24 * dp).toInt())
+        }
+
+        // 标题
+        val tvTitle = android.widget.TextView(ctx).apply {
+            text = "反馈通道"
+            setTextColor(android.graphics.Color.WHITE)
+            textSize = 20f
+            setTypeface(null, android.graphics.Typeface.BOLD)
+        }
+        root.addView(tvTitle)
+
+        // ponytail: 8dp 间距
+        val spacer = android.view.View(ctx).apply {
+            layoutParams = android.widget.LinearLayout.LayoutParams(
+                android.widget.LinearLayout.LayoutParams.MATCH_PARENT, (8 * dp).toInt()
+            )
+        }
+        root.addView(spacer)
+
+        // 选项卡片
+        val options = listOf(
+            Triple("QQ 群", "1070171969", { copyToClipboard("1070171969", "群号已复制到剪贴板") }),
+            Triple("链接加入", "qm.qq.com/q/eDv9IMrsI2", {
+                startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse("https://qm.qq.com/q/eDv9IMrsI2")))
+            }),
+            Triple("扫码加入", "扫描下方二维码", { /* 二维码已展示 */ })
+        )
+
+        options.forEach { (title, subtitle, action) ->
+            val card = com.google.android.material.card.MaterialCardView(ctx).apply {
+                cardElevation = 0f
+                radius = 14f * dp
+                setCardBackgroundColor(0x1AFFFFFF)  // ponytail: 10% white, 与项目玻璃风格一致
+                strokeWidth = 0
+                isClickable = true
+                isFocusable = true
+                layoutParams = android.widget.LinearLayout.LayoutParams(
+                    android.widget.LinearLayout.LayoutParams.MATCH_PARENT,
+                    android.widget.LinearLayout.LayoutParams.WRAP_CONTENT
+                ).apply { topMargin = (8 * dp).toInt() }
+                setOnClickListener { action() }
+            }
+
+            val content = android.widget.LinearLayout(ctx).apply {
+                orientation = android.widget.LinearLayout.VERTICAL
+                setPadding((16 * dp).toInt(), (14 * dp).toInt(), (16 * dp).toInt(), (14 * dp).toInt())
+            }
+
+            content.addView(android.widget.TextView(ctx).apply {
+                text = title
+                setTextColor(0xFF5EECD0.toInt())  // ponytail: @color/home_kicker (night)
+                textSize = 14f
+                setTypeface(null, android.graphics.Typeface.BOLD)
+            })
+            content.addView(android.widget.TextView(ctx).apply {
+                text = subtitle
+                setTextColor(0xB3FFFFFF.toInt())  // 70% white
+                textSize = 12f
+                layoutParams = android.widget.LinearLayout.LayoutParams(
+                    android.widget.LinearLayout.LayoutParams.MATCH_PARENT,
+                    android.widget.LinearLayout.LayoutParams.WRAP_CONTENT
+                ).apply { topMargin = (4 * dp).toInt() }
+            })
+
+            // "扫码加入" 卡片内嵌二维码图片
+            if (title == "扫码加入") {
+                content.addView(android.widget.ImageView(ctx).apply {
+                    setImageResource(R.drawable.ic_feedback_qrcode)
+                    layoutParams = android.widget.LinearLayout.LayoutParams(
+                        (180 * dp).toInt(), (180 * dp).toInt()
+                    ).apply { topMargin = (12 * dp).toInt(); gravity = android.view.Gravity.CENTER }
+                    scaleType = android.widget.ImageView.ScaleType.FIT_CENTER
+                })
+            }
+
+            card.addView(content)
+            root.addView(card)
+        }
+
+        dialog.setContentView(root)
+        dialog.show()
+    }
+
+    private fun copyToClipboard(text: String, toastMsg: String) {
+        val clipboard = requireContext().getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+        clipboard.setPrimaryClip(android.content.ClipData.newPlainText("label", text))
+        Toast.makeText(requireContext(), toastMsg, Toast.LENGTH_SHORT).show()
+    }
+
     // ============ RecyclerView 配置 ============
 
     private fun setupRecyclerViews() {
@@ -308,6 +414,9 @@ class HomeFragmentV3 : Fragment() {
                 Intent(requireContext(), NeteaseLoginActivity::class.java)
             }
             startActivity(intent)
+        }
+        binding.btnQqRadioLogin!!.setOnClickListener {
+            startActivity(Intent(requireContext(), QqLoginActivity::class.java))
         }
     }
 
@@ -509,6 +618,7 @@ class HomeFragmentV3 : Fragment() {
         val radioNetease = binding.radioNetease
         val radioQq = binding.radioQq
         val cardRadioLogin = binding.cardRadioLogin!!
+        val cardQqRadioLogin = binding.cardQqRadioLogin!!
         val btnRefresh = binding.btnRadioRefresh!!
         val tvRadioSub = binding.tvCardRadioSub!!
         val tvQqSub = binding.tvCardQqSub!!
@@ -521,12 +631,14 @@ class HomeFragmentV3 : Fragment() {
             binding.tvRadioNetease?.visibility = View.GONE
             binding.tvRadioQq?.visibility = View.GONE
             cardRadioLogin.visibility = View.VISIBLE
+            cardQqRadioLogin.visibility = View.VISIBLE
             btnRefresh.visibility = View.GONE
             tvRadioSub.text = "登录后解锁个性电台"
             tvQqSub.text = "登录QQ音乐"
             return
         }
         cardRadioLogin.visibility = View.GONE
+        cardQqRadioLogin.visibility = View.GONE
         btnRefresh.visibility = View.VISIBLE
 
         if (neteaseLoggedIn) {

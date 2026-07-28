@@ -16,7 +16,7 @@ import androidx.appcompat.app.AppCompatActivity
 
 /**
  * Mineradio 式启动页：深色背景 + 渐变文字 + 信号线动画。
- * 1.5s 后淡出跳转 MainActivity。
+ * 2.5s 后淡出跳转 MainActivity。
  * 原生 Canvas 动画，零外部依赖。
  */
 class SplashActivity : AppCompatActivity() {
@@ -35,6 +35,13 @@ class SplashActivity : AppCompatActivity() {
                 return
             }
         }
+
+        // 深色 window 背景：在系统 Activity 切换动画期间也显示深色，避免白屏闪烁
+        window.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(0xFF06060E.toInt()))
+        // ponytail: 确保窗口绘制优先级高于 MIUI 系统 Activity 切换动画
+        window.addFlags(android.view.WindowManager.LayoutParams.FLAG_DRAWS_SYSTEM_BAR_BACKGROUNDS)
+        window.statusBarColor = 0xFF06060E.toInt()
+        window.navigationBarColor = 0xFF06060E.toInt()
 
         val splashView = SplashView(this)
         setContentView(splashView)
@@ -99,26 +106,26 @@ class SplashActivity : AppCompatActivity() {
             this.onComplete = onComplete
             val density = resources.displayMetrics.density
 
-            // Phase 1: Text fade in (0-400ms)
+            // Phase 1: Text fade in (0-800ms)
             val textAnim = ObjectAnimator.ofFloat(this, "textAlpha", 0f, 1f).apply {
-                duration = 400
+                duration = 800
                 interpolator = DecelerateInterpolator()
             }
 
-            // Phase 2: Signal bars light up sequentially (200-900ms)
+            // Phase 2: Signal bars light up sequentially (600-1800ms)
             val bar1 = ObjectAnimator.ofFloat(this, "barAlpha0", 0f, 1f).apply {
-                startDelay = 200; duration = 250; interpolator = AccelerateDecelerateInterpolator()
+                startDelay = 600; duration = 300; interpolator = AccelerateDecelerateInterpolator()
             }
             val bar2 = ObjectAnimator.ofFloat(this, "barAlpha1", 0f, 1f).apply {
-                startDelay = 400; duration = 250; interpolator = AccelerateDecelerateInterpolator()
+                startDelay = 1100; duration = 300; interpolator = AccelerateDecelerateInterpolator()
             }
             val bar3 = ObjectAnimator.ofFloat(this, "barAlpha2", 0f, 1f).apply {
-                startDelay = 600; duration = 250; interpolator = AccelerateDecelerateInterpolator()
+                startDelay = 1600; duration = 300; interpolator = AccelerateDecelerateInterpolator()
             }
 
-            // Phase 3: Global fade out (900-1500ms)
+            // Phase 3: Global fade out (2000-3000ms)
             val fadeOut = ObjectAnimator.ofFloat(this, "globalAlpha", 1f, 0f).apply {
-                startDelay = 900; duration = 600; interpolator = AccelerateDecelerateInterpolator()
+                startDelay = 2000; duration = 1000; interpolator = AccelerateDecelerateInterpolator()
             }
 
             fadeOut.addListener(object : AnimatorListenerAdapter() {

@@ -278,11 +278,16 @@ class MainActivity : AppCompatActivity() {
         val currentVersion = BuildConfig.VERSION_NAME
         val now = System.currentTimeMillis()
         // ponytail: 24h 冷却；版本变更时强制重新检查，避免升级后仍被旧冷却锁住
-        if (lastCheckVersion == currentVersion && now - lastCheck < 24 * 60 * 60 * 1000L) return
+        if (lastCheckVersion == currentVersion && now - lastCheck < 24 * 60 * 60 * 1000L) {
+            android.util.Log.d("UpdateCheck", "Skipping: cooldown active, lastCheck=$lastCheck, lastVersion=$lastCheckVersion, current=$currentVersion")
+            return
+        }
+        android.util.Log.i("UpdateCheck", "Starting update check: lastVersion=$lastCheckVersion, current=$currentVersion, elapsed=${now - lastCheck}ms")
 
         lifecycleScope.launch {
             val checker = com.melodyflow.app.util.UpdateChecker(this@MainActivity)
             val info = checker.checkForUpdate()
+            android.util.Log.i("UpdateCheck", "Result: hasUpdate=${info.hasUpdate}, latestVersion=${info.latestVersion}, changelog=${info.changelog.take(50)}")
             // ponytail: 仅在成功获取到响应时才更新冷却时间，避免网络失败导致24h内不再重试
             if (info.latestVersion.isNotEmpty()) {
                 prefs.edit()
@@ -424,6 +429,16 @@ class MainActivity : AppCompatActivity() {
         dialogView.findViewById<com.google.android.material.button.MaterialButton>(R.id.btnFeed)
             .setOnClickListener {
                 startActivity(Intent(this, DonateActivity::class.java))
+                dialog.dismiss()
+            }
+
+        // Feedback button → open feedback bottom sheet
+        dialogView.findViewById<com.google.android.material.button.MaterialButton>(R.id.btnFeedback)
+            .setOnClickListener {
+                // ponytail: 复用 HomeFragmentV3 的反馈弹窗（ViewPager2 position 0）
+                val fragment = supportFragmentManager.findFragmentByTag("f0") as? HomeFragmentV3
+                    ?: supportFragmentManager.fragments.firstOrNull { it is HomeFragmentV3 } as? HomeFragmentV3
+                fragment?.showFeedbackDialog()
                 dialog.dismiss()
             }
 

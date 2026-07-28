@@ -26,13 +26,28 @@ void main(){
 }
 """
 
-    /** sceneId → 片元着色器源码（与原型 D12 uniform 约定一致） */
+    /** sceneId → 片元着色器源码（与原型 D12 uniform 约定一致）
+     *  5 原始宇宙场景 + 12 曲风场景（F1-F9），共 17 场景 */
     val SCENE_FRAGMENT_SHADERS: Map<String, String> = mapOf(
+        // 原始宇宙场景
         "horizon" to HorizonShader.FRAGMENT_SHADER,
         "starfield" to StarfieldShader.FRAGMENT_SHADER,
         "nebula" to NebulaShader.FRAGMENT_SHADER,
         "galaxy" to GalaxyShader.FRAGMENT_SHADER,
-        "solar" to SolarShader.FRAGMENT_SHADER
+        "solar" to SolarShader.FRAGMENT_SHADER,
+        // F1-F9 曲风场景
+        "synthgrid" to SynthGridShader.FRAGMENT_SHADER,
+        "aurapulse" to AuraPulseShader.FRAGMENT_SHADER,
+        "lightfog" to LightFogShader.FRAGMENT_SHADER,
+        "epicvista" to EpicVistaShader.FRAGMENT_SHADER,
+        "rain" to RainWindowShader.FRAGMENT_SHADER,
+        "soundwave" to SoundWaveShader.FRAGMENT_SHADER,
+        "jazzmood" to JazzMoodShader.FRAGMENT_SHADER,
+        "prismbeam" to PrismBeamShader.FRAGMENT_SHADER,
+        "forestwarm" to ForestWarmShader.FRAGMENT_SHADER,
+        "mistyhighland" to MistyHighlandShader.FRAGMENT_SHADER,
+        "inkwash" to InkWashShader.FRAGMENT_SHADER,
+        "minimallight" to MinimalLightShader.FRAGMENT_SHADER
     )
 
     val SCENE_IDS: List<String> = SCENE_FRAGMENT_SHADERS.keys.toList()
@@ -109,7 +124,7 @@ void main(){
     }
 
     /**
-     * ponytail selfCheck：编译全部 4 场景 + 链结 + 检查 GL 错误。
+     * ponytail selfCheck：编译全部 17 场景 + 链结 + 检查 GL 错误。
      * 须在 GL 线程调用。返回 true 表示全部通过（ponytail 铁律：非平凡逻辑留可运行自检）。
      */
     fun selfCheck(): Boolean {

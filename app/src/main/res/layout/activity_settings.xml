@@ -774,6 +774,14 @@
                         android:layout_marginTop="@dimen/spacing_sm"
                         android:text="检查更新" />
 
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/btnSettingsFeedback"
+                        style="@style/Widget.MelodyFlow.Button.Outline"
+                        android:layout_width="wrap_content"
+                        android:layout_height="40dp"
+                        android:layout_marginTop="@dimen/spacing_sm"
+                        android:text="Bug 反馈 &amp; 建议" />
+
                     <!-- Proxy Configuration: Line Selection -->
                     <TextView
                         android:layout_width="wrap_content"

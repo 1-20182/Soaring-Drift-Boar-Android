@@ -76,10 +76,7 @@ class PresetConfigBottomSheet : BottomSheetDialogFragment() {
         }
 
         // 预设 Chips
-        val chipGroup = ChipGroup(context).apply {
-            isSingleSelection = true
-        }
-
+        val chipGroup = ChipGroup(context).apply { isSingleSelection = true }
         VisualPreset.PRESETS.forEach { preset ->
             Chip(context).apply {
                 text = preset.name
@@ -96,46 +93,13 @@ class PresetConfigBottomSheet : BottomSheetDialogFragment() {
                 chipGroup.addView(this)
             }
         }
-
         root.addView(chipGroup, LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT,
             LinearLayout.LayoutParams.WRAP_CONTENT
         ).apply { topMargin = 16 })
 
-        // 场景 Chips（GL 宇宙背景：仅保留太阳系）
-        TextView(context).apply {
-            text = "宇宙场景"
-            textSize = 16f
-            setTextColor(0xFFE0E0E0.toInt())
-            root.addView(this, LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.WRAP_CONTENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT
-            ).apply { topMargin = 28 })
-        }
-
-        val sceneGroup = ChipGroup(context).apply { isSingleSelection = true }
-        listOf(
-            "solar" to "太阳系"
-        ).forEach { (id, label) ->
-            Chip(context).apply {
-                text = label
-                isCheckable = true
-                isChecked = id == currentSceneId
-                setChipBackgroundColorResource(R.color.surface_variant)
-                setTextColor(0xFFE0E0E0.toInt())
-                setOnCheckedChangeListener { _, checked ->
-                    if (checked) {
-                        currentSceneId = id
-                        sceneListener?.onSceneSelected(id)
-                    }
-                }
-                sceneGroup.addView(this)
-            }
-        }
-        root.addView(sceneGroup, LinearLayout.LayoutParams(
-            LinearLayout.LayoutParams.MATCH_PARENT,
-            LinearLayout.LayoutParams.WRAP_CONTENT
-        ).apply { topMargin = 12 })
+        // 场景 Chips（提取到 buildSceneSection 控制方法长度）
+        val sceneChips = buildSceneSection(context, root)
 
         // 描述区
         val descText = TextView(context).apply {
@@ -149,12 +113,63 @@ class PresetConfigBottomSheet : BottomSheetDialogFragment() {
             LinearLayout.LayoutParams.WRAP_CONTENT
         ).apply { topMargin = 16 })
 
-        // 切换预设时更新描述
+        // 切换预设时更新描述 + 同步场景 Chip（预设 → 场景联动）
         chipGroup.setOnCheckedStateChangeListener { _, _ ->
             val selected = VisualPreset.getById(currentPresetId)
             descText.text = selected.description
+            currentSceneId = selected.sceneId
+            sceneChips[selected.sceneId]?.isChecked = true
         }
 
         return root
+    }
+
+    /** 构建动态场景 Chip 区，返回 sceneId → Chip 映射（供预设→场景联动用） */
+    @SuppressLint("SetTextI18n")
+    private fun buildSceneSection(
+        context: android.content.Context,
+        root: LinearLayout
+    ): Map<String, Chip> {
+        TextView(context).apply {
+            text = "动态场景"
+            textSize = 16f
+            setTextColor(0xFFE0E0E0.toInt())
+            root.addView(this, LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = 28 })
+        }
+        val sceneGroup = ChipGroup(context).apply { isSingleSelection = true }
+        val scenes = listOf(
+            "horizon" to "地平线", "starfield" to "星场", "nebula" to "星云",
+            "galaxy" to "银河", "solar" to "太阳",
+            "synthgrid" to "合成波", "aurapulse" to "俱乐部", "lightfog" to "梦幻",
+            "epicvista" to "史诗", "rain" to "Lo-fi雨窗", "soundwave" to "声波",
+            "jazzmood" to "爵士", "prismbeam" to "棱镜", "forestwarm" to "秋林",
+            "mistyhighland" to "迷雾高地", "inkwash" to "水墨", "minimallight" to "极简光"
+        )
+        val sceneChips = mutableMapOf<String, Chip>()
+        scenes.forEach { (id, label) ->
+            Chip(context).apply {
+                text = label
+                isCheckable = true
+                isChecked = id == currentSceneId
+                setChipBackgroundColorResource(R.color.surface_variant)
+                setTextColor(0xFFE0E0E0.toInt())
+                setOnCheckedChangeListener { _, checked ->
+                    if (checked) {
+                        currentSceneId = id
+                        sceneListener?.onSceneSelected(id)
+                    }
+                }
+                sceneChips[id] = this
+                sceneGroup.addView(this)
+            }
+        }
+        root.addView(sceneGroup, LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT,
+            LinearLayout.LayoutParams.WRAP_CONTENT
+        ).apply { topMargin = 12 })
+        return sceneChips
     }
 }
