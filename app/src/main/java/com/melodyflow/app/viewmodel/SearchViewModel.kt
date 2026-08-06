@@ -41,16 +41,34 @@ class SearchViewModel(application: Application) : AndroidViewModel(application) 
         loadHotSearch()
     }
 
-    fun search(query: String) {
+    fun search(query: String, kugouOnly: Boolean = false) {
         if (query.isBlank()) return
         _state.update { it.copy(query = query, isLoading = true, error = null) }
         historyManager.addQuery(query)
 
         viewModelScope.launch {
             try {
-                // ponytail: 并行搜索歌曲+歌手+专辑（两个源），合并结果
+                if (kugouOnly) {
+                    // ponytail: 仅酷狗模式——只搜酷狗，不跨源聚合
+                    val kugouDeferred = async { repository.search(query, com.melodyflow.app.model.MusicSource.KUGOU) }
+                    val kugouSongs = (kugouDeferred.await() as? ApiResult.Success)?.data ?: emptyList()
+                    _state.update {
+                        it.copy(
+                            results = kugouSongs,
+                            artistResults = emptyList(),
+                            albumResults = emptyList(),
+                            isLoading = false,
+                            error = null
+                        )
+                    }
+                    Logger.d(TAG, "search(kugouOnly) '$query' -> songs=${kugouSongs.size}")
+                    return@launch
+                }
+
+                // ponytail: 三源并行跨源搜索（网易云/QQ/酷狗），合并歌曲+歌手+专辑结果
                 val neteaseDeferred = async { repository.search(query, com.melodyflow.app.model.MusicSource.NETEASE) }
                 val qqDeferred = async { repository.search(query, com.melodyflow.app.model.MusicSource.QQ) }
+                val kugouDeferred = async { repository.search(query, com.melodyflow.app.model.MusicSource.KUGOU) }
                 val artistNeteaseDeferred = async { repository.searchArtist(query, com.melodyflow.app.model.MusicSource.NETEASE) }
                 val artistQqDeferred = async { repository.searchArtist(query, com.melodyflow.app.model.MusicSource.QQ) }
                 val albumNeteaseDeferred = async { repository.searchAlbum(query, com.melodyflow.app.model.MusicSource.NETEASE) }
@@ -58,7 +76,15 @@ class SearchViewModel(application: Application) : AndroidViewModel(application) 
 
                 val neteaseSongs = (neteaseDeferred.await() as? ApiResult.Success)?.data ?: emptyList()
                 val qqSongs = (qqDeferred.await() as? ApiResult.Success)?.data ?: emptyList()
-                val songs = neteaseSongs + qqSongs
+                val kugouSongs = (kugouDeferred.await() as? ApiResult.Success)?.data ?: emptyList()
+                // ponytail: 跨源聚合——不去重，三源结果全部展示，UI 用 source 标签区分平台。
+                // 用户明确要求"看到跨源匹配"：同一首歌在网易/QQ/酷狗各显示一条，让用户自选播放源。
+                // 天花板：同歌名多版本会重复展示（这正是用户想要的"跨源"可见性）；
+                // 升级路径：若未来要折叠，可按 normalizeTitle+artist 分组并提供"多源"徽标。
+                val songs = neteaseSongs + qqSongs + kugouSongs
+                // ponytail: debug 日志——查看三源结果分布（不去重）
+                val sourceDist = songs.groupingBy { it.source }.eachCount()
+                Logger.d(TAG, "cross-source result: total=${songs.size}, bySource=$sourceDist")
 
                 // 歌手：专用搜索优先，fallback 到歌曲 groupBy
                 val artistResults = (
@@ -85,7 +111,7 @@ class SearchViewModel(application: Application) : AndroidViewModel(application) 
                         error = null
                     )
                 }
-                Logger.d(TAG, "search '$query' -> songs=${songs.size} (netease=${neteaseSongs.size}, qq=${qqSongs.size}), artists=${artistResults.size}, albums=${albumResults.size}")
+                Logger.d(TAG, "search '$query' -> songs=${songs.size} (netease=${neteaseSongs.size}, qq=${qqSongs.size}, kugou=${kugouSongs.size}), artists=${artistResults.size}, albums=${albumResults.size}")
             } catch (e: Exception) {
                 _state.update { it.copy(error = e.message, isLoading = false) }
                 Logger.e(TAG, "search failed: ${e.message}", e)

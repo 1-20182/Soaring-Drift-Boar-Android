@@ -85,7 +85,7 @@
             android:background="@drawable/bg_search_mode_tab"
             android:gravity="center"
             android:letterSpacing="0.07"
-            android:text="网易云"
+            android:text="联合"
             android:textColor="@color/search_tab_active"
             android:textSize="10.5sp"
             android:textStyle="bold" />
@@ -98,7 +98,7 @@
             android:background="@drawable/bg_search_mode_tab"
             android:gravity="center"
             android:letterSpacing="0.07"
-            android:text="QQ 音乐"
+            android:text="仅酷狗"
             android:textColor="@color/search_tab_inactive"
             android:textSize="10.5sp"
             android:textStyle="bold" />

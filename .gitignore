@@ -144,3 +144,18 @@ screenshots/
 test_screenshots/
 design-demos/
 design_preview/
+
+# Local temp / scratch files — never commit these
+.tmp_*
+.wrangler/
+preview/
+promo-site/
+promo-site.zip
+nav-log.txt
+ui-elements.txt
+capture-screenshots.ps1
+test_supabase_broadcast.py
+cover_kugou.png
+s1.png
+test.png
+test2.png

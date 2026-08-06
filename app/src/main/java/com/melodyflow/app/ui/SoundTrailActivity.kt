@@ -3,6 +3,7 @@ package com.melodyflow.app.ui
 import android.graphics.Color
 import android.graphics.Rect
 import android.graphics.drawable.GradientDrawable
+import android.content.Intent
 import android.os.Bundle
 import android.view.View
 import androidx.appcompat.app.AppCompatActivity
@@ -53,6 +54,9 @@ class SoundTrailActivity : AppCompatActivity() {
         setupRecyclerView()
         setupPeriodSelector()
         binding.btnBack.setOnClickListener { finish() }
+        binding.btnHeatmap.setOnClickListener {
+            startActivity(Intent(this, HeatmapActivity::class.java))
+        }
         loadData(currentPeriod)
     }
 

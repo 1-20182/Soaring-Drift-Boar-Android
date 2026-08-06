@@ -115,65 +115,45 @@
                 android:textColor="@color/text_secondary"
                 android:layout_marginBottom="8dp"/>
 
-            <com.google.android.material.chip.ChipGroup
-                android:id="@+id/chipGroupSpeed"
+            <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:singleLine="false"
-                app:singleSelection="true"
-                app:selectionRequired="false"
-                app:chipSpacing="8dp">
+                android:orientation="horizontal"
+                android:gravity="center_vertical">
 
-                <com.google.android.material.chip.Chip
-                    android:id="@+id/chipSpeed0_5"
-                    style="@style/Widget.MaterialComponents.Chip.Filter"
+                <TextView
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:text="0.5x"
-                    android:textSize="13sp"/>
+                    android:textSize="11sp"
+                    android:textColor="@color/text_tertiary"/>
 
-                <com.google.android.material.chip.Chip
-                    android:id="@+id/chipSpeed0_75"
-                    style="@style/Widget.MaterialComponents.Chip.Filter"
-                    android:layout_width="wrap_content"
+                <com.google.android.material.slider.Slider
+                    android:id="@+id/sliderSpeed"
+                    android:layout_width="0dp"
                     android:layout_height="wrap_content"
-                    android:text="0.75x"
-                    android:textSize="13sp"/>
+                    android:layout_weight="1"
+                    android:layout_marginStart="4dp"
+                    android:layout_marginEnd="4dp"
+                    android:stepSize="0.25"
+                    android:valueFrom="0.5"
+                    android:valueTo="3.0"
+                    app:thumbColor="@color/mf_accent"
+                    app:trackColorActive="@color/mf_accent"
+                    app:trackColorInactive="@color/text_disabled"/>
 
-                <com.google.android.material.chip.Chip
-                    android:id="@+id/chipSpeed1_0"
-                    style="@style/Widget.MaterialComponents.Chip.Filter"
+                <TextView
+                    android:id="@+id/tvSpeedLabel"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:text="1.0x"
                     android:textSize="13sp"
-                    android:checked="true"/>
+                    android:textStyle="bold"
+                    android:textColor="@color/mf_accent"
+                    android:minWidth="40dp"
+                    android:gravity="center"/>
 
-                <com.google.android.material.chip.Chip
-                    android:id="@+id/chipSpeed1_25"
-                    style="@style/Widget.MaterialComponents.Chip.Filter"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:text="1.25x"
-                    android:textSize="13sp"/>
-
-                <com.google.android.material.chip.Chip
-                    android:id="@+id/chipSpeed1_5"
-                    style="@style/Widget.MaterialComponents.Chip.Filter"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:text="1.5x"
-                    android:textSize="13sp"/>
-
-                <com.google.android.material.chip.Chip
-                    android:id="@+id/chipSpeed2_0"
-                    style="@style/Widget.MaterialComponents.Chip.Filter"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:text="2.0x"
-                    android:textSize="13sp"/>
-
-            </com.google.android.material.chip.ChipGroup>
+            </LinearLayout>
 
         </LinearLayout>
     </com.google.android.material.card.MaterialCardView>
@@ -230,65 +210,6 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:text="打开"
-                android:textSize="13sp"
-                style="@style/Widget.MaterialComponents.Button.TextButton"
-                app:cornerRadius="8dp"/>
-
-        </LinearLayout>
-    </com.google.android.material.card.MaterialCardView>
-
-    <!-- ========== 分区4：视觉预设 ========== -->
-    <com.google.android.material.card.MaterialCardView
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        app:cardBackgroundColor="@color/background"
-        app:cardCornerRadius="12dp"
-        app:cardElevation="0dp"
-        android:layout_marginBottom="16dp">
-
-        <LinearLayout
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:orientation="horizontal"
-            android:gravity="center_vertical"
-            android:padding="12dp">
-
-            <ImageView
-                android:layout_width="28dp"
-                android:layout_height="28dp"
-                android:src="@drawable/ic_music_note"
-                android:contentDescription="视觉预设"
-                app:tint="@color/text_primary"/>
-
-            <LinearLayout
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:orientation="vertical"
-                android:layout_marginStart="12dp">
-
-                <TextView
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:text="视觉预设"
-                    android:textSize="14sp"
-                    android:textColor="@color/text_primary"/>
-
-                <TextView
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:text="切换星河、黑胶唱片、星云等视觉风格"
-                    android:textSize="11sp"
-                    android:textColor="@color/text_tertiary"
-                    android:layout_marginTop="2dp"/>
-
-            </LinearLayout>
-
-            <com.google.android.material.button.MaterialButton
-                android:id="@+id/btnPreset"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:text="切换"
                 android:textSize="13sp"
                 style="@style/Widget.MaterialComponents.Button.TextButton"
                 app:cornerRadius="8dp"/>
@@ -416,9 +337,9 @@
         </LinearLayout>
     </com.google.android.material.card.MaterialCardView>
 
-    <!-- V3.6: 分区7：频谱录制 -->
+    <!-- V3.6: 分区8：跨源音质对比 -->
     <com.google.android.material.card.MaterialCardView
-        android:id="@+id/cardSpectrumRecord"
+        android:id="@+id/cardQualityCompare"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         app:cardBackgroundColor="@color/background"
@@ -436,8 +357,8 @@
             <ImageView
                 android:layout_width="28dp"
                 android:layout_height="28dp"
-                android:src="@drawable/ic_music_note"
-                android:contentDescription="频谱录制"
+                android:src="@drawable/ic_equalizer"
+                android:contentDescription="跨源音质对比"
                 app:tint="@color/text_primary"/>
 
             <LinearLayout
@@ -450,7 +371,7 @@
                 <TextView
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="频谱录制"
+                    android:text="跨源音质对比"
                     android:textSize="15sp"
                     android:textColor="@color/text_primary"
                     android:textStyle="bold"/>
@@ -458,7 +379,7 @@
                 <TextView
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="录制 10 秒频谱视频并分享"
+                    android:text="对比各平台同名曲音质等级"
                     android:textSize="12sp"
                     android:textColor="@color/text_tertiary"
                     android:layout_marginTop="2dp"/>
@@ -466,10 +387,132 @@
             </LinearLayout>
 
             <com.google.android.material.button.MaterialButton
-                android:id="@+id/btnSpectrumRecord"
+                android:id="@+id/btnQualityCompare"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="录制"
+                android:text="对比"
+                android:textSize="13sp"
+                style="@style/Widget.MaterialComponents.Button.TextButton"
+                app:cornerRadius="8dp"/>
+
+        </LinearLayout>
+    </com.google.android.material.card.MaterialCardView>
+
+    <!-- ponytail: 协同听歌——生成 deep link 分享给 MelodyFlow 用户，点击直接播放同名曲 -->
+    <com.google.android.material.card.MaterialCardView
+        android:id="@+id/cardListenTogether"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        app:cardBackgroundColor="@color/background"
+        app:cardCornerRadius="12dp"
+        app:cardElevation="0dp"
+        android:layout_marginBottom="16dp">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal"
+            android:gravity="center_vertical"
+            android:padding="12dp">
+
+            <ImageView
+                android:layout_width="28dp"
+                android:layout_height="28dp"
+                android:src="@drawable/ic_equalizer"
+                android:contentDescription="邀请一起听"
+                app:tint="@color/text_primary"/>
+
+            <LinearLayout
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:orientation="vertical"
+                android:layout_marginStart="12dp">
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="邀请一起听"
+                    android:textSize="15sp"
+                    android:textColor="@color/text_primary"
+                    android:textStyle="bold"/>
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="分享链接，好友点击直接播放"
+                    android:textSize="12sp"
+                    android:textColor="@color/text_tertiary"
+                    android:layout_marginTop="2dp"/>
+
+            </LinearLayout>
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/btnListenTogether"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="邀请"
+                android:textSize="13sp"
+                style="@style/Widget.MaterialComponents.Button.TextButton"
+                app:cornerRadius="8dp"/>
+
+        </LinearLayout>
+    </com.google.android.material.card.MaterialCardView>
+
+    <!-- 歌词卡分享 -->
+    <com.google.android.material.card.MaterialCardView
+        android:id="@+id/cardLyricCard"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        app:cardBackgroundColor="@color/background"
+        app:cardCornerRadius="12dp"
+        app:cardElevation="0dp"
+        android:layout_marginBottom="16dp">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal"
+            android:gravity="center_vertical"
+            android:padding="12dp">
+
+            <ImageView
+                android:layout_width="28dp"
+                android:layout_height="28dp"
+                android:src="@drawable/ic_share"
+                android:contentDescription="歌词卡"
+                app:tint="@color/text_primary"/>
+
+            <LinearLayout
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:orientation="vertical"
+                android:layout_marginStart="12dp">
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="歌词卡"
+                    android:textSize="15sp"
+                    android:textColor="@color/text_primary"
+                    android:textStyle="bold"/>
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="选一句歌词生成分享卡片"
+                    android:textSize="12sp"
+                    android:textColor="@color/text_tertiary"
+                    android:layout_marginTop="2dp"/>
+
+            </LinearLayout>
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/btnLyricCard"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="制作"
                 android:textSize="13sp"
                 style="@style/Widget.MaterialComponents.Button.TextButton"
                 app:cornerRadius="8dp"/>

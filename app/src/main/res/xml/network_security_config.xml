@@ -1,15 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
 <network-security-config>
-    <!-- 默认禁止明文 HTTP -->
-    <base-config cleartextTrafficPermitted="false">
+    <!-- ponytail: 允许明文流量——LAN 一起听歌模式房主内嵌 WebSocket 服务器用 ws://<局域网IP>:9888，
+         Android 9+ 默认禁止明文，会导致客人连接立刻被系统拦截（onFailure → 自动断开）。
+         domain-config 不支持 IP 通配，无法仅放行 RFC1918 地址，只能全局放开。
+         Ceiling: 全局放开意味着任何 HTTP 明文流量都被允许，安全收益低于 LAN 直连可用性收益。
+         本 app 的远端音乐 API 都是 HTTPS，放开后不影响 HTTPS 信任链。 -->
+    <base-config cleartextTrafficPermitted="true">
         <trust-anchors>
             <certificates src="system" />
         </trust-anchors>
     </base-config>
-
-    <!-- 仅对以下域名允许明文（如有 HTTP CDN 需求） -->
-    <domain-config cleartextTrafficPermitted="true">
-        <domain includeSubdomains="true">douyincdn.com</domain>
-        <domain includeSubdomains="true">douyinpic.com</domain>
-    </domain-config>
 </network-security-config>

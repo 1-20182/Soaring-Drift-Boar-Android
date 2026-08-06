@@ -1,9 +1,14 @@
 package com.melodyflow.app.db
 
 import androidx.room.Entity
+import androidx.room.Index
 import androidx.room.PrimaryKey
 
-@Entity(tableName = "favorites")
+// ponytail: addedAt 索引用于 ORDER BY addedAt DESC；source 索引用于按源过滤
+@Entity(
+    tableName = "favorites",
+    indices = [Index(value = ["addedAt"]), Index(value = ["source"])]
+)
 data class FavoriteEntity(
     @PrimaryKey
     val id: String,

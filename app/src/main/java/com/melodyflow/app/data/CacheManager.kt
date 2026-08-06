@@ -358,7 +358,11 @@ class CacheManager private constructor(context: Context) {
             try {
                 // Check if already cached
                 val existingCache = cacheDao.getBySongId(song.id)
-                if (existingCache != null) {
+                // ponytail: 数据库有记录但文件不存在——清除记录重新缓存（防止删文件后"already cached"误判）
+                if (existingCache != null && !File(existingCache.filePath).exists()) {
+                    cacheDao.deleteBySongId(song.id)
+                }
+                if (existingCache != null && File(existingCache.filePath).exists()) {
                     android.util.Log.i("CacheManager", "Song ${song.id} already cached")
                     return@withContext true
                 }

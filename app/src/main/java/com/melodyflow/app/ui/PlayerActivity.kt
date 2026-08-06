@@ -42,8 +42,8 @@ import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.LinearSmoothScroller
 import androidx.recyclerview.widget.RecyclerView
 import com.bumptech.glide.Glide
-import com.google.android.material.chip.Chip
-import com.google.android.material.chip.ChipGroup
+
+
 import com.google.android.material.bottomsheet.BottomSheetBehavior
 import com.google.android.material.bottomsheet.BottomSheetDialog
 import com.melodyflow.app.MelodyFlowApp
@@ -51,6 +51,7 @@ import com.melodyflow.app.R
 import com.melodyflow.app.adapter.LyricAdapter
 import com.melodyflow.app.model.LyricLine
 import com.melodyflow.app.model.Song
+import com.melodyflow.app.service.ListeningLogger
 import com.melodyflow.app.service.MusicService
 import com.melodyflow.app.util.BackgroundManager
 import com.melodyflow.app.util.Logger
@@ -69,6 +70,8 @@ class PlayerActivity : AppCompatActivity() {
     // V19: btnLyrics 改 nullable——竖屏布局移除了该按钮（入口由滑动手势承担），横屏仍保留
     private var btnLyrics: ImageButton? = null
     private var btnMore: ImageButton? = null
+    // ponytail: 持有"更多"对话框引用，onPause 时 dismiss，防止切到 ListenTogetherActivity 后对话框浮在上层误触
+    private var moreDialog: com.google.android.material.bottomsheet.BottomSheetDialog? = null
     private lateinit var btnPlayMode: ImageButton
     private lateinit var btnPrevious: ImageButton
     private lateinit var btnPlayPause: com.google.android.material.floatingactionbutton.FloatingActionButton
@@ -108,8 +111,6 @@ class PlayerActivity : AppCompatActivity() {
     // ponytail: Glide CustomTarget 跟踪 — 切歌时必须 clear 旧 Target，否则 onResourceReady 不触发新 Target
     private var bgBlurTarget: com.bumptech.glide.request.target.CustomTarget<android.graphics.drawable.Drawable>? = null
     private var galaxyCoverTarget: com.bumptech.glide.request.target.CustomTarget<android.graphics.drawable.Drawable>? = null
-    // F4: 频谱录制器生命周期管理
-    private var spectrumRecorder: com.melodyflow.app.util.SpectrumRecorder? = null
     // V13: bgGradientMask 移除（用 bg_player_scrim 替代）
     // Lyrics preview (landscape mode)
     private var lyricsPreviewContainer: View? = null
@@ -198,6 +199,11 @@ class PlayerActivity : AppCompatActivity() {
                             lyricsFocusAdapter.setCurrentIndex(-1)
                             lyricsPreviewAdapter.setCurrentIndex(-1)
                             rvLyricsFocus.scrollToPosition(0)
+                            // ponytail: 切歌时重试 BeatAnalyzer — sessionId 可能在切歌后才有效
+                            val sid = musicService?.getAudioSessionId() ?: 0
+                            if (sid != 0 && beatAnalyzer?.isRunning() != true) {
+                                beatAnalyzer?.start(sid)
+                            }
                         }
                     }
                 }
@@ -233,10 +239,16 @@ class PlayerActivity : AppCompatActivity() {
                     }
                 }
                 launch {
-                    musicService?.songCompletedFlow?.collect { timestamp ->
-                        if (timestamp > 0) {
-                            // Sleep timer logic is now handled by MusicService
-                        }
+                    // ponytail: 听歌落库已移至 MusicService.notifySongCompleted()，
+                    // 在 isPlayerPrepared=false 前快照歌曲+duration，避免时序竞态+后台丢失。
+                    // 此 collector 仅保留用于未来扩展，当前无操作。
+                    musicService?.songCompletedFlow?.collect { }
+                }
+                launch {
+                    // ponytail: 杜比/空间音频可视化联动——收集开关状态驱动粒子进度条扩散环
+                    musicService?.spatialAudioEnabledFlow?.collect { enabled ->
+                        if (isFinishing || isDestroyed) return@collect
+                        particleProgressView?.setSpatialMode(enabled)
                     }
                 }
             }
@@ -301,8 +313,7 @@ class PlayerActivity : AppCompatActivity() {
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
-        // ponytail: Player 永远使用暗黑主题 — 用 localNightMode 代替 setDefaultNightMode 避免全局夜模式变化导致其他 Activity 重建崩溃
-        delegate.localNightMode = AppCompatDelegate.MODE_NIGHT_YES
+        // ponytail: 不再强制深色模式，跟随全局浅色模式
         super.onCreate(savedInstanceState)
         // ponytail: 透明系统栏沉浸式。天花板：未做 edge-to-edge 真实内容延伸到状态栏下，靠 fitsSystemWindows 兜底。
         // 升级路径：WindowCompat.setDecorFitsSystemWindows(false) + ViewCompat.setOnApplyWindowInsetsListener。
@@ -467,9 +478,6 @@ class PlayerActivity : AppCompatActivity() {
         handler.removeCallbacks(updateProgressRunnable)
         stateFlowObserverJob?.cancel()
         queueObserverJob?.cancel()
-        // F4: 清理频谱录制器，防止 Activity 销毁后录制线程继续运行崩溃
-        spectrumRecorder?.cancel()
-        spectrumRecorder = null
         // V20: 释放节拍分析器
         beatAnalyzer?.stop()
         beatAnalyzer = null
@@ -509,6 +517,9 @@ class PlayerActivity : AppCompatActivity() {
         handler.removeCallbacks(updateProgressRunnable)
         // F2: Activity 暂停时 flush 情绪数据，防止最后一首歌数据丢失
         moodDataCollector?.flush()
+        // ponytail: 关闭"更多"对话框，防止切到其他 Activity（如一起听歌）后对话框浮在上层误触
+        moreDialog?.dismiss()
+        moreDialog = null
     }
 
     /**
@@ -826,9 +837,15 @@ class PlayerActivity : AppCompatActivity() {
                         transition: com.bumptech.glide.request.transition.Transition<in android.graphics.drawable.Drawable>?
                     ) {
                         (resource as? android.graphics.drawable.BitmapDrawable)?.bitmap?.let { bmp ->
-                            // ponytail: 封面交给 VinylDiscView 黑胶，背景盘置空避免双星球封面冲突
-                            vinylDiscView?.setCoverBitmap(bmp)
-                            gv.setCoverBitmapClear(null)
+                            // ponytail: coverparallax 场景下封面给背景做视差，黑胶盘不接管避免重复
+                            val isParallax = (gv is com.melodyflow.app.ui.view.gl.CosmicBackgroundView) &&
+                                currentPreset.sceneId == "coverparallax"
+                            if (isParallax) {
+                                gv.setCoverBitmap(bmp)
+                            } else {
+                                vinylDiscView?.setCoverBitmap(bmp)
+                                gv.setCoverBitmapClear(null)
+                            }
                             lifecycleScope.launch {
                                 val (primary, secondary) = com.melodyflow.app.util.CoverPalette.extract(bmp)
                                 backgroundView?.setTint(primary, secondary)
@@ -1583,6 +1600,7 @@ class PlayerActivity : AppCompatActivity() {
         val dialog = BottomSheetDialog(this)
         val view = layoutInflater.inflate(R.layout.dialog_player_more, null)
         dialog.setContentView(view)
+        moreDialog = dialog
         Logger.d("PlayerActivity", "showMoreDialog: dialog content set")
 
         // --- 定时关闭相关控件 ---
@@ -1631,10 +1649,55 @@ class PlayerActivity : AppCompatActivity() {
             dialog.dismiss()
         }
 
-        // V3.6: 频谱录制 — 路由到全屏 SpectrumStoryActivity（替代旧内联录制逻辑）
-        view.findViewById<View>(R.id.btnSpectrumRecord)?.setOnClickListener {
-            startActivity(Intent(this, SpectrumStoryActivity::class.java))
+        // 歌词卡分享 — 路由到 LyricCardActivity，选一句歌词生成可分享卡片
+        view.findViewById<View>(R.id.btnLyricCard)?.setOnClickListener {
+            startActivity(Intent(this, LyricCardActivity::class.java))
             dialog.dismiss()
+        }
+
+        // V3.6: 跨源音质对比 — 搜索各源同名曲，从URL推断音质等级并展示
+        view.findViewById<View>(R.id.btnQualityCompare)?.setOnClickListener {
+            dialog.dismiss()
+            val song = musicService?.getCurrentSong()
+            if (song == null) {
+                Toast.makeText(this, "无正在播放的歌曲", Toast.LENGTH_SHORT).show()
+            } else {
+                showQualityCompareResult(song)
+            }
+        }
+
+        // ponytail: 协同听歌——生成 melodyflow://listen deep link 分享给好友，点击在 MelodyFlow 内直接播放
+        view.findViewById<View>(R.id.btnListenTogether)?.setOnClickListener {
+            dialog.dismiss()
+            val song = musicService?.getCurrentSong() ?: currentSong ?: retainedSong
+            if (song == null) {
+                Toast.makeText(this, "当前没有播放歌曲", Toast.LENGTH_SHORT).show()
+                return@setOnClickListener
+            }
+            val link = android.net.Uri.Builder()
+                .scheme("melodyflow").authority("listen")
+                .appendQueryParameter("id", song.id)
+                .appendQueryParameter("name", song.name)
+                .appendQueryParameter("artist", song.artist)
+                .appendQueryParameter("source", song.source)
+                .apply {
+                    if (!song.mid.isNullOrBlank()) appendQueryParameter("mid", song.mid)
+                    if (!song.vid.isNullOrBlank()) appendQueryParameter("vid", song.vid)
+                    if (song.pic.isNotBlank()) appendQueryParameter("pic", song.pic)
+                    if (song.duration > 0) appendQueryParameter("duration", song.duration.toString())
+                }
+                .build()
+                .toString()
+            val shareText = "和我一起听 ${song.name} - ${song.artist}\n用 MelodyFlow 打开此链接：\n$link"
+            val shareIntent = Intent(Intent.ACTION_SEND).apply {
+                type = "text/plain"
+                putExtra(Intent.EXTRA_TEXT, shareText)
+            }
+            try {
+                startActivity(Intent.createChooser(shareIntent, "邀请好友一起听"))
+            } catch (e: Exception) {
+                Toast.makeText(this@PlayerActivity, "无法打开分享", Toast.LENGTH_SHORT).show()
+            }
         }
 
         // 取消定时
@@ -1649,35 +1712,18 @@ class PlayerActivity : AppCompatActivity() {
             dialog.dismiss()
         }
 
-        // --- 倍速播放相关控件 ---
-        val chipGroupSpeed = view.findViewById<ChipGroup>(R.id.chipGroupSpeed)
-        // 根据当前速度选中对应的 Chip
+        // --- 倍速播放相关控件（滑条） ---
+        val sliderSpeed = view.findViewById<com.google.android.material.slider.Slider>(R.id.sliderSpeed)
+        val tvSpeedLabel = view.findViewById<TextView>(R.id.tvSpeedLabel)
         val currentSpeed = musicService?.getSpeed() ?: 1.0f
-        val speedChipId = when {
-            currentSpeed <= 0.5f -> R.id.chipSpeed0_5
-            currentSpeed <= 0.75f -> R.id.chipSpeed0_75
-            currentSpeed <= 1.0f -> R.id.chipSpeed1_0
-            currentSpeed <= 1.25f -> R.id.chipSpeed1_25
-            currentSpeed <= 1.5f -> R.id.chipSpeed1_5
-            else -> R.id.chipSpeed2_0
-        }
-        chipGroupSpeed.check(speedChipId)
+        sliderSpeed.value = currentSpeed.coerceIn(0.5f, 3.0f)
+        tvSpeedLabel.text = "${currentSpeed}x"
 
-        chipGroupSpeed.setOnCheckedStateChangeListener { _, checkedIds ->
-            if (checkedIds.isEmpty()) return@setOnCheckedStateChangeListener
-            val checkedId = checkedIds[0]
-            val speed = when (checkedId) {
-                R.id.chipSpeed0_5 -> 0.5f
-                R.id.chipSpeed0_75 -> 0.75f
-                R.id.chipSpeed1_0 -> 1.0f
-                R.id.chipSpeed1_25 -> 1.25f
-                R.id.chipSpeed1_5 -> 1.5f
-                R.id.chipSpeed2_0 -> 2.0f
-                else -> 1.0f
+        sliderSpeed.addOnChangeListener { _, value, fromUser ->
+            if (fromUser) {
+                musicService?.setSpeed(value)
+                tvSpeedLabel.text = "${value}x"
             }
-            musicService?.setSpeed(speed)
-            val chip = view.findViewById<Chip>(checkedId)
-            Toast.makeText(this, "倍速: ${chip.text}", Toast.LENGTH_SHORT).show()
         }
 
         // --- 均衡器入口 ---
@@ -1693,24 +1739,27 @@ class PlayerActivity : AppCompatActivity() {
             dialog.dismiss()
         }
 
-        // V20: 视觉预设入口
-        val btnPreset = view.findViewById<com.google.android.material.button.MaterialButton>(R.id.btnPreset)
-        btnPreset?.setOnClickListener {
-            dialog.dismiss()
-            showPresetConfig()
-        }
-
-        // V22: 分享功能
+        // V22: 分享功能（含平台链接）
         val btnShare = view.findViewById<com.google.android.material.button.MaterialButton>(R.id.btnShare)
         btnShare?.setOnClickListener {
             dialog.dismiss()
             val song = currentSong ?: retainedSong
             if (song != null) {
-                val shareText = "🎵 ${song.name} - ${song.artist} #MelodyFlow"
+                // ponytail: 拼接平台链接让分享内容可点击（微信/QQ自动识别URL）
+                val platformLink = when (song.source) {
+                    "netease" -> "https://music.163.com/#/song?id=${song.id}"
+                    "qq" -> if (!song.mid.isNullOrBlank()) "https://y.qq.com/n/ryqq/songDetail/${song.mid}" else null
+                    else -> null
+                }
+                val shareText = buildString {
+                    append("🎵 ${song.name} - ${song.artist} #MelodyFlow")
+                    if (!platformLink.isNullOrBlank()) {
+                        append("\n🎧 $platformLink")
+                    }
+                }
                 val shareIntent = Intent(Intent.ACTION_SEND).apply {
                     type = "text/plain"
                     putExtra(Intent.EXTRA_TEXT, shareText)
-                    // ponytail: 某些设备从 dialog context 启动需要此 flag
                     if (Build.VERSION.SDK_INT <= Build.VERSION_CODES.M) {
                         addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                     }
@@ -1729,6 +1778,46 @@ class PlayerActivity : AppCompatActivity() {
         // V21: 横屏平板上 BottomSheetDialog 默认折叠到 peekHeight，定时器/倍速等按钮不可见。强制展开。
         dialog.behavior.state = BottomSheetBehavior.STATE_EXPANDED
         dialog.behavior.skipCollapsed = true
+    }
+
+    /**
+     * ponytail: 跨源音质对比——协程异步查询各源同名曲音质，AlertDialog 展示结果。
+     * 天花板：URL推断非精确比特率；查询需3源串行搜索，约3-6秒。升级路径：并行搜索+精确br字段。
+     */
+    private fun showQualityCompareResult(song: com.melodyflow.app.model.Song) {
+        val loading = android.app.AlertDialog.Builder(this)
+            .setTitle("跨源音质对比")
+            .setMessage("正在搜索各平台「${song.name}」...")
+            .setCancelable(false)
+            .show()
+        lifecycleScope.launch {
+            val results = try {
+                (application as com.melodyflow.app.MelodyFlowApp).repository.compareCrossSourceQuality(song)
+            } catch (e: Exception) {
+                loading.dismiss()
+                Toast.makeText(this@PlayerActivity, "查询失败: ${e.message}", Toast.LENGTH_SHORT).show()
+                return@launch
+            }
+            loading.dismiss()
+            if (isFinishing || isDestroyed) return@launch
+
+            val bestBitrate = results.filter { it.available }.maxOfOrNull { it.bitrate } ?: 0
+            val sb = StringBuilder()
+            sb.append("「${song.name}」跨源音质对比\n\n")
+            results.forEach { info ->
+                val marker = if (info.available && info.bitrate == bestBitrate && bestBitrate > 0) " ★ 最佳" else ""
+                sb.append("${info.source.displayName}: ")
+                sb.append(if (info.available) "${info.qualityLabel}${marker}" else info.qualityLabel)
+                sb.append("\n")
+            }
+            sb.append("\n★ 标记为当前可用的最高音质\n（音质从URL特征推断，仅供参考）")
+
+            android.app.AlertDialog.Builder(this@PlayerActivity)
+                .setTitle("跨源音质对比")
+                .setMessage(sb.toString())
+                .setPositiveButton("确定", null)
+                .show()
+        }
     }
 
     private fun showPlaylistPage() {

@@ -162,20 +162,40 @@ class HomeFragmentV3 : Fragment() {
         "呜呜…人家好想让你多听几首歌呀～拜托拜托！🥺"
     )
 
+    // ponytail: 缓存当前时段的问候语和副标题，避免 onResume 频繁调用时 .random() 每次选不同内容导致文字闪烁
+    private var cachedGreetingHour = -1
+    private var cachedGreeting: String = ""
+    private var cachedSub: String = ""
+
     private fun updateGreeting() {
         val hour = java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY)
-        val greeting = when (hour) {
-            in 5..10 -> morningGreetings.random()
-            in 11..13 -> noonGreetings.random()
-            in 14..17 -> afternoonGreetings.random()
-            else -> eveningGreetings.random()
+        // ponytail: 同一时段内复用缓存，只在时段变化时重新随机
+        if (hour != cachedGreetingHour) {
+            cachedGreetingHour = hour
+            cachedGreeting = when (hour) {
+                in 5..10 -> morningGreetings.random()
+                in 11..13 -> noonGreetings.random()
+                in 14..17 -> afternoonGreetings.random()
+                else -> eveningGreetings.random()
+            }
+            cachedSub = cuteSubs.random()
         }
         tvKicker.text = "MELODYFLOW"
-        tvHomeTitle.text = greeting
-        tvHomeSub.text = cuteSubs.random()
-        // V4: 点击副标题跳转音迹报告
-        tvHomeSub.setOnClickListener {
-            startActivity(Intent(requireContext(), SoundTrailActivity::class.java))
+        tvHomeTitle.text = cachedGreeting
+        tvHomeSub.text = cachedSub
+        // V4: 听歌统计 / 音迹报告 入口按钮
+        binding.btnListeningStats?.setOnClickListener {
+            startActivity(Intent(requireContext(), com.melodyflow.app.ui.listeningstats.ListeningStatsActivity::class.java))
+        }
+        binding.btnSoundTrail?.setOnClickListener {
+            startActivity(Intent(requireContext(), com.melodyflow.app.ui.astrology.MusicAstrologyActivity::class.java))
+        }
+        // ponytail: 音乐时光机 + 情绪电台入口
+        binding.cardTimeMachine?.setOnClickListener {
+            startActivity(Intent(requireContext(), TimeMachineActivity::class.java))
+        }
+        binding.cardMoodRadio?.setOnClickListener {
+            startActivity(Intent(requireContext(), MoodRadioActivity::class.java))
         }
     }
 
@@ -260,13 +280,26 @@ class HomeFragmentV3 : Fragment() {
     private fun setupSoundTrailCard() {
         // TODO: 重新设计后开放入口
         binding.cardSoundTrail?.visibility = View.GONE
-        binding.cardListenTogether?.visibility = View.GONE
+        // ponytail: 测试启用——原 GONE 导致一起听歌功能完全不可达（无其他启动路径）。
+        // 天花板：仅重新显示入口并接线，Activity/Manager 实现未改；移除此块后入口再次消失。
+        binding.cardListenTogether?.let { card ->
+            card.visibility = View.VISIBLE
+            card.setOnClickListener {
+                startActivity(Intent(requireContext(), ListenTogetherActivity::class.java))
+            }
+        }
     }
 
     // ============ 反馈通道横幅 ============
 
     private fun setupMarqueeFeedback() {
         tvMarqueeFeedback.isSelected = true  // ponytail: marquee 必须设为 selected 才会滚动
+        // ponytail: 呼吸动画——alpha 0.6↔1.0 + 轻微 scale，让横幅在 Hero 区"浮现"吸引视线
+        // 天花板：scale 动画在 marquee TextView 上可能与滚动文字略有抖动；升级路径：只动 alpha
+        val pulse = android.view.animation.AnimationUtils.loadAnimation(
+            requireContext(), com.melodyflow.app.R.anim.feedback_banner_pulse
+        )
+        tvMarqueeFeedback.startAnimation(pulse)
         tvMarqueeFeedback.setOnClickListener { showFeedbackDialog() }
     }
 
@@ -278,12 +311,17 @@ class HomeFragmentV3 : Fragment() {
         val root = android.widget.LinearLayout(ctx).apply {
             orientation = android.widget.LinearLayout.VERTICAL
             setPadding((20 * dp).toInt(), (24 * dp).toInt(), (20 * dp).toInt(), (24 * dp).toInt())
+            // ponytail: 浅色玻璃背景（与项目玻璃风格一致），保证深色文字可读性
+            background = android.graphics.drawable.GradientDrawable().apply {
+                orientation = android.graphics.drawable.GradientDrawable.Orientation.TL_BR
+                colors = intArrayOf(0xFFF3EDF7.toInt(), 0xFFECE6F0.toInt(), 0xFFE6E0E9.toInt())
+            }
         }
 
         // 标题
         val tvTitle = android.widget.TextView(ctx).apply {
             text = "反馈通道"
-            setTextColor(android.graphics.Color.WHITE)
+            setTextColor(ctx.getColor(com.melodyflow.app.R.color.mf_text_primary))
             textSize = 20f
             setTypeface(null, android.graphics.Typeface.BOLD)
         }
@@ -310,7 +348,7 @@ class HomeFragmentV3 : Fragment() {
             val card = com.google.android.material.card.MaterialCardView(ctx).apply {
                 cardElevation = 0f
                 radius = 14f * dp
-                setCardBackgroundColor(0x1AFFFFFF)  // ponytail: 10% white, 与项目玻璃风格一致
+                setCardBackgroundColor(0x1A1D1B20)  // ponytail: 10% 深色，浅底上的玻璃质感
                 strokeWidth = 0
                 isClickable = true
                 isFocusable = true
@@ -328,13 +366,13 @@ class HomeFragmentV3 : Fragment() {
 
             content.addView(android.widget.TextView(ctx).apply {
                 text = title
-                setTextColor(0xFF5EECD0.toInt())  // ponytail: @color/home_kicker (night)
+                setTextColor(ctx.getColor(com.melodyflow.app.R.color.mf_accent))
                 textSize = 14f
                 setTypeface(null, android.graphics.Typeface.BOLD)
             })
             content.addView(android.widget.TextView(ctx).apply {
                 text = subtitle
-                setTextColor(0xB3FFFFFF.toInt())  // 70% white
+                setTextColor(ctx.getColor(com.melodyflow.app.R.color.mf_text_secondary))
                 textSize = 12f
                 layoutParams = android.widget.LinearLayout.LayoutParams(
                     android.widget.LinearLayout.LayoutParams.MATCH_PARENT,
@@ -499,7 +537,7 @@ class HomeFragmentV3 : Fragment() {
                     try {
                         val source = MusicSource.entries.find { it.server == chart.server }
                         val songs = repository.getPlaylist(chart.id, source)
-                        val firstCover = songs.firstOrNull()?.getCoverUrl()
+                        val firstCover = songs.firstOrNull { it.getCoverUrl().isNotBlank() }?.getCoverUrl()
                         if (!firstCover.isNullOrEmpty()) {
                             chartCoverCache[chart.id] = firstCover
                             chart.picUrl = firstCover

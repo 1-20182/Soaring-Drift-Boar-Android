@@ -58,19 +58,23 @@
                             android:padding="28dp"
                             android:minHeight="360dp">
 
-                            <!-- 反馈通道滚动横幅 -->
+                            <!-- 反馈通道滚动横幅——胶囊背景 + 呼吸动画 + 📣 图标，入口高亮可见 -->
                             <com.google.android.material.textview.MaterialTextView
                                 android:id="@+id/tvMarqueeFeedback"
                                 android:layout_width="0dp"
                                 android:layout_height="wrap_content"
-                                android:text="Bug 反馈 &amp; 新功能建议 → QQ 群 1070171969"
-                                android:textColor="@color/home_kicker"
-                                android:textSize="10sp"
+                                android:text="📣  Bug 反馈 &amp; 新功能建议 → 点此加入 QQ 群 1070171969"
+                                android:textColor="@color/mf_accent"
+                                android:textSize="13sp"
+                                android:textStyle="bold"
                                 android:ellipsize="marquee"
                                 android:marqueeRepeatLimit="marquee_forever"
                                 android:singleLine="true"
                                 android:clickable="true"
                                 android:focusable="true"
+                                android:background="@drawable/bg_feedback_banner"
+                                android:paddingHorizontal="14dp"
+                                android:paddingVertical="6dp"
                                 app:layout_constraintTop_toTopOf="parent"
                                 app:layout_constraintStart_toStartOf="parent"
                                 app:layout_constraintEnd_toEndOf="parent" />

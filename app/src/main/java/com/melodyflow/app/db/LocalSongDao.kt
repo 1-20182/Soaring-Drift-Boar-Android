@@ -14,6 +14,9 @@ interface LocalSongDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insert(song: LocalSongEntity)
 
+    @Update
+    suspend fun update(song: LocalSongEntity)
+
     @Delete
     suspend fun delete(song: LocalSongEntity)
 

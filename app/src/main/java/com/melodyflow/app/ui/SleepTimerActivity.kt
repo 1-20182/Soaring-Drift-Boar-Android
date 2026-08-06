@@ -94,8 +94,7 @@ class SleepTimerActivity : AppCompatActivity() {
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
-        // ponytail: 浅色固定（设计稿为浅色页），mf_ token 加载浅色值，玻璃用浅色 drawable
-        delegate.localNightMode = AppCompatDelegate.MODE_NIGHT_NO
+        // ponytail: 全局已是浅色模式，无需单独设置
         super.onCreate(savedInstanceState)
         binding = ActivitySleepTimerBinding.inflate(layoutInflater)
         setContentView(binding.root)

@@ -59,4 +59,4 @@ ui/ → viewmodel/ → service/ → data/ → db/
 
 ## 开源协议
 
-[GPL-3.0](LICENSE)
+[MIT](LICENSE)

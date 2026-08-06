@@ -4,7 +4,7 @@ import com.melodyflow.app.model.LyricLine
 
 /**
  * Shared LRC lyrics parser utility.
- * Used by PlayerLyricsFragment, PlayerActivity (landscape lyrics), and any other component
+ * Used by PlayerActivity (landscape lyrics) and any other component
  * that needs to parse LRC format lyrics.
  *
  * V3: 支持增强型词级 LRC（[mm:ss.xx]<mm:ss.xx>词 <mm:ss.xx>词）。

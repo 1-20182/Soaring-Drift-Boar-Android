@@ -146,7 +146,12 @@ data class VisualPreset(
             VisualPreset(id="minimallight", name="极简",
                 description="F8 古典现代 · 极简光", sceneId="minimallight",
                 primaryColor=0xFF66738C.toInt(), secondaryColor=0xFF333847.toInt(),
-                beatIntensity=0.4f)
+                beatIntensity=0.4f),
+            // ponytail: 封面景深视差——基于当前歌曲封面图做动态视差背景，参照 Wallpaper Engine
+            VisualPreset(id="coverparallax", name="封面视差",
+                description="封面景深视差 · 图片动起来", sceneId="coverparallax",
+                primaryColor=0, secondaryColor=0,
+                beatIntensity=0.6f)
         )
 
         fun getById(id: String): VisualPreset =

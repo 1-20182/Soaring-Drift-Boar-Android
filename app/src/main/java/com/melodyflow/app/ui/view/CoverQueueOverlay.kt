@@ -184,6 +184,10 @@ class CoverQueueOverlay @JvmOverloads constructor(
             val offset = ((rv.height - itemHeight) / 2).coerceAtLeast(0)
             lm.scrollToPositionWithOffset(0, offset)
             updateDetailFromSnap()
+            // ponytail: 热更新 — overlay 已显示时切歌，立即更新详情区（消除断层感）
+            if (isShowing) {
+                adapter.bindDetail(0, ivDetailCover, tvDetailName, tvDetailArtist)
+            }
         }
     }
 

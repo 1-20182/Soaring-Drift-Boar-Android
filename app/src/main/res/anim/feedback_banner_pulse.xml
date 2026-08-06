@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- ponytail: 反馈横幅呼吸动画——alpha 0.6↔1.0 + 轻微 scale 0.98↔1.03 循环，
+     让横幅在静态 Hero 区"浮现"吸引视线，但不过于炫目（避免繁杂） -->
+<set xmlns:android="http://schemas.android.com/apk/res/android"
+    android:shareInterpolator="false">
+    <alpha
+        android:duration="1400"
+        android:fromAlpha="0.60"
+        android:toAlpha="1.0"
+        android:repeatMode="reverse"
+        android:repeatCount="infinite"
+        android:interpolator="@android:interpolator/accelerate_decelerate" />
+    <scale
+        android:duration="1400"
+        android:fromXScale="0.98"
+        android:fromYScale="0.98"
+        android:toXScale="1.03"
+        android:toYScale="1.03"
+        android:pivotX="50%"
+        android:pivotY="50%"
+        android:repeatMode="reverse"
+        android:repeatCount="infinite"
+        android:interpolator="@android:interpolator/accelerate_decelerate" />
+</set>

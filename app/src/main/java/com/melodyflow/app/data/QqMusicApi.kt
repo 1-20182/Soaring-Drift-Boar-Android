@@ -29,33 +29,16 @@ object QqMusicApi {
         return withContext(Dispatchers.IO) {
             val url = "https://c.y.qq.com/soso/fcgi-bin/client_search_cp?format=json&n=$num&p=$page&w=${java.net.URLEncoder.encode(keyword, "UTF-8")}&cr=1&g_tk=5381&t=0"
             val request = buildGetRequest(url, "https://y.qq.com")
-            client.newCall(request).execute().body?.string() ?: "{}"
+            try {
+                val resp = client.newCall(request).execute()
+                val body = resp.body?.string() ?: "{}"
+                android.util.Log.i(TAG, "search '$keyword' -> code=${resp.code}, len=${body.length}, preview=${body.take(200)}")
+                body
+            } catch (e: Exception) {
+                android.util.Log.e(TAG, "search '$keyword' failed: ${e.message}", e)
+                "{}"
+            }
         }
-    }
-
-    // ===== 歌曲URL（vkey）——已弃用，QQ 播放统一走 meting.mikus.ink 代理 =====
-    suspend fun getSongUrl(client: OkHttpClient, mid: String): String {
-        val cookie = QqAuthManager.getCookie()
-        val uin = QqMusicApi.extractUinFromCookie(cookie).ifBlank { QqAuthManager.getUin().ifBlank { "0" } }
-        val authst = getAuthst()
-        val filename = "C400${mid}.m4a"
-        val data = JsonObject().apply {
-            add("req_0", JsonObject().apply {
-                addProperty("module", "vkey.GetVkeyServer")
-                addProperty("method", "CgiGetVkey")
-                add("param", JsonObject().apply {
-                    add("filename", gson.fromJson("[\"$filename\"]", JsonArray::class.java))
-                    addProperty("guid", "1535153710")
-                    add("songmid", gson.fromJson("[\"$mid\"]", JsonArray::class.java))
-                    add("songtype", gson.fromJson("[0]", JsonArray::class.java))
-                    addProperty("uin", uin)
-                    addProperty("loginflag", 1)
-                    addProperty("platform", "20")
-                })
-            })
-            add("comm", buildComm(uin, authst))
-        }
-        return if (cookie.isNotBlank()) musicuGetWithAuth(client, data, cookie) else musicuGet(client, data)
     }
 
     // ===== 排行榜 =====
@@ -81,7 +64,7 @@ object QqMusicApi {
     }
 
     // ===== 歌单详情 =====
-    suspend fun getPlaylist(client: OkHttpClient, disstid: String): String {
+    suspend fun getPlaylist(client: OkHttpClient, disstid: String, begin: Int = 0, num: Int = 100): String {
         val cookie = QqAuthManager.getCookie()
         val uin = extractUinFromCookie(cookie)
         val authst = getAuthst()
@@ -92,8 +75,8 @@ object QqMusicApi {
                 add("param", JsonObject().apply {
                     addProperty("disstid", disstid.toLong())
                     addProperty("onlysonglist", 0)
-                    addProperty("song_begin", 0)
-                    addProperty("song_num", 100)
+                    addProperty("song_begin", begin)
+                    addProperty("song_num", num)
                     addProperty("userinfo", 1)
                     addProperty("orderlist", 1)
                 })
@@ -537,11 +520,13 @@ object QqMusicApi {
                     val mid = s.get("songmid")?.asString ?: s.get("mid")?.asString ?: return@mapNotNull null
                     val name = s.get("songname")?.asString ?: s.get("name")?.asString ?: ""
                     val singer = s.getAsJsonArray("singer")?.joinToString("/") { it.asJsonObject.get("name")?.asString ?: "" } ?: ""
-                    val album = s.getAsJsonObject("albumname")?.get("name")?.asString
+                    // ponytail: QQ搜索API的 albumname/albummid 是直接字符串字段，不是嵌套对象
+                    // 旧代码用 getAsJsonObject(...).get("name") 会抛 IllegalStateException 导致全部解析失败
+                    val album = s.get("albumname")?.asString
                         ?: s.getAsJsonObject("album")?.get("name")?.asString ?: ""
-                    val albumMid = s.getAsJsonObject("albummid")?.get("mid")?.asString
+                    val albumMid = s.get("albummid")?.asString
                         ?: s.getAsJsonObject("album")?.get("mid")?.asString ?: ""
-                    val pic = if (albumMid.isNotBlank()) "https://y.qq.com/music/photo_new/T002R300x300M000${albumMid}.jpg" else ""
+                    val pic = if (albumMid.isNotBlank()) "https://y.gtimg.cn/music/photo_new/T002R300x300M000${albumMid}.jpg" else ""
                     val duration = s.get("interval")?.asLong?.times(1000) ?: 0L
                     val id = s.get("songid")?.asString ?: s.get("id")?.asString ?: mid
                     com.melodyflow.app.model.Song(
@@ -563,15 +548,12 @@ object QqMusicApi {
                 it.asJsonObject.get("songmid")?.asString == mid
             }?.asJsonObject
             val purl = info?.get("purl")?.asString ?: ""
-            val vkey = info?.get("vkey")?.asString ?: ""
-            android.util.Log.d("QqMusicApi", "parseSongUrl: mid=$mid, purl=${purl.take(20)}, vkey=${vkey.take(10)}, sipCount=${data?.getAsJsonArray("sip")?.size()}")
+            android.util.Log.d("QqMusicApi", "parseSongUrl: mid=$mid, purl=${purl.take(20)}, sipCount=${data?.getAsJsonArray("sip")?.size()}")
+            // ponytail: purl 为空说明无权播放全曲（未登录/非VIP），旧代码用 vkey 拼 C400 试听 URL（~30s 片段），
+            // 导致播 45s 后 onCompletion 自动切歌。返回 null 触发跨源回退找全曲。
             if (purl.isBlank()) {
-                // vkey 方式（旧格式兼容）
-                if (vkey.isBlank()) return null
-                val sip = data?.getAsJsonArray("sip")?.firstOrNull()?.asString ?: "https://dl.stream.qqmusic.qq.com/"
-                // ponytail: Android 9+ 禁止明文 HTTP
-                val safeSip = sip.replace("http://", "https://")
-                return "${safeSip}C400${mid}.m4a?vkey=$vkey&guid=1535153710&uin=0&fromtag=38"
+                android.util.Log.w("QqMusicApi", "parseSongUrl: empty purl for $mid (no auth/VIP), returning null to avoid trial URL")
+                return null
             }
             val sip = data?.getAsJsonArray("sip")?.firstOrNull()?.asString ?: "https://dl.stream.qqmusic.qq.com/"
             // ponytail: Android 9+ 禁止明文 HTTP，QQ API 可能返回 http:// 前缀
@@ -580,7 +562,48 @@ object QqMusicApi {
         } catch (e: Exception) { android.util.Log.w("QqMusicApi", "parseSongUrl failed for $mid", e); null }
     }
 
+    // ponytail: QQ 直连获取播放 URL——走 musicu.fcg 的 music.vkey.Get 模块换 vkey+purl
+    // 天花板：匿名请求只能拿到免费歌曲的 purl，VIP 歌曲需 Cookie 鉴权（purl 为空时返回 null 触发跨源回退）
+    suspend fun getSongUrl(client: OkHttpClient, mid: String): String? {
+        return withContext(Dispatchers.IO) {
+            try {
+                val cookie = QqAuthManager.getCookie()
+                val uin = extractUinFromCookie(cookie)
+                val comm = buildComm(uin, getAuthst())
+                val data = JsonObject().apply {
+                    add("req_0", JsonObject().apply {
+                        addProperty("module", "music.vkey.Get")
+                        addProperty("method", "CgiGetVkey")
+                        add("param", JsonObject().apply {
+                            add("filename", com.google.gson.JsonArray().apply {
+                                add("M500$mid.mp3")
+                                add("C400$mid.m4a")
+                            })
+                            addProperty("guid", "10000")
+                            addProperty("songmid", mid)
+                            addProperty("songtype", 0)
+                            addProperty("uin", uin.ifBlank { "0" })
+                            addProperty("loginflag", if (uin.isNotBlank()) 1 else 0)
+                            addProperty("platform", "20")
+                        })
+                    })
+                    add("comm", comm)
+                }
+                val raw = musicuPostWithAuth(client, data, cookie)
+                parseSongUrl(raw, mid)
+            } catch (e: Exception) {
+                android.util.Log.w("QqMusicApi", "getSongUrl failed for mid=$mid: ${e.message}")
+                null
+            }
+        }
+    }
+
     fun parsePlaylist(raw: String): List<com.melodyflow.app.model.Song> {
+        return parsePlaylistWithTotal(raw).first
+    }
+
+    // ponytail: 返回 (songs, totalSongCount) 用于分页循环
+    fun parsePlaylistWithTotal(raw: String): Pair<List<com.melodyflow.app.model.Song>, Int> {
         return try {
             val json = gson.fromJson(raw.trimStart('\uFEFF', '\uFFFD', ' '), JsonObject::class.java)
             val reqData = json?.getAsJsonObject("req_0")?.getAsJsonObject("data")
@@ -588,8 +611,10 @@ object QqMusicApi {
             val dirInfo = reqData?.getAsJsonObject("dirinfo")
             val dirList = dirInfo?.getAsJsonArray("songlist")
             val directList = reqData?.getAsJsonArray("songlist")
-            val list = if (directList != null && directList.size() > 0) directList else dirList ?: return emptyList()
-            list.mapNotNull { element ->
+            val list = if (directList != null && directList.size() > 0) directList else dirList ?: return Pair(emptyList(), 0)
+            // ponytail: 从 dirinfo.songnum 获取总歌曲数
+            val total = dirInfo?.get("songnum")?.asInt ?: list.size()
+            val songs = list.mapNotNull { element ->
                 try {
                     val s = element.asJsonObject
                     val mid = s.get("mid")?.asString ?: return@mapNotNull null
@@ -597,7 +622,7 @@ object QqMusicApi {
                     val singer = s.getAsJsonArray("singer")?.joinToString("/") { it.asJsonObject.get("name")?.asString ?: "" } ?: ""
                     val album = s.getAsJsonObject("album")?.get("name")?.asString ?: ""
                     val albumMid = s.getAsJsonObject("album")?.get("mid")?.asString ?: ""
-                    val pic = if (albumMid.isNotBlank()) "https://y.qq.com/music/photo_new/T002R300x300M000${albumMid}.jpg" else ""
+                    val pic = if (albumMid.isNotBlank()) "https://y.gtimg.cn/music/photo_new/T002R300x300M000${albumMid}.jpg" else ""
                     val duration = s.get("interval")?.asLong?.times(1000) ?: 0L
                     val id = s.get("id")?.asString ?: mid
                     com.melodyflow.app.model.Song(
@@ -607,7 +632,8 @@ object QqMusicApi {
                     )
                 } catch (e: Exception) { android.util.Log.w("QqMusicApi", "parsePlaylist item failed", e); null }
             }
-        } catch (e: Exception) { android.util.Log.e("QqMusicApi", "parsePlaylist failed", e); emptyList() }
+            Pair(songs, total)
+        } catch (e: Exception) { android.util.Log.e("QqMusicApi", "parsePlaylist failed", e); Pair(emptyList(), 0) }
     }
 
     // ponytail: 排行榜歌曲缺少 songmid，需批量查询补全；天花板：多一次网络请求
@@ -624,12 +650,13 @@ object QqMusicApi {
             val midMap = batchFetchSongMids(client, songIds)
             items.mapNotNull { s ->
                 val songId = s.get("songId")?.asString ?: return@mapNotNull null
-                val mid = midMap[songId] ?: ""
+                // ponytail: mid 为空的歌曲无法播放（getSongUrl 依赖 mid 换 vkey），跳过而非塞空串
+                val mid = midMap[songId] ?: return@mapNotNull null
                 val name = s.get("title")?.asString ?: ""
                 val singer = s.get("singerName")?.asString ?: ""
                 val albumMid = s.get("albumMid")?.asString ?: ""
                 val pic = s.get("cover")?.asString?.replace("http://", "https://")
-                    ?: if (albumMid.isNotBlank()) "https://y.qq.com/music/photo_new/T002R300x300M000${albumMid}.jpg" else ""
+                    ?: if (albumMid.isNotBlank()) "https://y.gtimg.cn/music/photo_new/T002R300x300M000${albumMid}.jpg" else ""
                 com.melodyflow.app.model.Song(
                     id = songId, name = name, artist = singer, album = "",
                     pic = pic, duration = 0, source = "tencent",
@@ -714,7 +741,7 @@ object QqMusicApi {
                     val singer = s.getAsJsonArray("singer")?.joinToString("/") { it.asJsonObject.get("name")?.asString ?: "" } ?: ""
                     val album = s.getAsJsonObject("album")?.get("name")?.asString ?: ""
                     val albumMid = s.getAsJsonObject("album")?.get("mid")?.asString ?: ""
-                    val pic = if (albumMid.isNotBlank()) "https://y.qq.com/music/photo_new/T002R300x300M000${albumMid}.jpg" else ""
+                    val pic = if (albumMid.isNotBlank()) "https://y.gtimg.cn/music/photo_new/T002R300x300M000${albumMid}.jpg" else ""
                     val duration = s.get("interval")?.asLong?.times(1000) ?: 0L
                     val id = s.get("id")?.asString ?: mid
                     com.melodyflow.app.model.Song(
@@ -794,7 +821,7 @@ object QqMusicApi {
                 ?: track.get("singer_name")?.asString ?: card.get("desc")?.asString ?: ""
             val album = track.getAsJsonObject("album")?.get("name")?.asString ?: ""
             val albumMid = track.getAsJsonObject("album")?.get("mid")?.asString ?: ""
-            val pic = if (albumMid.isNotBlank()) "https://y.qq.com/music/photo_new/T002R300x300M000${albumMid}.jpg"
+            val pic = if (albumMid.isNotBlank()) "https://y.gtimg.cn/music/photo_new/T002R300x300M000${albumMid}.jpg"
                 else card.get("cover")?.asString ?: ""
             val duration = track.get("interval")?.asLong?.times(1000) ?: 0L
             val id = track.get("id")?.asString ?: mid
@@ -820,7 +847,7 @@ object QqMusicApi {
                         ?: obj.get("singer_name")?.asString ?: ""
                     val album = obj.getAsJsonObject("album")?.get("name")?.asString ?: obj.get("album_name")?.asString ?: ""
                     val albumMid = obj.getAsJsonObject("album")?.get("mid")?.asString ?: obj.get("albummid")?.asString ?: ""
-                    val pic = if (albumMid.isNotBlank()) "https://y.qq.com/music/photo_new/T002R300x300M000${albumMid}.jpg" else ""
+                    val pic = if (albumMid.isNotBlank()) "https://y.gtimg.cn/music/photo_new/T002R300x300M000${albumMid}.jpg" else ""
                     val duration = obj.get("interval")?.asLong?.times(1000) ?: 0L
                     val id = obj.get("id")?.asString ?: obj.get("songid")?.asString ?: mid
                     result.add(com.melodyflow.app.model.Song(

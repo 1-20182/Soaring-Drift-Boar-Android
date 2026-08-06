@@ -89,6 +89,10 @@ class MainActivity : AppCompatActivity() {
     var musicService: MusicService? = null
     private var serviceBound = false
 
+    // ponytail: 协同听歌 deep link——服务绑定后播放的歌曲（冷启动时 service 尚未就绪，暂存）
+    // Ceiling: Activity 被回收后丢失；升级路径：持久化到 ViewModel
+    @Volatile private var pendingListenSong: Song? = null
+
     private var miniCoverRotationAnimator: ValueAnimator? = null
     
     // Broadcast receiver for background changes
@@ -141,6 +145,11 @@ class MainActivity : AppCompatActivity() {
             observeMusicServiceStateFlow()
             updateMiniPlayer()
             startMiniPlayerProgressUpdate()
+            // ponytail: 消费 deep link 暂存的待播歌曲（协同听歌入口）
+            pendingListenSong?.let { song ->
+                pendingListenSong = null
+                musicService?.playSong(song)
+            }
         }
 
         override fun onServiceDisconnected(name: ComponentName?) {
@@ -263,6 +272,84 @@ class MainActivity : AppCompatActivity() {
 
         // Show promote/nag dialog on launch
         showPromoteDialog()
+
+        // ponytail: 协同听歌 deep link——冷启动经由 melodyflow://listen 进入时解析并播放
+        handleListenDeepLink(intent)
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        handleListenDeepLink(intent)
+    }
+
+    /**
+     * ponytail: 协同听歌入口——解析 melodyflow://listen?... deep link，
+     * 用歌曲元数据构造 Song 并播放。URL/封面可能过期，MusicService 会按 source+id 重新取流。
+     * Ceiling: 跨源 ID 体系不互通，仅在本源有效；升级路径：改为传歌名+歌手，接收方重新搜索。
+     */
+    private fun handleListenDeepLink(intent: Intent?) {
+        if (intent == null || intent.action != Intent.ACTION_VIEW) return
+        val data = intent.data ?: return
+        if (data.scheme != "melodyflow" || data.host != "listen") return
+        playListenUri(data)
+        // 清掉 action 避免旋转重建时重复触发
+        intent.action = null
+    }
+
+    /** 解析 melodyflow://listen URI 并播放 */
+    private fun playListenUri(data: android.net.Uri) {
+        val name = data.getQueryParameter("name") ?: return
+        val artist = data.getQueryParameter("artist") ?: ""
+        val id = data.getQueryParameter("id") ?: ""
+        if (id.isBlank()) return
+        val song = Song(
+            id = id,
+            name = name,
+            artist = artist,
+            album = data.getQueryParameter("album") ?: "",
+            pic = data.getQueryParameter("pic") ?: "",
+            source = data.getQueryParameter("source") ?: "netease",
+            mid = data.getQueryParameter("mid")?.takeIf { it.isNotBlank() },
+            vid = data.getQueryParameter("vid")?.takeIf { it.isNotBlank() },
+            duration = data.getQueryParameter("duration")?.toLongOrNull() ?: 0L
+        )
+        if (serviceBound && musicService != null) {
+            musicService?.playSong(song)
+        } else {
+            pendingListenSong = song
+        }
+        android.util.Log.i("MainActivity", "Listen link: ${song.name} - ${song.artist} (${song.source})")
+    }
+
+    /**
+     * ponytail: 剪贴板检测——用户复制了 melodyflow://listen 链接后打开应用，
+     * 弹窗询问是否播放。用 prefs 记录已提示过的链接，避免重复弹窗。
+     */
+    private fun checkClipboardForListenLink() {
+        val clipboard = getSystemService(CLIPBOARD_SERVICE) as? android.content.ClipboardManager ?: return
+        val clipText = clipboard.primaryClip?.getItemAt(0)?.coerceToText(this)?.toString() ?: return
+        // 从剪贴板文本中提取 melodyflow://listen 链接
+        val linkRegex = Regex("melodyflow://listen\\?[^\\s\\n]+")
+        val link = linkRegex.find(clipText)?.value ?: return
+        val uri = android.net.Uri.parse(link)
+        if (uri.scheme != "melodyflow" || uri.host != "listen") return
+        val name = uri.getQueryParameter("name") ?: return
+
+        // 去重：同一链接只提示一次
+        val prefs = getSharedPreferences("MelodyFlow", MODE_PRIVATE)
+        val lastPrompted = prefs.getString("last_clipboard_listen_link", "") ?: ""
+        if (lastPrompted == link) return
+        prefs.edit().putString("last_clipboard_listen_link", link).apply()
+
+        val artist = uri.getQueryParameter("artist") ?: ""
+        val title = if (artist.isNotBlank()) "$name - $artist" else name
+        androidx.appcompat.app.AlertDialog.Builder(this)
+            .setTitle("检测到分享的音乐链接")
+            .setMessage("是否一起听：\n$title")
+            .setPositiveButton("播放") { _, _ -> playListenUri(uri) }
+            .setNegativeButton("取消", null)
+            .show()
     }
 
     private var onboardingOverlay: OnboardingOverlay? = null
@@ -532,6 +619,8 @@ class MainActivity : AppCompatActivity() {
         com.melodyflow.app.util.BackgroundManager.applyIfPending(this)
         // Fragment/RecyclerView 在 onResume 时才完全渲染，重新应用文字对比色
         com.melodyflow.app.util.BackgroundManager.reapplyTextContrast(this)
+        // ponytail: 剪贴板检测——好友复制的邀请听歌链接，打开应用时弹窗询问是否播放
+        checkClipboardForListenLink()
     }
 
     override fun onPause() {
@@ -573,12 +662,9 @@ class MainActivity : AppCompatActivity() {
         btnMiniNext = miniPlayer.findViewById(R.id.btnMiniNext)
         btnMiniPrevious = miniPlayer.findViewById(R.id.btnMiniPrevious)
 
-        // 初始化横屏迷你播放器控件
-        seekBarMini = miniPlayer.findViewById(R.id.seekBarMini)
-        tvMiniCurrentTime = miniPlayer.findViewById(R.id.tvMiniCurrentTime)
-        tvMiniTotalTime = miniPlayer.findViewById(R.id.tvMiniTotalTime)
-        btnMiniPlaylist = miniPlayer.findViewById(R.id.btnMiniPlaylist)
-        btnMiniExpand = miniPlayer.findViewById(R.id.btnMiniExpand)
+        // ponytail: 横屏迷你播放器控件（seekBarMini 等）原属 mini_player_land.xml，
+        // 该布局从未被 include，findViewById 返回 null，相关功能一直失效。
+        // 布局已作为僵尸文件删除，此处变量保持 null，所有 ?. 调用为 no-op。
 
         // Initialize landscape navigation — V21: NavigationRailView or legacy custom nav
         val navRailView = findViewById<com.google.android.material.navigationrail.NavigationRailView?>(R.id.navRail)

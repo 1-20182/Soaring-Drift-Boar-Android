@@ -4,6 +4,8 @@
 
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <!-- ponytail: 一起听歌 LAN 模式需要读取 WiFi IP 地址；normal 权限，安装时自动授予 -->
+    <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
@@ -38,7 +40,15 @@
         <activity
             android:name=".ui.SplashActivity"
             android:exported="true"
-            android:theme="@style/Theme.MelodyFlow.Splash" />
+            android:theme="@style/Theme.MelodyFlow.Splash">
+            <!-- ponytail: 协同听歌 deep link——melodyflow://listen?... 点击直接打开应用播放 -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="melodyflow" android:host="listen" />
+            </intent-filter>
+        </activity>
 
         <!-- ponytail: 自定义图标 — 每个 activity-alias 对应一种图标，切换时启用目标 alias 并禁用其他 -->
         <!-- 默认：pastel_rainbow_note（24号图标） -->
@@ -240,11 +250,19 @@
 
         <activity
             android:name=".ui.MainActivity"
-            android:exported="false"
+            android:exported="true"
             android:launchMode="singleTop"
             android:screenOrientation="unspecified"
             android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden"
             android:windowSoftInputMode="adjustResize">
+            <!-- ponytail: 协同听歌 deep link——好友点击链接后 app 自动打开并播放相同歌曲。
+                 exported=true 必需：从微信/QQ/浏览器等外部应用跳转才能命中 intent-filter -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="melodyflow" android:host="listen" />
+            </intent-filter>
         </activity>
 
         <activity
@@ -252,6 +270,15 @@
             android:exported="false"
             android:launchMode="singleTop"
             android:screenOrientation="unspecified"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden"
+            android:theme="@style/Theme.MelodyFlow.NoActionBar" />
+
+        <!-- ponytail: 鸣潮爱弥斯彩蛋视频页（spec: player-easter-egg-aimisi-video）——横屏全屏沉浸式，
+             configChanges 避免旋转重建丢失 MediaPlayer；exported=false 仅 PlayerActivity 内部跳转 -->
+        <activity
+            android:name=".ui.EasterEggVideoActivity"
+            android:exported="false"
+            android:screenOrientation="landscape"
             android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden"
             android:theme="@style/Theme.MelodyFlow.NoActionBar" />
 
@@ -264,14 +291,42 @@
             android:parentActivityName=".ui.PlayerActivity"
             android:theme="@style/Theme.MelodyFlow.NoActionBar" />
 
-        <!-- V3.6: 频谱录制全屏页（暗色，configChanges 避免旋转重建） -->
+        <!-- 歌词卡分享页（暗色，configChanges 避免旋转重建） -->
         <activity
-            android:name=".ui.SpectrumStoryActivity"
+            android:name=".ui.LyricCardActivity"
             android:exported="false"
             android:launchMode="singleTop"
             android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden"
             android:parentActivityName=".ui.PlayerActivity"
             android:theme="@style/Theme.MelodyFlow.NoActionBar" />
+
+        <!-- 听歌热力图页（暗色） -->
+        <activity
+            android:name=".ui.HeatmapActivity"
+            android:exported="false"
+            android:launchMode="singleTop"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden"
+            android:parentActivityName=".ui.SoundTrailActivity"
+            android:theme="@style/Theme.MelodyFlow.NoActionBar" />
+
+        <!-- 音乐时光机页（暗色） -->
+        <activity
+            android:name=".ui.TimeMachineActivity"
+            android:exported="false"
+            android:launchMode="singleTop"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden"
+            android:parentActivityName=".ui.MainActivity"
+            android:theme="@style/Theme.MelodyFlow.NoActionBar" />
+
+        <!-- 情绪电台页（暗色） -->
+        <activity
+            android:name=".ui.MoodRadioActivity"
+            android:exported="false"
+            android:launchMode="singleTop"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden"
+            android:parentActivityName=".ui.MainActivity"
+            android:theme="@style/Theme.MelodyFlow.NoActionBar" />
+
 
         <!-- V3.6: 睡眠定时全屏页（浅色，configChanges 避免旋转重建） -->
         <activity
@@ -285,6 +340,22 @@
         <!-- V4: 音迹报告页（深色沉浸式，configChanges 避免旋转重建） -->
         <activity
             android:name=".ui.SoundTrailActivity"
+            android:exported="false"
+            android:launchMode="singleTop"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden"
+            android:theme="@style/Theme.MelodyFlow.NoActionBar" />
+
+        <!-- 听歌统计（每日/每周/每月/每年四维统计 + 音乐人格推断） -->
+        <activity
+            android:name=".ui.listeningstats.ListeningStatsActivity"
+            android:exported="false"
+            android:launchMode="singleTop"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden"
+            android:theme="@style/Theme.MelodyFlow.NoActionBar" />
+
+        <!-- 音乐星座命盘（听歌数据映射到占星体系） -->
+        <activity
+            android:name=".ui.astrology.MusicAstrologyActivity"
             android:exported="false"
             android:launchMode="singleTop"
             android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden"

@@ -12,6 +12,10 @@ interface PlayHistoryDao {
     @Insert
     suspend fun insert(entry: PlayHistoryEntity)
 
+    // ponytail: 批量插入——单事务提交 N 个采样，比 N 次独立事务快 N 倍
+    @Insert
+    suspend fun insertAll(entries: List<PlayHistoryEntity>)
+
     @Query("SELECT * FROM play_history WHERE timestamp >= :since ORDER BY timestamp ASC")
     suspend fun getSince(since: Long): List<PlayHistoryEntity>
 

@@ -67,13 +67,13 @@ object BackgroundManager {
 
         // ponytail: 延迟执行——onCreate 时 Fragment/ViewPager 子 View 尚未创建，
         // 必须等 post 回调里再跑一次清除 + 文字对比度
+        // 只在 post 中执行一次，避免同步+异步双重调用导致文字闪烁
         content.post {
             if (hasCustomBg && content.childCount > 0) {
                 clearIntermediateBackgrounds(content.getChildAt(0), isDark)
             }
             applyContrastToAllTexts(content)
         }
-        applyContrastToAllTexts(content)
     }
 
     /**
@@ -334,13 +334,15 @@ object BackgroundManager {
             val ratio = contrastRatio(currentLum, bgLum)
 
             if (ratio < 3.0) {
-                if (view.textSize < 14f * view.resources.displayMetrics.scaledDensity) {
-                    view.setTextColor(contrastSecondary)
-                } else {
-                    view.setTextColor(contrastPrimary)
+                val targetColor = if (view.textSize < 14f * view.resources.displayMetrics.scaledDensity) contrastSecondary else contrastPrimary
+                // ponytail: 避免反复 setTextColor 同一颜色导致 marquee 重置/文字闪烁
+                if (view.currentTextColor != targetColor) {
+                    view.setTextColor(targetColor)
                 }
             } else if (ratio < 4.5 && view.textSize >= 14f * view.resources.displayMetrics.scaledDensity) {
-                view.setTextColor(contrastPrimary)
+                if (view.currentTextColor != contrastPrimary) {
+                    view.setTextColor(contrastPrimary)
+                }
             }
         }
 

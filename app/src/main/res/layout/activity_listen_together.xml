@@ -1,10 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- 一起听歌 — 全屏暗色沉浸式，ViewFlipper 管理3种状态 -->
+<!-- 一起听歌 — 浅色版，ViewFlipper 管理3种状态（反 slop：跟随全局浅色主题） -->
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="@color/mf_bg_dark"
+    android:background="@color/mf_bg_light"
     android:fitsSystemWindows="false">
 
     <ViewFlipper
@@ -38,7 +38,7 @@
                     android:background="@drawable/mf_pill_bg"
                     android:src="@drawable/ic_chevron_left"
                     android:contentDescription="返回"
-                    android:tint="@color/mf_st_text_secondary" />
+                    android:tint="@color/mf_text_primary" />
 
                 <!-- 标题 -->
                 <TextView
@@ -46,7 +46,7 @@
                     android:layout_height="wrap_content"
                     android:layout_marginTop="24dp"
                     android:text="一起听歌"
-                    android:textColor="@color/mf_st_text_primary"
+                    android:textColor="@color/mf_text_primary"
                     android:textSize="28sp"
                     android:textStyle="bold" />
 
@@ -55,7 +55,7 @@
                     android:layout_height="wrap_content"
                     android:layout_marginTop="8dp"
                     android:text="与好友同步听歌，分享此刻旋律"
-                    android:textColor="@color/mf_st_text_secondary"
+                    android:textColor="@color/mf_text_secondary"
                     android:textSize="14sp" />
 
                 <!-- 创建房间按钮 -->
@@ -66,9 +66,9 @@
                     android:layout_marginTop="36dp"
                     android:text="创建房间"
                     android:textSize="16sp"
-                    app:backgroundTint="@color/mf_st_cyan"
+                    app:backgroundTint="@color/mf_primary"
                     app:cornerRadius="16dp"
-                    android:textColor="#08080C" />
+                    android:textColor="@color/mf_on_primary" />
 
                 <!-- 连接模式切换 -->
                 <com.google.android.material.chip.ChipGroup
@@ -86,15 +86,15 @@
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:text="同一WiFi"
-                        android:textColor="@color/mf_st_text_primary" />
+                        android:textColor="@color/mf_text_primary" />
 
                     <com.google.android.material.chip.Chip
-                        android:id="@+id/chipFirebase"
+                        android:id="@+id/chipRemote"
                         style="@style/Widget.Material3.Chip.Filter"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:text="异地连接"
-                        android:textColor="@color/mf_st_text_primary" />
+                        android:textColor="@color/mf_text_primary" />
                 </com.google.android.material.chip.ChipGroup>
 
                 <!-- 分隔线 -->
@@ -102,14 +102,14 @@
                     android:layout_width="match_parent"
                     android:layout_height="1dp"
                     android:layout_marginVertical="28dp"
-                    android:background="#1FFFFFFF" />
+                    android:background="@color/mf_outline_variant" />
 
                 <!-- 加入房间 -->
                 <TextView
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:text="附近的房间"
-                    android:textColor="@color/mf_st_text_secondary"
+                    android:textColor="@color/mf_text_secondary"
                     android:textSize="14sp" />
 
                 <TextView
@@ -118,7 +118,7 @@
                     android:layout_height="wrap_content"
                     android:layout_marginTop="4dp"
                     android:text="正在扫描..."
-                    android:textColor="@color/mf_st_text_tertiary"
+                    android:textColor="@color/mf_text_tertiary"
                     android:textSize="12sp" />
 
                 <!-- 扫描到的房间列表 -->
@@ -136,7 +136,7 @@
                     android:layout_height="wrap_content"
                     android:layout_marginTop="16dp"
                     android:text="没有找到？手动输入连接码 ▾"
-                    android:textColor="@color/mf_st_text_tertiary"
+                    android:textColor="@color/mf_text_tertiary"
                     android:textSize="13sp"
                     android:clickable="true"
                     android:focusable="true" />
@@ -158,8 +158,8 @@
                         android:background="@drawable/mf_pill_bg"
                         android:hint="连接码"
                         android:inputType="textUri"
-                        android:textColor="@color/mf_st_text_primary"
-                        android:textColorHint="@color/mf_st_text_tertiary"
+                        android:textColor="@color/mf_text_primary"
+                        android:textColorHint="@color/mf_text_tertiary"
                         android:textSize="16sp"
                         android:gravity="center"
                         android:letterSpacing="0.1"
@@ -182,7 +182,7 @@
                     android:layout_height="wrap_content"
                     android:layout_marginTop="24dp"
                     android:text="确保好友和你连接同一 WiFi 即可自动发现房间"
-                    android:textColor="@color/mf_st_text_tertiary"
+                    android:textColor="@color/mf_text_tertiary"
                     android:textSize="12sp"
                     android:lineSpacingMultiplier="1.4" />
 
@@ -211,7 +211,7 @@
                     android:background="@drawable/mf_pill_bg"
                     android:src="@drawable/ic_chevron_left"
                     android:contentDescription="返回"
-                    android:tint="@color/mf_st_text_secondary" />
+                    android:tint="@color/mf_text_primary" />
 
                 <View
                     android:layout_width="0dp"
@@ -222,7 +222,7 @@
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:text="你是房主"
-                    android:textColor="@color/mf_st_cyan"
+                    android:textColor="@color/mf_accent"
                     android:textSize="12sp"
                     android:textStyle="bold"
                     android:letterSpacing="0.08" />
@@ -237,7 +237,7 @@
                 android:layout_marginTop="24dp"
                 android:letterSpacing="0.15"
                 android:text="我的房间"
-                android:textColor="@color/mf_st_text_primary"
+                android:textColor="@color/mf_text_primary"
                 android:textSize="28sp"
                 android:textStyle="bold" />
 
@@ -253,7 +253,7 @@
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:text="好友同一WiFi下可自动发现本房间"
-                    android:textColor="@color/mf_st_text_secondary"
+                    android:textColor="@color/mf_text_secondary"
                     android:textSize="13sp" />
 
                 <com.google.android.material.button.MaterialButton
@@ -262,7 +262,7 @@
                     android:layout_width="wrap_content"
                     android:layout_height="32dp"
                     android:text="分享"
-                    android:textColor="@color/mf_st_cyan"
+                    android:textColor="@color/mf_accent"
                     android:textSize="13sp"
                     android:minWidth="48dp"
                     android:paddingHorizontal="8dp" />
@@ -276,7 +276,7 @@
                 android:layout_gravity="center_horizontal"
                 android:layout_marginTop="4dp"
                 android:text="已连接 0 位听众"
-                android:textColor="@color/mf_st_text_tertiary"
+                android:textColor="@color/mf_text_tertiary"
                 android:textSize="12sp" />
 
             <!-- 当前歌曲信息 -->
@@ -287,6 +287,7 @@
                 android:orientation="horizontal"
                 android:gravity="center_vertical"
                 android:background="@drawable/mf_pill_bg"
+                android:backgroundTint="@color/mf_surface_container"
                 android:padding="12dp">
 
                 <ImageView
@@ -309,7 +310,7 @@
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:text="未在播放"
-                        android:textColor="@color/mf_st_text_primary"
+                        android:textColor="@color/mf_text_primary"
                         android:textSize="15sp"
                         android:maxLines="1"
                         android:ellipsize="end" />
@@ -320,7 +321,7 @@
                         android:layout_height="wrap_content"
                         android:layout_marginTop="2dp"
                         android:text=""
-                        android:textColor="@color/mf_st_text_secondary"
+                        android:textColor="@color/mf_text_secondary"
                         android:textSize="12sp"
                         android:maxLines="1"
                         android:ellipsize="end" />
@@ -334,7 +335,7 @@
                     android:background="@drawable/mf_pill_bg"
                     android:src="@android:drawable/ic_media_play"
                     android:contentDescription="播放暂停"
-                    android:tint="@color/mf_st_cyan" />
+                    android:tint="@color/mf_primary" />
 
                 <!-- 上一首/下一首 -->
                 <ImageButton
@@ -345,7 +346,7 @@
                     android:background="@drawable/mf_pill_bg"
                     android:src="@android:drawable/ic_media_next"
                     android:contentDescription="下一首"
-                    android:tint="@color/mf_st_text_secondary" />
+                    android:tint="@color/mf_text_secondary" />
             </LinearLayout>
 
             <!-- 播放列表 -->
@@ -354,7 +355,7 @@
                 android:layout_height="wrap_content"
                 android:layout_marginTop="16dp"
                 android:text="共享播放列表"
-                android:textColor="@color/mf_st_text_secondary"
+                android:textColor="@color/mf_text_secondary"
                 android:textSize="13sp" />
 
             <androidx.recyclerview.widget.RecyclerView
@@ -374,7 +375,7 @@
                 android:layout_height="44dp"
                 android:layout_marginBottom="16dp"
                 android:text="关闭房间"
-                android:textColor="#FF5252"
+                android:textColor="#C62828"
                 android:textSize="14sp" />
 
         </LinearLayout>
@@ -401,7 +402,7 @@
                     android:background="@drawable/mf_pill_bg"
                     android:src="@drawable/ic_chevron_left"
                     android:contentDescription="返回"
-                    android:tint="@color/mf_st_text_secondary" />
+                    android:tint="@color/mf_text_primary" />
 
                 <View
                     android:layout_width="0dp"
@@ -414,7 +415,7 @@
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:text="\u25CF 已连接"
-                    android:textColor="@color/mf_st_cyan"
+                    android:textColor="@color/mf_accent"
                     android:textSize="12sp"
                     android:textStyle="bold" />
             </LinearLayout>
@@ -429,7 +430,7 @@
                 android:fontFamily="monospace"
                 android:letterSpacing="0.25"
                 android:text="------"
-                android:textColor="@color/mf_st_text_primary"
+                android:textColor="@color/mf_text_primary"
                 android:textSize="36sp"
                 android:textStyle="bold" />
 
@@ -439,7 +440,7 @@
                 android:layout_gravity="center_horizontal"
                 android:layout_marginTop="4dp"
                 android:text="跟随房主播放"
-                android:textColor="@color/mf_st_text_secondary"
+                android:textColor="@color/mf_text_secondary"
                 android:textSize="13sp" />
 
             <!-- 当前歌曲信息（从机只读） -->
@@ -450,6 +451,7 @@
                 android:orientation="horizontal"
                 android:gravity="center_vertical"
                 android:background="@drawable/mf_pill_bg"
+                android:backgroundTint="@color/mf_surface_container"
                 android:padding="12dp">
 
                 <ImageView
@@ -472,7 +474,7 @@
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:text="等待同步..."
-                        android:textColor="@color/mf_st_text_primary"
+                        android:textColor="@color/mf_text_primary"
                         android:textSize="15sp"
                         android:maxLines="1"
                         android:ellipsize="end" />
@@ -483,7 +485,7 @@
                         android:layout_height="wrap_content"
                         android:layout_marginTop="2dp"
                         android:text=""
-                        android:textColor="@color/mf_st_text_secondary"
+                        android:textColor="@color/mf_text_secondary"
                         android:textSize="12sp"
                         android:maxLines="1"
                         android:ellipsize="end" />
@@ -496,7 +498,7 @@
                     android:layout_height="32dp"
                     android:src="@android:drawable/ic_media_play"
                     android:contentDescription="播放状态"
-                    android:tint="@color/mf_st_cyan"
+                    android:tint="@color/mf_primary"
                     android:alpha="0.5" />
             </LinearLayout>
 
@@ -506,7 +508,7 @@
                 android:layout_height="wrap_content"
                 android:layout_marginTop="16dp"
                 android:text="房主播放列表"
-                android:textColor="@color/mf_st_text_secondary"
+                android:textColor="@color/mf_text_secondary"
                 android:textSize="13sp" />
 
             <androidx.recyclerview.widget.RecyclerView
@@ -526,7 +528,7 @@
                 android:layout_height="44dp"
                 android:layout_marginBottom="16dp"
                 android:text="离开房间"
-                android:textColor="#FF5252"
+                android:textColor="#C62828"
                 android:textSize="14sp" />
 
         </LinearLayout>

@@ -88,6 +88,17 @@
 
         </LinearLayout>
 
+        <!-- 听歌热力图入口 -->
+        <ImageButton
+            android:id="@+id/btnHeatmap"
+            android:layout_width="40dp"
+            android:layout_height="40dp"
+            android:layout_marginStart="8dp"
+            android:background="@drawable/mf_pill_bg"
+            android:src="@drawable/ic_calendar"
+            android:tint="@color/mf_st_text_secondary"
+            android:contentDescription="听歌热力图" />
+
     </LinearLayout>
 
 </FrameLayout>

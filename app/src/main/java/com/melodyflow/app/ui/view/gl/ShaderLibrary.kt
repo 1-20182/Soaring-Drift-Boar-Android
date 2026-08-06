@@ -47,7 +47,9 @@ void main(){
         "forestwarm" to ForestWarmShader.FRAGMENT_SHADER,
         "mistyhighland" to MistyHighlandShader.FRAGMENT_SHADER,
         "inkwash" to InkWashShader.FRAGMENT_SHADER,
-        "minimallight" to MinimalLightShader.FRAGMENT_SHADER
+        "minimallight" to MinimalLightShader.FRAGMENT_SHADER,
+        // 封面景深视差场景（基于当前歌曲封面图做动态视差）
+        "coverparallax" to CoverParallaxShader.FRAGMENT_SHADER
     )
 
     val SCENE_IDS: List<String> = SCENE_FRAGMENT_SHADERS.keys.toList()

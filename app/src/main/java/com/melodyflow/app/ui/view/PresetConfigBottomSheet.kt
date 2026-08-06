@@ -67,7 +67,11 @@ class PresetConfigBottomSheet : BottomSheetDialogFragment() {
         TextView(context).apply {
             text = "视觉预设"
             textSize = 20f
-            setTextColor(0xFFE0E0E0.toInt())
+            // ponytail: 用主题属性 ?attr/colorOnSurface，跟随 DayNight 主题自动切换
+            // 旧代码硬编码 0xFFE0E0E0 浅灰在浅色 BottomSheet 上几乎不可见
+            setTextColor(android.util.TypedValue().apply {
+                context.theme.resolveAttribute(android.R.attr.textColorPrimary, this, true)
+            }.data)
             typeface = android.graphics.Typeface.DEFAULT_BOLD
             root.addView(this, LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.WRAP_CONTENT,
@@ -83,7 +87,10 @@ class PresetConfigBottomSheet : BottomSheetDialogFragment() {
                 isCheckable = true
                 isChecked = preset.id == currentPresetId
                 setChipBackgroundColorResource(R.color.surface_variant)
-                setTextColor(0xFFE0E0E0.toInt())
+                // ponytail: 跟随主题文字色，避免浅灰在浅底不可读
+                setTextColor(android.util.TypedValue().apply {
+                    context.theme.resolveAttribute(android.R.attr.textColorPrimary, this, true)
+                }.data)
                 setOnCheckedChangeListener { _, isChecked ->
                     if (isChecked) {
                         currentPresetId = preset.id
@@ -105,7 +112,10 @@ class PresetConfigBottomSheet : BottomSheetDialogFragment() {
         val descText = TextView(context).apply {
             text = VisualPreset.getById(currentPresetId).description
             textSize = 14f
-            setTextColor(0xFFAAAAAA.toInt())
+            // ponytail: 次级文字用 textColorSecondary 跟随主题
+            setTextColor(android.util.TypedValue().apply {
+                context.theme.resolveAttribute(android.R.attr.textColorSecondary, this, true)
+            }.data)
             id = View.generateViewId()
         }
         root.addView(descText, LinearLayout.LayoutParams(
@@ -133,7 +143,10 @@ class PresetConfigBottomSheet : BottomSheetDialogFragment() {
         TextView(context).apply {
             text = "动态场景"
             textSize = 16f
-            setTextColor(0xFFE0E0E0.toInt())
+            // ponytail: 跟随主题文字色
+            setTextColor(android.util.TypedValue().apply {
+                context.theme.resolveAttribute(android.R.attr.textColorPrimary, this, true)
+            }.data)
             root.addView(this, LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.WRAP_CONTENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT
@@ -155,7 +168,10 @@ class PresetConfigBottomSheet : BottomSheetDialogFragment() {
                 isCheckable = true
                 isChecked = id == currentSceneId
                 setChipBackgroundColorResource(R.color.surface_variant)
-                setTextColor(0xFFE0E0E0.toInt())
+                // ponytail: 跟随主题文字色
+                setTextColor(android.util.TypedValue().apply {
+                    context.theme.resolveAttribute(android.R.attr.textColorPrimary, this, true)
+                }.data)
                 setOnCheckedChangeListener { _, checked ->
                     if (checked) {
                         currentSceneId = id

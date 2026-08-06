@@ -171,10 +171,9 @@ object FavoriteSyncManager {
 
         _progress.value = SyncProgress(stage = "准备中...", total = totalAll)
 
-        // ponytail: 每次同步前清除缓存的歌单 ID，强制重新查找/创建
-        // 避免旧版本遗留的"我喜欢"歌单 ID 被误用
-        getPrefs()?.edit()?.remove(KEY_NETEASE_PLAYLIST_ID)?.remove(KEY_QQ_PLAYLIST_DIR_ID)?.apply()
-        Log.d(TAG, "Cleared playlist ID cache before sync")
+        // ponytail: 不再每次同步前清缓存——保留缓存的歌单 ID，后续同步直接合并歌曲到同一歌单。
+        // 旧版清缓存是为避免"我喜欢"歌单 ID 误用，现已改为自建歌单，无需清缓存。
+        // 保留缓存后：首次 find/create → 缓存，后续同步直接用缓存 ID 添加歌曲（合并而非重复创建）。
 
         // ===== 同步网易云 =====
         if (neteaseSyncEnabled && neteaseSongs.isNotEmpty()) {

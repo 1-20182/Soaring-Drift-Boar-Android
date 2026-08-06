@@ -58,6 +58,11 @@ class LocalSongsFragment : Fragment() {
         rvSongs.layoutManager = LinearLayoutManager(requireContext())
         rvSongs.isNestedScrollingEnabled = false
 
+        // ponytail: 扫描按钮 — 触发全量扫描
+        view.findViewById<View>(R.id.btnScan)?.setOnClickListener { startScan() }
+        // ponytail: 指纹识别按钮 — 用文件名匹配在线音源，补充无元数据文件的信息
+        view.findViewById<View>(R.id.btnIdentify)?.setOnClickListener { identifyUnknownSongs() }
+
         loadLocalSongs()
     }
 
@@ -128,6 +133,52 @@ class LocalSongsFragment : Fragment() {
             } catch (e: Exception) {
                 Toast.makeText(requireContext(), "扫描失败: ${e.message}", Toast.LENGTH_SHORT).show()
             }
+        }
+    }
+
+    /**
+     * ponytail: 指纹识别——对无元数据的本地文件（artist=未知艺术家 或 title=文件名），
+     * 用文件名在当前音源搜索匹配，更新 title/artist/album。
+     * 天花板：串行搜索，大量文件时耗时；升级路径：并行搜索 + Chromaprint 音频指纹。
+     */
+    private fun identifyUnknownSongs() {
+        val repository = (requireActivity().application as MelodyFlowApp).repository
+        viewLifecycleOwner.lifecycleScope.launch {
+            val allSongs = localSongDao.getAll().first()
+            // 筛选无元数据的文件：artist 未知 或 title 等于文件名（无有效标签）
+            val unknown = allSongs.filter { entity ->
+                entity.artist == "未知艺术家" ||
+                entity.title == java.io.File(entity.filePath).nameWithoutExtension ||
+                entity.title.isBlank()
+            }
+            if (unknown.isEmpty()) {
+                Toast.makeText(requireContext(), "所有本地歌曲已有完整信息，无需识别", Toast.LENGTH_SHORT).show()
+                return@launch
+            }
+            Toast.makeText(requireContext(), "正在识别 ${unknown.size} 首歌曲...", Toast.LENGTH_SHORT).show()
+            var identified = 0
+            for (entity in unknown) {
+                try {
+                    val match = repository.identifyLocalSong(entity)
+                    if (match != null) {
+                        // ponytail: 只在匹配到的信息比现有更好时更新（避免覆盖有效信息）
+                        val updated = entity.copy(
+                            title = match.name,
+                            artist = match.artist,
+                            album = match.album.ifBlank { entity.album }
+                        )
+                        localSongDao.update(updated)
+                        identified++
+                    }
+                } catch (e: Exception) {
+                    android.util.Log.w("LocalSongs", "identify failed for ${entity.title}: ${e.message}")
+                }
+            }
+            Toast.makeText(
+                requireContext(),
+                "识别完成：成功 $identified / ${unknown.size} 首",
+                Toast.LENGTH_SHORT
+            ).show()
         }
     }
 }

@@ -19,7 +19,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         LocalSongEntity::class,
         PlayHistoryEntity::class
     ],
-    version = 13,
+    version = 14,
     exportSchema = true
 )
 abstract class MusicDatabase : RoomDatabase() {
@@ -253,6 +253,22 @@ abstract class MusicDatabase : RoomDatabase() {
             }
         }
 
+        // ponytail: v13→v14 为高频查询表加索引，避免 listening_logs 随使用时长增长后全表扫描。
+        // 纯加索引，不修改表结构，零数据丢失风险。
+        val MIGRATION_13_14 = object : Migration(13, 14) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_listening_logs_listenedAt ON listening_logs(listenedAt)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_listening_logs_songId ON listening_logs(songId)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_listening_logs_artist ON listening_logs(artist)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_listening_logs_eventId ON listening_logs(eventId)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_calendar_events_date ON calendar_events(date)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_favorites_addedAt ON favorites(addedAt)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_favorites_source ON favorites(source)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_cache_infoCompleted ON cache(infoCompleted)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_cache_cachedAt ON cache(cachedAt)")
+            }
+        }
+
         fun getInstance(context: Context): MusicDatabase {
             return INSTANCE ?: synchronized(this) {
                 INSTANCE ?: Room.databaseBuilder(
@@ -262,7 +278,8 @@ abstract class MusicDatabase : RoomDatabase() {
                 ).addMigrations(
                     MIGRATION_5_6, MIGRATION_5_7, MIGRATION_6_7,
                     MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10,
-                    MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13
+                    MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13,
+                    MIGRATION_13_14
                 )
                     .fallbackToDestructiveMigration()
                     .build().also { INSTANCE = it }

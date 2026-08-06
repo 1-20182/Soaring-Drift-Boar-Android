@@ -159,7 +159,9 @@ class UrlImportFragment : Fragment() {
 
         lifecycleScope.launch {
             try {
-                val songs = repository.getPlaylistSongs(playlistId)
+                // ponytail: 走 getPlaylist（分页循环）而非 getPlaylistSongs（单次 limit 100 无分页），
+                // 否则 QQ/网易云大歌单最多只能拿到前 100 首。
+                val songs = repository.getPlaylist(playlistId)
                 progressBar.visibility = View.GONE
                 btnParse.isEnabled = true
                 isParsing = false

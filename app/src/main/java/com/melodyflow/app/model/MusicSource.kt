@@ -8,7 +8,8 @@ import java.util.concurrent.CopyOnWriteArrayList
 enum class MusicSource(val server: String, val displayName: String) {
     NETEASE("netease", "网易云音乐"),
     QQ("tencent", "QQ音乐"),
-    QISHUI("qishui", "汽水音乐")
+    QISHUI("qishui", "汽水音乐"),
+    KUGOU("kugou", "酷狗音乐")
 }
 
 // 音乐源管理器
@@ -51,11 +52,12 @@ object MusicSourceManager {
     }
     
     fun getOtherSource(source: MusicSource): MusicSource {
-        // ponytail: 三源时 getOtherSource 语义不明，只在 URL fallback 时调用，保留 NETEASE<->QQ 互切
+        // ponytail: 四源时 getOtherSource 语义不明，只在 URL fallback 时调用，保留 NETEASE<->QQ 互切
         return when (source) {
             MusicSource.NETEASE -> MusicSource.QQ
             MusicSource.QQ -> MusicSource.NETEASE
-            MusicSource.QISHUI -> MusicSource.NETEASE // 汽水无 fallback，回退网易云
+            MusicSource.QISHUI -> MusicSource.NETEASE
+            MusicSource.KUGOU -> MusicSource.NETEASE // 酷狗无 fallback，回退网易云
         }
     }
 }

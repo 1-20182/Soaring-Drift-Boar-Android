@@ -109,10 +109,12 @@ interface NeteaseApiService {
     ): ResponseBody
 
     // ===== 歌曲 =====
+    // ponytail: timestamp 强制刷新缓存，避免 163api 返回旧 URL
     @GET("song/url")
     suspend fun getSongUrl(
         @Query("id") id: String,
-        @Query("level") level: String = "exhigh"
+        @Query("level") level: String = "exhigh",
+        @Query("timestamp") timestamp: Long
     ): ResponseBody
 
     @GET("song/detail")

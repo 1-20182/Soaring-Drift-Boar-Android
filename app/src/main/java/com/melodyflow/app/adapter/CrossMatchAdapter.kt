@@ -45,12 +45,14 @@ class CrossMatchAdapter(
         val platColor = when (plat) {
             TAB_NETEASE -> ctx.color(R.color.mf_platform_netease)
             TAB_QQ -> ctx.color(R.color.mf_platform_qq)
+            TAB_KUGOU -> ctx.color(R.color.mf_platform_kugou)
             else -> ctx.color(R.color.mf_primary)
         }
         b.imgPlatform.backgroundTintList = ColorStateList.valueOf(platColor)
         b.textPlatformName.text = when (plat) {
             TAB_NETEASE -> "网易云"
             TAB_QQ -> "QQ音乐"
+            TAB_KUGOU -> "酷狗音乐"
             else -> song.source ?: "未知"
         }
 
@@ -154,14 +156,16 @@ data class MatchItem(
     var isPlaying: Boolean = false
 )
 
-// ponytail: 平台判定 — 仅 netease/qq 两源（per spec 决策，不含汽水）
+// ponytail: 平台判定 — netease/qq/kugou 三源（汽水无搜索 API 不参与跨源匹配）
 fun platformOf(song: Song): String = when (song.source?.lowercase()) {
     TAB_NETEASE -> TAB_NETEASE
     "tencent", "qq" -> TAB_QQ
+    "kugou" -> TAB_KUGOU
     else -> ""
 }
 
 const val TAB_NETEASE = "netease"
 const val TAB_QQ = "qq"
+const val TAB_KUGOU = "kugou"
 
 private fun Context.color(resId: Int): Int = ContextCompat.getColor(this, resId)

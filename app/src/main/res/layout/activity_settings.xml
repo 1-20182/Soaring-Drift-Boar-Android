@@ -566,61 +566,6 @@
                 </LinearLayout>
             </com.google.android.material.card.MaterialCardView>
 
-            <!-- ========== Default Platform Card ========== -->
-            <com.google.android.material.card.MaterialCardView
-                style="@style/Widget.MelodyFlow.GlassCard"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="@dimen/spacing_md">
-
-                <LinearLayout
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:orientation="vertical"
-                    android:padding="@dimen/spacing_base">
-
-                    <TextView
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:text="默认音乐平台"
-                        android:textColor="@color/text_primary"
-                        android:textSize="@dimen/text_size_section"
-                        android:textStyle="bold" />
-
-                    <TextView
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="@dimen/spacing_xs"
-                        android:text="搜索和个人中心的默认平台"
-                        android:textColor="@color/text_secondary"
-                        android:textSize="13sp" />
-
-                    <com.google.android.material.button.MaterialButtonToggleGroup
-                        android:id="@+id/togglePlatform"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="@dimen/spacing_md"
-                        app:singleSelection="true">
-
-                        <com.google.android.material.button.MaterialButton
-                            android:id="@+id/btnPlatformNetease"
-                            style="@style/Widget.Material3.Button.OutlinedButton"
-                            android:layout_width="0dp"
-                            android:layout_height="wrap_content"
-                            android:layout_weight="1"
-                            android:text="网易云音乐" />
-
-                        <com.google.android.material.button.MaterialButton
-                            android:id="@+id/btnPlatformQq"
-                            style="@style/Widget.Material3.Button.OutlinedButton"
-                            android:layout_width="0dp"
-                            android:layout_height="wrap_content"
-                            android:layout_weight="1"
-                            android:text="QQ音乐" />
-                    </com.google.android.material.button.MaterialButtonToggleGroup>
-                </LinearLayout>
-            </com.google.android.material.card.MaterialCardView>
-
             <!-- Gradient Preset Card (V23: 自定义背景恢复) -->
             <com.google.android.material.card.MaterialCardView
                 style="@style/Widget.MelodyFlow.GlassCard"
@@ -817,54 +762,6 @@
                         android:layout_marginTop="@dimen/spacing_sm"
                         android:orientation="vertical" />
 
-                    <!-- Firebase URL for 一起听歌 异地连接 -->
-                    <TextView
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="@dimen/spacing_lg"
-                        android:text="一起听歌 · 异地连接"
-                        android:textColor="@color/text_primary"
-                        android:textSize="@dimen/text_size_subtitle"
-                        android:textStyle="bold" />
-
-                    <TextView
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="@dimen/spacing_xs"
-                        android:text="输入 Firebase 数据库地址即可启用异地一起听歌"
-                        android:textColor="@color/text_secondary"
-                        android:textSize="@dimen/text_size_small" />
-
-                    <com.google.android.material.textfield.TextInputLayout
-                        android:id="@+id/tilFirebaseUrl"
-                        style="@style/Widget.MaterialComponents.TextInputLayout.OutlinedBox"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="@dimen/spacing_sm"
-                        android:hint="https://your-project.firebaseio.com"
-                        app:boxCornerRadiusTopStart="12dp"
-                        app:boxCornerRadiusTopEnd="12dp"
-                        app:boxCornerRadiusBottomStart="12dp"
-                        app:boxCornerRadiusBottomEnd="12dp">
-
-                        <com.google.android.material.textfield.TextInputEditText
-                            android:id="@+id/etFirebaseUrl"
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-                            android:inputType="textUri"
-                            android:singleLine="true"
-                            android:textSize="14sp" />
-                    </com.google.android.material.textfield.TextInputLayout>
-
-                    <com.google.android.material.button.MaterialButton
-                        android:id="@+id/btnSaveFirebaseUrl"
-                        style="@style/Widget.MelodyFlow.Button.Outline"
-                        android:layout_width="wrap_content"
-                        android:layout_height="36dp"
-                        android:layout_marginTop="@dimen/spacing_xs"
-                        android:text="保存"
-                        android:textSize="13sp" />
-
                     <com.google.android.material.button.MaterialButton
                         android:id="@+id/btnDonate"
                         style="@style/Widget.MelodyFlow.Button.Outline"
@@ -880,43 +777,6 @@
                         android:layout_height="40dp"
                         android:layout_marginTop="@dimen/spacing_sm"
                         android:text="新手引导" />
-
-                    <TextView
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="@dimen/spacing_md"
-                        android:text="启动动画播放频次"
-                        android:textColor="@color/text_primary"
-                        android:textSize="@dimen/text_size_subtitle" />
-
-                    <com.google.android.material.button.MaterialButtonToggleGroup
-                        android:id="@+id/toggleSplashFrequency"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="@dimen/spacing_xs"
-                        app:singleSelection="true">
-
-                        <com.google.android.material.button.MaterialButton
-                            android:id="@+id/btnSplashEveryTime"
-                            style="@style/Widget.MelodyFlow.Button.Outline"
-                            android:layout_width="wrap_content"
-                            android:layout_height="36dp"
-                            android:text="每次启动" />
-
-                        <com.google.android.material.button.MaterialButton
-                            android:id="@+id/btnSplashUpdateOnly"
-                            style="@style/Widget.MelodyFlow.Button.Outline"
-                            android:layout_width="wrap_content"
-                            android:layout_height="36dp"
-                            android:text="仅更新时" />
-
-                        <com.google.android.material.button.MaterialButton
-                            android:id="@+id/btnSplashNever"
-                            style="@style/Widget.MelodyFlow.Button.Outline"
-                            android:layout_width="wrap_content"
-                            android:layout_height="36dp"
-                            android:text="从不" />
-                    </com.google.android.material.button.MaterialButtonToggleGroup>
 
                     <TextView
                         android:layout_width="wrap_content"
@@ -1028,6 +888,44 @@
                         android:layout_marginTop="@dimen/spacing_xs"
                         android:textColor="@color/mf_accent"
                         android:textSize="@dimen/text_size_small" />
+                </LinearLayout>
+            </com.google.android.material.card.MaterialCardView>
+
+            <!-- ponytail: 杜比全景声/空间音频——系统 AudioAttributes 触发，支持设备才生效 -->
+            <com.google.android.material.card.MaterialCardView
+                style="@style/Widget.MelodyFlow.GlassCard"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="@dimen/spacing_md">
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical"
+                    android:padding="@dimen/spacing_base">
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="杜比全景声 / 空间音频"
+                        android:textColor="@color/text_primary"
+                        android:textSize="@dimen/text_size_section"
+                        android:textStyle="bold" />
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="@dimen/spacing_sm"
+                        android:text="由系统对支持设备应用杜比与空间音频处理（需机型/耳塞支持，普通设备无副作用）"
+                        android:textColor="@color/text_secondary"
+                        android:textSize="@dimen/text_size_subtitle" />
+
+                    <com.google.android.material.switchmaterial.SwitchMaterial
+                        android:id="@+id/switchSpatialAudio"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="@dimen/spacing_xs"
+                        android:text="启用" />
                 </LinearLayout>
             </com.google.android.material.card.MaterialCardView>
 

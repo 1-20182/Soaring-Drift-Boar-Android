@@ -33,7 +33,6 @@ import com.melodyflow.app.util.FavoriteSyncWorker
 import com.melodyflow.app.util.ProxyLine
 import com.melodyflow.app.util.UpdateChecker
 import com.melodyflow.app.viewmodel.SettingsViewModel
-import com.melodyflow.app.listentogether.ListenTogetherManager
 import com.melodyflow.app.ui.onboarding.OnboardingManager
 import com.melodyflow.app.ui.onboarding.OnboardingOverlay
 import kotlinx.coroutines.CoroutineScope
@@ -198,30 +197,6 @@ class SettingsActivity : AppCompatActivity() {
             previewGradientPreset(checkedId)
         }
 
-        val mainPrefs = getSharedPreferences("MelodyFlow", MODE_PRIVATE)
-
-        // Default platform toggle
-        val togglePlatform = findViewById<com.google.android.material.button.MaterialButtonToggleGroup>(R.id.togglePlatform)
-        val btnPlatformNetease = findViewById<com.google.android.material.button.MaterialButton>(R.id.btnPlatformNetease)
-        val btnPlatformQq = findViewById<com.google.android.material.button.MaterialButton>(R.id.btnPlatformQq)
-        val currentPlatform = mainPrefs.getString("default_platform", "netease") ?: "netease"
-        if (currentPlatform == "qq") {
-            togglePlatform?.check(R.id.btnPlatformQq)
-        } else {
-            togglePlatform?.check(R.id.btnPlatformNetease)
-        }
-        togglePlatform?.addOnButtonCheckedListener { _, checkedId, isChecked ->
-            if (isChecked) {
-                val platform = if (checkedId == R.id.btnPlatformQq) "qq" else "netease"
-                mainPrefs.edit().putString("default_platform", platform).apply()
-                // 同步到 MusicSourceManager
-                com.melodyflow.app.model.MusicSourceManager.setCurrentSource(
-                    if (platform == "qq") com.melodyflow.app.model.MusicSource.QQ
-                    else com.melodyflow.app.model.MusicSource.NETEASE
-                )
-            }
-        }
-
         // View Changelog button
         findViewById<com.google.android.material.button.MaterialButton>(R.id.btnViewChangelog)?.setOnClickListener {
             startActivity(Intent(this, InfoDialogActivity::class.java).apply {
@@ -245,9 +220,6 @@ class SettingsActivity : AppCompatActivity() {
         // Proxy configuration
         setupProxyConfig()
 
-        // Firebase URL for 一起听歌
-        setupFirebaseConfig()
-
         // Donate button (v3.0 LibraryFragment rewrite removed the original entry; restored here)
         findViewById<com.google.android.material.button.MaterialButton>(R.id.btnDonate)?.setOnClickListener {
             startActivity(Intent(this, DonateActivity::class.java))
@@ -259,10 +231,10 @@ class SettingsActivity : AppCompatActivity() {
             OnboardingOverlay.show(this)
         }
 
-        // Splash frequency toggle
-        setupSplashFrequencyToggle()
+        // Promote frequency toggle
         setupPromoteFrequencyToggle()
         setupBgQualityOverrideToggle()
+        setupSpatialAudioToggle()
 
         // Custom icon picker
         setupIconPicker()
@@ -408,24 +380,6 @@ class SettingsActivity : AppCompatActivity() {
         }
     }
 
-    private fun setupFirebaseConfig() {
-        val etUrl = findViewById<com.google.android.material.textfield.TextInputEditText>(R.id.etFirebaseUrl)
-        val btnSave = findViewById<com.google.android.material.button.MaterialButton>(R.id.btnSaveFirebaseUrl)
-
-        // 显示当前配置
-        etUrl?.setText(ListenTogetherManager.getFirebaseUrl(this))
-
-        btnSave?.setOnClickListener {
-            val url = etUrl?.text.toString().trim()
-            if (url.isNotBlank() && !url.startsWith("https://")) {
-                android.widget.Toast.makeText(this, "地址需以 https:// 开头", android.widget.Toast.LENGTH_SHORT).show()
-                return@setOnClickListener
-            }
-            ListenTogetherManager.saveFirebaseUrl(this, url)
-            android.widget.Toast.makeText(this, if (url.isBlank()) "已清除" else "已保存", android.widget.Toast.LENGTH_SHORT).show()
-        }
-    }
-
     private fun updateLatencyLabel(tv: TextView, ms: Long) {
         // ponytail: 用高对比度色替代 holo_ 系列（深色模式 holo 红绿在暗底上不可读）
         val red = getColor(com.google.android.material.R.color.design_default_color_error)
@@ -562,29 +516,6 @@ class SettingsActivity : AppCompatActivity() {
         }
     }
 
-    private fun setupSplashFrequencyToggle() {
-        val toggle = findViewById<com.google.android.material.button.MaterialButtonToggleGroup>(R.id.toggleSplashFrequency) ?: return
-
-        val prefs = getSharedPreferences("MelodyFlow", MODE_PRIVATE)
-        val current = prefs.getString("splash_frequency", "update_only") ?: "update_only"
-
-        when (current) {
-            "every_time" -> toggle.check(R.id.btnSplashEveryTime)
-            "never" -> toggle.check(R.id.btnSplashNever)
-            else -> toggle.check(R.id.btnSplashUpdateOnly)
-        }
-
-        toggle.addOnButtonCheckedListener { _, checkedId, isChecked ->
-            if (!isChecked) return@addOnButtonCheckedListener
-            val value = when (checkedId) {
-                R.id.btnSplashEveryTime -> "every_time"
-                R.id.btnSplashNever -> "never"
-                else -> "update_only"
-            }
-            prefs.edit().putString("splash_frequency", value).apply()
-        }
-    }
-
     private fun setupPromoteFrequencyToggle() {
         val toggle = findViewById<com.google.android.material.button.MaterialButtonToggleGroup>(R.id.togglePromoteFrequency) ?: return
         val prefs = getSharedPreferences("MelodyFlow", MODE_PRIVATE)
@@ -614,6 +545,32 @@ class SettingsActivity : AppCompatActivity() {
         sw.setOnCheckedChangeListener { _, checked ->
             prefs.edit().putBoolean("bg_quality_override", checked).apply()
             com.melodyflow.app.ui.view.gl.BackgroundQualityManager.clearCache(this)
+        }
+    }
+
+    /**
+     * ponytail: 杜比全景声/空间音频开关。MusicService 读取同一 pref，
+     * 切歌时按 buildAudioAttributes() 生效；此处额外发 Intent 让当前播放立即应用。
+     * 天花板：服务未运行时 Intent 静默丢弃，下次启动服务 onCreate 读 pref 仍生效。
+     */
+    private fun setupSpatialAudioToggle() {
+        val sw = findViewById<SwitchMaterial>(R.id.switchSpatialAudio) ?: return
+        val prefs = getSharedPreferences("MelodyFlow", MODE_PRIVATE)
+        sw.isChecked = prefs.getBoolean("spatial_audio_enabled", true)
+        sw.setOnCheckedChangeListener { _, checked ->
+            prefs.edit().putBoolean("spatial_audio_enabled", checked).apply()
+            val intent = Intent(this, com.melodyflow.app.service.MusicService::class.java).apply {
+                action = com.melodyflow.app.service.MusicService.ACTION_SET_SPATIAL_AUDIO
+                putExtra(
+                    com.melodyflow.app.service.MusicService.EXTRA_SPATIAL_AUDIO_ENABLED,
+                    checked
+                )
+            }
+            try {
+                startService(intent)
+            } catch (_: Exception) {
+                // ponytail: 后台限制下 startService 可能抛异常，pref 已落盘，下次播放生效
+            }
         }
     }
 
@@ -1239,32 +1196,37 @@ class SettingsActivity : AppCompatActivity() {
     }
 
     private fun saveBackground(uri: Uri) {
-        try {
-            val inputStream = contentResolver.openInputStream(uri) ?: return
-            val bitmap = android.graphics.BitmapFactory.decodeStream(inputStream)
-            inputStream.close()
-            if (bitmap == null) {
-                Toast.makeText(this, "设置失败，无法读取图片", Toast.LENGTH_SHORT).show()
-                return
+        // ponytail: Bitmap 解码 + 缩放 + JPEG 压缩三段都是 CPU 密集操作，主线程执行会 ANR。
+        // 整段丢到 IO 线程，主线程只更新 UI。
+        lifecycleScope.launch {
+            val ok = withContext(Dispatchers.IO) {
+                try {
+                    val bitmap = contentResolver.openInputStream(uri)?.use { ins ->
+                        android.graphics.BitmapFactory.decodeStream(ins)
+                    } ?: return@withContext false
+                    val scaled = Bitmap.createScaledBitmap(bitmap, 1080, 1920, true)
+                    FileOutputStream(bgFile).use { out ->
+                        scaled.compress(Bitmap.CompressFormat.JPEG, 80, out)
+                    }
+                    if (!bitmap.isRecycled) bitmap.recycle()
+                    true
+                } catch (e: Exception) {
+                    android.util.Log.e("SettingsActivity", "save background failed", e)
+                    false
+                }
             }
-            val scaled = Bitmap.createScaledBitmap(bitmap, 1080, 1920, true)
-            FileOutputStream(bgFile).use { out ->
-                scaled.compress(Bitmap.CompressFormat.JPEG, 80, out)
+            if (ok) {
+                gradientPresetGroup.clearCheck()
+                pendingGradient = null
+                com.bumptech.glide.Glide.with(this@SettingsActivity)
+                    .load(bgFile)
+                    .centerCrop()
+                    .into(ivBackgroundPreview)
+                btnConfirmBackground.visibility = View.VISIBLE
+                Toast.makeText(this@SettingsActivity, "已选择图片，点击「确认使用此背景」应用", Toast.LENGTH_LONG).show()
+            } else {
+                Toast.makeText(this@SettingsActivity, "设置失败，无法读取图片", Toast.LENGTH_SHORT).show()
             }
-            if (!bitmap.isRecycled) bitmap.recycle()
-            gradientPresetGroup.clearCheck()
-            pendingGradient = null
-
-            // 预览：更新预览图 + 显示确认按钮（不立即应用到全局）
-            com.bumptech.glide.Glide.with(this)
-                .load(bgFile)
-                .centerCrop()
-                .into(ivBackgroundPreview)
-            btnConfirmBackground.visibility = View.VISIBLE
-            Toast.makeText(this, "已选择图片，点击「确认使用此背景」应用", Toast.LENGTH_LONG).show()
-        } catch (e: Exception) {
-            android.util.Log.e("SettingsActivity", "save background failed", e)
-            Toast.makeText(this, "设置失败", Toast.LENGTH_SHORT).show()
         }
     }
 

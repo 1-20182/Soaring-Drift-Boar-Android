@@ -16,8 +16,15 @@ android {
         applicationId = "com.melodyflow.app"
         minSdk = 21
         targetSdk = 34
-        versionCode = 25
-        versionName = "3.7.0"
+        versionCode = 27
+        versionName = "3.9.0"
+
+        // ponytail: 一起听歌异地模式 Supabase Realtime 配置（开发者填一次，终端用户开箱即用）
+        // 创建步骤：https://supabase.com/ → 新建项目 → Settings → API → 复制 URL 和 anon key 填下方
+        // 留空则回退到设置页手动配置（向后兼容）
+        // 用邮箱注册即可（不需要 Google 账号）
+        buildConfigField("String", "SUPABASE_URL", "\"https://sfqlfgsmislltawdqhdh.supabase.co\"")
+        buildConfigField("String", "SUPABASE_ANON_KEY", "\"sb_publishable_CdjRi0-6ijUrfKlbNPxSlA_SkO-8v1k\"")
     }
 
     testOptions {
@@ -28,10 +35,11 @@ android {
 
     signingConfigs {
         getByName("debug") {
-            storeFile = file(System.getProperty("user.home") + "/.android/debug.keystore")
-            storePassword = "android"
-            keyAlias = "androiddebugkey"
-            keyPassword = "android"
+            // ponytail: 固定 debug 签名，跨设备/跨机器一致，更新不卸载数据
+            storeFile = file("melodyflow-debug.jks")
+            storePassword = "127879@XMH"
+            keyAlias = "melodyflow"
+            keyPassword = "127879@XMH"
         }
         create("release") {
             // ponytail: 独立 release keystore，密码从 local.properties 读取
@@ -134,8 +142,8 @@ dependencies {
     implementation("org.nanohttpd:nanohttpd:2.3.1")
     implementation("org.nanohttpd:nanohttpd-websocket:2.3.1")
 
-    // Firebase Realtime Database — 一起听歌异地连接（无需 google-services.json，代码初始化）
-    implementation("com.google.firebase:firebase-database-ktx:21.0.0")
+    // Supabase Realtime — 一起听歌异地连接（OkHttp WebSocket 直连 Phoenix Channel 协议，零额外依赖）
+    // 不引入 Supabase SDK，用现有 OkHttp WebSocket 实现，避免 Ktor 传递依赖
 
     // Test dependencies
     // mockito 5.x 默认 inline mock maker，支持 final 类 + suspend + JDK 21

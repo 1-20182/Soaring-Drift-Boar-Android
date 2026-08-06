@@ -4,12 +4,6 @@ import android.content.Context
 import android.content.SharedPreferences
 import android.net.wifi.WifiManager
 import android.util.Log
-import com.google.firebase.FirebaseApp
-import com.google.firebase.FirebaseOptions
-import com.google.firebase.database.DataSnapshot
-import com.google.firebase.database.DatabaseError
-import com.google.firebase.database.FirebaseDatabase
-import com.google.firebase.database.ValueEventListener
 import com.melodyflow.app.model.Song
 import fi.iki.elonen.NanoWSD
 import kotlinx.coroutines.*
@@ -26,56 +20,93 @@ import kotlin.random.Random
  *
  * 两种连接模式：
  * - LAN：房主内嵌 WebSocket 服务器 + UDP 广播发现（同 WiFi 直连）
- * - FIREBASE：通过 Firebase Realtime Database 同步（异地/互联网，需用户配置 Firebase URL）
+ * - REMOTE：通过 Supabase Realtime 同步（异地/互联网，需配置 Supabase URL + anon key）
  *
- * Firebase 模式：
- * - 房间通过 6 位邀请码识别
- * - 主机推送 state/playlist 到 Firebase，从机监听变化
- * - 房间 24 小时自动过期
- * - 无需 google-services.json，代码初始化 FirebaseOptions
+ * REMOTE 模式（Supabase Realtime，零额外依赖）：
+ * - 用 OkHttp WebSocket 直连 Supabase Phoenix Channel 协议
+ * - 房间通过 6 位邀请码识别（channel topic = rooms:CODE）
+ * - 主机 broadcast state/playlist，从机监听
+ * - 从机加入时发 request_sync，主机收到后重播当前 state+playlist
+ * - 邮箱注册 supabase.com 即可，不需要 Google 账号
  */
 class ListenTogetherManager(private val context: Context) {
 
-    enum class Mode { LAN, FIREBASE }
+    enum class Mode { LAN, REMOTE }
 
     companion object {
         private const val TAG = "ListenTogether"
         private const val WS_PORT = 9888
         private const val DISCOVERY_PORT = 9889
         private const val PREFS_NAME = "listen_together"
-        private const val KEY_FIREBASE_URL = "firebase_url"
+        private const val KEY_SUPABASE_URL = "supabase_url"
+        private const val KEY_SUPABASE_KEY = "supabase_anon_key"
 
         /** 生成 6 位邀请码 */
         fun generateRoomCode(): String {
             return (100000..999999).random().toString()
         }
 
-        /** 读取用户配置的 Firebase URL */
-        fun getFirebaseUrl(ctx: Context): String {
+        /** 读取 Supabase URL — 优先 BuildConfig 内置，其次用户在设置页的覆盖配置 */
+        fun getSupabaseUrl(ctx: Context): String {
+            val builtIn = com.melodyflow.app.BuildConfig.SUPABASE_URL.trim()
+            if (builtIn.isNotBlank()) return builtIn
             val prefs = ctx.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-            return prefs.getString(KEY_FIREBASE_URL, "") ?: ""
+            return prefs.getString(KEY_SUPABASE_URL, "") ?: ""
         }
 
-        /** 保存 Firebase URL */
-        fun saveFirebaseUrl(ctx: Context, url: String) {
+        /** 读取 Supabase anon key — 优先 BuildConfig 内置，其次用户配置 */
+        fun getSupabaseAnonKey(ctx: Context): String {
+            val builtIn = com.melodyflow.app.BuildConfig.SUPABASE_ANON_KEY.trim()
+            if (builtIn.isNotBlank()) return builtIn
             val prefs = ctx.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-            prefs.edit().putString(KEY_FIREBASE_URL, url.trimEnd('/')).apply()
+            return prefs.getString(KEY_SUPABASE_KEY, "") ?: ""
+        }
+
+        /** 是否已内置 Supabase 配置（用于 UI 判断是否开箱即用） */
+        fun hasBuiltInSupabaseConfig(): Boolean =
+            com.melodyflow.app.BuildConfig.SUPABASE_URL.trim().isNotBlank() &&
+            com.melodyflow.app.BuildConfig.SUPABASE_ANON_KEY.trim().isNotBlank()
+
+        /** 远程模式是否已配置（URL + Key 都有） */
+        fun isRemoteConfigured(ctx: Context): Boolean =
+            getSupabaseUrl(ctx).isNotBlank() && getSupabaseAnonKey(ctx).isNotBlank()
+
+        /** 保存 Supabase URL */
+        fun saveSupabaseUrl(ctx: Context, url: String) {
+            val prefs = ctx.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            prefs.edit().putString(KEY_SUPABASE_URL, url.trimEnd('/')).apply()
+        }
+
+        /** 保存 Supabase anon key */
+        fun saveSupabaseAnonKey(ctx: Context, key: String) {
+            val prefs = ctx.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            prefs.edit().putString(KEY_SUPABASE_KEY, key.trim()).apply()
         }
 
         /** 获取本机局域网 IP 地址 */
         fun getLocalIpAddress(ctx: Context): String {
             // 优先用 WiFi IP
-            val wm = ctx.applicationContext.getSystemService(Context.WIFI_SERVICE) as? WifiManager
-            val wifiIp = wm?.connectionInfo?.ipAddress ?: 0
+            // ponytail: connectionInfo 在缺 ACCESS_WIFI_STATE 时抛 SecurityException（非 null），
+            // 用 try-catch 兜底，让下方 NetworkInterface 枚举回退真正生效
+            val wifiIp = try {
+                val wm = ctx.applicationContext.getSystemService(Context.WIFI_SERVICE) as? WifiManager
+                wm?.connectionInfo?.ipAddress ?: 0
+            } catch (_: SecurityException) { 0 }
             if (wifiIp != 0) {
                 return String.format("%d.%d.%d.%d",
                     wifiIp and 0xff, wifiIp shr 8 and 0xff, wifiIp shr 16 and 0xff, wifiIp shr 24 and 0xff)
             }
-            // fallback: 遍历网络接口
+            // fallback: 遍历网络接口，跳过蜂窝/VPN 虚拟接口，优先返回 WiFi/以太网地址
+            // ponytail: 蜂窝接口名通常为 rmnet/ccmni/pdp/eth 数据卡，VPN 为 tun/tap/wlan0 之外虚拟接口
+            // Ceiling: 接口名是 OEM 特定的，正则无法 100% 覆盖；客人侧已改用 UDP 源 IP，此处仅防御性兜底
+            val cellularPrefixes = arrayOf("rmnet", "ccmni", "pdp", "ppp", "usb", "tun", "tap")
             try {
                 val interfaces = NetworkInterface.getNetworkInterfaces()
                 while (interfaces.hasMoreElements()) {
                     val intf = interfaces.nextElement()
+                    if (!intf.isUp || intf.isVirtual) continue
+                    val name = intf.name.lowercase()
+                    if (cellularPrefixes.any { name.startsWith(it) }) continue
                     val addresses = intf.inetAddresses
                     while (addresses.hasMoreElements()) {
                         val addr = addresses.nextElement()
@@ -130,11 +161,17 @@ class ListenTogetherManager(private val context: Context) {
     private var discoveredRooms = mutableMapOf<String, DiscoveredRoom>()
     internal var onRoomDiscovered: ((DiscoveredRoom) -> Unit)? = null
 
-    // --- Firebase 模式 ---
+    // --- Supabase 远程模式 ---
     var mode: Mode = Mode.LAN
-    private var firebaseDb: FirebaseDatabase? = null
+    private var supabaseWs: okhttp3.WebSocket? = null
     private var roomCode: String = ""
-    private var firebaseListener: ValueEventListener? = null
+    private var heartbeatJob: Job? = null
+    private var phoenixRef: Int = 0
+    private var supabaseConnected: Boolean = false
+    // ponytail: channel 是否已 join 成功，初始 broadcast 必须等 join reply 后再发
+    private var channelJoined: Boolean = false
+    // ponytail: best-effort guest count via broadcast (无 Phoenix Presence，diff 最小)
+    private var guestCount: Int = 0
 
     /** 房主：启动 WebSocket 服务器 */
     fun startServer(playlist: List<Song>): String {
@@ -145,7 +182,11 @@ class ListenTogetherManager(private val context: Context) {
         isHost = true
 
         wsServer = ListenWSDServer(context, this)
-        wsServer?.start()
+        // ponytail: NanoHTTPD.start() 默认用 SOCKET_READ_TIMEOUT=5000ms 作为 SO_TIMEOUT。
+        // WebSocket 握手后 readThread 复用同一 socket，5 秒收不到客人消息就 SocketTimeoutException → onClose → 踢人。
+        // 客人→服务器方向只有 add_song 才有消息，主人广播是反方向，5 秒必超时。
+        // 传 0 = 无限超时，让 WebSocket 长连接保持。
+        wsServer?.start(0)
 
         val ip = getLocalIpAddress(context)
         Log.d(TAG, "WS server started on $ip:$WS_PORT")
@@ -160,7 +201,7 @@ class ListenTogetherManager(private val context: Context) {
     fun updateState(songIndex: Int, position: Long, playing: Boolean) {
         if (!isHost) return
         hostState = SyncState(songIndex, position, playing, System.currentTimeMillis())
-        if (mode == Mode.FIREBASE) pushStateToFirebase() else broadcastState()
+        if (mode == Mode.REMOTE) pushStateToRemote() else broadcastState()
     }
 
     /** 房主：广播当前状态给所有连接的客人（LAN 模式） */
@@ -173,14 +214,18 @@ class ListenTogetherManager(private val context: Context) {
             put("playing", hostState.playing)
             put("ts", hostState.timestamp)
         }
-        wsServer?.broadcastToGuests(json.toString())
+        // ponytail: NanoWSD WebSocket.send 是同步 socket IO，在主线程调用会阻塞 UI 导致卡顿
+        val msg = json.toString()
+        discoveryScope.launch(Dispatchers.IO) {
+            wsServer?.broadcastToGuests(msg)
+        }
     }
 
     /** 房主：广播歌单给所有客人 */
     fun broadcastPlaylist() {
         if (!isHost) return
-        if (mode == Mode.FIREBASE) {
-            pushPlaylistToFirebase()
+        if (mode == Mode.REMOTE) {
+            pushPlaylistToRemote()
             return
         }
         val songsArray = org.json.JSONArray()
@@ -200,7 +245,10 @@ class ListenTogetherManager(private val context: Context) {
             put("type", "playlist")
             put("songs", songsArray)
         }
-        wsServer?.broadcastToGuests(json.toString())
+        val msg = json.toString()
+        discoveryScope.launch(Dispatchers.IO) {
+            wsServer?.broadcastToGuests(msg)
+        }
     }
 
     /** 房主：添加歌曲到歌单 */
@@ -364,20 +412,28 @@ class ListenTogetherManager(private val context: Context) {
         discoveredRooms.clear()
         discoveryJob = discoveryScope.launch {
             try {
-                discoverySocket = DatagramSocket(DISCOVERY_PORT).apply {
+                // ponytail: 用 DatagramSocket(null)+bind，让 reuseAddress 在 bind 前生效
+                // Ceiling: 若上一实例 socket 未及时 close，bind 仍可能失败；外层 stopDiscovery 已尽量规避
+                val socket = DatagramSocket(null).apply {
                     reuseAddress = true
                     soTimeout = 1000
+                    bind(java.net.InetSocketAddress(DISCOVERY_PORT))
                 }
+                discoverySocket = socket
                 val buf = ByteArray(1024)
                 while (isActive) {
                     try {
                         val packet = DatagramPacket(buf, buf.size)
-                        discoverySocket?.receive(packet)
+                        socket.receive(packet)
                         val json = JSONObject(String(packet.data, 0, packet.length))
                         if (json.optString("type") == "room_announce") {
-                            val addr = json.optString("address")
                             val name = json.optString("name")
-                            if (!discoveredRooms.containsKey(addr)) {
+                            // ponytail: 优先用 UDP 包源 IP（网络栈填的，永远是正确 WiFi 子网地址）
+                            // JSON 内 address 依赖房主 getLocalIpAddress，在双卡/Android12+ 上可能返回蜂窝 IP 或 0.0.0.0
+                            val sourceIp = packet.address?.hostAddress
+                            val addr = if (!sourceIp.isNullOrBlank()) "$sourceIp:$WS_PORT"
+                                       else json.optString("address")
+                            if (addr.isNotBlank() && !discoveredRooms.containsKey(addr)) {
                                 val room = DiscoveredRoom(name, addr)
                                 discoveredRooms[addr] = room
                                 withContext(Dispatchers.Main) {
@@ -405,173 +461,292 @@ class ListenTogetherManager(private val context: Context) {
         discoveredRooms.clear()
     }
 
-    // ============ Firebase 模式 ============
+    // ============ Supabase Realtime 远程模式 ============
 
-    /** 初始化 Firebase（代码配置，无需 google-services.json） */
-    private fun ensureFirebase(): FirebaseDatabase? {
-        if (firebaseDb != null) return firebaseDb
-        val url = getFirebaseUrl(context)
-        if (url.isBlank()) return null
-        return try {
-            val app = FirebaseApp.initializeApp(context, FirebaseOptions.Builder()
-                .setDatabaseUrl(url)
-                .setApplicationId("melodyflow-listentogether")
-                .build(), "listen-together")
-            FirebaseDatabase.getInstance(app).also {
-                it.setPersistenceEnabled(false)
-                firebaseDb = it
+    /** 从 Supabase REST URL 构建 Realtime WebSocket URL */
+    private fun buildRealtimeWsUrl(): String {
+        val baseUrl = getSupabaseUrl(context).trimEnd('/')
+        val key = getSupabaseAnonKey(context)
+        // https://xxx.supabase.co → wss://xxx.supabase.co/realtime/v1/websocket
+        val wsBase = baseUrl.replace("https://", "wss://").replace("http://", "ws://")
+        return "$wsBase/realtime/v1/websocket?apikey=$key&vsn=1.0.0"
+    }
+
+    /** 下一个 Phoenix 消息 ref */
+    private fun nextRef(): String = (++phoenixRef).toString()
+
+    // ponytail: Supabase Realtime v2 要求 channel topic 以 "realtime:" 开头，
+    // 旧代码用 "rooms:CODE" 在 v1 时代有效，v2 服务器回 {"reason":"unmatched topic"} 直接拒掉 phx_join。
+    // 统一通过 roomTopic() 拼 topic，避免散落字符串不一致。
+    private fun roomTopic(): String = "realtime:rooms:$roomCode"
+
+    /** 发送 Phoenix Channel 消息 */
+    private fun sendPhxMessage(topic: String, event: String, payload: JSONObject) {
+        val msg = JSONObject().apply {
+            put("topic", topic)
+            put("event", event)
+            put("payload", payload)
+            put("ref", nextRef())
+        }
+        supabaseWs?.send(msg.toString())
+    }
+
+    /** 在房间频道广播事件（其他客户端会收到） */
+    private fun sendBroadcast(event: String, data: JSONObject) {
+        // ponytail: 调试期记录每次广播发送
+        Log.d(TAG, "sendBroadcast: event=$event isHost=$isHost channelJoined=$channelJoined connected=$supabaseConnected")
+        val payload = JSONObject().apply {
+            put("event", event)
+            put("payload", data)
+        }
+        sendPhxMessage(roomTopic(), "broadcast", payload)
+    }
+
+    /** 启动心跳（25 秒一次，Supabase 30 秒超时） */
+    private fun startHeartbeat() {
+        heartbeatJob?.cancel()
+        heartbeatJob = discoveryScope.launch {
+            while (isActive) {
+                delay(25000)
+                sendPhxMessage("phoenix", "heartbeat", JSONObject())
             }
-        } catch (e: IllegalStateException) {
-            // ponytail: 二次 initializeApp 同名会抛异常，直接取已有实例
-            FirebaseApp.getInstance("listen-together")?.let { app ->
-                FirebaseDatabase.getInstance(app).also { firebaseDb = it }
-            }
-        } catch (e: Exception) {
-            Log.e(TAG, "Firebase init failed", e)
-            null
         }
     }
 
-    /** 房主：创建 Firebase 房间，返回 6 位邀请码 */
-    fun startFirebaseRoom(playlist: List<Song>): String {
-        val db = ensureFirebase() ?: throw IllegalStateException("请先在设置中配置 Firebase 数据库地址")
-        mode = Mode.FIREBASE
+    private fun stopHeartbeat() {
+        heartbeatJob?.cancel()
+        heartbeatJob = null
+    }
+
+    /** 连接 Supabase Realtime WebSocket 并加入房间频道 */
+    private fun connectSupabaseWebSocket(host: Boolean) {
+        val url = buildRealtimeWsUrl()
+        val client = okhttp3.OkHttpClient.Builder()
+            .pingInterval(30, java.util.concurrent.TimeUnit.SECONDS)
+            .build()
+        val request = okhttp3.Request.Builder().url(url).build()
+
+        supabaseWs = client.newWebSocket(request, object : okhttp3.WebSocketListener() {
+            override fun onOpen(ws: okhttp3.WebSocket, response: okhttp3.Response) {
+                Log.d(TAG, "Supabase WS connected, joining room:$roomCode")
+                supabaseConnected = true
+                channelJoined = false
+                phoenixRef = 0
+                // 加入房间频道
+                // ponytail: broadcast.self=false 必须在 join 时配置，且后续 broadcast 必须等 join reply 后再发。
+                // 旧代码在 onOpen 里立即发 broadcast，此时 channel 尚未 join 完成，Supabase 只回显给发送者不分发给其他客户端。
+                val config = JSONObject().apply {
+                    put("broadcast", JSONObject().put("self", false))
+                }
+                sendPhxMessage(roomTopic(), "phx_join", JSONObject().put("config", config))
+                startHeartbeat()
+            }
+
+            override fun onMessage(ws: okhttp3.WebSocket, text: String) {
+                handleSupabaseMessage(text)
+            }
+
+            override fun onFailure(ws: okhttp3.WebSocket, failure: Throwable, response: okhttp3.Response?) {
+                Log.e(TAG, "Supabase WS failure: ${failure.message}")
+                supabaseConnected = false
+                stopHeartbeat()
+                if (!isHost) onDisconnected?.invoke()
+            }
+
+            override fun onClosed(ws: okhttp3.WebSocket, code: Int, reason: String) {
+                Log.d(TAG, "Supabase WS closed: $reason")
+                supabaseConnected = false
+                stopHeartbeat()
+                if (!isHost) onDisconnected?.invoke()
+            }
+        })
+    }
+
+    /** 处理 Supabase Realtime 消息 */
+    private fun handleSupabaseMessage(text: String) {
+        try {
+            val json = JSONObject(text)
+            val event = json.optString("event")
+            val payload = json.optJSONObject("payload") ?: return
+            // ponytail: 调试期打印所有非心跳消息，确认 broadcast 是否到达
+            if (event != "phx_reply" || json.optString("topic") != "phoenix") {
+                Log.d(TAG, "Supabase recv: event=$event topic=${json.optString("topic")} isHost=$isHost")
+            }
+
+            when (event) {
+                "phx_reply" -> {
+                    // ponytail: 频道加入确认——记录 status 便于排查 join 失败
+                    val status = payload.optString("status", "")
+                    val topic = json.optString("topic", "")
+                    Log.d(TAG, "phx_reply: topic=$topic status=$status channelJoined=$channelJoined isHost=$isHost")
+                    // join 成功后发初始 broadcast（必须在 join reply 之后，否则 Supabase 不分发）
+                    // 只处理房间频道的 join reply，忽略 phoenix heartbeat reply
+                    if (status == "ok" && !channelJoined && topic == roomTopic()) {
+                        channelJoined = true
+                        Log.d(TAG, "channel joined, sending initial broadcast")
+                        if (isHost) {
+                            pushPlaylistToRemote()
+                            pushStateToRemote()
+                        } else {
+                            sendBroadcast("guest_join", JSONObject())
+                            sendBroadcast("request_sync", JSONObject())
+                        }
+                    }
+                }
+                // ponytail: Supabase Realtime broadcast 到达客户端时外层 event 恒为 "broadcast"，
+                // 自定义事件名（sync_state/sync_playlist/guest_join 等）在 payload.event 里。
+                // 旧代码直接匹配 "sync_state" 等自定义名，永远命中不了 → 远程模式完全失效。
+                "broadcast" -> {
+                    val innerEvent = payload.optString("event")
+                    val innerData = payload.optJSONObject("payload") ?: JSONObject()
+                    handleBroadcastEvent(innerEvent, innerData)
+                }
+            }
+        } catch (e: Exception) {
+            Log.e(TAG, "Parse Supabase message error", e)
+        }
+    }
+
+    /** 处理 Supabase broadcast 自定义事件 */
+    private fun handleBroadcastEvent(event: String, data: JSONObject) {
+        when (event) {
+            "sync_state" -> {
+                if (!isHost) {
+                    val state = SyncState(
+                        songIndex = data.optInt("songIndex"),
+                        position = data.optLong("position"),
+                        playing = data.optBoolean("playing"),
+                        timestamp = data.optLong("ts")
+                    )
+                    onStateChanged?.invoke(state)
+                }
+            }
+            "sync_playlist" -> {
+                if (!isHost) {
+                    val songsArray = data.optJSONArray("songs") ?: return
+                    val songs = mutableListOf<Song>()
+                    for (i in 0 until songsArray.length()) {
+                        val s = songsArray.getJSONObject(i)
+                        songs.add(Song(
+                            name = s.optString("name"),
+                            artist = s.optString("artist"),
+                            album = s.optString("album", ""),
+                            source = s.optString("source"),
+                            id = s.optString("id"),
+                            mid = s.optString("mid"),
+                            pic = s.optString("pic"),
+                            duration = s.optLong("duration", 0)
+                        ))
+                    }
+                    onPlaylistReceived?.invoke(songs)
+                }
+            }
+            "request_sync" -> {
+                // 客人请求同步，主机重播当前歌单+状态
+                if (isHost) {
+                    pushPlaylistToRemote()
+                    pushStateToRemote()
+                }
+            }
+            "guest_join" -> {
+                if (isHost) {
+                    guestCount++
+                    onGuestJoined?.invoke(guestCount)
+                }
+            }
+            "guest_leave" -> {
+                if (isHost) {
+                    guestCount = (guestCount - 1).coerceAtLeast(0)
+                    onGuestLeft?.invoke(guestCount)
+                }
+            }
+        }
+    }
+
+    /** 房主：创建远程房间，返回 6 位邀请码 */
+    fun startRemoteRoom(playlist: List<Song>): String {
+        if (!isRemoteConfigured(context)) throw IllegalStateException("请先配置 Supabase 地址和密钥")
+        mode = Mode.REMOTE
         isHost = true
         hostPlaylist = playlist
         hostState = SyncState(playing = false)
         roomCode = generateRoomCode()
-
-        val ref = db.getReference("rooms/$roomCode")
-        // 写入房间元信息
-        ref.child("host").setValue("${android.os.Build.MODEL}的房间")
-        // 设置 24 小时过期
-        ref.child("expiresAt").setValue(System.currentTimeMillis() + 24 * 3600 * 1000)
-        // 推送歌单和初始状态
-        pushPlaylistToFirebase()
-        pushStateToFirebase()
-
-        // 监听客人加入
-        ref.child("guests").addValueEventListener(object : ValueEventListener {
-            override fun onDataChange(snapshot: DataSnapshot) {
-                val count = snapshot.childrenCount.toInt()
-                onGuestJoined?.invoke(count)
-            }
-            override fun onCancelled(error: DatabaseError) {}
-        })
-
-        Log.d(TAG, "Firebase room created: $roomCode")
+        guestCount = 0
+        connectSupabaseWebSocket(host = true)
+        Log.d(TAG, "Remote room created: $roomCode")
         return roomCode
     }
 
-    /** 房主：推送播放状态到 Firebase */
-    private fun pushStateToFirebase() {
-        val db = firebaseDb ?: return
-        db.getReference("rooms/$roomCode/state").setValue(mapOf(
-            "songIndex" to hostState.songIndex,
-            "position" to hostState.position,
-            "playing" to hostState.playing,
-            "ts" to hostState.timestamp
-        ))
-    }
-
-    /** 房主：推送歌单到 Firebase */
-    private fun pushPlaylistToFirebase() {
-        val db = firebaseDb ?: return
-        val songsList = hostPlaylist.map { song ->
-            mapOf(
-                "name" to song.name, "artist" to song.artist, "album" to (song.album ?: ""),
-                "source" to song.source, "id" to song.id, "mid" to (song.mid ?: ""),
-                "pic" to song.pic, "duration" to song.duration
-            )
+    /** 房主：推送播放状态到 Supabase */
+    private fun pushStateToRemote() {
+        val data = JSONObject().apply {
+            put("songIndex", hostState.songIndex)
+            put("position", hostState.position)
+            put("playing", hostState.playing)
+            put("ts", hostState.timestamp)
         }
-        db.getReference("rooms/$roomCode/playlist").setValue(songsList)
+        sendBroadcast("sync_state", data)
     }
 
-    /** 客人：通过邀请码加入 Firebase 房间 */
-    fun joinFirebaseRoom(code: String, onState: (SyncState) -> Unit,
-                         onPlaylist: (List<Song>) -> Unit, onDisconnect: () -> Unit) {
-        val db = ensureFirebase() ?: throw IllegalStateException("请先在设置中配置 Firebase 数据库地址")
-        mode = Mode.FIREBASE
+    /** 房主：推送歌单到 Supabase */
+    private fun pushPlaylistToRemote() {
+        val songsArray = org.json.JSONArray()
+        for (song in hostPlaylist) {
+            songsArray.put(JSONObject().apply {
+                put("name", song.name)
+                put("artist", song.artist)
+                put("album", song.album)
+                put("source", song.source)
+                put("id", song.id)
+                put("mid", song.mid ?: "")
+                put("pic", song.pic)
+                put("duration", song.duration)
+            })
+        }
+        val data = JSONObject().apply {
+            put("songs", songsArray)
+        }
+        sendBroadcast("sync_playlist", data)
+    }
+
+    /** 客人：通过邀请码加入远程房间 */
+    fun joinRemoteRoom(code: String, onState: (SyncState) -> Unit,
+                       onPlaylist: (List<Song>) -> Unit, onDisconnect: () -> Unit) {
+        if (!isRemoteConfigured(context)) throw IllegalStateException("请先配置 Supabase 地址和密钥")
+        mode = Mode.REMOTE
         isHost = false
         roomCode = code
         onStateChanged = onState
         onPlaylistReceived = onPlaylist
         onDisconnected = onDisconnect
         guestConnected = true
-
-        val ref = db.getReference("rooms/$roomCode")
-
-        // 注册自己为客人
-        val guestId = android.provider.Settings.Secure.getString(
-            context.contentResolver, android.provider.Settings.Secure.ANDROID_ID
-        ) ?: "guest_${System.currentTimeMillis()}"
-        ref.child("guests/$guestId").setValue(true)
-
-        // 监听状态变化
-        firebaseListener = object : ValueEventListener {
-            override fun onDataChange(snapshot: DataSnapshot) {
-                if (!snapshot.exists()) {
-                    // 房间已被删除
-                    onDisconnected?.invoke()
-                    return
-                }
-                // 读取 state
-                val stateSnap = snapshot.child("state")
-                if (stateSnap.exists()) {
-                    val state = SyncState(
-                        songIndex = (stateSnap.child("songIndex").value as? Long)?.toInt() ?: 0,
-                        position = (stateSnap.child("position").value as? Long) ?: 0L,
-                        playing = stateSnap.child("playing").value as? Boolean ?: false,
-                        timestamp = (stateSnap.child("ts").value as? Long) ?: System.currentTimeMillis()
-                    )
-                    onStateChanged?.invoke(state)
-                }
-                // 读取 playlist
-                val playlistSnap = snapshot.child("playlist")
-                if (playlistSnap.exists()) {
-                    val songs = mutableListOf<Song>()
-                    for (songSnap in playlistSnap.children) {
-                        songs.add(Song(
-                            name = songSnap.child("name").value as? String ?: "",
-                            artist = songSnap.child("artist").value as? String ?: "",
-                            album = songSnap.child("album").value as? String ?: "",
-                            source = songSnap.child("source").value as? String ?: "",
-                            id = songSnap.child("id").value as? String ?: "",
-                            mid = songSnap.child("mid").value as? String,
-                            pic = songSnap.child("pic").value as? String ?: "",
-                            duration = (songSnap.child("duration").value as? Long) ?: 0L
-                        ))
-                    }
-                    onPlaylistReceived?.invoke(songs)
-                }
-            }
-            override fun onCancelled(error: DatabaseError) {
-                Log.e(TAG, "Firebase listener cancelled: ${error.message}")
-                onDisconnected?.invoke()
-            }
-        }
-        ref.addValueEventListener(firebaseListener!!)
+        connectSupabaseWebSocket(host = false)
     }
 
-    /** 房主：关闭 Firebase 房间 */
-    fun stopFirebaseRoom() {
-        val db = firebaseDb ?: return
-        db.getReference("rooms/$roomCode").removeValue()
-        firebaseListener?.let { db.getReference("rooms/$roomCode").removeEventListener(it) }
-        firebaseListener = null
+    /** 房主：关闭远程房间 */
+    fun stopRemoteRoom() {
+        if (supabaseConnected) {
+            sendPhxMessage(roomTopic(), "phx_leave", JSONObject())
+        }
+        stopHeartbeat()
+        supabaseWs?.close(1000, "host closing room")
+        supabaseWs = null
+        supabaseConnected = false
+        guestCount = 0
         roomCode = ""
         isHost = false
     }
 
-    /** 客人：离开 Firebase 房间 */
-    fun leaveFirebaseRoom() {
-        val db = firebaseDb ?: return
-        val guestId = android.provider.Settings.Secure.getString(
-            context.contentResolver, android.provider.Settings.Secure.ANDROID_ID
-        ) ?: return
-        db.getReference("rooms/$roomCode/guests/$guestId").removeValue()
-        firebaseListener?.let { db.getReference("rooms/$roomCode").removeEventListener(it) }
-        firebaseListener = null
+    /** 客人：离开远程房间 */
+    fun leaveRemoteRoom() {
+        if (supabaseConnected) {
+            sendBroadcast("guest_leave", JSONObject())
+            sendPhxMessage(roomTopic(), "phx_leave", JSONObject())
+        }
+        stopHeartbeat()
+        supabaseWs?.close(1000, "guest leaving")
+        supabaseWs = null
+        supabaseConnected = false
         roomCode = ""
         guestConnected = false
     }
@@ -603,8 +778,8 @@ class ListenTogetherManager(private val context: Context) {
     /** 总清理 */
     fun destroy() {
         stopDiscovery()
-        if (mode == Mode.FIREBASE) {
-            if (isHost) stopFirebaseRoom() else leaveFirebaseRoom()
+        if (mode == Mode.REMOTE) {
+            if (isHost) stopRemoteRoom() else leaveRemoteRoom()
         } else {
             if (isHost) stopServer() else disconnectFromHost()
         }

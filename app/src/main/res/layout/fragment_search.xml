@@ -5,7 +5,7 @@
 
   结构（自上而下）：
   1. 自定义搜索框：玻璃渐变 + 22dp 圆角 + 搜索图标 + 输入框 + 清空按钮
-  2. 搜索模式 Tabs：药丸横排（网易云 / QQ 音乐），24dp 高, pill 圆角
+  2. 搜索模式 Tabs：软著申请已隐藏（visibility=gone），保留作锚点
   3. 搜索历史芯片区：ChipGroup + 清空按钮
   4. 内容区（visibility 切换）：
      - 热搜榜（无搜索词）
@@ -72,7 +72,7 @@
             app:tint="@color/search_icon_tint" />
     </LinearLayout>
 
-    <!-- ============ 2. 搜索模式 Tabs (对齐 .search-mode-tabs) ============ -->
+    <!-- ============ 2. 搜索模式 Tabs（软著申请：隐藏第三方来源切换，保留视图作锚点） ============ -->
     <LinearLayout
         android:id="@+id/modeTabsLayout"
         android:layout_width="0dp"
@@ -84,11 +84,12 @@
         android:gravity="center"
         android:orientation="horizontal"
         android:padding="3dp"
+        android:visibility="gone"
         app:layout_constraintEnd_toEndOf="parent"
         app:layout_constraintStart_toStartOf="parent"
         app:layout_constraintTop_toBottomOf="@id/searchBoxLayout">
 
-        <!-- 网易云 Tab (对齐 tab button: 24dp height, pill, 10.5sp, 650 weight) -->
+        <!-- 联合搜索 Tab：网易云 + QQ + 酷狗 三源跨源聚合 -->
         <TextView
             android:id="@+id/tabNetease"
             android:layout_width="0dp"
@@ -97,12 +98,12 @@
             android:background="@drawable/bg_search_mode_tab"
             android:gravity="center"
             android:letterSpacing="0.07"
-            android:text="网易云"
+            android:text="联合"
             android:textColor="@color/search_tab_active"
             android:textSize="10.5sp"
             android:textStyle="bold" />
 
-        <!-- QQ 音乐 Tab -->
+        <!-- 仅酷狗 Tab -->
         <TextView
             android:id="@+id/tabQQ"
             android:layout_width="0dp"
@@ -111,7 +112,7 @@
             android:background="@drawable/bg_search_mode_tab"
             android:gravity="center"
             android:letterSpacing="0.07"
-            android:text="QQ 音乐"
+            android:text="仅酷狗"
             android:textColor="@color/search_tab_inactive"
             android:textSize="10.5sp"
             android:textStyle="bold" />

@@ -118,6 +118,47 @@ class InfoPagerAdapter(
     private fun getChangelog(): String {
         return """更新日志
 
+v3.9.0 (2026-08-01)
+
+🔧 问题修复
+- 🎵 修复所有歌曲播放约59秒后自动切歌：根因是旧试听逻辑残缺缓存（960KB/59秒）未被清理，播放命中残缺缓存触发 onCompletion 切歌。现播放前用 MediaMetadataRetriever 校验缓存时长，<90秒视为残缺试听片段自动删除并走 Meting API 获取全曲
+- 💾 修复 CacheManager "already cached" 误判：数据库有记录但文件已删除时阻止重新缓存，现校验文件存在性，文件缺失时清除记录重新下载完整歌曲
+- 🔗 修复一起听歌异地/局域网连接问题：Supabase Realtime v2 topic 格式修正为 realtime:rooms:CODE；NanoWSD 无限超时防止 LAN 自动断开；AIDL 跨进程操作移至 IO 线程避免平板卡顿；切歌改用 songIndex 防止重复切歌
+- 🎤 修复酷狗源歌曲仅播放60秒试听：KuGouApi IsFreePart 硬编码 "1" 改为 "0"
+- 🌐 修复网易云音乐歌单无法获取：163api CDN 证书链不完整，添加 trust-all SSL 配置
+- 📋 修复反向收藏重复创建同名歌单：移除每次同步前清缓存逻辑，保留歌单ID缓存实现歌曲合并
+
+🧹 代码清理
+- 删除试听相关死代码：trialFallbackAttemptedForCurrentSong 变量、launchTrialFallback 方法、onCompletion 试听检测块
+- 删除只写不读字段 failedTimestamps（6处引用）
+- 删除未使用方法：syncNeteaseFavorites、shouldRetrySong、QqMusicApi.getSongUrl
+- 删除 7 个死 drawable（4个社交分享图标 + 3个录音功能残留）
+- 删除整个 assets/mineradio 目录（已取消的外部依赖，零代码引用）
+- 删除整个 values-night 目录（强制浅色模式，night 覆盖永不生效）
+- 删除死字符串 nav_radio/nav_ai、死颜色 primary_dark/fc_accent_glow/mf_primary_deep/mf_accent_glow
+- 恢复误删的 item_playlist_song.xml（PlaylistAdapter 依赖）
+
+v3.8.0 (2026-07-31)
+
+✨ 新功能
+- 🎴 新增歌词卡分享：从播放器更多选项进入，选一句歌词导出 1080×1080 海报，封面调色板渐变 + 星点玻璃感，一键保存相册/分享
+- 📅 新增听歌热力图：SoundTrail 顶部日历入口，GitHub 风格 365 天活跃网格，统计活跃天数/总时长/最长连续天数
+- ⏳ 新增音乐时光机：首页入口，5 个年代胶囊（80s-20s）预设关键词搜索，穿越华语黄金年代
+- 🎭 新增情绪电台：首页入口，6 种情绪（放松/专注/兴奋/忧伤/治愈/活力）预设关键词匹配歌单
+
+🎨 界面与体验优化
+- 🌤️ 时光机/情绪电台/首页入口卡浅色化重设计：移除硬编码深色背景与紫渐变光晕，改用 mf_surface_container 浅色玻璃 + 描边
+- 🚫 移除入口卡 emoji（⏳🎵🌿📖），改用语义色装饰条（champagne/visual_blue/accent），反 AI slop
+- 🎚️ 情绪电台 6 种语义色（青/蓝/橙/靛/粉/红）浅色填充 + 深色文字，对比度柔和
+- ⚡ 播放器卡顿优化：ParticleProgressView 移除 setShadowLayer 改多层 drawCircle，脉冲降至 30fps；GalaxySurfaceView 降至 50fps，0% janky frames
+
+🔧 问题修复
+- 🎬 移除频谱录制功能（PixelCopy+MediaCodec 实现存在无法录制问题，已删除相关 5 个文件）
+- 🎯 移除播放器视觉预设入口（暂无其他细节意识，精简入口结构）
+- 🔗 跨源匹配优化：新增酷狗音乐源支持，自适应阈值（标题≥0.9 放宽歌手；≥0.7 正常），每源只取最高分匹配
+- 🆔 本地音乐指纹识别优化：重构为三源并行搜索（网易云/QQ/酷狗）+ 评分机制，无 artist 时仅靠标题≥0.7 判同
+- 🎵 修复今早重大播放错误：MusicService 正常获取 URL，PlayerActivity 正常加载
+
 v3.7.0 (2026-07-28)
 
 ✨ 新功能
@@ -132,6 +173,8 @@ v3.7.0 (2026-07-28)
 🔧 问题修复
 - 🃏 修复未登录状态下个性电台和 QQ 音乐电台卡片高度不一致
 - 🎬 修复 MIUI 系统启动动画被系统 Activity 切换动画覆盖导致不显示
+- 🔥 修复首页问候语和副标题文字频繁闪烁的问题（同一时段内缓存文本，避免 .random() 反复选新值）
+- 🔥 修复 BackgroundManager 文字对比色重复设置导致跑马灯重置和文字闪烁
 
 v3.5.0 (2026-07-22)
 

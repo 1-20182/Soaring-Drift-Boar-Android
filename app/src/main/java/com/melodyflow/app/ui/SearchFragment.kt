@@ -41,7 +41,6 @@ import kotlinx.coroutines.launch
  *
  * 结构：
  * - 自定义搜索框：玻璃渐变 + 搜索图标 + EditText + 清空按钮
- * - Mode Tabs：网易云 / QQ 音乐药丸切换
  * - 搜索历史：ChipGroup 横滑芯片
  * - 主内容：热搜榜（无搜索词）/ 搜索结果（有搜索词）
  * - 结果分类：TabLayout + ViewPager2（歌曲/歌手/专辑）
@@ -51,8 +50,6 @@ class SearchFragment : Fragment() {
     // Views
     private lateinit var etSearch: EditText
     private lateinit var ivClearSearch: ImageView
-    private lateinit var tabNetease: TextView
-    private lateinit var tabQQ: TextView
     private lateinit var historySection: View
     private lateinit var chipGroupHistory: com.google.android.material.chip.ChipGroup
     private lateinit var tvSearchHistory: TextView
@@ -63,9 +60,6 @@ class SearchFragment : Fragment() {
 
     private var currentSongResults = listOf<Song>()
     private val downloadingSongIds = mutableSetOf<String>()
-
-    // Current mode: 0 = Netease, 1 = QQ
-    private var currentMode = 0
 
     private val repository by lazy {
         (requireActivity().application as MelodyFlowApp).repository
@@ -89,7 +83,6 @@ class SearchFragment : Fragment() {
 
         bindViews(view)
         setupSearchBox()
-        setupModeTabs()
         setupHistory()
         setupHotSearch()
         observeViewModel()
@@ -98,8 +91,6 @@ class SearchFragment : Fragment() {
     private fun bindViews(view: View) {
         etSearch = view.findViewById(R.id.etSearch)
         ivClearSearch = view.findViewById(R.id.ivClearSearch)
-        tabNetease = view.findViewById(R.id.tabNetease)
-        tabQQ = view.findViewById(R.id.tabQQ)
         historySection = view.findViewById(R.id.historySection)
         chipGroupHistory = view.findViewById(R.id.chipGroupHistory)
         tvSearchHistory = view.findViewById(R.id.tvSearchHistory)
@@ -141,35 +132,6 @@ class SearchFragment : Fragment() {
         ivClearSearch.setOnClickListener {
             etSearch.text.clear()
         }
-    }
-
-    private fun setupModeTabs() {
-        tabNetease.setOnClickListener {
-            if (currentMode == 0) return@setOnClickListener
-            currentMode = 0
-            tabNetease.isActivated = true
-            tabQQ.isActivated = false
-            updateTabTextColor()
-            val query = etSearch.text?.toString()?.trim() ?: ""
-            if (query.isNotEmpty()) performSearchInternal(query)
-        }
-        tabQQ.setOnClickListener {
-            if (currentMode == 1) return@setOnClickListener
-            currentMode = 1
-            tabNetease.isActivated = false
-            tabQQ.isActivated = true
-            updateTabTextColor()
-            val query = etSearch.text?.toString()?.trim() ?: ""
-            if (query.isNotEmpty()) performSearchInternal(query)
-        }
-        updateTabTextColor()
-    }
-
-    private fun updateTabTextColor() {
-        val activeColor = ContextCompat.getColor(requireContext(), R.color.search_tab_active)
-        val inactiveColor = ContextCompat.getColor(requireContext(), R.color.search_tab_inactive)
-        tabNetease.setTextColor(if (currentMode == 0) activeColor else inactiveColor)
-        tabQQ.setTextColor(if (currentMode == 1) activeColor else inactiveColor)
     }
 
     private fun setupHistory() {
@@ -246,7 +208,7 @@ class SearchFragment : Fragment() {
     /** 无搜索词：显示热搜榜，隐藏结果区。 */
     private fun showHotSearchState() {
         val view = requireView()
-        // ponytail: 搜索历史与热搜榜同一链条，有历史时显示，无时隐藏让热搜榜紧跟 modeTabs
+        // ponytail: 搜索历史与热搜榜同一链条，有历史时显示，无时隐藏让热搜榜紧跟搜索框
         val hasHistory = viewModel.state.value.searchHistory.isNotEmpty()
         historySection.visibility = if (hasHistory) View.VISIBLE else View.GONE
         view.findViewById<View>(R.id.tvHotTitle).visibility = View.VISIBLE
@@ -326,14 +288,15 @@ class SearchFragment : Fragment() {
     private fun performSearchInternal(query: String) {
         if (query.isEmpty()) return
         searchDebounceJob?.cancel()
-        viewModel.search(query)
+        // ponytail: 固定联合搜索模式（UI 来源切换已移除，后台逻辑不变）
+        viewModel.search(query, false)
     }
 
     private fun performSearch(query: String = etSearch.text.toString().trim()) {
         if (query.isEmpty()) return
         searchDebounceJob?.cancel()
         Logger.d(TAG, "performSearch: $query")
-        viewModel.search(query)
+        viewModel.search(query, false)
     }
 
     fun performSearchFromExternal(query: String) {

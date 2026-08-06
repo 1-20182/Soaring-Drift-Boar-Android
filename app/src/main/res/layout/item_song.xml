@@ -65,6 +65,19 @@
                 android:contentDescription="已缓存"
                 android:src="@drawable/ic_cache"
                 android:visibility="gone" />
+
+            <!-- 来源平台标签 ponytail: 9sp 圆角色块，源品牌色背景白字 -->
+            <TextView
+                android:id="@+id/tvSource"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="@dimen/spacing_xs"
+                android:paddingHorizontal="4dp"
+                android:paddingVertical="1dp"
+                android:textColor="@android:color/white"
+                android:textSize="9sp"
+                android:textStyle="bold"
+                android:visibility="gone" />
         </LinearLayout>
 
         <com.google.android.material.textview.MaterialTextView

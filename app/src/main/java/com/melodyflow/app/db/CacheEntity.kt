@@ -1,9 +1,15 @@
 package com.melodyflow.app.db
 
 import androidx.room.Entity
+import androidx.room.Index
 import androidx.room.PrimaryKey
 
-@Entity(tableName = "cache")
+// ponytail: infoCompleted 索引用于 WHERE infoCompleted=0；
+// cachedAt 索引用于 ORDER BY cachedAt ASC（清理旧缓存）
+@Entity(
+    tableName = "cache",
+    indices = [Index(value = ["infoCompleted"]), Index(value = ["cachedAt"])]
+)
 data class CacheEntity(
     @PrimaryKey
     val songId: String,

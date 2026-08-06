@@ -1,9 +1,14 @@
 package com.melodyflow.app.db
 
 import androidx.room.Entity
+import androidx.room.Index
 import androidx.room.PrimaryKey
 
-@Entity(tableName = "calendar_events")
+// ponytail: 加 date 索引——所有查询都是 WHERE date>=? AND date<?，无索引全表扫
+@Entity(
+    tableName = "calendar_events",
+    indices = [Index(value = ["date"])]
+)
 data class CalendarEvent(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
     val date: Long, // epoch millis, normalized to start of day

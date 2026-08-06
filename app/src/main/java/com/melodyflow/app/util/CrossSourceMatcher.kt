@@ -23,12 +23,13 @@ object CrossSourceMatcher {
         val results = mutableListOf<Song>()
 
         val sources = when (song.source?.lowercase()) {
-            "netease" -> listOf(MusicSource.QQ)
-            "tencent", "qq" -> listOf(MusicSource.NETEASE)
-            else -> listOf(MusicSource.NETEASE, MusicSource.QQ)
+            "netease" -> listOf(MusicSource.QQ, MusicSource.KUGOU)
+            "tencent", "qq" -> listOf(MusicSource.NETEASE, MusicSource.KUGOU)
+            "kugou" -> listOf(MusicSource.NETEASE, MusicSource.QQ)
+            else -> listOf(MusicSource.NETEASE, MusicSource.QQ, MusicSource.KUGOU)
         }
 
-        kotlinx.coroutines.coroutineScope {
+        coroutineScope {
             val deferreds = sources.map { source ->
                 async {
                     try {
@@ -41,19 +42,26 @@ object CrossSourceMatcher {
                 }
             }
 
-            for (deferred in deferreds) {
+            // ponytail: 每源只取最佳匹配（最高 matchScore），避免同源多结果噪声
+            deferreds.forEachIndexed { i, deferred ->
+                val source = sources[i]
                 val searchResult = deferred.await()
                 if (searchResult is com.melodyflow.app.data.ApiResult.Success<*>) {
                     val songs = searchResult.data as? List<Song> ?: emptyList()
-                    Log.d("CrossSourceMatcher", "Got ${songs.size} candidates")
+                    Log.d("CrossSourceMatcher", "Got ${songs.size} candidates from $source")
+                    var best: Song? = null
+                    var bestScore = -1
                     for (candidate in songs) {
-                        val titleSim = similarity(normalize(song.name), normalize(candidate.name))
-                        val artistSim = similarity(normalize(song.artist), normalize(candidate.artist))
-                        Log.d("CrossSourceMatcher", "candidate: ${candidate.name}/${candidate.artist} titleSim=$titleSim artistSim=$artistSim")
                         if (isSameSong(song, candidate)) {
-                            results.add(candidate)
+                            val score = matchScore(song.name, song.artist, candidate.name, candidate.artist)
+                            Log.d("CrossSourceMatcher", "match: ${candidate.name}/${candidate.artist} score=$score")
+                            if (score > bestScore) {
+                                bestScore = score
+                                best = candidate.copy(source = source.server)
+                            }
                         }
                     }
+                    best?.let { results.add(it) }
                 } else {
                     Log.w("CrossSourceMatcher", "Search returned non-success: $searchResult")
                 }
@@ -64,18 +72,26 @@ object CrossSourceMatcher {
         return SongMatch(song, results.distinctBy { it.id })
     }
 
-    // ponytail: 纯函数 — 判定两首歌是否为同一首
-    fun isSameSong(a: Song, b: Song): Boolean {
-        val titleA = normalize(a.name)
-        val titleB = normalize(b.name)
-        val artistA = normalize(a.artist)
-        val artistB = normalize(b.artist)
+    // ponytail: 纯函数 — 判定两首歌是否为同一首（Song 重载委托到字段版）
+    fun isSameSong(a: Song, b: Song): Boolean =
+        isSameSong(a.name, a.artist, b.name, b.artist)
 
-        val titleSim = similarity(titleA, titleB)
-        val artistSim = similarity(artistA, artistB)
-
-        // ponytail: F3 — 降低阈值(0.7/0.5)，跨平台歌手名常有细微差异
-        return titleSim > 0.7f && artistSim > 0.5f
+    /**
+     * ponytail: 字段级判同。自适应阈值：
+     * - 任一侧无歌手（本地文件常见）→ 仅靠标题 ≥0.7，避免 0.3*0 拖垮评分
+     * - 标题高度匹配(≥0.9) → 歌手放宽到 >0.3，容忍跨平台细微差异/简繁体
+     * - 标题较匹配(≥0.7) → 歌手 >0.5
+     * 天花板：跨语言歌手名（周杰伦 vs Jay Chou）仍会漏匹配；升级路径：音频指纹。
+     */
+    fun isSameSong(titleA: String, artistA: String, titleB: String, artistB: String): Boolean {
+        val titleSim = similarity(normalize(titleA), normalize(titleB))
+        if (artistA.isBlank() || artistB.isBlank()) return titleSim >= 0.7f
+        val artistSim = similarity(normalize(artistA), normalize(artistB))
+        return when {
+            titleSim >= 0.9f -> artistSim > 0.3f
+            titleSim >= 0.7f -> artistSim > 0.5f
+            else -> false
+        }
     }
 
     // ponytail: 综合相似度 0..100，供 UI 展示匹配度百分比。

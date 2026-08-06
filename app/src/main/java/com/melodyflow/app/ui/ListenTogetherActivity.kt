@@ -58,8 +58,7 @@ class ListenTogetherActivity : AppCompatActivity() {
 
     override fun onCreate(savedInstanceState: android.os.Bundle?) {
         super.onCreate(savedInstanceState)
-        // 暗色沉浸式
-        delegate.localNightMode = androidx.appcompat.app.AppCompatDelegate.MODE_NIGHT_YES
+        // ponytail: 不再强制深色模式，跟随全局浅色模式
         WindowCompat.setDecorFitsSystemWindows(window, false)
         window.statusBarColor = Color.TRANSPARENT
 
@@ -80,8 +79,8 @@ class ListenTogetherActivity : AppCompatActivity() {
 
         // 模式切换
         binding.chipGroupMode.setOnCheckedStateChangeListener { _, checkedIds ->
-            currentMode = if (binding.chipFirebase.isChecked)
-                Mode.FIREBASE else Mode.LAN
+            currentMode = if (binding.chipRemote.isChecked)
+                Mode.REMOTE else Mode.LAN
             updateModeUI()
         }
         updateModeUI()
@@ -90,6 +89,7 @@ class ListenTogetherActivity : AppCompatActivity() {
         binding.btnCreateRoom.setOnClickListener {
             val service = getMusicService()
             val playlist = service?.getPlaylist() ?: emptyList()
+            android.util.Log.d("ListenTogether", "createRoom: serviceNonNull=${service != null}, playlistSize=${playlist.size}, mode=$currentMode")
             if (playlist.isEmpty()) {
                 Toast.makeText(this, "当前播放列表为空，请先播放歌曲", Toast.LENGTH_SHORT).show()
                 return@setOnClickListener
@@ -102,14 +102,20 @@ class ListenTogetherActivity : AppCompatActivity() {
                         showHostState(serverAddress)
                         Toast.makeText(this, "房间已创建，好友可自动发现", Toast.LENGTH_SHORT).show()
                     }
-                    Mode.FIREBASE -> {
-                        val code = manager.startFirebaseRoom(playlist)
+                    Mode.REMOTE -> {
+                        // ponytail: 优先用 BuildConfig 内置 Supabase 配置；都没有则弹引导
+                        if (!ListenTogetherManager.isRemoteConfigured(this)) {
+                            showRemoteGuideDialog()
+                            return@setOnClickListener
+                        }
+                        val code = manager.startRemoteRoom(playlist)
                         hostPlaylist = playlist
                         showHostState(code)
                         Toast.makeText(this, "异地房间已创建，分享邀请码给好友", Toast.LENGTH_SHORT).show()
                     }
                 }
             } catch (e: Exception) {
+                android.util.Log.e("ListenTogether", "createRoom failed", e)
                 Toast.makeText(this, "创建失败: ${e.message}", Toast.LENGTH_SHORT).show()
             }
         }
@@ -131,11 +137,15 @@ class ListenTogetherActivity : AppCompatActivity() {
         binding.btnJoinRoom.setOnClickListener {
             val input = binding.etHostAddress.text.toString().trim()
             if (input.isBlank()) {
-                Toast.makeText(this, if (currentMode == Mode.FIREBASE) "请输入6位邀请码" else "请输入连接码", Toast.LENGTH_SHORT).show()
+                Toast.makeText(this, if (currentMode == Mode.REMOTE) "请输入6位邀请码" else "请输入连接码", Toast.LENGTH_SHORT).show()
                 return@setOnClickListener
             }
-            if (currentMode == Mode.FIREBASE) {
-                joinFirebaseRoom(input)
+            if (currentMode == Mode.REMOTE) {
+                if (!ListenTogetherManager.isRemoteConfigured(this)) {
+                    showRemoteGuideDialog()
+                    return@setOnClickListener
+                }
+                joinRemoteRoom(input)
             } else {
                 connectToHost(input)
             }
@@ -151,7 +161,7 @@ class ListenTogetherActivity : AppCompatActivity() {
         binding.tvScanningHint.visibility = if (isLan) View.VISIBLE else View.GONE
         binding.tvManualInputToggle.text = if (isLan) "没有找到？手动输入连接码 ▾" else "输入邀请码 ▾"
         binding.etHostAddress.hint = if (isLan) "192.168.1.5:9888" else "6位邀请码"
-        // Firebase 模式下，直接显示手动输入区域
+        // 远程模式下，直接显示手动输入区域
         binding.manualInputSection.visibility = if (isLan) View.GONE else View.VISIBLE
     }
 
@@ -172,12 +182,14 @@ class ListenTogetherActivity : AppCompatActivity() {
         val existing = binding.discoveredRoomsContainer.findViewWithTag<View>(room.address)
         if (existing != null) return
 
+        // ponytail: 浅色版——发现房间卡用 surface_container 底 + primary 文字，跟随主题
         val card = MaterialCardView(this).apply {
             tag = room.address
             radius = 16f
             cardElevation = 0f
-            strokeWidth = 0
-            setCardBackgroundColor(0xFF1A1A24.toInt())
+            strokeWidth = 1
+            strokeColor = getColor(R.color.mf_glass_stroke_light)
+            setCardBackgroundColor(getColor(R.color.mf_surface_container))
             layoutParams = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT
@@ -200,14 +212,14 @@ class ListenTogetherActivity : AppCompatActivity() {
 
         inner.addView(TextView(this).apply {
             text = room.name
-            setTextColor(0xFFFFFFFF.toInt())
+            setTextColor(getColor(R.color.mf_text_primary))
             textSize = 16f
             setTypeface(typeface, android.graphics.Typeface.BOLD)
         })
 
         inner.addView(TextView(this).apply {
             text = "点击加入"
-            setTextColor(0xFF69F0AE.toInt())
+            setTextColor(getColor(R.color.mf_accent))
             textSize = 12f
             layoutParams = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.WRAP_CONTENT,
@@ -237,9 +249,9 @@ class ListenTogetherActivity : AppCompatActivity() {
         Toast.makeText(this, "正在连接...", Toast.LENGTH_SHORT).show()
     }
 
-    private fun joinFirebaseRoom(code: String) {
+    private fun joinRemoteRoom(code: String) {
         try {
-            manager.joinFirebaseRoom(
+            manager.joinRemoteRoom(
                 code,
                 onState = { state -> runOnUiThread { if (!isDestroyed) applyGuestState(state) } },
                 onPlaylist = { songs -> runOnUiThread { if (!isDestroyed) updateGuestPlaylist(songs) } },
@@ -265,7 +277,7 @@ class ListenTogetherActivity : AppCompatActivity() {
         binding.btnCopyCode.setOnClickListener {
             val code = binding.tvHostRoomCode.tag as? String ?: ""
             if (code.isNotBlank()) {
-                val shareText = if (currentMode == Mode.FIREBASE)
+                val shareText = if (currentMode == Mode.REMOTE)
                     "和我一起听歌！邀请码：$code" else "和我一起听歌！连接码：$code"
                 val shareIntent = Intent().apply {
                     action = Intent.ACTION_SEND
@@ -309,8 +321,8 @@ class ListenTogetherActivity : AppCompatActivity() {
     }
 
     private fun showHostState(codeOrAddress: String) {
-        if (currentMode == Mode.FIREBASE) {
-            // Firebase 模式：显示6位邀请码
+        if (currentMode == Mode.REMOTE) {
+            // 远程模式：显示6位邀请码
             binding.tvHostRoomCode.text = codeOrAddress
             binding.tvHostRoomCode.tag = codeOrAddress
         } else {
@@ -321,7 +333,7 @@ class ListenTogetherActivity : AppCompatActivity() {
         binding.viewFlipper.displayedChild = 1
 
         // 显示播放列表
-        hostPlaylistAdapter.setItems(hostPlaylist.map { SimplePlaylistItem(it.name, it.artist, it.pic) })
+        hostPlaylistAdapter.setItems(hostPlaylist.map { SimplePlaylistItem(it.name, it.artist, it.getCoverUrl()) })
         updateHostSongInfo()
         updateGuestCount(0)
 
@@ -330,6 +342,8 @@ class ListenTogetherActivity : AppCompatActivity() {
     }
 
     private var hostSyncJob: kotlinx.coroutines.Job? = null
+    // ponytail: 记录上次歌曲 id，只在切歌时才更新封面/歌名，避免每 2 秒重复 Glide 加载导致卡顿
+    private var lastHostSongId: String? = null
 
     private fun startHostStateSync() {
         hostSyncJob?.cancel()
@@ -341,8 +355,18 @@ class ListenTogetherActivity : AppCompatActivity() {
                 val idx = getCurrentSongIndex(service)
                 val pos = service.getCurrentPosition().toLong()
                 val playing = service.isPlaying()
+                android.util.Log.d("ListenTogether", "host sync: idx=$idx pos=$pos playing=$playing")
                 manager.updateState(idx, pos, playing)
-                if (!isDestroyed) updateHostSongInfo()
+                if (!isDestroyed) {
+                    val song = service.getCurrentSong()
+                    if (song?.id != lastHostSongId) {
+                        lastHostSongId = song?.id
+                        updateHostSongInfo()
+                    } else {
+                        // 同首歌只更新播放按钮图标
+                        updateHostPlayPauseIcon(playing)
+                    }
+                }
             }
         }
     }
@@ -386,18 +410,44 @@ class ListenTogetherActivity : AppCompatActivity() {
     private fun updateGuestPlaylist(songs: List<Song>) {
         if (isDestroyed) return
         guestPlaylist = songs
-        guestPlaylistAdapter.setItems(songs.map { SimplePlaylistItem(it.name, it.artist, it.pic) })
+        guestPlaylistAdapter.setItems(songs.map { SimplePlaylistItem(it.name, it.artist, it.getCoverUrl()) })
+        // ponytail: 必须把歌单同步到 MusicService 内部 playlist，否则 playSong(song, idx) 用 idx
+        // 索引的是 service 内部旧歌单 → 索引错位 → 乱跳歌。
+        // 只在歌单真正变化时 setPlaylist，避免每次同步都重置 currentIndex。
+        lifecycleScope.launch(Dispatchers.IO) {
+            val service = getMusicService() ?: return@launch
+            val current = service.getPlaylist()
+            val same = current.size == songs.size &&
+                current.indices.all { current[it].id == songs[it].id }
+            if (!same) {
+                service.setPlaylist(songs, 0)
+            }
+        }
     }
+
+    // ponytail: 记录上次 songIndex，只在切歌时才更新封面/歌名，避免每 2 秒重复 Glide 加载导致卡顿
+    private var lastGuestSongIdx: Int = -1
+    // ponytail: 正在切歌时跳过 seek，避免 playSong 异步加载期间 seek 导致状态错乱/卡顿
+    private var guestSwitchingSong: Boolean = false
+    // ponytail: 上一次状态同步协程——新状态到达时取消旧的，避免 AIDL 调用堆积导致卡顿
+    private var guestSyncJob: kotlinx.coroutines.Job? = null
+    // ponytail: 最近一次待应用的 state，协程启动时读取，避免取消旧协程丢失最新状态
+    private var pendingGuestState: ListenTogetherManager.SyncState? = null
 
     private fun applyGuestState(state: ListenTogetherManager.SyncState) {
         if (isDestroyed) return
 
         val idx = state.songIndex
-        if (idx in guestPlaylist.indices) {
+        // ponytail: 先在 UI 线程算出"是否需要切歌"——用旧 lastGuestSongIdx 判断，再更新为 idx
+        val needSwitch = idx != lastGuestSongIdx && idx in guestPlaylist.indices
+        android.util.Log.d("ListenTogether", "guest applyState: idx=$idx lastIdx=$lastGuestSongIdx needSwitch=$needSwitch playlistSize=${guestPlaylist.size} playing=${state.playing} pos=${state.position}")
+        // 只在 songIndex 变化时更新封面/歌名，避免每 2 秒重复 Glide 加载导致卡顿
+        if (needSwitch) {
+            lastGuestSongIdx = idx
             val song = guestPlaylist[idx]
             binding.tvGuestSongName.text = song.name
             binding.tvGuestArtist.text = song.artist
-            val pic = song.pic
+            val pic = song.getCoverUrl()
             if (pic.isNotBlank()) {
                 Glide.with(applicationContext).load(pic).centerCrop()
                     .placeholder(R.drawable.ic_music_note).into(binding.ivGuestCover)
@@ -410,35 +460,50 @@ class ListenTogetherActivity : AppCompatActivity() {
             if (state.playing) android.R.drawable.ic_media_pause else android.R.drawable.ic_media_play
         )
 
-        // 同步播放
-        val service = getMusicService() ?: return
-        val currentSong = service.getCurrentSong()
+        // ponytail: 播放/暂停/seek 全部切到 IO 线程——getMusicService/getCurrentPosition/isPlaying/seekTo 都是
+        // 跨进程 AIDL IPC，每 2 秒在 UI 线程调多次会阻塞主线程导致卡顿。
+        // 切歌判断用 songIndex 而不是 song.id：跨源歌曲 id 可能重复，且客人本地可能没有该源 → 用 id 判断会无限触发 playSong 乱跳歌。
+        // seek 阈值从 3s 放宽到 5s：网络延迟 + 主机 2 秒推送间隔，3s 阈值频繁触发 seek 反而卡顿。
         val targetSong = if (idx in guestPlaylist.indices) guestPlaylist[idx] else null
+        if (targetSong == null) return
 
-        if (targetSong != null) {
-            if (currentSong?.id != targetSong.id) {
-                service.playSong(targetSong, idx)
-            }
-            // seek 同步（仅偏差 >3s 时 seek）
-            val localPos = service.getCurrentPosition().toLong()
-            val elapsed = System.currentTimeMillis() - state.timestamp
-            val expectedPos = if (state.playing) state.position + elapsed else state.position
-            val diff = kotlin.math.abs(expectedPos - localPos)
-            if (diff > 3000) {
-                service.seekTo(expectedPos.toInt().coerceAtLeast(0))
-            }
-        }
+        // ponytail: 取消上一次未完成的同步协程，只保留最新 state 的处理，避免 AIDL 调用堆积卡顿
+        guestSyncJob?.cancel()
+        pendingGuestState = state
+        guestSyncJob = lifecycleScope.launch(Dispatchers.IO) {
+            val latestState = pendingGuestState ?: return@launch
+            val service = getMusicService() ?: return@launch
 
-        // 播放/暂停同步
-        val isLocallyPlaying = service.isPlaying()
-        if (state.playing && !isLocallyPlaying) {
-            service.startService(android.content.Intent(service, MusicService::class.java).apply {
-                action = MusicService.ACTION_PLAY_PAUSE
-            })
-        } else if (!state.playing && isLocallyPlaying) {
-            service.startService(android.content.Intent(service, MusicService::class.java).apply {
-                action = MusicService.ACTION_PLAY_PAUSE
-            })
+            // 切歌：只在 songIndex 变化时切一次
+            if (needSwitch) {
+                guestSwitchingSong = true
+                try {
+                    service.playSong(targetSong, idx)
+                } finally {
+                    guestSwitchingSong = false
+                }
+            }
+
+            // seek 同步：切歌期间跳过，仅偏差 >5s 时 seek
+            if (!guestSwitchingSong) {
+                val localPos = service.getCurrentPosition().toLong()
+                val elapsed = System.currentTimeMillis() - latestState.timestamp
+                val expectedPos = if (latestState.playing) latestState.position + elapsed else latestState.position
+                val diff = kotlin.math.abs(expectedPos - localPos)
+                android.util.Log.d("ListenTogether", "guest seekCheck: localPos=$localPos expectedPos=$expectedPos diff=$diff localPlaying=${service.isPlaying()}")
+                if (diff > 5000) {
+                    android.util.Log.d("ListenTogether", "guest seeking to $expectedPos")
+                    service.seekTo(expectedPos.toInt().coerceAtLeast(0))
+                }
+            }
+
+            // 播放/暂停同步
+            val isLocallyPlaying = service.isPlaying()
+            if (latestState.playing != isLocallyPlaying) {
+                service.startService(android.content.Intent(service, MusicService::class.java).apply {
+                    action = MusicService.ACTION_PLAY_PAUSE
+                })
+            }
         }
     }
 
@@ -449,9 +514,8 @@ class ListenTogetherActivity : AppCompatActivity() {
     }
 
     private fun getCurrentSongIndex(service: MusicService): Int {
-        val currentSong = service.getCurrentSong() ?: return 0
-        val playlist = service.getPlaylist()
-        return playlist.indexOfFirst { it.id == currentSong.id }.coerceAtLeast(0)
+        // ponytail: 直接读 MusicService 内部 currentIndex，避免 id 匹配失败回退到 0 导致切歌不同步
+        return service.getCurrentIndex()
     }
 
     private fun leaveAndFinish() {
@@ -524,5 +588,17 @@ class ListenTogetherActivity : AppCompatActivity() {
 
     companion object {
         private const val TAG = "ListenTogetherActivity"
+    }
+
+    /** ponytail: 无 Supabase 配置时弹引导——开发者未内置则提示构建时配置，终端用户也可去设置页自配 */
+    private fun showRemoteGuideDialog() {
+        androidx.appcompat.app.AlertDialog.Builder(this)
+            .setTitle("异地连接未配置")
+            .setMessage("异地连接需要 Supabase（免费开源的 Firebase 替代品，邮箱注册即可，不需要 Google 账号）。\n\n两种配置方式：\n1. 开发者构建时在 app/build.gradle.kts 的 buildConfigField(\"SUPABASE_URL\") 和 buildConfigField(\"SUPABASE_ANON_KEY\") 填入（终端用户开箱即用）\n2. 在设置页手动配置 Supabase 地址和密钥\n\n创建步骤：supabase.com → 新建项目 → Settings → API → 复制 Project URL 和 anon key")
+            .setPositiveButton("去设置") { _, _ ->
+                startActivity(android.content.Intent(this, SettingsActivity::class.java))
+            }
+            .setNegativeButton("取消", null)
+            .show()
     }
 }

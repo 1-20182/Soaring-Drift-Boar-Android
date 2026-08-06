@@ -5,6 +5,10 @@ import android.util.Log
 import com.melodyflow.app.db.MusicDatabase
 import com.melodyflow.app.db.PlayHistoryEntity
 import com.melodyflow.app.model.Song
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 
 /**
  * ponytail: 情绪数据采集器。每 5 秒采样一次 FFT，歌曲切换/暂停时逐条写入数据库。
@@ -21,6 +25,8 @@ class MoodDataCollector(private val context: Context) {
     private var currentSongTitle: String = ""
     private var currentArtist: String = ""
     private var currentSource: String = ""
+    // ponytail: 自持 SupervisorJob scope，避免 Thread+runBlocking 反模式
+    private val moodScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     companion object {
         private const val SAMPLE_INTERVAL_MS = 5_000L
@@ -59,30 +65,30 @@ class MoodDataCollector(private val context: Context) {
         val source = currentSource
         Log.d(TAG, "flush: song=$title, samples=${samples.size}")
 
-        Thread {
+        // ponytail: 用 CoroutineScope(IO) 替代 Thread{ runBlocking }，批量 insert 替代 N+1 逐条。
+        // ceiling: flush 协程不受 Activity 生命周期管理，但 MoodDataCollector 本身是单例生命周期，
+        // app 退出时 JVM 进程结束协程自动取消，无泄漏风险。
+        moodScope.launch {
             try {
                 val db = MusicDatabase.getInstance(context)
-                kotlinx.coroutines.runBlocking {
-                    for ((timestamp, energy, excitement) in samples) {
-                        db.playHistoryDao().insert(
-                            PlayHistoryEntity(
-                                songId = songId ?: "",
-                                songTitle = title,
-                                artist = artist,
-                                source = source,
-                                timestamp = timestamp,
-                                energy = energy,
-                                excitement = excitement
-                            )
-                        )
-                    }
-                    val thirtyDaysAgo = System.currentTimeMillis() - 30L * 24 * 60 * 60 * 1000
-                    db.playHistoryDao().deleteBefore(thirtyDaysAgo)
+                val entities = samples.map { (timestamp, energy, excitement) ->
+                    PlayHistoryEntity(
+                        songId = songId ?: "",
+                        songTitle = title,
+                        artist = artist,
+                        source = source,
+                        timestamp = timestamp,
+                        energy = energy,
+                        excitement = excitement
+                    )
                 }
+                db.playHistoryDao().insertAll(entities)
+                val thirtyDaysAgo = System.currentTimeMillis() - 30L * 24 * 60 * 60 * 1000
+                db.playHistoryDao().deleteBefore(thirtyDaysAgo)
             } catch (e: Exception) {
                 Log.w(TAG, "Failed to flush mood data", e)
             }
-        }.start()
+        }
 
         fftSamples.clear()
     }

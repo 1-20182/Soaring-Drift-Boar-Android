@@ -714,8 +714,8 @@ class GalaxySurfaceView @JvmOverloads constructor(
         private const val TAG = "GalaxySurfaceView"
         private const val DEFAULT_PARTICLE_COUNT = 560
         // V13: 60fps（33→16ms）— 30fps 粒子运动肉眼可见卡顿；SurfaceView 独立线程不阻塞 UI，60fps 流畅。
-        // 卡顿根因不在 galaxy 而在 LyricStageView setShadowLayer（已移除）。
-        private const val FRAME_INTERVAL_MS = 16L
+        // ponytail: 降为 50fps（20ms）— 760 粒子 60fps 在中端机 GPU 瓶颈明显，50fps 视觉差异小但 GPU 降压 ~20%
+        private const val FRAME_INTERVAL_MS = 20L
         private const val COLOR_PRIMARY_DEFAULT = 0xFFD6F8FF.toInt()
         private const val COLOR_SECONDARY_DEFAULT = 0xFF9CFFDF.toInt()
         private const val COLOR_HIGHLIGHT = 0xFFFFF0B8.toInt()

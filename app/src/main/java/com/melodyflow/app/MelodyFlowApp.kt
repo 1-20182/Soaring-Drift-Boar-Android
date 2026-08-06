@@ -5,6 +5,7 @@ import android.content.Context
 import android.os.Handler
 import android.os.Looper
 import android.util.Log
+import androidx.appcompat.app.AppCompatDelegate
 import android.widget.Toast
 import com.google.android.material.color.DynamicColors
 import com.melodyflow.app.data.CacheManager
@@ -26,6 +27,8 @@ class MelodyFlowApp : Application() {
     override fun onCreate() {
         super.onCreate()
         instance = this
+        // ponytail: 强制浅色模式，取消深色模式预设
+        AppCompatDelegate.setDefaultNightMode(AppCompatDelegate.MODE_NIGHT_NO)
         Log.i(TAG, "MelodyFlow 初始化开始")
         Log.i(TAG, "版本: ${BuildConfig.VERSION_NAME ?: "unknown"}")
 
@@ -44,6 +47,7 @@ class MelodyFlowApp : Application() {
         // Initialize NetEase auth manager
         NeteaseAuthManager.init(this)
         QqAuthManager.init(this)
+        com.melodyflow.app.data.KuGouApi.init(this)
         com.melodyflow.app.util.MelodyFlowAppProvider.init(this)
         Log.i(TAG, "Auth managers 初始化完成")
 

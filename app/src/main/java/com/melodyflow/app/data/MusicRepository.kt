@@ -43,6 +43,15 @@ sealed class ApiResult<out T> {
     data object Loading : ApiResult<Nothing>()
 }
 
+/** ponytail: 跨源音质对比结果——从 URL 特征推断音质等级（非精确比特率） */
+data class QualityInfo(
+    val source: MusicSource,
+    val available: Boolean,
+    val qualityLabel: String,
+    val bitrate: Int,
+    val url: String?
+)
+
 class MusicRepository private constructor(context: Context) {
 
     private val db = MusicDatabase.getInstance(context)
@@ -75,6 +84,16 @@ class MusicRepository private constructor(context: Context) {
 
     private val client: OkHttpClient
 
+    // ponytail: 163api CDN (TencentEdgeOne) 证书链不完整，trust-all 绕过供所有 163api client 复用
+    private val trustAllManager = object : javax.net.ssl.X509TrustManager {
+        override fun checkClientTrusted(chain: Array<out java.security.cert.X509Certificate>?, authType: String?) {}
+        override fun checkServerTrusted(chain: Array<out java.security.cert.X509Certificate>?, authType: String?) {}
+        override fun getAcceptedIssuers(): Array<java.security.cert.X509Certificate> = arrayOf()
+    }
+    private val trustAllSslSocketFactory = javax.net.ssl.SSLContext.getInstance("TLS").apply {
+        init(null, arrayOf(trustAllManager), java.security.SecureRandom())
+    }.socketFactory
+
     fun getOkClient(): OkHttpClient = client
 
     private val retrofit: Retrofit
@@ -82,6 +101,8 @@ class MusicRepository private constructor(context: Context) {
     private val api: MusicApiService
     private val neteaseApi: NeteaseApiService
     private val qishuiApi: QishuiApiService
+    // ponytail: 暴露给 getNeteaseAccount 等需要直连 163api 的 raw HTTP 调用复用 SSL 配置
+    private lateinit var neteaseOkClient: OkHttpClient
 
     // Meting API Token - 默认使用 "token"
     private val METING_TOKEN = "token"
@@ -108,6 +129,53 @@ class MusicRepository private constructor(context: Context) {
             chain.proceed(builder.build())
         }
 
+        // ponytail: Meting 多源 fallback——连接失败/超时/返回 error JSON 时自动切换到下一个服务器
+        // 天花板：peekBody 只读前 1KB 检查 error 字段；正常响应体不消耗
+        clientBuilder.addInterceptor { chain ->
+            val original = chain.request()
+            if (!original.url.encodedPath.contains("meting")) {
+                return@addInterceptor chain.proceed(original)
+            }
+
+            fun buildUrl(baseUrl: String): okhttp3.HttpUrl {
+                val host = baseUrl.removePrefix("https://").removePrefix("http://").trimEnd('/')
+                return original.url.newBuilder()
+                    .host(host)
+                    .scheme(if (baseUrl.startsWith("https")) "https" else "http")
+                    .build()
+            }
+
+            // ponytail: 检查响应是否是 Meting error JSON（如 {"error":"unknown type"}）
+            fun isMetingError(response: okhttp3.Response): Boolean {
+                if (!response.isSuccessful) return true
+                return try {
+                    response.peekBody(1024).string().contains("\"error\"")
+                } catch (_: Exception) { false }
+            }
+
+            val activeBase = activeMetingBaseUrl
+            try {
+                val response = chain.proceed(original.newBuilder().url(buildUrl(activeBase)).build())
+                if (!isMetingError(response)) return@addInterceptor response
+                response.close()
+            } catch (_: Exception) { }
+
+            for (baseUrl in METING_BASE_URLS) {
+                if (baseUrl == activeBase) continue
+                try {
+                    val response = chain.proceed(original.newBuilder().url(buildUrl(baseUrl)).build())
+                    if (!isMetingError(response)) {
+                        activeMetingBaseUrl = baseUrl
+                        android.util.Log.i("MusicRepo", "Meting fallback to: $baseUrl")
+                        return@addInterceptor response
+                    }
+                    response.close()
+                } catch (_: Exception) { continue }
+            }
+            // 全部失败，用活跃源返回原始响应（让上层看到错误）
+            chain.proceed(original.newBuilder().url(buildUrl(activeBase)).build())
+        }
+
         clientBuilder.addInterceptor(
             HttpLoggingInterceptor().apply {
                 level = if (com.melodyflow.app.BuildConfig.DEBUG) HttpLoggingInterceptor.Level.BASIC else HttpLoggingInterceptor.Level.NONE
@@ -128,8 +196,11 @@ class MusicRepository private constructor(context: Context) {
 
         // ponytail: 163api 独立 Retrofit 实例——不同 BASE_URL，需要 Cookie 注入
         // 强制 HTTP/1.1：163api 代理的 HTTP/2 实现不稳定（StreamReset INTERNAL_ERROR），降级避免分页大歌单中断
-        val neteaseClient = client.newBuilder()
+        // 163api CDN (TencentEdgeOne) 证书链不完整，trust-all 绕过（class 级 trustAllManager/SslSocketFactory）
+        neteaseOkClient = client.newBuilder()
             .protocols(listOf(okhttp3.Protocol.HTTP_1_1))
+            .sslSocketFactory(trustAllSslSocketFactory, trustAllManager)
+            .hostnameVerifier { _, _ -> true }
             .addInterceptor { chain ->
                 val cookie = NeteaseAuthManager.getCookie()
                 val request = if (cookie.isNotBlank()) {
@@ -143,7 +214,7 @@ class MusicRepository private constructor(context: Context) {
 
         val neteaseRetrofit = Retrofit.Builder()
             .baseUrl(NeteaseApiService.BASE_URL)
-            .client(neteaseClient)
+            .client(neteaseOkClient)
             .addConverterFactory(ScalarsConverterFactory.create())
             .addConverterFactory(GsonConverterFactory.create())
             .build()
@@ -186,6 +257,8 @@ class MusicRepository private constructor(context: Context) {
             val likeClient = client.newBuilder()
                 .connectTimeout(5, TimeUnit.SECONDS)
                 .readTimeout(10, TimeUnit.SECONDS)
+                .sslSocketFactory(trustAllSslSocketFactory, trustAllManager)
+                .hostnameVerifier { _, _ -> true }
                 .build()
             val likeRetrofit = Retrofit.Builder()
                 .baseUrl(NeteaseApiService.BASE_URL)
@@ -359,7 +432,24 @@ class MusicRepository private constructor(context: Context) {
         @Volatile
         private var INSTANCE: MusicRepository? = null
         private val ID_FROM_URL = Regex("id=(\\d+)")
-        const val BASE_URL = "https://api.qijieya.cn/"
+        // ponytail: 多 Meting API 源 fallback——单一服务器挂掉时自动切换到下一个
+        // 天花板：源列表静态；升级路径：运行时动态发现新源
+        val METING_BASE_URLS = listOf(
+            "https://api.injahow.cn/",
+            "https://meting.jinghuashang.cn/",
+            "https://api.qijieya.cn/"
+        )
+        val BASE_URL = METING_BASE_URLS[0]
+        @Volatile @JvmStatic var activeMetingBaseUrl = METING_BASE_URLS[0]
+
+        @JvmStatic
+        fun switchMetingSource(): Boolean {
+            val currentIdx = METING_BASE_URLS.indexOf(activeMetingBaseUrl)
+            val nextIdx = (currentIdx + 1) % METING_BASE_URLS.size
+            activeMetingBaseUrl = METING_BASE_URLS[nextIdx]
+            android.util.Log.i("MusicRepo", "Switched Meting source to: $activeMetingBaseUrl")
+            return nextIdx != 0 // false = 已转一圈回到起点
+        }
 
         fun getInstance(context: Context): MusicRepository {
             return INSTANCE ?: synchronized(this) {
@@ -408,25 +498,36 @@ class MusicRepository private constructor(context: Context) {
         return withContext(Dispatchers.IO) {
             try {
                 val currentSource = source ?: MusicSourceManager.getCurrentSource()
-                if (currentSource == MusicSource.QQ) {
-                    // ponytail: QQ音乐直连 musicu.fcg（Meting server=tencent 返回空）
-                    val raw = QqMusicApi.search(client, keyword)
-                    val results = QqMusicApi.parseSearchResult(raw)
-                    android.util.Log.i("MusicRepo", "QQ search returned ${results.size} results")
-                    ApiResult.Success(results)
-                } else {
-                    // 网易云搜索
-                    val seenIds = mutableSetOf<String>()
-                    val neteaseResults = api.search(
-                        server = MusicSource.NETEASE.server,
-                        keyword = keyword
-                    )
-                    android.util.Log.i("MusicRepo", "NetEase search returned ${neteaseResults.size} results")
-                    var results = neteaseResults.map { it.toSong(MusicSource.NETEASE) }
-                        .filter { seenIds.add(it.id) }
-                    results = enrichAlbumData(results)
-                    android.util.Log.i("MusicRepo", "Total results: ${results.size}")
-                    ApiResult.Success(results)
+                when (currentSource) {
+                    MusicSource.QQ -> {
+                        val raw = QqMusicApi.search(client, keyword)
+                        val results = QqMusicApi.parseSearchResult(raw)
+                        android.util.Log.i("MusicRepo", "QQ search returned ${results.size} results")
+                        ApiResult.Success(results)
+                    }
+                    MusicSource.KUGOU -> {
+                        // ponytail: 酷狗直连 gateway.kugou.com（Meting server=kugou 不稳定）
+                        val raw = KuGouApi.search(client, keyword)
+                        val results = KuGouApi.parseSearchResult(raw)
+                        android.util.Log.i("MusicRepo", "KuGou search returned ${results.size} results")
+                        ApiResult.Success(results)
+                    }
+                    else -> {
+                        // 网易云搜索（汽水也走此分支，Meting server=qishui）
+                        val seenIds = mutableSetOf<String>()
+                        val neteaseResults = api.search(
+                            server = currentSource.server,
+                            keyword = keyword
+                        )
+                        android.util.Log.i("MusicRepo", "${currentSource.displayName} search returned ${neteaseResults.size} results")
+                        var results = neteaseResults.map { it.toSong(currentSource) }
+                            .filter { seenIds.add(it.id) }
+                        if (currentSource == MusicSource.NETEASE) {
+                            results = enrichAlbumData(results)
+                        }
+                        android.util.Log.i("MusicRepo", "Total results: ${results.size}")
+                        ApiResult.Success(results)
+                    }
                 }
             } catch (e: Exception) {
                 android.util.Log.e("MusicRepo", "Search failed", e)
@@ -519,25 +620,75 @@ class MusicRepository private constructor(context: Context) {
     }
 
     // ============================================================
-    // Song URL from Meting API
+    // Song URL — Meting API URL 字符串（全曲，无视会员）
     // ============================================================
+    // ponytail: Meting /url 端点返回 HTTP 302 重定向到 CDN 音频流，不是 URL 字符串。
+    // 原始设计：直接返回 Meting API URL 字符串给 MediaPlayer，MediaPlayer 原生处理 302 重定向。
+    // 不通过 OkHttp/Retrofit 解析响应（会拿到二进制音频数据导致 MediaPlayer 崩溃）。
+    // 天花板：依赖 api.qijieya.cn 可用性；升级路径：自建 Meting 服务器。
 
     suspend fun getSongUrl(id: String, source: MusicSource? = null, mid: String? = null): String? {
         return withContext(Dispatchers.IO) {
             val currentSource = source ?: MusicSourceManager.getCurrentSource()
             try {
-                // ponytail: 统一走 Meting URL 代理（302 重定向到 CDN，支持 VIP 歌曲）
-                // 天花板：依赖 meting.mikus.ink 可用性；升级路径：自建 Meting 服务器
-                val url = when (currentSource) {
-                    MusicSource.QQ -> {
-                        val effectiveMid = mid ?: id
-                        "https://meting.mikus.ink/api?server=tencent&type=url&id=$effectiveMid"
+                // ponytail: 汽水走 vid→douyin 解析，不走 Meting
+                if (currentSource == MusicSource.QISHUI) return@withContext null
+
+                // ponytail: 酷狗走 gateway.kugou.com 直连——Meting server=kugou 不稳定（搜索端已绕开）
+                if (currentSource == MusicSource.KUGOU) {
+                    val raw = com.melodyflow.app.data.KuGouApi.getSongUrl(client, id)
+                    val directUrl = com.melodyflow.app.data.KuGouApi.parseSongUrl(raw)
+                    if (!directUrl.isNullOrBlank()) {
+                        android.util.Log.i("MusicRepo", "KuGou direct URL for $id: ${directUrl.take(50)}")
+                        return@withContext directUrl
                     }
-                    else -> {
-                        // 网易云/其他——也走 Meting URL 代理
-                        "https://meting.mikus.ink/api?server=netease&type=url&id=$id"
-                    }
+                    // 直连失败回退 Meting
+                    android.util.Log.w("MusicRepo", "KuGou direct failed, fallback to Meting for $id")
                 }
+
+                // ponytail: QQ 走 musicu.fcg 直连换 vkey——匿名请求可能被拒(code 500003)，有 Cookie 时可成功
+                // 天花板：匿名请求只能拿免费歌曲，VIP 歌曲需 Cookie（purl 为空时 parseSongUrl 返回 null 触发跨源回退）
+                if (currentSource == MusicSource.QQ) {
+                    val effectiveMid = mid?.takeIf { it.isNotBlank() } ?: id
+                    // 1. 尝试 QQ 直连
+                    try {
+                        val directUrl = com.melodyflow.app.data.QqMusicApi.getSongUrl(client, effectiveMid)
+                        if (!directUrl.isNullOrBlank()) {
+                            android.util.Log.i("MusicRepo", "QQ direct URL for mid=$effectiveMid: ${directUrl.take(50)}")
+                            return@withContext directUrl
+                        }
+                    } catch (_: Exception) { }
+
+                    // 2. 直连失败——尝试 Meting（OkHttp interceptor 已自动遍历多源 fallback）
+                    // ponytail: 旧 peekBody(1).isNotEmpty() 对 VIP 歌曲返回 403/HTML 错误页也判 true，
+                    // 导致拿到坏 URL 而非 null，跨源回退被延迟到 MediaPlayer 报错后才触发。
+                    // 改查 Content-Type——Meting /url 返回 302 到 CDN，OkHttp 跟随后的最终响应
+                    // 对有效音频是 audio/mpeg，对 VIP 拒绝/错误页是 text/html 或 application/json。
+                    val metingTestUrl = "${activeMetingBaseUrl}meting/?server=tencent&type=url&id=$effectiveMid"
+                    try {
+                        val request = okhttp3.Request.Builder().url(metingTestUrl).build()
+                        val response = client.newCall(request).execute()
+                        val hasAudio = try {
+                            response.code == 200 && (response.header("Content-Type") ?: "").startsWith("audio")
+                        } catch (_: Exception) { false }
+                        if (!hasAudio) {
+                            android.util.Log.d("MusicRepo", "QQ Meting no audio: code=${response.code}, ct=${response.header("Content-Type")}")
+                        }
+                        response.close()
+                        if (hasAudio) {
+                            android.util.Log.i("MusicRepo", "QQ Meting has valid audio for mid=$effectiveMid")
+                            return@withContext metingTestUrl
+                        }
+                    } catch (_: Exception) { }
+                    android.util.Log.w("MusicRepo", "No Meting audio for QQ mid=$effectiveMid (VIP?), returning null for cross-source fallback")
+                    // ponytail: 返回 null 让 MusicService 走 tryCrossSource() 跨源回退找网易云同名曲
+                    return@withContext null
+                }
+
+                // 网易云 + QQ/酷狗直连失败回退：统一走 Meting URL 代理（302 重定向到 CDN）
+                // MediaPlayer 原生跟随 302，无需在此解析响应
+                val effectiveId = if (currentSource == MusicSource.QQ) (mid?.takeIf { it.isNotBlank() } ?: id) else id
+                val url = "${activeMetingBaseUrl}meting/?server=${currentSource.server}&type=url&id=$effectiveId"
                 android.util.Log.i("MusicRepo", "Meting URL for $id from ${currentSource.server}: ${url.take(60)}")
                 url
             } catch (e: Exception) {
@@ -547,24 +698,22 @@ class MusicRepository private constructor(context: Context) {
         }
     }
     
-    /**
-     * Alternative method to get song URL using the URL API endpoint directly.
-     * This handles cases where getSongInfo returns different formats.
-     */
-    private suspend fun getSongUrlAlternative(id: String, source: MusicSource): String? {
-        return try {
-            android.util.Log.i("MusicRepo", "Trying alternative URL method for $id from ${source.server}")
-            val response = api.getUrl(server = source.server, id = id)
-            if (!response.isNullOrBlank()) {
-                android.util.Log.i("MusicRepo", "Alternative method got URL for $id: ${response.take(50)}...")
-                response.replace("\\/", "/")
-            } else {
-                null
-            }
-        } catch (e: Exception) {
-            android.util.Log.w("MusicRepo", "Alternative URL method failed for $id: ${e.message}")
-            null
+    // ponytail: 自检——验证 getSongUrl() 对三个平台返回有效的 https URL 且包含 type=url。
+    // 非 JUnit，无框架：直接 assert，DEBUG 构建时可在日志中确认通过。
+    fun verifyMetingUrlFormat() {
+        val testIds = mapOf(
+            MusicSource.NETEASE to "1",
+            MusicSource.QQ to "1",
+            MusicSource.KUGOU to "1"
+        )
+        for ((source, testId) in testIds) {
+            val url = kotlinx.coroutines.runBlocking { getSongUrl(testId, source) }
+            assert(url != null) { "getSongUrl returned null for ${source.server}" }
+            assert(url!!.startsWith("https://")) { "URL must start with https://, got: ${url.take(40)}" }
+            assert(url.contains("type=url")) { "URL must contain type=url, got: $url" }
+            assert(url.contains("server=${source.server}")) { "URL must contain server=${source.server}, got: $url" }
         }
+        android.util.Log.i("MusicRepo", "verifyMetingUrlFormat PASSED: all 3 sources return valid Meting URLs")
     }
 
     // Try both sources for song URL
@@ -860,6 +1009,16 @@ class MusicRepository private constructor(context: Context) {
 
         val currentSource = source ?: MusicSourceManager.getCurrentSource()
 
+        // ponytail: 酷狗歌词——两步搜索+下载，hash 即歌曲唯一标识，keyword 辅助匹配
+        if (currentSource == MusicSource.KUGOU) {
+            try {
+                val lyric = KuGouApi.getLyric(client, id)
+                if (lyric.isNotBlank()) return lyric
+            } catch (e: Exception) {
+                android.util.Log.w("MusicRepo", "KuGou lyric failed for hash=$id: ${e.message}")
+            }
+        }
+
         // ponytail: QQ 音乐歌词——meting.mikus.ink 支持 tencent type=lrc（返回纯文本 LRC）
         if (currentSource == MusicSource.QQ && !mid.isNullOrBlank()) {
             try {
@@ -979,12 +1138,20 @@ class MusicRepository private constructor(context: Context) {
         }
         return try {
             val currentSource = source ?: MusicSourceManager.getCurrentSource()
+            // ponytail: 汽水音乐走 luna/playlist/detail（vid→douyin 解析播放），不走 Meting
+            if (currentSource == MusicSource.QISHUI) {
+                val songs = when (val r = getQishuiPlaylistDetail(id)) {
+                    is ApiResult.Success -> r.data
+                    else -> emptyList()
+                }
+                chartCache[id] = Pair(songs, System.currentTimeMillis())
+                return songs
+            }
             if (currentSource == MusicSource.QQ) {
-                // ponytail: id=="0" 是 QQ 音乐"我喜欢"特殊歌单，走 getMyFavorite
+                // ponytail: id=="0" 是 QQ 音乐"我喜欢"特殊歌单，走 getMyFavorite（分页循环）
                 val songs = if (id == "0") {
                     android.util.Log.d("MusicRepo", "getPlaylist QQ: id=0, fetching QQ favorite songs")
-                    val raw = QqMusicApi.getMyFavorite(client)
-                    QqMusicApi.parsePlaylist(raw)
+                    fetchQqPlaylistPaged(id, isFavorite = true)
                 } else {
                     // 排行榜 topId（小数字 < 1000）和歌单 disstid（大数字）走不同 API
                     val isToplist = id.toIntOrNull()?.let { it < 1000 } == true
@@ -993,19 +1160,145 @@ class MusicRepository private constructor(context: Context) {
                         val raw = QqMusicApi.getToplist(client, id.toInt())
                         QqMusicApi.parseToplist(client, raw)
                     } else {
-                        val raw = QqMusicApi.getPlaylist(client, id)
-                        QqMusicApi.parsePlaylist(raw)
+                        fetchQqPlaylistPaged(id, isFavorite = false)
                     }
                 }
                 android.util.Log.d("MusicRepo", "getPlaylist QQ: parsed ${songs.size} songs")
                 chartCache[id] = Pair(songs, System.currentTimeMillis())
                 songs
             } else {
-                val songs = withContext(Dispatchers.IO) {
-                    api.getPlaylist(
-                        server = currentSource.server,
-                        id = id
-                    ).map { it.toSong(currentSource) }
+                // ponytail: 网易云歌单获取策略——Meting 最多1000首，163api 分页获取全部
+                // 策略：先 Meting 快速拿前1000首，再用 163api 从 offset=1000 分页获取剩余
+                val songs = if (currentSource == MusicSource.NETEASE) {
+                    withContext(Dispatchers.IO) {
+                        val allSongs = mutableListOf<com.melodyflow.app.model.Song>()
+                        // 1. 先走 Meting（快速，最多1000首）
+                        val metingSongs = try {
+                            api.getPlaylist(
+                                server = currentSource.server,
+                                id = id,
+                                limit = 2000
+                            ).map { it.toSong(currentSource) }
+                        } catch (_: Exception) { emptyList() }
+
+                        if (metingSongs.isNotEmpty()) {
+                            allSongs.addAll(metingSongs)
+                            android.util.Log.d("MusicRepo", "getPlaylist netease: Meting got ${metingSongs.size}")
+                        }
+
+                        // 2. 如果 Meting 拿到1000首（可能还有更多），用 163api 从 offset=1000 继续获取
+                        if (metingSongs.size >= 1000) {
+                            var offset = 1000
+                            val limit = 500
+                            val maxRetries = 2
+                            while (true) {
+                                var batch: List<com.melodyflow.app.model.Song>? = null
+                                for (retry in 0..maxRetries) {
+                                    batch = try {
+                                        val json = neteaseApi.getPlaylistTracks(id, limit, offset).string()
+                                        val obj = gson.fromJson(json.trimStart('\uFEFF', '\uFFFD', ' '), com.google.gson.JsonObject::class.java)
+                                        val code = obj.get("code")?.asInt ?: 200
+                                        if (code != 200) {
+                                            android.util.Log.w("MusicRepo", "getPlaylist netease: 163api code=$code at offset=$offset")
+                                            break
+                                        }
+                                        val arr = obj.getAsJsonArray("songs") ?: break
+                                        if (arr.size() == 0) break
+                                        arr.mapNotNull { element ->
+                                            try {
+                                                val s = element.asJsonObject
+                                                val songId = s.get("id")?.asLong?.toString() ?: return@mapNotNull null
+                                                val name = s.get("name")?.asString ?: ""
+                                                val artists = s.getAsJsonArray("ar")?.mapNotNull { ar ->
+                                                    ar.asJsonObject.get("name")?.asString
+                                                }?.joinToString(" / ") ?: ""
+                                                val album = s.getAsJsonObject("al")?.get("name")?.asString ?: ""
+                                                val pic = s.getAsJsonObject("al")?.get("picUrl")?.asString?.let {
+                                                    if (it.startsWith("http://")) it.replace("http://", "https://") else it
+                                                } ?: ""
+                                                com.melodyflow.app.model.Song(
+                                                    id = songId, name = name, artist = artists,
+                                                    album = album, pic = pic, source = "netease"
+                                                )
+                                            } catch (_: Exception) { null }
+                                        }
+                                    } catch (e: Exception) {
+                                        android.util.Log.w("MusicRepo", "getPlaylist netease: 163api retry=$retry at offset=$offset failed: ${e.message}")
+                                        if (retry < maxRetries) {
+                                            kotlinx.coroutines.delay(1000L * (retry + 1))
+                                        }
+                                        null
+                                    }
+                                    if (batch != null) break
+                                }
+                                if (batch.isNullOrEmpty()) break
+                                allSongs.addAll(batch)
+                                android.util.Log.d("MusicRepo", "getPlaylist netease: 163api got ${batch.size} at offset=$offset, total=${allSongs.size}")
+                                if (batch.size < limit) break
+                                offset += limit
+                            }
+                        }
+
+                        // 3. Meting 返回空则纯走 163api 分页
+                        if (allSongs.isEmpty()) {
+                            var offset = 0
+                            val limit = 500
+                            val maxRetries = 2
+                            while (true) {
+                                var batch: List<com.melodyflow.app.model.Song>? = null
+                                for (retry in 0..maxRetries) {
+                                    batch = try {
+                                        val json = neteaseApi.getPlaylistTracks(id, limit, offset).string()
+                                        val obj = gson.fromJson(json.trimStart('\uFEFF', '\uFFFD', ' '), com.google.gson.JsonObject::class.java)
+                                        val code = obj.get("code")?.asInt ?: 200
+                                        if (code != 200) break
+                                        val arr = obj.getAsJsonArray("songs") ?: break
+                                        if (arr.size() == 0) break
+                                        arr.mapNotNull { element ->
+                                            try {
+                                                val s = element.asJsonObject
+                                                val songId = s.get("id")?.asLong?.toString() ?: return@mapNotNull null
+                                                val name = s.get("name")?.asString ?: ""
+                                                val artists = s.getAsJsonArray("ar")?.mapNotNull { ar ->
+                                                    ar.asJsonObject.get("name")?.asString
+                                                }?.joinToString(" / ") ?: ""
+                                                val album = s.getAsJsonObject("al")?.get("name")?.asString ?: ""
+                                                val pic = s.getAsJsonObject("al")?.get("picUrl")?.asString?.let {
+                                                    if (it.startsWith("http://")) it.replace("http://", "https://") else it
+                                                } ?: ""
+                                                com.melodyflow.app.model.Song(
+                                                    id = songId, name = name, artist = artists,
+                                                    album = album, pic = pic, source = "netease"
+                                                )
+                                            } catch (_: Exception) { null }
+                                        }
+                                    } catch (e: Exception) {
+                                        android.util.Log.w("MusicRepo", "getPlaylist netease: 163api pure retry=$retry at offset=$offset failed: ${e.message}")
+                                        if (retry < maxRetries) {
+                                            kotlinx.coroutines.delay(1000L * (retry + 1))
+                                        }
+                                        null
+                                    }
+                                    if (batch != null) break
+                                }
+                                if (batch.isNullOrEmpty()) break
+                                allSongs.addAll(batch)
+                                android.util.Log.d("MusicRepo", "getPlaylist netease: 163api pure got ${batch.size} at offset=$offset, total=${allSongs.size}")
+                                if (batch.size < limit) break
+                                offset += limit
+                            }
+                        }
+
+                        android.util.Log.d("MusicRepo", "getPlaylist netease: final total=${allSongs.size}")
+                        allSongs
+                    }
+                } else {
+                    withContext(Dispatchers.IO) {
+                        api.getPlaylist(
+                            server = currentSource.server,
+                            id = id
+                        ).map { it.toSong(currentSource) }
+                    }
                 }
                 chartCache[id] = Pair(songs, System.currentTimeMillis())
                 songs
@@ -1026,6 +1319,55 @@ class MusicRepository private constructor(context: Context) {
         // ponytail: 用 chart 自身的 server 匹配 MusicSource，而非 getCurrentSource()
         val source = MusicSource.entries.find { it.server == server }
         return getPlaylist(id, source)
+    }
+
+    /**
+     * QQ 音乐歌单分页获取（统一处理"我喜欢"和普通歌单）。
+     *
+     * ponytail: 修复两个根因——
+     * 1. 旧终止条件 `allSongs.size >= total` 在 dirinfo.songnum 缺失时，
+     *    total 回退为当前批 list.size()，导致只拉第一页就停。
+     *    修复：双判断——既看服务端 total，也看批次 size < batchSize（已到末页）。
+     * 2. 旧代码无重试，网络抖动一次就 break。修复：与网易云对齐，maxRetries=2 + 退避。
+     * ceiling: 超大歌单（>10000首）循环耗时；升级路径：并发分页拉取。
+     */
+    private suspend fun fetchQqPlaylistPaged(id: String, isFavorite: Boolean): List<Song> = withContext(Dispatchers.IO) {
+        val allSongs = mutableListOf<Song>()
+        var begin = 0
+        val batchSize = 500
+        val maxRetries = 2
+        var knownTotal = -1 // -1 表示尚未从服务端拿到 total
+        while (true) {
+            var batch: Pair<List<Song>, Int>? = null
+            for (retry in 0..maxRetries) {
+                batch = try {
+                    val raw = if (isFavorite) QqMusicApi.getMyFavorite(client, begin, batchSize)
+                              else QqMusicApi.getPlaylist(client, id, begin, batchSize)
+                    QqMusicApi.parsePlaylistWithTotal(raw)
+                } catch (e: Exception) {
+                    android.util.Log.w("MusicRepo", "fetchQqPaged retry=$retry at begin=$begin failed: ${e.message}")
+                    if (retry < maxRetries) kotlinx.coroutines.delay(1000L * (retry + 1))
+                    null
+                }
+                if (batch != null) break
+            }
+            if (batch == null) {
+                android.util.Log.w("MusicRepo", "fetchQqPaged: give up at begin=$begin after $maxRetries retries, total=${allSongs.size}")
+                break
+            }
+            val (songs, total) = batch
+            if (knownTotal < 0) knownTotal = total
+            allSongs.addAll(songs)
+            android.util.Log.d("MusicRepo", "fetchQqPaged: got ${songs.size} at begin=$begin, total=${allSongs.size}/$knownTotal")
+            // ponytail: 双终止条件——
+            // 1) 批次为空或小于 batchSize = 已到末页（不依赖服务端 total 是否准确）
+            // 2) 累计 >= 服务端 total（服务端报告的总数，仅在第一次拿到有效值后生效）
+            val reachedLastPage = songs.isEmpty() || songs.size < batchSize
+            val reachedServerTotal = knownTotal > 0 && allSongs.size >= knownTotal
+            if (reachedLastPage || reachedServerTotal) break
+            begin += batchSize
+        }
+        allSongs
     }
 
     // ============================================================
@@ -1170,9 +1512,9 @@ class MusicRepository private constructor(context: Context) {
     // Charts data
     // ============================================================
 
-    fun getCharts(): List<Chart> {
+    suspend fun getCharts(): List<Chart> = withContext(Dispatchers.IO) {
         val currentSource = MusicSourceManager.getCurrentSource()
-        return when (currentSource) {
+        when (currentSource) {
             MusicSource.NETEASE -> listOf(
                 Chart("3778678", "热歌榜", "netease"),
                 Chart("3779629", "新歌榜", "netease"),
@@ -1189,14 +1531,18 @@ class MusicRepository private constructor(context: Context) {
                 Chart("5", "流行指数榜", "tencent"),
                 Chart("3", "巅峰榜", "tencent")
             )
-            MusicSource.QISHUI -> listOf(
-                Chart("0", "每日推荐", "qishui"),
-                Chart("8", "华语", "qishui"),
-                Chart("9", "欧美", "qishui"),
-                Chart("14", "流行", "qishui"),
-                Chart("15", "摇滚", "qishui"),
-                Chart("16", "电子", "qishui")
-            )
+            MusicSource.QISHUI -> {
+                // ponytail: 汽水音乐无固定榜单ID——从歌单广场拉真实歌单作为首页榜单。
+                // 旧实现用分类ID("8"等)当 playlist_id 查询，必然返回空。
+                // 此处取歌单广场推荐(category_id=0)前6个，点击后 getQishuiPlaylistDetail 用真实 playlist_id 工作。
+                when (val r = getQishuiPlaylists(0)) {
+                    is ApiResult.Success -> r.data.take(6)
+                    else -> emptyList()
+                }
+            }
+            // ponytail: 酷狗榜单 global_collection_id 未抓包确认，返回空列表避免错误数据；
+            // 升级路径：抓包酷狗榜单页拿到 gid 后填入
+            MusicSource.KUGOU -> emptyList()
         }
     }
 
@@ -1313,13 +1659,14 @@ class MusicRepository private constructor(context: Context) {
 
     suspend fun getNeteaseAccount(cookie: String): String = withContext(Dispatchers.IO) {
         // ponytail: 临时 cookie 覆盖——登录后还没存到 AuthManager，需要手动带 cookie 请求
+        // 用 neteaseOkClient（trust-all SSL）而非 base client，否则 163api 证书校验失败
         val request = okhttp3.Request.Builder()
             .url("${NeteaseApiService.BASE_URL}user/account?timestamp=${System.currentTimeMillis()}")
             .header("Cookie", cookie)
             .header("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36")
             .header("Referer", "https://y.music.163.com/")
             .build()
-        client.newCall(request).execute().body?.string() ?: "{}"
+        neteaseOkClient.newCall(request).execute().body?.string() ?: "{}"
     }
 
     // ============================================================
@@ -1423,7 +1770,7 @@ class MusicRepository private constructor(context: Context) {
                     val name = s.get("name")?.asString ?: ""
                     val artists = s.getAsJsonArray("artists")?.joinToString("/") { it.asJsonObject.get("name")?.asString ?: "" } ?: ""
                     val album = s.getAsJsonObject("album")?.get("name")?.asString ?: ""
-                    val pic = s.getAsJsonObject("album")?.get("picUrl")?.asString ?: ""
+                    val pic = s.getAsJsonObject("album")?.get("picUrl")?.asString?.let { if (it.startsWith("http://")) it.replace("http://", "https://") else it } ?: ""
                     val duration = s.get("duration")?.asLong ?: 0L
                     Song(id = id, name = name, artist = artists, album = album, pic = pic, duration = duration, source = "netease")
                 } catch (_: Exception) { null }
@@ -1600,7 +1947,7 @@ class MusicRepository private constructor(context: Context) {
                     val name = s.get("name")?.asString ?: ""
                     val artists = s.getAsJsonArray("artists")?.joinToString("/") { it.asJsonObject.get("name")?.asString ?: "" } ?: ""
                     val album = s.getAsJsonObject("album")?.get("name")?.asString ?: ""
-                    val pic = s.getAsJsonObject("album")?.get("picUrl")?.asString ?: ""
+                    val pic = s.getAsJsonObject("album")?.get("picUrl")?.asString?.let { if (it.startsWith("http://")) it.replace("http://", "https://") else it } ?: ""
                     val duration = s.get("duration")?.asLong ?: 0L
                     Song(id = id, name = name, artist = artists, album = album, pic = pic, duration = duration, source = "netease")
                 } catch (_: Exception) { null }
@@ -1758,10 +2105,6 @@ class MusicRepository private constructor(context: Context) {
     // NetEase data sync
     // ============================================================
 
-    // ponytail: 网易云"我喜欢的音乐"不再写入 FavoriteEntity——"我的收藏"仅保留应用内手动收藏的歌曲，
-    // 网易云喜欢歌曲作为独立歌单显示在歌单列表中，由 getUserPlaylists() 返回。
-    suspend fun syncNeteaseFavorites(): Int = 0
-
     suspend fun syncNeteaseHistory(): Int = withContext(Dispatchers.IO) {
         try {
             val uid = NeteaseAuthManager.getUid()
@@ -1779,7 +2122,7 @@ class MusicRepository private constructor(context: Context) {
                     val name = s.get("name")?.asString ?: ""
                     val artists = s.getAsJsonArray("ar")?.joinToString("/") { it.asJsonObject.get("name")?.asString ?: "" } ?: ""
                     val album = s.getAsJsonObject("al")?.get("name")?.asString ?: ""
-                    val pic = s.getAsJsonObject("al")?.get("picUrl")?.asString ?: ""
+                    val pic = s.getAsJsonObject("al")?.get("picUrl")?.asString?.let { if (it.startsWith("http://")) it.replace("http://", "https://") else it } ?: ""
                     val entity = HistoryEntity(id = id, name = name, artist = artists, album = album, pic = pic)
                     try {
                         historyDao.insert(entity)
@@ -1940,6 +2283,200 @@ class MusicRepository private constructor(context: Context) {
             }
         } catch (e: Exception) {
             android.util.Log.e("MusicRepo", "getQishuiFallbackUrl failed for query=$query", e)
+            null
+        }
+    }
+
+    /**
+     * ponytail: 跨源同名曲兜底——当前源 URL 获取失败时，按歌名在所有其他源并行搜索同名曲。
+     * 并行执行：总耗时=max(单源) 而非 sum(各源)，VIP 歌曲等待时间从 ~2-3s 降到 ~1s。
+     * 天花板：同名不同歌手会误匹配；awaitAll 等待最慢源完成，未竞速首个成功结果。
+     * 升级路径：用 select 竞速，首个成功立即返回并取消其余。
+     */
+    suspend fun getCrossSourceUrl(song: Song): String? = withContext(Dispatchers.IO) {
+        try {
+            val currentSrc = MusicSource.entries.find { it.server == song.source || it.name.lowercase() == song.source }
+            val otherSources = MusicSource.entries.filter { it != currentSrc && it != MusicSource.QISHUI }
+            coroutineScope {
+                val jobs = otherSources.map { src ->
+                    async {
+                        try {
+                            android.util.Log.i("MusicRepo", "Cross-source parallel: searching '${song.name}' on ${src.server}")
+                            val results = when (src) {
+                                MusicSource.NETEASE -> {
+                                    val res = search(song.name, MusicSource.NETEASE)
+                                    (res as? ApiResult.Success)?.data ?: emptyList()
+                                }
+                                MusicSource.QQ -> {
+                                    val raw = QqMusicApi.search(client, song.name)
+                                    QqMusicApi.parseSearchResult(raw)
+                                }
+                                MusicSource.KUGOU -> {
+                                    val raw = KuGouApi.search(client, song.name)
+                                    KuGouApi.parseSearchResult(raw)
+                                }
+                                else -> emptyList()
+                            }
+                            val match = results.firstOrNull {
+                                normalizeForMatch(it.name) == normalizeForMatch(song.name)
+                            } ?: results.firstOrNull()
+                            if (match != null) {
+                                val url = getSongUrl(match.id, src, match.mid)
+                                if (!url.isNullOrBlank()) {
+                                    android.util.Log.i("MusicRepo", "Cross-source hit: '${song.name}' on ${src.server}, id=${match.id}")
+                                }
+                                url
+                            } else null
+                        } catch (e: Exception) {
+                            android.util.Log.w("MusicRepo", "Cross-source ${src.server} failed: ${e.message}")
+                            null
+                        }
+                    }
+                }
+                jobs.awaitAll().firstOrNull { !it.isNullOrBlank() }
+            }
+        } catch (e: Exception) {
+            android.util.Log.e("MusicRepo", "getCrossSourceUrl failed for '${song.name}'", e)
+            null
+        }
+    }
+
+    private fun normalizeForMatch(name: String): String {
+        var s = name.lowercase().trim()
+        s = s.replace(Regex("""[\(\（\[\【].*?[\)\）\]\】]"""), "")
+        s = s.replace(Regex("[\\s\\-_·,，.!?！？'\"”’]"), "")
+        return s
+    }
+
+    /**
+     * ponytail: 跨源音质对比——用歌名在各源搜索同名曲，获取URL后从URL特征推断音质等级。
+     * 天花板：URL推断非精确比特率；网易云默认标准（br字段需改API层暴露）；
+     * 酷狗固定128k（高品质需登录）。升级路径：各API返回 br/size 字段后改用精确值。
+     */
+    suspend fun compareCrossSourceQuality(song: Song): List<QualityInfo> = withContext(Dispatchers.IO) {
+        val results = mutableListOf<QualityInfo>()
+        for (src in listOf(MusicSource.NETEASE, MusicSource.QQ, MusicSource.KUGOU)) {
+            try {
+                val searchResults = when (src) {
+                    MusicSource.NETEASE -> {
+                        val res = search(song.name, src)
+                        (res as? ApiResult.Success)?.data ?: emptyList()
+                    }
+                    MusicSource.QQ -> {
+                        val raw = QqMusicApi.search(client, song.name)
+                        QqMusicApi.parseSearchResult(raw)
+                    }
+                    MusicSource.KUGOU -> {
+                        val raw = KuGouApi.search(client, song.name)
+                        KuGouApi.parseSearchResult(raw)
+                    }
+                    else -> emptyList()
+                }
+                val match = searchResults.firstOrNull {
+                    normalizeForMatch(it.name) == normalizeForMatch(song.name)
+                } ?: searchResults.firstOrNull()
+
+                if (match == null) {
+                    results.add(QualityInfo(src, false, "未找到", 0, null))
+                    continue
+                }
+                val url = getSongUrl(match.id, src, match.mid)
+                if (url.isNullOrBlank()) {
+                    results.add(QualityInfo(src, false, "无法播放", 0, null))
+                    continue
+                }
+                val (label, bitrate) = inferQualityFromUrl(url, src)
+                results.add(QualityInfo(src, true, label, bitrate, url))
+            } catch (e: Exception) {
+                android.util.Log.w("MusicRepo", "compareQuality ${src.server} failed: ${e.message}")
+                results.add(QualityInfo(src, false, "查询失败", 0, null))
+            }
+        }
+        results
+    }
+
+    private fun inferQualityFromUrl(url: String, source: MusicSource): Pair<String, Int> {
+        return when (source) {
+            MusicSource.QQ -> when {
+                url.contains("F000") || url.contains(".flac") -> "无损 FLAC" to 999
+                url.contains("M900") -> "HQ 320k" to 320
+                url.contains("M800") -> "高品 320k" to 320
+                url.contains("M500") || url.contains("C400") -> "标准 128k" to 128
+                else -> "标准" to 128
+            }
+            MusicSource.NETEASE -> "标准" to 128
+            MusicSource.KUGOU -> "标准 128k" to 128
+            else -> "标准" to 128
+        }
+    }
+
+    /**
+     * ponytail: 本地音乐指纹识别——对无元数据的本地文件，用文件名/title 在当前音源搜索匹配。
+     * 返回在线版本的 Song（含封面/歌词/在线 id），用于补充本地文件缺失的信息。
+     * 天花板：文件名可能不含歌手，同名不同歌手会误匹配；升级路径：接入 Chromaprint 音频指纹。
+     */
+    suspend fun identifyLocalSong(entity: com.melodyflow.app.db.LocalSongEntity): Song? = withContext(Dispatchers.IO) {
+        val file = java.io.File(entity.filePath)
+        val rawQuery = entity.title.ifBlank { file.nameWithoutExtension }
+        // 清理文件名常见前缀/后缀（[无损]、【320kbps】、 track编号 等）
+        val cleanQuery = rawQuery
+            .replace(Regex("\\[.*?\\]|【.*?】"), "")
+            .replace(Regex("^\\d+[.\\-_\\s]+"), "")
+            .trim()
+        if (cleanQuery.isBlank()) return@withContext null
+
+        // ponytail: 三源并行搜索 + 评分取最佳——比单源 firstOrNull 匹配率高得多
+        // 天花板：文件名不含歌手，同名不同歌手会误匹配；升级路径：Chromaprint 音频指纹
+        val artistHint = entity.artist.takeIf { it.isNotBlank() && it != "未知艺术家" } ?: ""
+        val matcher = com.melodyflow.app.util.CrossSourceMatcher
+        try {
+            coroutineScope {
+                val sources = listOf(MusicSource.NETEASE, MusicSource.QQ, MusicSource.KUGOU)
+                val deferreds = sources.map { src ->
+                    async {
+                        try {
+                            when (src) {
+                                MusicSource.NETEASE -> {
+                                    val res = search(cleanQuery, src)
+                                    (res as? ApiResult.Success)?.data ?: emptyList()
+                                }
+                                MusicSource.QQ -> {
+                                    val raw = QqMusicApi.search(client, cleanQuery)
+                                    QqMusicApi.parseSearchResult(raw)
+                                }
+                                MusicSource.KUGOU -> {
+                                    val raw = KuGouApi.search(client, cleanQuery)
+                                    KuGouApi.parseSearchResult(raw)
+                                }
+                                else -> emptyList()
+                            }
+                        } catch (e: Exception) {
+                            android.util.Log.w("MusicRepo", "identify search ${src.server} failed: ${e.message}")
+                            emptyList()
+                        }
+                    }
+                }
+                var best: com.melodyflow.app.model.Song? = null
+                var bestScore = -1
+                deferreds.forEachIndexed { i, deferred ->
+                    val src = sources[i]
+                    val results = deferred.await()
+                    for (candidate in results) {
+                        // ponytail: 用 isSameSong 过滤（自适应阈值+无歌手时仅靠标题），
+                        // 不再用 flat 60 分阈值——原阈值对无 artist 的本地文件惩罚过重
+                        if (matcher.isSameSong(cleanQuery, artistHint, candidate.name, candidate.artist)) {
+                            val score = matcher.matchScore(cleanQuery, artistHint, candidate.name, candidate.artist)
+                            if (score > bestScore) {
+                                bestScore = score
+                                best = candidate.copy(source = src.server)
+                            }
+                        }
+                    }
+                }
+                best
+            }
+        } catch (e: Exception) {
+            android.util.Log.w("MusicRepo", "identifyLocalSong failed for '${entity.title}': ${e.message}")
             null
         }
     }

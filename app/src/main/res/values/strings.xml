@@ -1,12 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">MelodyFlow</string>
+    <string name="app_name">悠音流音乐播放器软件</string>
+
+    <!-- ponytail: 彩蛋视频页 contentDescription（无障碍）；多按钮复用同一字符串省翻译 -->
+    <string name="easter_egg_exit">退出彩蛋</string>
 
     <string name="nav_home">首页</string>
     <string name="nav_search">搜索</string>
-    <string name="nav_radio">电台</string>
     <string name="nav_library">我的</string>
-    <string name="nav_ai">AI推荐</string>
 
     <string name="home_title">发现音乐</string>
     <string name="charts_title">排行榜</string>

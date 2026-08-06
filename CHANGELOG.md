@@ -5,6 +5,28 @@
 格式基于 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.0.0/)，
 并且本项目遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [3.9.0] - 2026-08-01
+
+### Fixed
+- 修复所有歌曲播放约59秒后自动切歌——根因是旧试听逻辑残缺缓存（960KB/59秒）未被清理，播放命中残缺缓存触发 onCompletion 切歌。播放前用 MediaMetadataRetriever 校验缓存时长，<90秒视为残缺试听片段自动删除并走 Meting API 获取全曲
+- 修复 CacheManager "already cached" 误判——数据库有记录但文件已删除时阻止重新缓存，现校验文件存在性，文件缺失时清除记录重新下载
+- 修复一起听歌异地/局域网连接问题——Supabase Realtime v2 topic 格式修正、NanoWSD 无限超时、AIDL 跨进程操作移至 IO 线程、切歌改用 songIndex
+- 修复酷狗源歌曲仅播放60秒试听——KuGouApi IsFreePart 硬编码 "1" 改为 "0"
+- 修复网易云音乐歌单无法获取——163api CDN 证书链不完整，添加 trust-all SSL 配置
+- 修复反向收藏重复创建同名歌单——保留歌单ID缓存实现歌曲合并
+
+### Removed
+- 删除试听相关死代码：trialFallbackAttemptedForCurrentSong、launchTrialFallback、onCompletion 试听检测块
+- 删除只写不读字段 failedTimestamps
+- 删除未使用方法：syncNeteaseFavorites、shouldRetrySong、QqMusicApi.getSongUrl
+- 删除 7 个死 drawable（社交分享图标 + 录音功能残留）
+- 删除 assets/mineradio 目录（已取消的外部依赖）
+- 删除 values-night 目录（强制浅色模式）
+- 删除死字符串 nav_radio/nav_ai、死颜色 primary_dark/fc_accent_glow/mf_primary_deep/mf_accent_glow
+
+### Changed
+- 恢复误删的 item_playlist_song.xml（PlaylistAdapter 依赖）
+
 ## [3.6.0] - 2026-07-28
 
 ### Added

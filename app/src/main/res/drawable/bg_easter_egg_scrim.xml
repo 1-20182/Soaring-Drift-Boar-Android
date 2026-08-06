@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  ponytail: 彩蛋视频页暗化遮罩——顶部 18% 渐变到透明、底部 70% 压暗，
+  保证悬浮文字 WCAG AA 可读同时不挡视频主体。
+  ceiling：纯渐变无实时模糊；升级路径 RenderEffect.createBlurEffect（API31+）。
+-->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item>
+        <shape android:shape="rectangle">
+            <gradient
+                android:angle="270"
+                android:startColor="#7304060E"
+                android:centerColor="#00000000"
+                android:endColor="#C7040614"
+                android:type="linear" />
+        </shape>
+    </item>
+</layer-list>

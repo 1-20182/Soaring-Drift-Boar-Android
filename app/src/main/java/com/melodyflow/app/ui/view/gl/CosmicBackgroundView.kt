@@ -4,6 +4,7 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.opengl.GLES20
 import android.opengl.GLSurfaceView
+import android.opengl.GLUtils
 import com.melodyflow.app.ui.view.PlayerBackground
 import com.melodyflow.app.ui.view.VisualPreset
 import com.melodyflow.app.util.Logger
@@ -93,7 +94,61 @@ void main(){ gl_FragColor = texture2D(uTex, vUv); }
     }
 
     override fun setCoverBitmap(bmp: Bitmap?) {
-        // no-op：宇宙场景即背景氛围，模糊封面层在 GL 模式下不需要
+        // ponytail: coverparallax 场景下上传封面+伪深度图做视差背景；其他场景保持 no-op
+        if (bmp == null) {
+            queueEvent { renderer.hasParallaxCover = false }
+            return
+        }
+        // 异步生成深度图（128x128 CPU 算法，~5ms），完成后 queueEvent 上传 GL 线程
+        Thread {
+            val depthBmp = generateDepthMap(bmp)
+            queueEvent { renderer.uploadParallaxCover(bmp, depthBmp) }
+        }.start()
+    }
+
+    /**
+     * ponytail: 伪深度图生成——纯 CPU 算法，无 ML 模型。
+     * depth = 0.4*luminance + 0.4*centerWeight(高斯) + 0.2*lum*centerWeight
+     * 假设：专辑封面主体居中明亮→近，边缘暗淡→远。对艺术化封面效果稳定。
+     * 天花板：非真实几何深度；升级路径：TFLite MiDaS。
+     */
+    private fun generateDepthMap(src: Bitmap): Bitmap {
+        val size = 128
+        val scaled = Bitmap.createScaledBitmap(src, size, size, true)
+        val depth = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+        val px = IntArray(size * size)
+        scaled.getPixels(px, 0, size, 0, 0, size, size)
+        val out = IntArray(size * size)
+        val cx = (size - 1) * 0.5f
+        val cy = (size - 1) * 0.5f
+        val maxDist = Math.sqrt((cx * cx + cy * cy).toDouble()).toFloat()
+        val sigma2 = 4.0f // 高斯衰减系数（越小中心越突出）
+        for (y in 0 until size) {
+            val dy = y - cy
+            for (x in 0 until size) {
+                val p = px[y * size + x]
+                val r = ((p shr 16) and 0xFF) / 255f
+                val g = ((p shr 8) and 0xFF) / 255f
+                val b = (p and 0xFF) / 255f
+                val lum = 0.299f * r + 0.587f * g + 0.114f * b
+                val dx = x - cx
+                val dist = Math.sqrt((dx * dx + dy * dy).toDouble()).toFloat() / maxDist
+                val centerWeight = Math.exp(-(dist * dist * sigma2).toDouble()).toFloat()
+                val d = (0.4f * lum + 0.4f * centerWeight + 0.2f * lum * centerWeight).coerceIn(0f, 1f)
+                val di = (d * 255).toInt()
+                out[y * size + x] = (0xFF shl 24) or (di shl 16) or (di shl 8) or di
+            }
+        }
+        depth.setPixels(out, 0, size, 0, 0, size, size)
+        return depth
+    }
+
+    /** 触摸驱动视差偏移（归一化 -0.1..0.1，PlayerActivity onTouch 时调用） */
+    fun setTouchOffset(x: Float, y: Float) {
+        queueEvent {
+            renderer.touchOffsetX = x
+            renderer.touchOffsetY = y
+        }
     }
 
     override fun setCoverBitmapClear(bmp: Bitmap?) {
@@ -155,6 +210,13 @@ void main(){ gl_FragColor = texture2D(uTex, vUv); }
         private var surfaceH = 0
         private var useFbo = false
 
+        // ---- 封面视差资源 ----
+        internal var parallaxCoverTex = 0
+        internal var parallaxDepthTex = 0
+        internal var hasParallaxCover = false
+        @Volatile internal var touchOffsetX = 0f
+        @Volatile internal var touchOffsetY = 0f
+
         // ---- 探针（D8）----
         private var probeCount = 0
         private val frameTimes = FloatArray(60)
@@ -186,6 +248,18 @@ void main(){ gl_FragColor = texture2D(uTex, vUv); }
                 blitUTex = GLES20.glGetUniformLocation(blitProgram, "uTex")
             }
             disc.onSurfaceCreated()
+            // ponytail: 视差场景纹理（封面 + 深度图）
+            val texs = IntArray(2)
+            GLES20.glGenTextures(2, texs, 0)
+            parallaxCoverTex = texs[0]
+            parallaxDepthTex = texs[1]
+            for (t in texs) {
+                GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, t)
+                GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MIN_FILTER, GLES20.GL_LINEAR)
+                GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MAG_FILTER, GLES20.GL_LINEAR)
+                GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_WRAP_S, GLES20.GL_CLAMP_TO_EDGE)
+                GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_WRAP_T, GLES20.GL_CLAMP_TO_EDGE)
+            }
             useFbo = false
             probed = false
             probeCount = 0
@@ -248,7 +322,9 @@ void main(){ gl_FragColor = texture2D(uTex, vUv); }
 
         private fun renderCosmic(program: Int, w: Int, h: Int) {
             if (program == 0) return
-            val locs = uniformLocs.getOrPut(program) { UniformLocs(program) }
+            val locs = uniformLocs.getOrPut(program) {
+                if (currentScene == "coverparallax") ParallaxUniformLocs(program) else UniformLocs(program)
+            }
             GLES20.glUseProgram(program)
             GLES20.glUniform2f(locs.uResolution, w.toFloat(), h.toFloat())
             GLES20.glUniform1f(locs.uTime, time)
@@ -257,10 +333,32 @@ void main(){ gl_FragColor = texture2D(uTex, vUv); }
             GLES20.glUniform3f(locs.uHighlight, HIGHLIGHT_R, HIGHLIGHT_G, HIGHLIGHT_B)
             GLES20.glUniform1f(locs.uBeat, beat)
             GLES20.glUniform1f(locs.uPlaying, playing)
+            // ponytail: coverparallax 场景额外绑定封面+深度图纹理、触摸偏移
+            if (currentScene == "coverparallax" && locs is ParallaxUniformLocs) {
+                GLES20.glUniform1i(locs.uCoverTex, 0)
+                GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
+                GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, parallaxCoverTex)
+                GLES20.glUniform1i(locs.uDepthTex, 1)
+                GLES20.glActiveTexture(GLES20.GL_TEXTURE1)
+                GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, parallaxDepthTex)
+                GLES20.glUniform1f(locs.uHasCover, if (hasParallaxCover) 1f else 0f)
+                GLES20.glUniform2f(locs.uTouchOffset, touchOffsetX, touchOffsetY)
+            }
             GLES20.glVertexAttribPointer(locs.aPos, 2, GLES20.GL_FLOAT, false, 0, QUAD)
             GLES20.glEnableVertexAttribArray(locs.aPos)
             GLES20.glDrawArrays(GLES20.GL_TRIANGLE_STRIP, 0, 4)
             GLES20.glDisableVertexAttribArray(locs.aPos)
+        }
+
+        /** 上传封面+深度图到视差纹理（GL 线程内调用） */
+        internal fun uploadParallaxCover(coverBmp: Bitmap, depthBmp: Bitmap) {
+            if (parallaxCoverTex == 0 || parallaxDepthTex == 0) return
+            GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, parallaxCoverTex)
+            GLUtils.texImage2D(GLES20.GL_TEXTURE_2D, 0, coverBmp, 0)
+            GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, parallaxDepthTex)
+            GLUtils.texImage2D(GLES20.GL_TEXTURE_2D, 0, depthBmp, 0)
+            hasParallaxCover = true
+            Logger.d(TAG, "Parallax cover uploaded: ${coverBmp.width}x${coverBmp.height}")
         }
 
         private fun blitFbo() {
@@ -320,7 +418,7 @@ void main(){ gl_FragColor = texture2D(uTex, vUv); }
         }
 
         /** 单场景 program 的 uniform location 缓存 */
-        private inner class UniformLocs(program: Int) {
+        private open inner class UniformLocs(program: Int) {
             val aPos = GLES20.glGetAttribLocation(program, "aPos")
             val uResolution = GLES20.glGetUniformLocation(program, "uResolution")
             val uTime = GLES20.glGetUniformLocation(program, "uTime")
@@ -329,6 +427,14 @@ void main(){ gl_FragColor = texture2D(uTex, vUv); }
             val uHighlight = GLES20.glGetUniformLocation(program, "uHighlight")
             val uBeat = GLES20.glGetUniformLocation(program, "uBeat")
             val uPlaying = GLES20.glGetUniformLocation(program, "uPlaying")
+        }
+
+        /** coverparallax 场景扩展 uniform（封面纹理 + 深度图 + 触摸偏移） */
+        private inner class ParallaxUniformLocs(program: Int) : UniformLocs(program) {
+            val uCoverTex = GLES20.glGetUniformLocation(program, "uCoverTex")
+            val uDepthTex = GLES20.glGetUniformLocation(program, "uDepthTex")
+            val uHasCover = GLES20.glGetUniformLocation(program, "uHasCover")
+            val uTouchOffset = GLES20.glGetUniformLocation(program, "uTouchOffset")
         }
     }
 }

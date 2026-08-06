@@ -42,7 +42,8 @@ class SongAdapter(
     fun setSelectedIds(ids: Set<String>) {
         selectedIds.clear()
         selectedIds.addAll(ids)
-        notifyDataSetChanged()
+        // ponytail: 用 payload 局部刷新替代全量 notifyDataSetChanged，避免 DiffUtil 失效
+        notifyItemRangeChanged(0, itemCount, "state_update")
     }
 
     fun setFavorites(ids: Set<String>) {
@@ -50,7 +51,7 @@ class SongAdapter(
         favoriteIds.clear()
         favoriteIds.addAll(ids)
         if (oldIds != ids) {
-            notifyDataSetChanged()
+            notifyItemRangeChanged(0, itemCount, "state_update")
         }
     }
 
@@ -59,7 +60,7 @@ class SongAdapter(
         cachedIds.clear()
         cachedIds.addAll(ids)
         if (oldIds != ids) {
-            notifyDataSetChanged()
+            notifyItemRangeChanged(0, itemCount, "state_update")
         }
     }
 
@@ -68,12 +69,12 @@ class SongAdapter(
         downloadingIds.clear()
         downloadingIds.addAll(ids)
         if (oldIds != ids) {
-            notifyDataSetChanged()
+            notifyItemRangeChanged(0, itemCount, "state_update")
         }
     }
 
     fun refreshUnplayable() {
-        notifyDataSetChanged()
+        notifyItemRangeChanged(0, itemCount, "state_update")
     }
 
     override fun onAttachedToRecyclerView(recyclerView: RecyclerView) {
@@ -97,10 +98,10 @@ class SongAdapter(
     }
 
     override fun onBindViewHolder(holder: SongViewHolder, position: Int, payloads: MutableList<Any>) {
-        if (payloads.contains("favorite_update")) {
-            val song = getItem(position)
-            val isFav = favoriteIds.contains(song.id)
-            holder.updateFavoriteState(isFav, animate = true)
+        // ponytail: payload 局部刷新——只更新状态相关 UI，不重跑完整 bind（含 Glide/动画），
+        // 避免连续调用 setFavorites/setCached/setSelectedIds 触发 4 次全量重绑
+        if (payloads.contains("favorite_update") || payloads.contains("state_update")) {
+            holder.updateStateOnly(getItem(position))
         } else {
             super.onBindViewHolder(holder, position, payloads)
         }
@@ -114,10 +115,14 @@ class SongAdapter(
         private val ivCached: ImageView = itemView.findViewById(R.id.ivCached)
         private val ivCacheStatus: ImageView? = itemView.findViewById(R.id.ivCacheStatus)
         private val btnCache: ImageButton = itemView.findViewById(R.id.btnCache)
+        private val tvSource: TextView? = itemView.findViewById(R.id.tvSource)
 
         fun bind(song: Song, position: Int) {
             tvTitle.text = song.name
             tvArtist.text = song.artist
+
+            // ponytail: 来源平台标签——9sp 圆角色块，源品牌色背景白字
+            tvSource?.let { applySourceLabel(it, song.source) }
 
             val isCached = cachedIds.contains(song.id)
             val isDownloading = downloadingIds.contains(song.id)
@@ -246,6 +251,41 @@ class SongAdapter(
             )
         }
 
+        /**
+         * ponytail: payload 局部刷新——只更新状态相关 UI（收藏/选中/缓存/不可播放），
+         * 不重跑 Glide 加载和入场动画。bind() 的轻量版。
+         */
+        fun updateStateOnly(song: Song) {
+            val isFav = favoriteIds.contains(song.id)
+            updateFavoriteState(isFav, animate = false)
+
+            val isSelected = selectedIds.contains(song.id)
+            if (isSelected) {
+                itemView.alpha = 0.7f
+                itemView.setBackgroundColor(itemView.context.getColor(R.color.surface_variant))
+            } else {
+                itemView.alpha = 1.0f
+                itemView.setBackgroundColor(android.graphics.Color.TRANSPARENT)
+            }
+
+            val isCached = cachedIds.contains(song.id)
+            val isDownloading = downloadingIds.contains(song.id)
+            val isUnplayable = !isCached && UnplayableSongsHolder.contains(song.id)
+            if (isUnplayable) {
+                tvTitle.alpha = 0.4f
+                tvArtist.alpha = 0.4f
+                ivCover.alpha = 0.5f
+                ivCover.colorFilter = android.graphics.ColorMatrixColorFilter(
+                    android.graphics.ColorMatrix().apply { setSaturation(0f) }
+                )
+            } else {
+                tvTitle.alpha = 1.0f
+                tvArtist.alpha = 1.0f
+                ivCover.alpha = 1.0f
+                ivCover.clearColorFilter()
+            }
+        }
+
         private fun animateButtonPress(view: View) {
             val scaleDownX = ObjectAnimator.ofFloat(view, "scaleX", 1f, 0.95f).apply {
                 duration = 100
@@ -331,5 +371,32 @@ class SongAdapter(
 
         override fun areContentsTheSame(oldItem: Song, newItem: Song): Boolean =
             oldItem == newItem
+    }
+
+    companion object {
+        // ponytail: 源标签映射——(显示文本, 品牌色)。
+        // 汽水色从 #FF9500 改为 #C2410C 深橙，白字对比度从 2.2:1 提升到 5.4:1（达 WCAG AA）
+        private fun sourceMeta(source: String): Pair<String, Int>? = when (source) {
+            "netease" -> "网易" to 0xFFE60026.toInt()
+            "tencent" -> "QQ" to 0xFF31C27C.toInt()
+            "kugou" -> "酷狗" to 0xFF2CA2F9.toInt()
+            "qishui" -> "汽水" to 0xFFC2410C.toInt()
+            else -> null
+        }
+
+        private fun applySourceLabel(tv: TextView, source: String) {
+            val meta = sourceMeta(source)
+            if (meta == null) {
+                tv.visibility = View.GONE
+                return
+            }
+            tv.text = meta.first
+            tv.visibility = View.VISIBLE
+            val radius = tv.resources.displayMetrics.density * 3f
+            tv.background = android.graphics.drawable.GradientDrawable().apply {
+                setColor(meta.second)
+                cornerRadius = radius
+            }
+        }
     }
 }

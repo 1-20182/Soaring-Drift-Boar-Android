@@ -50,18 +50,18 @@ interface ListeningLogDao {
 
     // ===== V4 音迹报告查询 =====
 
-    /** 按日聚合听歌时长（sparkline / 每日趋势图） */
+    /** 按日聚合听歌时长（sparkline / 每日趋势图）。ponytail: localtime 按本地时区分桶，避免 UTC 偏移 */
     @Query("""
-        SELECT strftime('%Y-%m-%d', listenedAt / 1000, 'unixepoch') as date,
+        SELECT strftime('%Y-%m-%d', listenedAt / 1000, 'unixepoch', 'localtime') as date,
                SUM(duration) as totalDuration
         FROM listening_logs WHERE listenedAt >= :since AND listenedAt < :before
         GROUP BY date ORDER BY date
     """)
     suspend fun getDailyStats(since: Long, before: Long = System.currentTimeMillis()): List<DailyListenStat>
 
-    /** 按小时聚合播放次数（夜猫子 / 高峰时段分析） */
+    /** 按小时聚合播放次数（夜猫子 / 高峰时段分析）。ponytail: localtime 按本地时区分桶，夜行宫计算依赖此 */
     @Query("""
-        SELECT CAST(strftime('%H', listenedAt / 1000, 'unixepoch') AS INTEGER) as hour,
+        SELECT CAST(strftime('%H', listenedAt / 1000, 'unixepoch', 'localtime') AS INTEGER) as hour,
                COUNT(*) as playCount
         FROM listening_logs WHERE listenedAt >= :since
         GROUP BY hour ORDER BY hour

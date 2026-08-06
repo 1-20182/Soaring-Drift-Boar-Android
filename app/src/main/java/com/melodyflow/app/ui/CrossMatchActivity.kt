@@ -22,6 +22,7 @@ import com.melodyflow.app.MelodyFlowApp
 import com.melodyflow.app.R
 import com.melodyflow.app.adapter.CrossMatchAdapter
 import com.melodyflow.app.adapter.MatchItem
+import com.melodyflow.app.adapter.TAB_KUGOU
 import com.melodyflow.app.adapter.TAB_NETEASE
 import com.melodyflow.app.adapter.TAB_QQ
 import com.melodyflow.app.adapter.platformOf
@@ -95,6 +96,11 @@ class CrossMatchActivity : AppCompatActivity() {
         binding.tabQq.setOnClickListener {
             if (selectedTab != TAB_QQ) {
                 selectedTab = TAB_QQ; applyTabUi(); refreshList()
+            }
+        }
+        binding.tabKugou?.setOnClickListener {
+            if (selectedTab != TAB_KUGOU) {
+                selectedTab = TAB_KUGOU; applyTabUi(); refreshList()
             }
         }
         applyTabUi()
@@ -184,18 +190,19 @@ class CrossMatchActivity : AppCompatActivity() {
     }
 
     private fun applyTabUi() {
-        // ponytail: 两个 tab 共用样式，内联避免多一个函数（TooManyFunctions 阈值 11）
+        // ponytail: 三个 tab 共用样式，内联避免多一个函数（TooManyFunctions 阈值 11）
         listOf(binding.tabNetease to (selectedTab == TAB_NETEASE),
-               binding.tabQq to (selectedTab == TAB_QQ)).forEach { (v, sel) ->
-            v.setBackgroundResource(R.drawable.mf_pill_bg)
-            v.backgroundTintList = ColorStateList.valueOf(
+               binding.tabQq to (selectedTab == TAB_QQ),
+               binding.tabKugou to (selectedTab == TAB_KUGOU)).forEach { (v, sel) ->
+            v?.setBackgroundResource(R.drawable.mf_pill_bg)
+            v?.backgroundTintList = ColorStateList.valueOf(
                 if (sel) ContextCompat.getColor(this, R.color.mf_visual_blue) else Color.TRANSPARENT
             )
-            v.setTextColor(
+            v?.setTextColor(
                 if (sel) Color.WHITE
                 else ContextCompat.getColor(this, R.color.mf_text_secondary)
             )
-            v.elevation = if (sel) 8f else 0f
+            v?.elevation = if (sel) 8f else 0f
         }
     }
 
