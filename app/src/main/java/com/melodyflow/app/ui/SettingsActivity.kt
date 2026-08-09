@@ -52,7 +52,6 @@ class SettingsActivity : AppCompatActivity() {
     private lateinit var btnClearAllCache: MaterialButton
     private lateinit var btnClearCache: MaterialButton
     private lateinit var btnClearMusicCache: MaterialButton
-    private lateinit var btnExportBackup: MaterialButton
     private lateinit var btnImportBackup: MaterialButton
     private lateinit var switchAutoBackup: SwitchMaterial
     private lateinit var layoutCustomScanDirs: LinearLayout
@@ -141,8 +140,7 @@ class SettingsActivity : AppCompatActivity() {
         btnClearCache = findViewById(R.id.btnClearCache)
         btnClearMusicCache = findViewById(R.id.btnClearMusicCache)
 
-        // --- Backup & Restore ---
-        btnExportBackup = findViewById(R.id.btnExportBackup)
+        // --- Auto Backup ---
         btnImportBackup = findViewById(R.id.btnImportBackup)
         switchAutoBackup = findViewById(R.id.switchAutoBackup)
 
@@ -183,7 +181,6 @@ class SettingsActivity : AppCompatActivity() {
         btnClearAllCache.setOnClickListener { clearAllCache() }
         btnClearCache.setOnClickListener { clearCache() }
         btnClearMusicCache.setOnClickListener { clearMusicCache() }
-        btnExportBackup.setOnClickListener { exportBackup() }
         btnImportBackup.setOnClickListener { importBackup() }
         btnSelectBackground.setOnClickListener {
             pickImageLauncher.launch("image/*")
@@ -755,7 +752,7 @@ class SettingsActivity : AppCompatActivity() {
         // ===== 歌单名称 =====
         etSyncPlaylistName.setOnFocusChangeListener { _, hasFocus ->
             if (!hasFocus) {
-                val newName = etSyncPlaylistName.text?.toString()?.trim()?.ifBlank { "MelodyFlow收藏" } ?: "MelodyFlow收藏"
+                val newName = etSyncPlaylistName.text?.toString()?.trim()?.ifBlank { "悠音流收藏" } ?: "悠音流收藏"
                 if (newName != syncManager.syncPlaylistName) {
                     syncManager.syncPlaylistName = newName
                     syncManager.clearCachedPlaylistIds()
@@ -873,36 +870,17 @@ class SettingsActivity : AppCompatActivity() {
     }
 
     // ============================================================
-    // Backup & Restore
+    // Auto Backup
     // ============================================================
 
     private fun setupBackupSettings() {
         switchAutoBackup.setOnCheckedChangeListener { _, isChecked ->
             viewModel.setAutoBackupEnabled(isChecked)
             Toast.makeText(this, if (isChecked) "自动备份已开启" else "自动备份已关闭", Toast.LENGTH_SHORT).show()
-        }
-    }
-
-    private fun exportBackup() {
-        btnExportBackup.isEnabled = false
-        btnExportBackup.text = "导出中..."
-
-        lifecycleScope.launch {
-            try {
-                val file = backupManager.exportBackup()
-                if (isFinishing || isDestroyed) return@launch
-                Toast.makeText(
-                    this@SettingsActivity,
-                    "备份已导出至: ${file.absolutePath}",
-                    Toast.LENGTH_LONG
-                ).show()
-            } catch (e: Exception) {
-                if (isFinishing || isDestroyed) return@launch
-                Toast.makeText(this@SettingsActivity, "导出失败: ${e.message}", Toast.LENGTH_SHORT).show()
-            } finally {
-                if (!isFinishing && !isDestroyed) {
-                    btnExportBackup.isEnabled = true
-                    btnExportBackup.text = "导出备份"
+            // ponytail: 开启时立即触发一次备份
+            if (isChecked) {
+                (application as? com.melodyflow.app.MelodyFlowApp)?.appCoroutineScope()?.launch {
+                    try { backupManager.autoBackup() } catch (_: Exception) {}
                 }
             }
         }

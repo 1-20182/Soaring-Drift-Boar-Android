@@ -828,17 +828,8 @@ class HomeFragmentV3 : Fragment() {
         super.onResume()
         // ponytail: 热更新问候语
         updateGreeting()
-        // ponytail: 检查 RECORD_AUDIO 权限——频谱 Visualizer 的硬性前提
-        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.M) {
-            if (activity?.checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
-                androidx.core.app.ActivityCompat.requestPermissions(
-                    requireActivity(),
-                    arrayOf(android.Manifest.permission.RECORD_AUDIO),
-                    1002
-                )
-                return  // 权限未授予，频谱无法启动，等下次 onResume
-            }
-        }
+        // ponytail: RECORD_AUDIO 权限由 MainActivity.checkPermissions 统一请求，
+        // 此处不再重复请求——重复弹窗会造成屏幕明暗闪烁（光敏安全）
         // ponytail: 在 onResume 重试连接 BeatAnalyzer（service 可能在 Fragment onViewCreated 之后才绑定）
         val service = (activity as? MainActivity)?.musicService
         if (service != null && (homeBeatAnalyzer == null || !homeBeatAnalyzer!!.isRunning())) {

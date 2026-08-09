@@ -140,9 +140,17 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
     private fun loadQqPlaylists() {
         viewModelScope.launch {
             try {
+                android.util.Log.i(TAG, "loadQqPlaylists: start, isLoggedIn=${QqAuthManager.isLoggedIn()}")
                 val result = repository.getQqUserPlaylists()
                 val playlists = when (result) {
-                    is com.melodyflow.app.data.ApiResult.Success -> result.data
+                    is com.melodyflow.app.data.ApiResult.Success -> {
+                        android.util.Log.i(TAG, "loadQqPlaylists: got ${result.data.size} playlists")
+                        result.data
+                    }
+                    is com.melodyflow.app.data.ApiResult.Error -> {
+                        android.util.Log.e(TAG, "loadQqPlaylists: API error", result.exception)
+                        emptyList()
+                    }
                     else -> emptyList()
                 }
                 _state.update { it.copy(qqPlaylists = playlists) }

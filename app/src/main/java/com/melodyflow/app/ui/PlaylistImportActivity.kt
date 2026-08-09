@@ -130,6 +130,7 @@ class UrlImportFragment : Fragment() {
         rvResults.setItemViewCacheSize(20)
 
         btnParse.setOnClickListener { parsePlaylist() }
+        view.findViewById<MaterialButton>(R.id.btnPaste).setOnClickListener { pasteFromClipboard() }
     }
 
     override fun onDestroyView() {
@@ -140,12 +141,24 @@ class UrlImportFragment : Fragment() {
         }
     }
 
+    private fun pasteFromClipboard() {
+        val clipboard = requireContext().getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+        val text = clipboard.primaryClip?.getItemAt(0)?.coerceToText(requireContext())?.toString() ?: ""
+        if (text.isNotBlank()) {
+            etUrl.setText(text.trim())
+            etUrl.setSelection(text.trim().length)
+        } else {
+            android.widget.Toast.makeText(requireContext(), "剪贴板为空", android.widget.Toast.LENGTH_SHORT).show()
+        }
+    }
+
     private fun parsePlaylist() {
         if (isParsing) return
 
         val url = etUrl.text?.toString()?.trim() ?: return
-        val playlistId = repository.parsePlaylistUrl(url)
-        if (playlistId == null) {
+        // ponytail: 用新解析函数自动识别平台（QQ/网易云/酷狗），修复"在网易云源下粘贴 QQ 链接"错配
+        val parsed = repository.parsePlaylistUrlWithSource(url)
+        if (parsed == null) {
             etUrl.error = getString(R.string.import_invalid_url)
             return
         }
@@ -161,7 +174,8 @@ class UrlImportFragment : Fragment() {
             try {
                 // ponytail: 走 getPlaylist（分页循环）而非 getPlaylistSongs（单次 limit 100 无分页），
                 // 否则 QQ/网易云大歌单最多只能拿到前 100 首。
-                val songs = repository.getPlaylist(playlistId)
+                // 传入 parsed.source 确保走对应平台的解析逻辑。
+                val songs = repository.getPlaylist(parsed.id, parsed.source)
                 progressBar.visibility = View.GONE
                 btnParse.isEnabled = true
                 isParsing = false

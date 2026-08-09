@@ -54,6 +54,7 @@ import com.melodyflow.app.model.Song
 import com.melodyflow.app.service.ListeningLogger
 import com.melodyflow.app.service.MusicService
 import com.melodyflow.app.util.BackgroundManager
+import com.melodyflow.app.util.EasterEggManager
 import com.melodyflow.app.util.Logger
 import com.melodyflow.app.util.LyricParser
 import com.melodyflow.app.util.LyricsCache
@@ -188,6 +189,8 @@ class PlayerActivity : AppCompatActivity() {
                         song?.let {
                             currentSong = it
                             retainedSong = it
+                            // 鸣潮歌曲切换视频背景 / 非鸣潮歌曲切回动态背景
+                            switchBackgroundForSong(it)
                             viewModel.updateCurrentSong(it)
                             updateCoverView(it)
                             loadLyrics(it)
@@ -380,7 +383,12 @@ class PlayerActivity : AppCompatActivity() {
                 service.setPlaylist(pendingPlaylist!!, clickIndex, radioSourceExtra)
                 service.playCurrent()
             } else if (song != null) {
-                service.playSong(song)
+                // ponytail: 同一首歌不重新播放——只恢复播放状态，避免从头开始
+                if (service.getCurrentSong()?.id != song.id) {
+                    service.playSong(song)
+                } else if (!service.isPlaying()) {
+                    service.resume()
+                }
             }
         }
     }
@@ -470,25 +478,31 @@ class PlayerActivity : AppCompatActivity() {
     }
 
     override fun onDestroy() {
-        // ponytail: 清理 Glide CustomTarget 必须在 super.onDestroy() 前，否则 Glide.with(activity) 抛 IllegalArgumentException
-        bgBlurTarget?.let { Glide.with(applicationContext).clear(it) }
-        galaxyCoverTarget?.let { Glide.with(applicationContext).clear(it) }
-        super.onDestroy()
-        // ponytail: 不再恢复全局夜模式（已改用 localNightMode），避免触发其他 Activity 重建
+        // ponytail: 所有自定义清理必须在 super.onDestroy() 之前完成。
+        // 旧代码 super 在最前，View 树拆卸时 VideoBackgroundView.onSurfaceTextureDestroyed
+        // → MediaPlayer.release() 在主线程同步阻塞（切歌后视频正在 prepareAsync 时尤为严重）→ ANR/卡死。
+        // 现按「停回调→释放播放器→解绑服务→清 View 引用」顺序，最后才 super。
         handler.removeCallbacks(updateProgressRunnable)
         stateFlowObserverJob?.cancel()
         queueObserverJob?.cancel()
-        // V20: 释放节拍分析器
         beatAnalyzer?.stop()
         beatAnalyzer = null
+        // 显式释放视频背景 MediaPlayer，不依赖 super 触发的 View detach（时机不可控）。
+        (backgroundView as? com.melodyflow.app.ui.view.VideoBackgroundView)?.releaseForDestroy()
+        backgroundView = null
+        galaxyContainer?.removeAllViews()
+        galaxyContainer = null
         coverQueueOverlay?.detach()
         coverQueueOverlay = null
         equalizerOverlay?.detach()
         equalizerOverlay = null
         if (serviceBound) {
-            unbindService(serviceConnection)
+            try { unbindService(serviceConnection) } catch (_: Exception) { }
             serviceBound = false
         }
+        bgBlurTarget?.let { Glide.with(applicationContext).clear(it) }
+        galaxyCoverTarget?.let { Glide.with(applicationContext).clear(it) }
+        super.onDestroy()
     }
 
     private fun observeViewModel() {
@@ -504,7 +518,7 @@ class PlayerActivity : AppCompatActivity() {
     override fun onResume() {
         super.onResume()
         (application as? com.melodyflow.app.MelodyFlowApp)?.onActivityResumed(this)
-        (backgroundView as? android.opengl.GLSurfaceView)?.onResume()
+        (backgroundView as? com.melodyflow.app.ui.view.VideoBackgroundView)?.onActivityResume()
         BackgroundManager.applyIfPending(this)
         updateBackgroundOverlayVisibility()
         handler.post(updateProgressRunnable)
@@ -513,7 +527,7 @@ class PlayerActivity : AppCompatActivity() {
     override fun onPause() {
         super.onPause()
         (application as? com.melodyflow.app.MelodyFlowApp)?.onActivityPaused(this)
-        (backgroundView as? android.opengl.GLSurfaceView)?.onPause()
+        (backgroundView as? com.melodyflow.app.ui.view.VideoBackgroundView)?.onActivityPause()
         handler.removeCallbacks(updateProgressRunnable)
         // F2: Activity 暂停时 flush 情绪数据，防止最后一首歌数据丢失
         moodDataCollector?.flush()
@@ -578,12 +592,6 @@ class PlayerActivity : AppCompatActivity() {
         // V1: 银河粒子壁纸（竖横屏都有）
         galaxyContainer = findViewById(R.id.galaxyView)
         setupBackground()
-        // ponytail: VinylDiscView 接管封面，关闭 GL 背景封面盘避免双星球冲突
-        (backgroundView as? com.melodyflow.app.ui.view.gl.CosmicBackgroundView)?.coverDiscVisible = false
-        // ponytail: 竖屏唱片半径系数加大（0.30f vs 默认 0.21f），提升视觉占比
-        if (resources.configuration.orientation == Configuration.ORIENTATION_PORTRAIT) {
-            backgroundView?.setDiscScale(0.30f)
-        }
         // V19: 粒子进度条（竖屏布局）
         particleProgressView = findViewById(R.id.particleProgressView)
         // V21: 叠加透明 SeekBar（可拖动）
@@ -1472,7 +1480,8 @@ class PlayerActivity : AppCompatActivity() {
                 if (service.getCurrentSong()?.id != currentSong?.id) {
                     service.playSong(currentSong!!)
                 } else if (!service.isPlaying()) {
-                    service.playCurrent()
+                    // ponytail: 同一首歌且暂停状态——用 resume() 从暂停位置继续，不用 playCurrent() 从头播放
+                    service.resume()
                 }
             }
 
@@ -1529,46 +1538,46 @@ class PlayerActivity : AppCompatActivity() {
         }
     }
 
-    // V22: 动态背景运行时装配 — 按画质分级塞入 Canvas(GalaxySurfaceView) 或 GL(CosmicBackgroundView)
+    // ponytail: 全线视频背景——取消 GL/Canvas 动态背景。鸣潮歌曲用 bg_mingchao_*，其余用 bg_scenery_*。
     private fun setupBackground() {
-        val tier = com.melodyflow.app.ui.view.gl.BackgroundQualityManager.resolveInitialTier(applicationContext)
-        if (tier == com.melodyflow.app.ui.view.gl.QualityTier.FALLBACK_CANVAS) {
-            createCanvasBackground()
+        createVideoBackground(pickSceneryVideoRes())
+        applyPreset(currentPreset)
+    }
+
+    private fun pickMingchaoVideoRes() =
+        if (kotlin.random.Random.nextBoolean()) R.raw.bg_mingchao_1 else R.raw.bg_mingchao_2
+
+    private fun pickSceneryVideoRes() =
+        if (kotlin.random.Random.nextBoolean()) R.raw.bg_scenery_1 else R.raw.bg_scenery_2
+
+    private fun createVideoBackground(videoRes: Int) {
+        val video = com.melodyflow.app.ui.view.VideoBackgroundView(this).apply {
+            setVideoUri(android.net.Uri.parse("android.resource://com.melodyflow.app/$videoRes"))
+            layoutParams = android.widget.FrameLayout.LayoutParams(
+                android.widget.FrameLayout.LayoutParams.MATCH_PARENT,
+                android.widget.FrameLayout.LayoutParams.MATCH_PARENT
+            )
+        }
+        galaxyContainer?.removeAllViews()
+        galaxyContainer?.addView(video)
+        backgroundView = video
+    }
+
+    /**
+     * ponytail: 切歌同步切换视频——鸣潮用鸣潮池，其余用风景池。
+     * 复用已有 VideoBackgroundView 直接换源(setVideoUri 内部 release+重建 MediaPlayer)，避免 View 重建闪烁。
+     */
+    private fun switchBackgroundForSong(song: com.melodyflow.app.model.Song) {
+        val isEgg = EasterEggManager.match(song) != null
+        val videoRes = if (isEgg) pickMingchaoVideoRes() else pickSceneryVideoRes()
+        val uri = android.net.Uri.parse("android.resource://com.melodyflow.app/$videoRes")
+        val existing = backgroundView as? com.melodyflow.app.ui.view.VideoBackgroundView
+        if (existing != null) {
+            existing.setVideoUri(uri)
         } else {
-            createGlBackground()
+            createVideoBackground(videoRes)
+            backgroundView?.setPlaying(retainedIsPlaying)
         }
-        applyPreset(currentPreset)
-    }
-
-    private fun createGlBackground() {
-        val gl = com.melodyflow.app.ui.view.gl.CosmicBackgroundView(this).apply {
-            fallbackListener = object : com.melodyflow.app.ui.view.gl.CosmicBackgroundView.FallbackListener {
-                override fun onFallback() = runOnUiThread { switchToCanvasFallback() }
-            }
-        }
-        galaxyContainer?.removeAllViews()
-        galaxyContainer?.addView(gl)
-        backgroundView = gl
-    }
-
-    private fun createCanvasBackground() {
-        val canvas = com.melodyflow.app.ui.view.GalaxySurfaceView(this)
-        galaxyContainer?.removeAllViews()
-        galaxyContainer?.addView(canvas)
-        backgroundView = canvas
-    }
-
-    // ponytail: GL 探针/编译失败 → 回退 Canvas。防重入：已是 Canvas 直接 return。
-    // 天花板：封面/色调经 updateCoverView 重新填充；playing/progress 由周期回调 ~1s 内自愈（回退为罕见路径）。
-    private fun switchToCanvasFallback() {
-        if (backgroundView is com.melodyflow.app.ui.view.GalaxySurfaceView) return
-        createCanvasBackground()
-        applyPreset(currentPreset)
-        if (resources.configuration.orientation == Configuration.ORIENTATION_PORTRAIT) {
-            backgroundView?.setDiscScale(0.30f)
-        }
-        currentSong?.let { updateCoverView(it) }
-        com.melodyflow.app.util.Logger.w("PlayerActivity", "GL background fallback -> Canvas")
     }
 
     // V20: 应用视觉预设
@@ -1688,7 +1697,7 @@ class PlayerActivity : AppCompatActivity() {
                 }
                 .build()
                 .toString()
-            val shareText = "和我一起听 ${song.name} - ${song.artist}\n用 MelodyFlow 打开此链接：\n$link"
+            val shareText = "和我一起听 ${song.name} - ${song.artist}\n用悠音流打开此链接：\n$link"
             val shareIntent = Intent(Intent.ACTION_SEND).apply {
                 type = "text/plain"
                 putExtra(Intent.EXTRA_TEXT, shareText)
@@ -1752,7 +1761,7 @@ class PlayerActivity : AppCompatActivity() {
                     else -> null
                 }
                 val shareText = buildString {
-                    append("🎵 ${song.name} - ${song.artist} #MelodyFlow")
+                    append("🎵 ${song.name} - ${song.artist} #悠音流")
                     if (!platformLink.isNullOrBlank()) {
                         append("\n🎧 $platformLink")
                     }

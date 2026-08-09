@@ -45,7 +45,7 @@ class OnboardingOverlay @JvmOverloads constructor(
     private val steps = listOf(
         // Step 1: Welcome
         OnboardingStep(
-            title = "欢迎来到 MelodyFlow",
+            title = "欢迎来到悠音流",
             description = "你的个人音乐助手，聚合网易云和QQ音乐双平台资源。\n接下来带你快速了解核心功能。"
         ),
         // Step 2: Hero area (disc + greeting)
@@ -114,7 +114,7 @@ class OnboardingOverlay @JvmOverloads constructor(
         // Step 11: Finish
         OnboardingStep(
             title = "开始你的音乐之旅",
-            description = "你已掌握 MelodyFlow 的核心操作！\n如有疑问，可在设置中重新查看此引导。\n祝你在 MelodyFlow 享受音乐！"
+            description = "你已掌握悠音流的核心操作！\n如有疑问，可在设置中重新查看此引导。\n祝你在悠音流享受音乐！"
         )
     )
 
@@ -198,6 +198,10 @@ class OnboardingOverlay @JvmOverloads constructor(
         btnNext.text = if (isLast) "开始使用" else "下一步"
         stepIndicator.text = "${index + 1} / ${steps.size}"
 
+        // ponytail: 动画期间禁用按钮，防止快速点击叠加多个动画导致卡顿
+        btnNext.isEnabled = false
+        btnSkip.isEnabled = false
+
         // Resolve highlight at show time (views may have moved/laid out)
         val highlight = resolveHighlight(step)
 
@@ -215,10 +219,21 @@ class OnboardingOverlay @JvmOverloads constructor(
                     overlayView.setStep(step, highlight)
                     fadeIn.start()
                 }
+                override fun onAnimationCancel(animation: Animator) {
+                    overlayView.setStep(step, highlight)
+                }
+            })
+            fadeIn.addListener(object : AnimatorListenerAdapter() {
+                override fun onAnimationEnd(animation: Animator) {
+                    btnNext.isEnabled = true
+                    btnSkip.isEnabled = true
+                }
             })
             fadeOut.start()
         } else {
             overlayView.setStep(step, highlight)
+            btnNext.isEnabled = true
+            btnSkip.isEnabled = true
         }
     }
 

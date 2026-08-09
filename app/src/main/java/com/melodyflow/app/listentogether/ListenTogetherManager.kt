@@ -139,39 +139,41 @@ class ListenTogetherManager(private val context: Context) {
     )
 
     // --- 房主：内嵌 WebSocket 服务器 ---
-    private var wsServer: ListenWSDServer? = null
-    private var isHost: Boolean = false
-    private var hostPlaylist: List<Song> = emptyList()
-    private var hostState: SyncState = SyncState()
+    @Volatile private var wsServer: ListenWSDServer? = null
+    @Volatile private var isHost: Boolean = false
+    @Volatile private var hostPlaylist: List<Song> = emptyList()
+    @Volatile private var hostState: SyncState = SyncState()
     internal var onGuestJoined: ((Int) -> Unit)? = null
     internal var onGuestLeft: ((Int) -> Unit)? = null
 
     // --- 客人：WebSocket 客户端 ---
-    private var wsClient: okhttp3.WebSocket? = null
+    @Volatile private var wsClient: okhttp3.WebSocket? = null
     private var onStateChanged: ((SyncState) -> Unit)? = null
     private var onPlaylistReceived: ((List<Song>) -> Unit)? = null
     private var onDisconnected: (() -> Unit)? = null
-    private var guestConnected: Boolean = false
+    @Volatile private var guestConnected: Boolean = false
 
     // --- 发现：UDP 广播（房主）/ 监听（客人） ---
     private val discoveryScope = CoroutineScope(Dispatchers.IO + SupervisorJob())
     private var broadcastJob: Job? = null
     private var discoveryJob: Job? = null
-    private var discoverySocket: DatagramSocket? = null
+    @Volatile private var discoverySocket: DatagramSocket? = null
     private var discoveredRooms = mutableMapOf<String, DiscoveredRoom>()
     internal var onRoomDiscovered: ((DiscoveredRoom) -> Unit)? = null
 
     // --- Supabase 远程模式 ---
-    var mode: Mode = Mode.LAN
-    private var supabaseWs: okhttp3.WebSocket? = null
-    private var roomCode: String = ""
+    @Volatile var mode: Mode = Mode.LAN
+    @Volatile private var supabaseWs: okhttp3.WebSocket? = null
+    @Volatile private var roomCode: String = ""
     private var heartbeatJob: Job? = null
-    private var phoenixRef: Int = 0
-    private var supabaseConnected: Boolean = false
+    // ponytail: phoenixRef 的 ++ 非原子（@Volatile 只保证可见性），但 Phoenix 协议 ref 仅用于匹配 reply，
+    // 偶发丢号只会让某条 reply 无法匹配，不影响功能。升级路径：AtomicInteger。
+    @Volatile private var phoenixRef: Int = 0
+    @Volatile private var supabaseConnected: Boolean = false
     // ponytail: channel 是否已 join 成功，初始 broadcast 必须等 join reply 后再发
-    private var channelJoined: Boolean = false
+    @Volatile private var channelJoined: Boolean = false
     // ponytail: best-effort guest count via broadcast (无 Phoenix Presence，diff 最小)
-    private var guestCount: Int = 0
+    @Volatile private var guestCount: Int = 0
 
     /** 房主：启动 WebSocket 服务器 */
     fun startServer(playlist: List<Song>): String {

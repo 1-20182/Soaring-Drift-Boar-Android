@@ -24,12 +24,11 @@ class SplashActivity : AppCompatActivity() {
             }
         }
 
-        // 深色 window 背景：在系统 Activity 切换动画期间也显示深色，避免白屏闪烁
-        window.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(0xFF06060E.toInt()))
-        // ponytail: 确保窗口绘制优先级高于 MIUI 系统 Activity 切换动画
+        // ponytail: windowBackground 已在 Theme.MelodyFlow.Splash 中设为 md_theme_surface（浅色），
+        // 不再硬编码深色，避免 Splash→MainActivity 深浅突变闪烁（光敏安全）
         window.addFlags(android.view.WindowManager.LayoutParams.FLAG_DRAWS_SYSTEM_BAR_BACKGROUNDS)
-        window.statusBarColor = 0xFF06060E.toInt()
-        window.navigationBarColor = 0xFF06060E.toInt()
+        window.statusBarColor = android.graphics.Color.TRANSPARENT
+        window.navigationBarColor = android.graphics.Color.TRANSPARENT
 
         launchMain()
     }

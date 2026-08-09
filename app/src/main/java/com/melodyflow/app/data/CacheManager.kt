@@ -12,8 +12,9 @@ import com.melodyflow.app.db.CacheDao
 import com.melodyflow.app.db.CacheEntity
 import com.melodyflow.app.db.MusicDatabase
 import com.melodyflow.app.model.Song
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.GlobalScope
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
@@ -32,8 +33,11 @@ import java.util.concurrent.TimeUnit
 
 class CacheManager private constructor(context: Context) {
 
+    // ponytail: 受管 scope 替代 GlobalScope——SupervisorJob 保证子协程异常不扩散，进程退出自然清理
+    private val cacheScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
     private val cacheDao: CacheDao = MusicDatabase.getInstance(context).cacheDao()
-    private val externalBaseDir = File(Environment.getExternalStorageDirectory(), "MelodyFlow")
+    private val externalBaseDir = File(Environment.getExternalStorageDirectory(), "悠音流")
     private val cacheDir = File(externalBaseDir, "cache/music")
     private val picCacheDir = File(externalBaseDir, "cache/pic")
     private val lrcCacheDir = File(externalBaseDir, "cache/lrc")
@@ -84,7 +88,7 @@ class CacheManager private constructor(context: Context) {
         // Check if migration from internal cache is needed
         val prefs = appContext.getSharedPreferences("melodyflow_cache", 0)
         if (!prefs.getBoolean("migrated_to_external", false)) {
-            GlobalScope.launch(Dispatchers.IO) {
+            cacheScope.launch {
                 try {
                     migrateFromInternalCache()
                     prefs.edit().putBoolean("migrated_to_external", true).apply()
@@ -412,6 +416,7 @@ class CacheManager private constructor(context: Context) {
                         
                         if (!redirectResponse.isSuccessful || redirectResponse.body == null) {
                             android.util.Log.e("CacheManager", "Redirect request failed: ${redirectResponse.code}")
+                            redirectResponse.close()
                             return@withContext false
                         }
                         
@@ -421,6 +426,7 @@ class CacheManager private constructor(context: Context) {
 
                 if (!response.isSuccessful || response.body == null) {
                     android.util.Log.e("CacheManager", "Request failed: ${response.code}")
+                    response.close()
                     return@withContext false
                 }
                 
@@ -457,22 +463,22 @@ class CacheManager private constructor(context: Context) {
                 android.util.Log.i("CacheManager", "Content length: $contentLength bytes")
                 
                 val outputFile = File(cacheDir, "${song.id}.mp3")
-                val outputStream = FileOutputStream(outputFile)
                 val buffer = ByteArray(8192)
                 var bytesRead: Int
                 var totalRead: Long = 0
 
-                body.source().use { source ->
-                    while (source.read(buffer).also { bytesRead = it } != -1) {
-                        outputStream.write(buffer, 0, bytesRead)
-                        totalRead += bytesRead
-                        if (contentLength > 0) {
-                            val progress = ((totalRead * 100) / contentLength).toInt()
-                            progressCallback?.invoke(progress)
+                FileOutputStream(outputFile).use { outputStream ->
+                    body.source().use { source ->
+                        while (source.read(buffer).also { bytesRead = it } != -1) {
+                            outputStream.write(buffer, 0, bytesRead)
+                            totalRead += bytesRead
+                            if (contentLength > 0) {
+                                val progress = ((totalRead * 100) / contentLength).toInt()
+                                progressCallback?.invoke(progress)
+                            }
                         }
                     }
                 }
-                outputStream.close()
 
                 android.util.Log.i("CacheManager", "Downloaded ${outputFile.length()} bytes to ${outputFile.absolutePath}")
 

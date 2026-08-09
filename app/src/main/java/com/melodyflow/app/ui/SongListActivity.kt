@@ -97,6 +97,9 @@ class SongListActivity : AppCompatActivity() {
             "album" -> loadAlbumSongs(albumQuery)
             else -> if (isPlaylist) loadPlaylistSongs(chartServer, chartId) else loadChartSongs(chartServer, chartId)
         }
+
+        // ponytail: mini 播放器——Helper 内部自管生命周期（onResume 更新 / onDestroy 释放）
+        com.melodyflow.app.util.MiniPlayerHelper.attach(this)
     }
 
     override fun onResume() {

@@ -269,6 +269,9 @@ class LibraryFragment : Fragment() {
             viewModel.syncNetease()
             Toast.makeText(requireContext(), "正在同步...", Toast.LENGTH_SHORT).show()
         }
+        view.findViewById<com.google.android.material.chip.Chip>(R.id.chipImportPlaylist).setOnClickListener {
+            startActivity(Intent(requireContext(), PlaylistImportActivity::class.java))
+        }
     }
 
     // ============ NetEase Playlists ============

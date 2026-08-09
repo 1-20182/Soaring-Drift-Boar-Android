@@ -37,13 +37,13 @@ class InfoPagerAdapter(
     private fun getUserAgreement(): String {
         return """用户协议
 
-欢迎使用 MelodyFlow！
+欢迎使用悠音流！
 
 在使用本应用之前，请您仔细阅读以下用户协议。如您不同意以下条款，请勿使用本应用。
 
 一、服务条款
 
-1. MelodyFlow 是一款音乐播放器应用，为用户提供在线音乐播放服务。
+1. 悠音流是一款音乐播放器应用，为用户提供在线音乐播放服务。
 2. 本应用仅提供音乐播放功能，不存储或传播音乐文件。
 3. 本应用使用公开的音乐 API 获取音乐信息。
 
@@ -118,6 +118,46 @@ class InfoPagerAdapter(
     private fun getChangelog(): String {
         return """更新日志
 
+v1.0.0 正式版 (2026-08-09)
+
+🎉 悠音流音乐播放器正式版首发
+- 多源曲库聚合：网易/QQ/酷狗/咪咕四大平台一站搜索，支持跨源匹配同曲版本与音质对比
+- 沉浸视频背景：播放界面全线采用视频背景，鸣潮原声曲目自动切换专属风景视频
+- 远程一起听：支持主从设备（手机为主，平板为客）通过 Supabase 实时或局域网同步听歌
+- 睡眠定时：渐弱关闭、预设时长、播完本曲多种策略，基于 AlarmManager 精准触发
+- 音质均衡器：多频段调节、低音增强、环绕声
+- 歌词体验：实时歌词、歌词卡生成分享、歌词焦点模式
+- 听歌热力图：按日历可视化你的听歌习惯
+- 网易云登录：手机/二维码/Cookie 多种方式，同步歌单与收藏
+- 响应式布局：竖屏/横屏自适应
+
+🎬 播放器视频背景
+- 播放器背景全线改为视频播放，取消 GL/Canvas 动态背景
+- 鸣潮原声曲目自动切换专属风景视频，逻辑不变
+- 非鸣潮歌曲从风景视频池随机抽取，切歌同步换视频
+- 切歌时复用 VideoBackgroundView 换源，避免画面闪烁
+
+🔧 问题修复
+- 修复播放器界面返回时卡死崩溃：根因是 onDestroy 中 super.onDestroy() 在最前调用，View 树拆卸触发 MediaPlayer.release() 在主线程同步阻塞（切歌后视频正在 prepareAsync 时尤为严重）导致 ANR。现按正确顺序释放资源
+- VideoBackgroundView 新增 releaseForDestroy()，先标记 destroyed 阻止 prepareAsync 回调再释放，避免销毁后回调访问已释放播放器
+
+⚡ 性能优化
+- BeatAnalyzer 在 super.onDestroy() 前停止，避免 Visualizer 回调在 View 拆卸期间访问已释放资源
+- backgroundView/galaxyContainer 销毁时置 null，断开引用链
+- 清理 onResume/onPause 残留的 GLSurfaceView 死代码调用
+- unbindService 加 try-catch 防止已销毁 Context 抛异常
+
+🧹 代码清理
+- 移除休闲小游戏功能：删除 FlappyBirdView/SnakeView/BreakoutView/StackView/RhythmGameActivity/GameHubActivity 及对应布局、图标、入口卡片
+- 删除孤立资源 game_sprites_flappy.jpg、ic_rhythm.xml 等 18 个文件
+- 保留 BeatAnalyzer（仍是频谱可视化与 BPM 基础设施）
+
+🌐 发行版仓库迁移
+- 检查更新、Star、分享链接统一指向新发行版仓库 1-20182/music-app-release
+- 版本号与更新日志对齐
+
+────────── 以下为开发阶段历史记录 ──────────
+
 v3.9.0 (2026-08-01)
 
 🔧 问题修复
@@ -180,7 +220,7 @@ v3.5.0 (2026-07-22)
 
 ✨ 新功能
 - 🌸 首页问候语改为可爱活泼风格，每次回来随机刷新
-- 🏷️ 首页标签改为 MELODYFLOW 品牌
+- 🏷️ 首页标签改为悠音流品牌
 
 🎨 界面与体验优化
 - 📀 移除唱片下方多余的方形封面卡片，界面更简洁
@@ -380,9 +420,9 @@ v1.2.0 (2026-06-06)
 - 修复横屏模式布局适配问题
 - 修复播放状态实时更新问题
 
-v1.0.0 (2026-06-06)
+v1.0.0-beta (2026-06-06)
 
-🎉 首次发布
+🎉 首次发布（开发阶段）
 - 基础音乐播放功能
 - 音乐源支持
 - 收藏和历史记录

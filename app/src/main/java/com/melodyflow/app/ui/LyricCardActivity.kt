@@ -213,25 +213,25 @@ class LyricCardActivity : AppCompatActivity() {
                 Toast.makeText(this, "未找到可分享的应用", Toast.LENGTH_SHORT).show()
             }
         } else {
-            Toast.makeText(this, "已保存到相册 Pictures/MelodyFlow", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, "已保存到相册 Pictures/悠音流", Toast.LENGTH_SHORT).show()
         }
     }
 
-    /** 保存到相册 Pictures/MelodyFlow，返回 content Uri */
+    /** 保存到相册 Pictures/悠音流，返回 content Uri */
     private fun saveToGallery(bitmap: Bitmap, songName: String): android.net.Uri? {
         val resolver = contentResolver
         val safeName = songName.replace(Regex("[^\\w\\u4e00-\\u9fa5]"), "").take(40).ifEmpty { "unknown" }
-        val fileName = "MelodyFlow_LyricCard_${safeName}_${System.currentTimeMillis()}.jpg"
+        val fileName = "悠音流_LyricCard_${safeName}_${System.currentTimeMillis()}.jpg"
         val values = ContentValues().apply {
             put(MediaStore.Images.Media.DISPLAY_NAME, fileName)
             put(MediaStore.Images.Media.MIME_TYPE, "image/jpeg")
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                put(MediaStore.Images.Media.RELATIVE_PATH, "Pictures/MelodyFlow")
+                put(MediaStore.Images.Media.RELATIVE_PATH, "Pictures/悠音流")
                 put(MediaStore.Images.Media.IS_PENDING, 1)
             } else {
                 val dir = File(
                     Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_PICTURES),
-                    "MelodyFlow"
+                    "悠音流"
                 ).apply { mkdirs() }
                 put(MediaStore.Images.Media.DATA, File(dir, fileName).absolutePath)
             }

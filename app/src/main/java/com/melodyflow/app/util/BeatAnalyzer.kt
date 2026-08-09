@@ -30,6 +30,8 @@ class BeatAnalyzer {
         fun onBeatLevel(level: Float)
         /** ponytail: 每帧 28 个频段的归一化幅度 (0..1)，用于频谱条可视化 */
         fun onFftBands(bands: FloatArray) {}
+        /** ponytail: 检测到节拍时触发，timestampNanos=SystemClock.elapsedRealtimeNanos()。用于节奏游戏节拍生成。 */
+        fun onBeat(timestampNanos: Long) {}
     }
 
     private var visualizer: Visualizer? = null
@@ -43,6 +45,9 @@ class BeatAnalyzer {
     private var beatThreshold = 1.4f
     private var currentBeatLevel = 0f
     private val decayFactor = 0.85f  // 脉冲衰减
+    // ponytail: beat 事件最小间隔（ms），避免一个 beat 连续触发多次
+    private var lastBeatTimeMs = 0L
+    private val minBeatIntervalMs = 180L
 
     // 历史能量（自适应阈值）
     private val energyHistory = FloatArray(ENERGY_HISTORY_SIZE)
@@ -176,6 +181,12 @@ class BeatAnalyzer {
         val ratio = smoothEnergy / safeAvg
         if (ratio > beatThreshold) {
             currentBeatLevel = (ratio / beatThreshold).coerceIn(0f, 2f) / 2f  // 归一化到 0..1
+            // ponytail: 节奏游戏 beat 事件——最小间隔控制避免连续触发
+            val nowMs = android.os.SystemClock.elapsedRealtime()
+            if (nowMs - lastBeatTimeMs >= minBeatIntervalMs) {
+                lastBeatTimeMs = nowMs
+                listener?.onBeat(android.os.SystemClock.elapsedRealtimeNanos())
+            }
         } else {
             currentBeatLevel *= decayFactor
             if (currentBeatLevel < 0.01f) currentBeatLevel = 0f

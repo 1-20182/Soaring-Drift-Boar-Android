@@ -145,7 +145,8 @@ interface NeteaseApiService {
     suspend fun getPlaylistTracks(
         @Query("id") id: String,
         @Query("limit") limit: Int = 100,
-        @Query("offset") offset: Int = 0
+        @Query("offset") offset: Int = 0,
+        @Query("timestamp") timestamp: Long = System.currentTimeMillis()
     ): ResponseBody
 
     // ponytail: 创建歌单 — POST /playlist/create，privacy: 0=公开, 10=隐私

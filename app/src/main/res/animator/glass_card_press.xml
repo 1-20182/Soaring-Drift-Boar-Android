@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  ponytail: GlassCard 按下反馈——按下时缩放至 0.97（X+Y 双轴），松手回弹。
+  天花板：stateListAnimator 仅响应 state_pressed，无悬浮态；升级路径加 state_hovered 分支。
+-->
+<selector xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:state_pressed="true">
+        <objectAnimator
+            android:duration="90"
+            android:propertyName="scaleX"
+            android:valueTo="0.97"
+            android:valueType="floatType" />
+    </item>
+    <item android:state_pressed="true">
+        <objectAnimator
+            android:duration="90"
+            android:propertyName="scaleY"
+            android:valueTo="0.97"
+            android:valueType="floatType" />
+    </item>
+    <item>
+        <objectAnimator
+            android:duration="140"
+            android:propertyName="scaleX"
+            android:valueTo="1.0"
+            android:valueType="floatType" />
+    </item>
+    <item>
+        <objectAnimator
+            android:duration="140"
+            android:propertyName="scaleY"
+            android:valueTo="1.0"
+            android:valueType="floatType" />
+    </item>
+</selector>

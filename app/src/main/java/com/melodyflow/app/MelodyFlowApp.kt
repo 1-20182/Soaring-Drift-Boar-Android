@@ -13,13 +13,20 @@ import com.melodyflow.app.data.MusicRepository
 import com.melodyflow.app.data.NeteaseAuthManager
 import com.melodyflow.app.data.QqAuthManager
 import com.melodyflow.app.model.UnplayableSongsHolder
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.GlobalScope
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.lang.ref.WeakReference
 
 class MelodyFlowApp : Application() {
+
+    // ponytail: 受管 scope 替代 GlobalScope——Application 级生命周期，SupervisorJob 隔离子协程异常
+    private val appScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+    /** Application 级协程 scope，用于 Activity 销毁后仍需完成的操作（如自动备份） */
+    fun appCoroutineScope(): CoroutineScope = appScope
 
     val repository by lazy { MusicRepository.getInstance(this) }
     val cacheManager by lazy { CacheManager.getInstance(this) }
@@ -79,7 +86,7 @@ class MelodyFlowApp : Application() {
             Log.d(TAG, "No saved phone credentials, skipping cookie refresh")
             return
         }
-        GlobalScope.launch(Dispatchers.IO) {
+        appScope.launch {
             refreshNeteaseCookieSync()
         }
     }

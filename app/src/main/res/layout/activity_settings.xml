@@ -204,7 +204,7 @@
                     <TextView
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:text="备份与恢复"
+                        android:text="自动备份"
                         android:textColor="@color/text_primary"
                         android:textSize="@dimen/text_size_section"
                         android:textStyle="bold" />
@@ -213,27 +213,9 @@
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="@dimen/spacing_sm"
-                        android:text="导出或导入收藏、播放历史、日历事件等数据"
+                        android:text="自动备份收藏、播放历史、日历事件等数据，换机时可通过导入备份恢复"
                         android:textColor="@color/text_secondary"
                         android:textSize="@dimen/text_size_subtitle" />
-
-                    <!-- Export backup -->
-                    <com.google.android.material.button.MaterialButton
-                        android:id="@+id/btnExportBackup"
-                        style="@style/Widget.MelodyFlow.Button.Primary"
-                        android:layout_width="wrap_content"
-                        android:layout_height="40dp"
-                        android:layout_marginTop="@dimen/spacing_md"
-                        android:text="导出备份" />
-
-                    <!-- Import backup -->
-                    <com.google.android.material.button.MaterialButton
-                        android:id="@+id/btnImportBackup"
-                        style="@style/Widget.MelodyFlow.Button.Outline"
-                        android:layout_width="wrap_content"
-                        android:layout_height="40dp"
-                        android:layout_marginTop="@dimen/spacing_xs"
-                        android:text="导入备份" />
 
                     <!-- Auto backup toggle -->
                     <LinearLayout
@@ -261,9 +243,18 @@
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="@dimen/spacing_xs"
-                        android:text="开启后将在应用启动时自动备份数据"
+                        android:text="开启后将在退出应用时自动备份数据"
                         android:textColor="@color/text_disabled"
                         android:textSize="@dimen/text_size_body" />
+
+                    <!-- Import backup (manual fallback for device switching) -->
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/btnImportBackup"
+                        style="@style/Widget.MelodyFlow.Button.Outline"
+                        android:layout_width="wrap_content"
+                        android:layout_height="40dp"
+                        android:layout_marginTop="@dimen/spacing_md"
+                        android:text="导入备份" />
 
                 </LinearLayout>
             </com.google.android.material.card.MaterialCardView>
@@ -312,7 +303,7 @@
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="@dimen/spacing_xs"
-                        android:text="Music, Downloads, MelodyFlow/cache/music"
+                        android:text="Music, Downloads, 悠音流/cache/music"
                         android:textColor="@color/text_disabled"
                         android:textSize="@dimen/text_size_body" />
 
@@ -689,7 +680,7 @@
                     <TextView
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:text="MelodyFlow"
+                        android:text="悠音流"
                         android:textColor="@color/text_primary"
                         android:textSize="@dimen/text_size_title"
                         android:textStyle="bold" />

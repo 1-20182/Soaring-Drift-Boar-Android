@@ -44,7 +44,7 @@ class InfoDialogActivity : AppCompatActivity() {
             tabLayout.visibility = View.GONE
             viewPager.adapter = InfoPagerAdapter(this, listOf("changelog"))
         } else {
-            tvTitle.text = if (isFirstTime) "欢迎使用 MelodyFlow" else "用户协议"
+            tvTitle.text = if (isFirstTime) "欢迎使用悠音流" else "用户协议"
             viewPager.adapter = InfoPagerAdapter(this, listOf("user_agreement", "privacy_policy", "changelog"))
             TabLayoutMediator(tabLayout, viewPager) { tab, position ->
                 when (position) {
@@ -68,7 +68,7 @@ class InfoDialogActivity : AppCompatActivity() {
 
     private fun showPromotionDialog() {
         AlertDialog.Builder(this)
-            .setTitle("感谢使用 MelodyFlow！")
+            .setTitle("感谢使用悠音流！")
             .setMessage("如果您觉得这个应用好用，欢迎分享给身边的朋友，让更多人享受免费的音乐体验！\n\n您的支持是我持续更新的动力！")
             .setPositiveButton("好的") { _, _ -> finish() }
             .setNegativeButton("稍后再说") { _, _ -> finish() }

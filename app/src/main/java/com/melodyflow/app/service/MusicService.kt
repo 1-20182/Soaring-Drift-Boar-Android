@@ -639,6 +639,16 @@ class MusicService : MediaBrowserServiceCompat() {
     fun playCurrent() {
         playCurrentWithSource(null)
     }
+
+    /** ponytail: 恢复播放（从暂停位置继续），不从头播放。供 PlayerActivity 返回时调用。
+     *  自检契约：若 mediaPlayer 为 null 会回退到 playCurrent() 从头播放——这正是用户原始 bug。
+     *  该路径在正常暂停场景不应触发（暂停时 mediaPlayer 必然存在），出现即回归信号。 */
+    fun resume() {
+        if (mediaPlayer == null) {
+            android.util.Log.w("MusicService", "resume() called with null mediaPlayer — falling back to playCurrent() (replay-from-start risk)")
+        }
+        play()
+    }
     
     private fun playCurrentWithSource(forceSource: com.melodyflow.app.model.MusicSource?) {
         if (playlist.isEmpty() || currentIndex >= playlist.size) {
@@ -1572,7 +1582,7 @@ class MusicService : MediaBrowserServiceCompat() {
         }
 
         return NotificationCompat.Builder(this, CHANNEL_ID)
-            .setContentTitle(currentSong?.name ?: "MelodyFlow")
+            .setContentTitle(currentSong?.name ?: "悠音流")
             .setContentText(currentSong?.artist ?: "Unknown Artist")
             .setSmallIcon(R.drawable.ic_music_note)
             .setLargeIcon(largeIcon)

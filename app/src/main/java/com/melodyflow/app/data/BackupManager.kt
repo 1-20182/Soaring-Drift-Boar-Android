@@ -96,7 +96,7 @@ class BackupManager private constructor(context: Context) {
             }
         }
 
-        val BACKUP_DIR = File(Environment.getExternalStorageDirectory(), "MelodyFlow/backup")
+        val BACKUP_DIR = File(Environment.getExternalStorageDirectory(), "悠音流/backup")
         const val BACKUP_PREFIX = "melodyflow_backup_"
         const val AUTO_BACKUP_FILE = "melodyflow_auto_backup.json"
     }
@@ -118,6 +118,10 @@ class BackupManager private constructor(context: Context) {
 
     suspend fun autoBackup(): Boolean = withContext(Dispatchers.IO) {
         try {
+            // ponytail: auto_backup_enabled 存在 melodyflow_settings（SettingsViewModel 管理），
+            // last_auto_backup 存在 melodyflow_backup（本类管理时间戳）
+            val settingsPrefs = appContext.getSharedPreferences("melodyflow_settings", 0)
+            if (!settingsPrefs.getBoolean("auto_backup_enabled", true)) return@withContext false
             val prefs = appContext.getSharedPreferences("melodyflow_backup", 0)
             val lastBackup = prefs.getLong("last_auto_backup", 0)
             // Only auto-backup if more than 5 minutes since last backup
@@ -245,7 +249,7 @@ class BackupManager private constructor(context: Context) {
     fun previewBackup(file: File): ImportPreview? {
         return try {
             val json = file.readText()
-            val data = gson.fromJson(json, BackupData::class.java)
+            val data = gson.fromJson(json, BackupData::class.java) ?: return null
             ImportPreview(
                 favoriteCount = data.favorites.size,
                 historyCount = data.history.size,
@@ -268,7 +272,7 @@ class BackupManager private constructor(context: Context) {
     suspend fun importBackup(file: File, options: ImportOptions): Boolean = withContext(Dispatchers.IO) {
         try {
             val json = file.readText()
-            val data = gson.fromJson(json, BackupData::class.java)
+            val data = gson.fromJson(json, BackupData::class.java) ?: return@withContext false
 
             val favoriteDao = db.favoriteDao()
             val historyDao = db.historyDao()

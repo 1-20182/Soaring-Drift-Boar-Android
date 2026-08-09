@@ -18,22 +18,34 @@ object EasterEggManager {
     private const val NOTIFY_COOLDOWN_MS = 24 * 60 * 60 * 1000L
     private val notifiedSongIds = mutableMapOf<String, Long>() // songId -> lastNotifyTime
 
+    // ponytail: 鸣潮相关歌手/关键词集合——基于官方 OST、鸣潮先约电台 EP、Shazam/QQ音乐/酷我艺人页整理。
+    // 鸣潮先约电台 & 飞行雪绒(Fleet Snowfluff) 是 EP 主艺人；jixwang/詹文雅/VISION SOUND/TLK天翔 为参与演唱/作曲。
+    private val MINGCHAO_ARTISTS = listOf(
+        "鸣潮先约电台", "飞行雪绒", "Fleet Snowfluff",
+        "爱弥斯", "Aimi", "Aimisi",
+        "jixwang", "詹文雅", "VISION SOUND", "TLK天翔", "TLK"
+    )
+
     /**
      * 任一条件命中即返回 AimisiEgg，否则 null（spec Requirement「彩蛋匹配条件判断」）。
-     * Song 无"歌单名"字段，"鸣潮先约电台"仅检查 name/album（album 可能为空）。
+     * 匹配维度：歌名 / 专辑名 / 歌手名，覆盖鸣潮原声带全部已知艺人与角色。
      */
     fun match(song: Song): AimisiEgg? {
-        // ponytail: "Aimi" 是 "Aimisi" 的子串，contains 一次即覆盖两个英文别名。
+        val name = song.name
+        val album = song.album
+        val artist = song.artist
         return when {
-            song.name.contains("飞行雪绒") ->
-                AimisiEgg("歌曲名命中「飞行雪绒」")
-            song.name.contains("鸣潮先约电台") || song.album.contains("鸣潮先约电台") ->
-                AimisiEgg("命中鸣潮先约电台")
-            song.artist.contains("爱弥斯") ||
-                song.artist.contains("Aimi", ignoreCase = true) ->
-                AimisiEgg("歌手命中爱弥斯")
-            song.name.contains("爱弥斯") ->
-                AimisiEgg("歌曲名命中「爱弥斯」")
+            // 歌名命中鸣潮专属曲名
+            name.contains("飞行雪绒") -> AimisiEgg("歌曲名命中「飞行雪绒」")
+            name.contains("鸣潮先约电台") -> AimisiEgg("歌曲名命中鸣潮先约电台")
+            name.contains("爱弥斯") -> AimisiEgg("歌曲名命中「爱弥斯」")
+            name.contains("愿戴荣光坠入天渊") -> AimisiEgg("歌曲名命中鸣潮原声")
+            // 专辑名含「鸣潮」——强信号（鸣潮 OST 专辑名均含"鸣潮"二字）
+            album.contains("鸣潮") -> AimisiEgg("专辑命中鸣潮原声")
+            album.contains("飞行雪绒") -> AimisiEgg("专辑命中飞行雪绒")
+            // 歌手名命中鸣潮相关艺人
+            MINGCHAO_ARTISTS.any { artist.contains(it, ignoreCase = true) } ->
+                AimisiEgg("歌手命中鸣潮相关：${MINGCHAO_ARTISTS.first { artist.contains(it, ignoreCase = true) }}")
             else -> null
         }
     }

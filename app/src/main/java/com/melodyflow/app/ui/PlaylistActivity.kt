@@ -46,6 +46,8 @@ class PlaylistActivity : AppCompatActivity() {
         setupToolbar()
         setupRecyclerView()
         bindMusicService()
+        // ponytail: mini 播放器——Helper 内部自管生命周期（onResume 更新 / onDestroy 释放）
+        com.melodyflow.app.util.MiniPlayerHelper.attach(this)
     }
 
     private fun setupToolbar() {

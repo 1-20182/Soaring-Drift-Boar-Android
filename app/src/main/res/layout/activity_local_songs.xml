@@ -20,4 +20,11 @@
         android:layout_height="0dp"
         android:layout_weight="1" />
 
+    <!-- ponytail: mini 播放器——固定底部，点击快速返回播放页 -->
+    <include
+        android:id="@+id/miniPlayerContainer"
+        layout="@layout/layout_mini_player"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content" />
+
 </LinearLayout>

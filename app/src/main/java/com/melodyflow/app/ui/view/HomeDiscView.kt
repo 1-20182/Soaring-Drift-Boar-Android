@@ -370,7 +370,8 @@ class HomeDiscView @JvmOverloads constructor(
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
         startDiscAnimation()
-        startBeatPulse()
+        // ponytail: 不在 attach 时自动启动 beatPulse——新用户无歌曲时假频谱脉冲持续闪烁有光敏风险。
+        // beatPulse 改由 setBeatLevel 首次收到真实 FFT 数据时按需启动。
     }
 
     override fun onDetachedFromWindow() {

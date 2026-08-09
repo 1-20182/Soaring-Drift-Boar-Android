@@ -40,8 +40,8 @@ class LocalScanService private constructor(context: Context) {
         // Downloads directory
         Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)?.let { dirs.add(it) }
 
-        // MelodyFlow cache directory
-        File(Environment.getExternalStorageDirectory(), "MelodyFlow/cache/music").let { dirs.add(it) }
+        // 悠音流 cache directory
+        File(Environment.getExternalStorageDirectory(), "悠音流/cache/music").let { dirs.add(it) }
 
         return dirs.filter { it.exists() && it.isDirectory }
     }

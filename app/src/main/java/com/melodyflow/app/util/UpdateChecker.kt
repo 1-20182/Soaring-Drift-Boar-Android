@@ -60,7 +60,7 @@ class UpdateChecker(private val context: Context) {
 
     companion object {
         private const val TAG = "UpdateChecker"
-        private const val GITHUB_API = "https://api.github.com/repos/1-20182/melodyflow-android/releases/latest"
+        private const val GITHUB_API = "https://api.github.com/repos/1-20182/music-app-release/releases/latest"
         private const val PREF_PROXY_HOST = "proxy_host"
         private const val PREF_PROXY_PORT = "proxy_port"
         private const val PREF_SELECTED_LINE = "selected_proxy_line"
@@ -77,14 +77,14 @@ class UpdateChecker(private val context: Context) {
             ProxyLine(
                 id = "gh_proxy_com",
                 label = "GH-Proxy 镜像",
-                apiUrl = "https://gh-proxy.com/https://api.github.com/repos/1-20182/melodyflow-android/releases/latest",
+                apiUrl = "https://gh-proxy.com/https://api.github.com/repos/1-20182/music-app-release/releases/latest",
                 downloadPrefix = "https://gh-proxy.com/",
                 description = "国内加速，备用线路"
             ),
             ProxyLine(
                 id = "gh_idayer",
                 label = "Idayer 镜像",
-                apiUrl = "https://gh.idayer.com/https://api.github.com/repos/1-20182/melodyflow-android/releases/latest",
+                apiUrl = "https://gh.idayer.com/https://api.github.com/repos/1-20182/music-app-release/releases/latest",
                 downloadPrefix = "https://gh.idayer.com/",
                 description = "国内加速，备用线路"
             )

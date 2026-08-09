@@ -29,7 +29,7 @@
         android:layout_height="match_parent"
         android:clipToPadding="false"
         android:paddingTop="8dp"
-        android:paddingBottom="24dp"
+        android:paddingBottom="72dp"
         app:layout_behavior="@string/appbar_scrolling_view_behavior" />
 
     <!-- 空状态 -->
@@ -57,5 +57,13 @@
             android:textColor="?attr/colorOnSurfaceVariant" />
 
     </LinearLayout>
+
+    <!-- ponytail: mini 播放器——固定底部，点击快速返回播放页 -->
+    <include
+        android:id="@+id/miniPlayerContainer"
+        layout="@layout/layout_mini_player"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_gravity="bottom" />
 
 </androidx.coordinatorlayout.widget.CoordinatorLayout>

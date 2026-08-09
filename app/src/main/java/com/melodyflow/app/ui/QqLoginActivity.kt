@@ -2,6 +2,7 @@ package com.melodyflow.app.ui
 
 import android.app.Activity
 import android.app.Dialog
+import android.graphics.BitmapFactory
 import android.os.Bundle
 import android.view.View
 import android.view.WindowManager
@@ -21,6 +22,8 @@ import com.melodyflow.app.R
 import com.melodyflow.app.data.QqAuthManager
 import com.melodyflow.app.data.QqMusicApi
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -31,8 +34,19 @@ class QqLoginActivity : androidx.appcompat.app.AppCompatActivity() {
     }
 
     private val repository by lazy { (application as MelodyFlowApp).repository }
-    private val expandedCards = mutableSetOf<Int>(R.id.cardWebview)
+    // ponytail: 扫码登录设为默认展开，WebView/Cookie 折叠兜底
+    private val expandedCards = mutableSetOf<Int>(R.id.headerQr)
     private var webViewDialog: Dialog? = null
+
+    // 扫码登录状态
+    private var currentQrsig: String? = null
+    private var pollJob: kotlinx.coroutines.Job? = null
+    // ponytail: 后台扫码成功后保存 callbackUrl，等回前台再换 cookie——Android 后台网络受限会导致 exchangeForCookie 失败
+    private var pendingCallbackUrl: String? = null
+    private var cookieExchangeDone = false
+    // ponytail: cookie 重试计数——callbackUrl 有时效，无限重试会让用户每次切前后台都看到失败提示
+    // Ceiling: 上限 3 次（约 3 次 onResume 触发）；升级路径：服务端下发 callbackUrl TTL
+    private var cookieRetryCount = 0
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -41,12 +55,14 @@ class QqLoginActivity : androidx.appcompat.app.AppCompatActivity() {
         findViewById<MaterialToolbar>(R.id.toolbar).setNavigationOnClickListener { finish() }
 
         setupAccordion()
+        setupQrLogin()
         setupWebviewLogin()
         setupCookieLogin()
     }
 
     private fun setupAccordion() {
         val cards = listOf(
+            Triple(R.id.headerQr, R.id.contentQr, R.id.arrowQr),
             Triple(R.id.headerWebview, R.id.contentWebview, R.id.arrowWebview),
             Triple(R.id.headerCookie, R.id.contentCookie, R.id.arrowCookie),
         )
@@ -65,7 +81,155 @@ class QqLoginActivity : androidx.appcompat.app.AppCompatActivity() {
                 }
             }
         }
-        findViewById<ImageView>(R.id.arrowWebview).rotation = 180f
+        findViewById<ImageView>(R.id.arrowQr).rotation = 180f
+    }
+
+    // ===== 扫码登录 =====
+    private fun setupQrLogin() {
+        findViewById<MaterialButton>(R.id.btnGetQr).setOnClickListener { startQrLogin() }
+        findViewById<MaterialButton>(R.id.btnRefreshQr).setOnClickListener { startQrLogin() }
+    }
+
+    private fun startQrLogin() {
+        val ivQr = findViewById<ImageView>(R.id.ivQrCode)
+        val progressBar = findViewById<ProgressBar>(R.id.progressBarQr)
+        val tvTip = findViewById<TextView>(R.id.tvQrTip)
+        val tvError = findViewById<TextView>(R.id.tvErrorQr)
+        val btnGetQr = findViewById<MaterialButton>(R.id.btnGetQr)
+        val btnRefreshQr = findViewById<MaterialButton>(R.id.btnRefreshQr)
+
+        pollJob?.cancel()
+        progressBar.visibility = View.VISIBLE
+        ivQr.visibility = View.GONE
+        tvError.visibility = View.GONE
+        btnGetQr.visibility = View.GONE
+        btnRefreshQr.visibility = View.GONE
+        tvTip.text = "正在获取二维码..."
+
+        lifecycleScope.launch {
+            try {
+                val result = QqMusicApi.requestQrCode(repository.getOkClient())
+                if (result == null) {
+                    withContext(Dispatchers.Main) {
+                        progressBar.visibility = View.GONE
+                        tvError.text = "获取二维码失败，请重试"
+                        tvError.visibility = View.VISIBLE
+                        btnGetQr.visibility = View.VISIBLE
+                    }
+                    return@launch
+                }
+                val (pngBytes, qrsig) = result
+                currentQrsig = qrsig
+                val bitmap = BitmapFactory.decodeByteArray(pngBytes, 0, pngBytes.size)
+                withContext(Dispatchers.Main) {
+                    progressBar.visibility = View.GONE
+                    ivQr.setImageBitmap(bitmap)
+                    ivQr.visibility = View.VISIBLE
+                    tvTip.text = "请使用手机 QQ 扫描二维码"
+                    btnRefreshQr.visibility = View.VISIBLE
+                }
+                // 开始轮询扫码状态
+                startPolling(qrsig)
+            } catch (e: Exception) {
+                withContext(Dispatchers.Main) {
+                    progressBar.visibility = View.GONE
+                    tvError.text = "获取二维码失败: ${e.message}"
+                    tvError.visibility = View.VISIBLE
+                    btnGetQr.visibility = View.VISIBLE
+                }
+            }
+        }
+    }
+
+    private fun startPolling(qrsig: String) {
+        val tvTip = findViewById<TextView>(R.id.tvQrTip)
+        val tvError = findViewById<TextView>(R.id.tvErrorQr)
+        pollJob = lifecycleScope.launch {
+            var attempts = 0
+            while (isActive && attempts < 90) {
+                delay(2000)
+                attempts++
+                val status = QqMusicApi.pollQrStatus(repository.getOkClient(), qrsig)
+                when (status) {
+                    is QqMusicApi.QrStatus.WAITING -> {
+                        // 继续等待
+                    }
+                    is QqMusicApi.QrStatus.SCANNED -> {
+                        withContext(Dispatchers.Main) {
+                            tvTip.text = "已扫码，请在手机上确认登录"
+                        }
+                    }
+                    is QqMusicApi.QrStatus.EXPIRED -> {
+                        withContext(Dispatchers.Main) {
+                            tvTip.text = "二维码已过期，请刷新"
+                            tvError.text = "二维码过期"
+                            tvError.visibility = View.VISIBLE
+                        }
+                        return@launch
+                    }
+                    is QqMusicApi.QrStatus.SUCCESS -> {
+                        // ponytail: 保存 callbackUrl——后台换 cookie 可能失败，onResume 时重试
+                        pendingCallbackUrl = status.callbackUrl
+                        cookieExchangeDone = false
+                        cookieRetryCount = 0  // 新 callbackUrl 重置重试计数
+                        val cookie = QqMusicApi.exchangeForCookie(repository.getOkClient(), status.callbackUrl)
+                        withContext(Dispatchers.Main) {
+                            if (cookie != null) {
+                                cookieExchangeDone = true
+                                tvTip.text = "登录成功，正在验证..."
+                                validateQrAndSave(cookie)
+                            } else {
+                                // ponytail: 后台网络受限时失败，不报错——等 onResume 重试
+                                tvTip.text = "扫码成功，正在获取登录信息..."
+                            }
+                        }
+                        return@launch
+                    }
+                }
+            }
+            // 超时
+            withContext(Dispatchers.Main) {
+                tvTip.text = "登录超时，请刷新二维码重试"
+            }
+        }
+    }
+
+    private fun validateQrAndSave(cookie: String) {
+        val tvError = findViewById<TextView>(R.id.tvErrorQr)
+        val tvTip = findViewById<TextView>(R.id.tvQrTip)
+
+        lifecycleScope.launch {
+            try {
+                val numericUin = QqMusicApi.extractUinFromCookie(cookie)
+                val account = repository.getQqUserAccount(cookie)
+                if (account != null) {
+                    val (_, nickname, avatar) = account
+                    withContext(Dispatchers.Main) {
+                        QqAuthManager.saveLogin(cookie, numericUin, nickname, avatar, "qq_qrcode")
+                        setResult(Activity.RESULT_OK)
+                        finish()
+                    }
+                } else if (numericUin.isNotBlank()) {
+                    withContext(Dispatchers.Main) {
+                        QqAuthManager.saveLogin(cookie, numericUin, "QQ音乐用户", "", "qq_qrcode")
+                        setResult(Activity.RESULT_OK)
+                        finish()
+                    }
+                } else {
+                    withContext(Dispatchers.Main) {
+                        tvTip.text = "登录信息无效，请重试"
+                        tvError.text = "无法提取登录信息"
+                        tvError.visibility = View.VISIBLE
+                    }
+                }
+            } catch (e: Exception) {
+                withContext(Dispatchers.Main) {
+                    tvTip.text = "验证失败，请重试"
+                    tvError.text = "验证失败: ${e.message}"
+                    tvError.visibility = View.VISIBLE
+                }
+            }
+        }
     }
 
     // ===== WebView 登录 =====
@@ -208,7 +372,46 @@ class QqLoginActivity : androidx.appcompat.app.AppCompatActivity() {
         }
     }
 
+    override fun onResume() {
+        super.onResume()
+        // ponytail: 后台扫码成功但换 cookie 失败时，回前台重试
+        retryPendingCookieExchange()
+    }
+
+    private fun retryPendingCookieExchange() {
+        val url = pendingCallbackUrl ?: return
+        if (cookieExchangeDone) return
+        if (cookieRetryCount >= 3) {
+            // ponytail: callbackUrl 多次失败视为过期——清空待重试状态，提示用户刷新二维码
+            pendingCallbackUrl = null
+            val tvTip = findViewById<TextView>(R.id.tvQrTip)
+            val tvError = findViewById<TextView>(R.id.tvErrorQr)
+            tvTip.text = "登录信息已过期，请刷新二维码重试"
+            tvError.text = "Cookie 获取失败（重试已用尽）"
+            tvError.visibility = View.VISIBLE
+            return
+        }
+        cookieRetryCount++
+        val tvTip = findViewById<TextView>(R.id.tvQrTip)
+        val tvError = findViewById<TextView>(R.id.tvErrorQr)
+        lifecycleScope.launch {
+            val cookie = QqMusicApi.exchangeForCookie(repository.getOkClient(), url)
+            withContext(Dispatchers.Main) {
+                if (cookie != null) {
+                    cookieExchangeDone = true
+                    tvTip.text = "登录成功，正在验证..."
+                    validateQrAndSave(cookie)
+                } else {
+                    tvTip.text = "获取登录信息失败，请刷新二维码重试"
+                    tvError.text = "Cookie 获取失败"
+                    tvError.visibility = View.VISIBLE
+                }
+            }
+        }
+    }
+
     override fun onDestroy() {
+        pollJob?.cancel()
         webViewDialog?.dismiss()
         super.onDestroy()
     }

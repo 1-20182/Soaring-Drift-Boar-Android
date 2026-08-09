@@ -9,7 +9,10 @@ enum class MusicSource(val server: String, val displayName: String) {
     NETEASE("netease", "网易云音乐"),
     QQ("tencent", "QQ音乐"),
     QISHUI("qishui", "汽水音乐"),
-    KUGOU("kugou", "酷狗音乐")
+    KUGOU("kugou", "酷狗音乐"),
+    // ponytail: migu 经 qijieya Meting 验证可用（search/url/lrc 正常，pic 404 降级）。
+    // kuwo/baidu 在公网 Meting 源不可用，不加死源。
+    MIGU("migu", "咪咕音乐")
 }
 
 // 音乐源管理器
@@ -58,6 +61,7 @@ object MusicSourceManager {
             MusicSource.QQ -> MusicSource.NETEASE
             MusicSource.QISHUI -> MusicSource.NETEASE
             MusicSource.KUGOU -> MusicSource.NETEASE // 酷狗无 fallback，回退网易云
+            MusicSource.MIGU -> MusicSource.NETEASE // 咪咕无直连，回退网易云
         }
     }
 }

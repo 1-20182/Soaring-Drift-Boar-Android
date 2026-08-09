@@ -70,11 +70,11 @@
         <item name="windowNoTitle">true</item>
     </style>
 
-    <!-- Splash 专用主题：深色背景 + 禁止 translucent，避免系统切换动画期间白屏 -->
+    <!-- Splash 专用主题：windowBackground 与 MainActivity 一致，避免深→浅突变闪烁（光敏安全） -->
     <style name="Theme.MelodyFlow.Splash" parent="Theme.MelodyFlow.NoActionBar">
         <item name="android:windowIsTranslucent">false</item>
-        <item name="android:windowBackground">#06060E</item>
-        <item name="android:windowDisablePreview">false</item>
+        <item name="android:windowBackground">@color/md_theme_surface</item>
+        <item name="android:windowDisablePreview">true</item>
     </style>
 
     <!-- Dialog 变体：供 InfoDialogActivity / CacheProgressActivity 使用 -->

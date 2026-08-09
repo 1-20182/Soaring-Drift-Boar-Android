@@ -114,4 +114,14 @@
         app:layout_constraintTop_toTopOf="parent"
         app:tint="@color/fc_accent" />
 
+    <!-- ponytail: 2dp 进度条——MiniPlayerHelper 按 scaleX 控制宽度；MainActivity 不绑定即保持 GONE 不影响竖屏 -->
+    <View
+        android:id="@+id/miniProgressBar"
+        android:layout_width="match_parent"
+        android:layout_height="2dp"
+        android:background="@color/fc_accent"
+        android:visibility="gone"
+        app:layout_constraintBottom_toBottomOf="parent"
+        app:layout_constraintStart_toStartOf="parent" />
+
 </androidx.constraintlayout.widget.ConstraintLayout>

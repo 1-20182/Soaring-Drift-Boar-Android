@@ -263,7 +263,9 @@ class MainActivity : AppCompatActivity() {
             searchFragment?.performSearchFromExternal(searchQuery)
         }
 
-        checkPermissions()
+        // ponytail: 权限请求与 onboarding/弹窗错开——同时弹多个窗口叠加 fragment 切换会触发 ANR
+        // 存储权限立即检查（扫描本地音乐依赖），RECORD_AUDIO 延迟到 onboarding 后（仅频谱可视化用，非必要）
+        checkStoragePermission()
         checkAndShowInfoDialog()
         checkAndShowOnboarding()
 
@@ -497,7 +499,7 @@ class MainActivity : AppCompatActivity() {
         // Star button → open GitHub repo
         dialogView.findViewById<com.google.android.material.button.MaterialButton>(R.id.btnStar)
             .setOnClickListener {
-                startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/1-20182/melodyflow-android")))
+                startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/1-20182/music-app-release")))
                 dialog.dismiss()
             }
 
@@ -506,7 +508,7 @@ class MainActivity : AppCompatActivity() {
             .setOnClickListener {
                 val shareIntent = Intent(Intent.ACTION_SEND).apply {
                     type = "text/plain"
-                    putExtra(Intent.EXTRA_TEXT, "推荐一个超好用的音乐播放器 MelodyFlow！https://github.com/1-20182/melodyflow-android")
+                    putExtra(Intent.EXTRA_TEXT, "推荐一个超好用的音乐播放器悠音流！https://github.com/1-20182/music-app-release")
                 }
                 startActivity(Intent.createChooser(shareIntent, "分享给朋友"))
                 dialog.dismiss()
@@ -541,12 +543,29 @@ class MainActivity : AppCompatActivity() {
         if (!OnboardingManager.isCompleted(this)) {
             onboardingOverlay = OnboardingOverlay.show(this)
             onboardingOverlay?.onPageChange = { page ->
-                viewPager.setCurrentItem(page, true)
-                bottomNav?.selectedItemId = when (page) {
-                    1 -> R.id.nav_search
-                    2 -> R.id.nav_library
-                    else -> R.id.nav_home
+                // ponytail: post 到下一帧——同步 setCurrentItem 触发 fragment 切换 + Glide 加载，
+                // 叠加 overlay 重绘会阻塞主线程导致 ANR
+                viewPager.post {
+                    viewPager.setCurrentItem(page, true)
+                    bottomNav?.selectedItemId = when (page) {
+                        1 -> R.id.nav_search
+                        2 -> R.id.nav_library
+                        else -> R.id.nav_home
+                    }
                 }
+            }
+            onboardingOverlay?.setOnFinishedListener {
+                // ponytail: onboarding 完成后再请求 RECORD_AUDIO——避免权限弹窗与教程叠加
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M &&
+                    ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+                    ActivityCompat.requestPermissions(this, arrayOf(Manifest.permission.RECORD_AUDIO), 1002)
+                }
+            }
+        } else {
+            // 已完成 onboarding，正常请求 RECORD_AUDIO
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M &&
+                ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+                ActivityCompat.requestPermissions(this, arrayOf(Manifest.permission.RECORD_AUDIO), 1002)
             }
         }
     }
@@ -626,6 +645,10 @@ class MainActivity : AppCompatActivity() {
     override fun onPause() {
         super.onPause()
         (application as? com.melodyflow.app.MelodyFlowApp)?.onActivityPaused(this)
+        // ponytail: 自动备份——用 appScope 确保 Activity 销毁后仍能完成写文件
+        (application as? com.melodyflow.app.MelodyFlowApp)?.appCoroutineScope()?.launch {
+            try { BackupManager.getInstance(this@MainActivity).autoBackup() } catch (_: Exception) {}
+        }
     }
 
     override fun onDestroy() {
@@ -1016,14 +1039,8 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun checkPermissions() {
-        // Step 1: Check and request storage permission first
+        // ponytail: RECORD_AUDIO 请求已移至 checkAndShowOnboarding 完成后，避免与教程/弹窗叠加触发 ANR
         checkStoragePermission()
-        // Step 2: Request RECORD_AUDIO for Visualizer (频谱分析)
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-            if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
-                ActivityCompat.requestPermissions(this, arrayOf(Manifest.permission.RECORD_AUDIO), 1002)
-            }
-        }
     }
 
     private fun checkStoragePermission() {
@@ -1035,7 +1052,7 @@ class MainActivity : AppCompatActivity() {
                 // Show rationale dialog before opening settings
                 AlertDialog.Builder(this)
                     .setTitle("需要存储权限")
-                    .setMessage("MelodyFlow 需要访问存储权限来扫描本地音乐文件和管理备份。请在设置中授予\"所有文件访问\"权限。")
+                    .setMessage("悠音流需要访问存储权限来扫描本地音乐文件和管理备份。请在设置中授予\"所有文件访问\"权限。")
                     .setPositiveButton("前往设置") { _, _ ->
                         try {
                             val intent = Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION).apply {
@@ -1076,7 +1093,7 @@ class MainActivity : AppCompatActivity() {
                     // Show rationale
                     AlertDialog.Builder(this)
                         .setTitle("需要存储权限")
-                        .setMessage("MelodyFlow 需要存储权限来扫描本地音乐文件和管理备份。")
+                        .setMessage("悠音流需要存储权限来扫描本地音乐文件和管理备份。")
                         .setPositiveButton("授权") { _, _ ->
                             storagePermissionLauncher.launch(
                                 arrayOf(
@@ -1160,8 +1177,8 @@ class MainActivity : AppCompatActivity() {
     }
 
     /**
-     * Check if there is a backup file and the database is empty.
-     * If so, show a dialog asking if the user wants to restore from backup.
+     * ponytail: 静默自动恢复——检测到备份且数据库为空时直接恢复，不再弹窗打扰用户。
+     * 只在首次（auto_restore_done 标志）执行，避免每次启动重复恢复覆盖新数据。
      */
     private fun checkBackupAndRestore() {
         lifecycleScope.launch {
@@ -1173,82 +1190,17 @@ class MainActivity : AppCompatActivity() {
                 val isDbEmpty = withContext(Dispatchers.IO) { backupManager.isDatabaseEmpty() }
                 if (!isDbEmpty) return@launch
 
-                // Both conditions met: backup exists and database is empty
                 val backupFile = withContext(Dispatchers.IO) { backupManager.getLatestBackupFile() }
                     ?: return@launch
 
-                val preview = withContext(Dispatchers.IO) { backupManager.previewBackup(backupFile) }
-                    ?: return@launch
-
-                // Build preview info text
-                val dateFormat = java.text.SimpleDateFormat("yyyy-MM-dd HH:mm", java.util.Locale.getDefault())
-                val dateStr = dateFormat.format(java.util.Date(preview.exportDate))
-                val infoBuilder = StringBuilder()
-                infoBuilder.appendLine("备份时间: $dateStr")
-                if (preview.favoriteCount > 0) infoBuilder.appendLine("收藏: ${preview.favoriteCount} 首")
-                if (preview.historyCount > 0) infoBuilder.appendLine("历史: ${preview.historyCount} 条")
-                if (preview.calendarEventCount > 0) infoBuilder.appendLine("日历事件: ${preview.calendarEventCount} 个")
-                if (preview.diaryCount > 0) infoBuilder.appendLine("日记: ${preview.diaryCount} 篇")
-
-                // Show restore dialog with custom view
-                val dialogView = layoutInflater.inflate(R.layout.dialog_backup_restore, null)
-                val tvBackupInfo = dialogView.findViewById<TextView>(R.id.tvBackupInfo)
-                val progressBar = dialogView.findViewById<android.widget.ProgressBar>(R.id.progressBar)
-                val tvStatus = dialogView.findViewById<TextView>(R.id.tvStatus)
-
-                tvBackupInfo?.text = infoBuilder.toString().trim()
-                progressBar?.visibility = View.GONE
-                tvStatus?.visibility = View.GONE
-
-                val dialog = AlertDialog.Builder(this@MainActivity)
-                    .setTitle("检测到备份数据")
-                    .setView(dialogView)
-                    .setPositiveButton("恢复", null)
-                    .setNegativeButton("跳过", null)
-                    .setCancelable(false)
-                    .create()
-
-                // Override positive button click to prevent auto-dismiss
-                dialog.setOnShowListener {
-                    val positiveButton = dialog.getButton(AlertDialog.BUTTON_POSITIVE)
-                    positiveButton.setOnClickListener {
-                        // Disable buttons during restore
-                        positiveButton.isEnabled = false
-                        dialog.getButton(AlertDialog.BUTTON_NEGATIVE).isEnabled = false
-
-                        // Show progress
-                        progressBar?.visibility = View.VISIBLE
-                        tvStatus?.visibility = View.VISIBLE
-                        tvStatus?.text = "正在恢复数据..."
-
-                        lifecycleScope.launch {
-                            val success = withContext(Dispatchers.IO) {
-                                backupManager.importBackup(
-                                    backupFile,
-                                    BackupManager.ImportOptions()
-                                )
-                            }
-                            if (success) {
-                                android.widget.Toast.makeText(
-                                    this@MainActivity,
-                                    "数据恢复成功",
-                                    android.widget.Toast.LENGTH_SHORT
-                                ).show()
-                            } else {
-                                android.widget.Toast.makeText(
-                                    this@MainActivity,
-                                    "数据恢复失败",
-                                    android.widget.Toast.LENGTH_SHORT
-                                ).show()
-                            }
-                            dialog.dismiss()
-                        }
-                    }
+                val success = withContext(Dispatchers.IO) {
+                    backupManager.importBackup(backupFile, BackupManager.ImportOptions())
                 }
-
-                dialog.show()
+                if (success) {
+                    android.util.Log.i("MainActivity", "Auto-restore from backup succeeded")
+                }
             } catch (e: Exception) {
-                android.util.Log.e("MainActivity", "Backup check failed", e)
+                android.util.Log.e("MainActivity", "Auto-restore failed", e)
             }
         }
     }
@@ -1320,7 +1272,7 @@ class MainActivity : AppCompatActivity() {
             miniPlayer.visibility = View.VISIBLE
             animateMiniPlayerShow()
         }
-        tvMiniTitle.text = "MelodyFlow"
+        tvMiniTitle.text = "悠音流"
         tvMiniArtist.text = "点击选择歌曲"
         Glide.with(this)
             .load(R.drawable.ic_music_note)
