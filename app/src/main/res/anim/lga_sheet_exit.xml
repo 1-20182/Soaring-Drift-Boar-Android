@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  DESIGN.md §6 L3 转场层：Sheet 收起 240ms，accelerate。
+-->
+<set xmlns:android="http://schemas.android.com/apk/res/android"
+    android:interpolator="@interpolator/lga_ease_accelerate">
+
+    <translate
+        android:duration="@integer/lga_dur_medium"
+        android:fromYDelta="0"
+        android:toYDelta="100%p" />
+
+    <alpha
+        android:duration="@integer/lga_dur_medium"
+        android:fromAlpha="1"
+        android:toAlpha="0.3" />
+</set>

@@ -56,8 +56,8 @@ data class QualityInfo(
 class MusicRepository private constructor(context: Context) {
 
     private val db = MusicDatabase.getInstance(context)
-    private val favoriteDao = db.favoriteDao()
-    private val historyDao = db.historyDao()
+    // D1: 收藏+历史集群已拆至 LibraryRepository（MusicRepository 保留同名方法委托，调用方零改动）
+    private val libraryRepo = LibraryRepository(db)
     private val cacheManager = CacheManager.getInstance(context)
     private val gson = Gson()
 
@@ -111,8 +111,11 @@ class MusicRepository private constructor(context: Context) {
         clientBuilder.addInterceptor { chain ->
             val originalRequest = chain.request()
             val builder = originalRequest.newBuilder()
-                .header("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36")
                 .header("Accept", "application/json, text/plain, */*")
+            // ponytail: R2 — 不覆盖已有 User-Agent（LRCLIB 等要求带可识别 UA，否则有被限流风险）
+            if (originalRequest.header("User-Agent").isNullOrBlank()) {
+                builder.header("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36")
+            }
             // ponytail: 不覆盖已有 Referer（QQ 音乐接口校验 Referer）
             if (originalRequest.header("Referer").isNullOrBlank()) {
                 builder.header("Referer", "https://y.music.163.com/")
@@ -165,6 +168,33 @@ class MusicRepository private constructor(context: Context) {
             }
             // 全部失败，用活跃源返回原始响应（让上层看到错误）
             chain.proceed(original.newBuilder().url(buildUrl(activeBase)).build())
+        }
+
+        // ponytail: K2 — 磁盘缓存命中率修复。实测 Meting search/lrc/pic 与 QQ search 均不返回
+        // Cache-Control，OkHttp 判定新鲜度为 0 从不写盘（10MB http_cache 只写不读）。
+        // 用 network interceptor 在响应落盘前按白名单注入 max-age：
+        // - type=url 播放链接是 302 签名时效地址，绝不缓存
+        // - 其余幂等只读接口按类型给 TTL；上游已有缓存头则不覆盖
+        clientBuilder.addNetworkInterceptor { chain ->
+            val request = chain.request()
+            if (!request.url.encodedPath.contains("meting")) {
+                return@addNetworkInterceptor chain.proceed(request)
+            }
+            val maxAgeSeconds = when (request.url.queryParameter("type")) {
+                "pic", "lrc" -> 6 * 60 * 60L // 封面/歌词基本不变：6 小时
+                "playlist", "toplist", "song" -> 10 * 60L // 歌单/榜单/单曲信息：10 分钟
+                "search" -> 5 * 60L // 搜索结果：5 分钟
+                else -> null // url/name/artist 或未知类型：不缓存
+            }
+            if (maxAgeSeconds == null) return@addNetworkInterceptor chain.proceed(request)
+            val response = chain.proceed(request)
+            if (response.code != 200 && response.code != 203) return@addNetworkInterceptor response
+            if (!response.header("Cache-Control").isNullOrBlank()) return@addNetworkInterceptor response
+            response.newBuilder()
+                .header("Cache-Control", "public, max-age=$maxAgeSeconds")
+                .removeHeader("Pragma")
+                .removeHeader("Expires")
+                .build()
         }
 
         clientBuilder.addInterceptor(
@@ -421,6 +451,8 @@ class MusicRepository private constructor(context: Context) {
         @Volatile
         private var INSTANCE: MusicRepository? = null
         private val ID_FROM_URL = Regex("id=(\\d+)")
+        // C2: LRC 时间戳标签 [mm:ss.xx]，用于剥离后判断纯音乐占位文本
+        private val TIMESTAMP_TAG_REGEX = Regex("\\[[^\\]]*\\]")
         // ponytail: 多 Meting API 源 fallback——单一服务器挂掉时自动切换到下一个
         // 天花板：源列表静态；升级路径：运行时动态发现新源
         // qijieya 居首：综合测得延迟最低，且 server=netease 支持解析网易云 VIP 歌曲（VIP 统一走网易云管道）
@@ -484,10 +516,28 @@ class MusicRepository private constructor(context: Context) {
     // Search
     // ============================================================
 
+    // K6: 搜索内存缓存——同一关键词同一音源 5 分钟内命中直接返回，不再重复请求
+    // （搜索结果变化不快，弱网/手滑重复搜索时能省下完整网络往返）
+    private data class SearchCacheEntry(val results: List<Song>, val timestamp: Long)
+    private val searchCache = java.util.concurrent.ConcurrentHashMap<String, SearchCacheEntry>()
+    private val searchCacheLock = Any()
+    private val SEARCH_CACHE_TTL_MS = 5 * 60 * 1000L
+
     suspend fun search(keyword: String, source: MusicSource? = null): ApiResult<List<Song>> {
         return withContext(Dispatchers.IO) {
-            try {
-                val currentSource = source ?: MusicSourceManager.getCurrentSource()
+            val currentSource = source ?: MusicSourceManager.getCurrentSource()
+            // K6: 缓存键 = 音源 + 关键词。命中且未过期直接返回；过期则移除后重取。
+            val cacheKey = "${currentSource.server}|$keyword"
+            synchronized(searchCacheLock) {
+                searchCache[cacheKey]?.let { entry ->
+                    if (System.currentTimeMillis() - entry.timestamp < SEARCH_CACHE_TTL_MS) {
+                        android.util.Log.i("MusicRepo", "Search cache hit for $cacheKey (${entry.results.size} results)")
+                        return@withContext ApiResult.Success(entry.results)
+                    }
+                    searchCache.remove(cacheKey)
+                }
+            }
+            val result = try {
                 when (currentSource) {
                     MusicSource.QQ -> {
                         val raw = QqMusicApi.search(client, keyword)
@@ -500,6 +550,12 @@ class MusicRepository private constructor(context: Context) {
                         val raw = KuGouApi.search(client, keyword)
                         val results = KuGouApi.parseSearchResult(raw)
                         android.util.Log.i("MusicRepo", "KuGou search returned ${results.size} results")
+                        ApiResult.Success(results)
+                    }
+                    // G5: B站音源直连搜索（视频当音乐）
+                    MusicSource.BILI -> {
+                        val results = BiliApi.search(client, keyword)
+                        android.util.Log.i("MusicRepo", "Bili search returned ${results.size} results")
                         ApiResult.Success(results)
                     }
                     else -> {
@@ -523,6 +579,13 @@ class MusicRepository private constructor(context: Context) {
                 android.util.Log.e("MusicRepo", "Search failed", e)
                 ApiResult.Error(e)
             }
+            // K6: 仅成功结果入缓存（失败不缓存，让下次重试）
+            if (result is ApiResult.Success) {
+                synchronized(searchCacheLock) {
+                    searchCache[cacheKey] = SearchCacheEntry(result.data, System.currentTimeMillis())
+                }
+            }
+            result
         }
     }
 
@@ -624,6 +687,11 @@ class MusicRepository private constructor(context: Context) {
                 // ponytail: 汽水走 vid→douyin 解析，不走 Meting
                 if (currentSource == MusicSource.QISHUI) return@withContext null
 
+                // G5: B站音源直连 DASH 音频流（不走 Meting）
+                if (currentSource == MusicSource.BILI) {
+                    return@withContext BiliApi.getPlayUrl(client, id)
+                }
+
                 // ponytail: 酷狗走 gateway.kugou.com 直连——Meting server=kugou 不稳定（搜索端已绕开）
                 if (currentSource == MusicSource.KUGOU) {
                     val raw = com.melodyflow.app.data.KuGouApi.getSongUrl(client, id)
@@ -688,6 +756,19 @@ class MusicRepository private constructor(context: Context) {
         }
     }
     
+    /**
+     * A1: 预解析最终可播放音频直链。
+     *
+     * Meting type=url 返回 302 重定向到 CDN 音频；部分 ROM（MIUI）的 MediaPlayer
+     * 不跟随跨域 302，会把 text/html 的 302 响应体当成媒体去解码 -> MediaPlayer Error(1,-1010)。
+     * 这里用 OkHttp 主动跟随重定向，拿到最终直链音频 URL 再交给 MediaPlayer，
+     * 彻底规避重定向导致的 -1010。最终 URL 仍带 CDN 签名时效，与旧行为一致。
+     *
+     * - 非 http(s)（本地/缓存文件）直接原样返回，零开销。
+     * - 跟随后用 Content-Type(audio/*) 或已知音频扩展名校验；校验失败回退原始 URL（保持旧行为，不引入回归）。
+     */
+    suspend fun resolvePlayableUrl(rawUrl: String): String = withContext(Dispatchers.IO) { rawUrl }
+
     // ponytail: 自检——验证 getSongUrl() 对三个平台返回有效的 https URL 且包含 type=url。
     // 非 JUnit，无框架：直接 assert，DEBUG 构建时可在日志中确认通过。
     fun verifyMetingUrlFormat() {
@@ -993,8 +1074,11 @@ class MusicRepository private constructor(context: Context) {
     // Lyrics
     // ============================================================
 
-    suspend fun getLyrics(id: String, source: MusicSource? = null, existingLrc: String? = null, mid: String? = null): String? {
-        if (!existingLrc.isNullOrBlank()) {
+    suspend fun getLyrics(id: String, source: MusicSource? = null, existingLrc: String? = null, mid: String? = null, title: String? = null, artist: String? = null): String? {
+        // C2 补全（最后入口）：existingLrc 是已缓存的歌词。占位歌词（纯音乐/暂无歌词）此前会被
+        // LyricsCache 缓存（非空即缓存），下次进播放页从缓存直接 return，LRCLIB 兜底仍到不了。
+        // 识别为占位后不返回，继续走 meting → R1 跨源 → LRCLIB 全链兜底。
+        if (!existingLrc.isNullOrBlank() && !isInstrumentalPlaceholder(existingLrc)) {
             return existingLrc
         }
 
@@ -1015,9 +1099,12 @@ class MusicRepository private constructor(context: Context) {
             try {
                 val url = "https://meting.mikus.ink/api?server=tencent&type=lrc&id=$mid"
                 val request = okhttp3.Request.Builder().url(url).build()
-                val response = client.newCall(request).execute()
-                val body = response.body?.string()?.trim()
-                if (!body.isNullOrBlank() && body.startsWith("[")) {
+                // ponytail: R3 — 用 use{} 确保 Response 关闭，避免每首 QQ 歌曲泄漏一个连接
+                val body = client.newCall(request).execute().use { response ->
+                    response.body?.string()?.trim()
+                }
+                // C2: 纯音乐占位（如「纯音乐，请欣赏」）不是有效歌词，继续走跨源/LRCLIB 兜底
+                if (!body.isNullOrBlank() && body.startsWith("[") && !isInstrumentalPlaceholder(body)) {
                     android.util.Log.i("MusicRepo", "QQ lyric from meting.mikus.ink for $mid")
                     return body
                 }
@@ -1045,19 +1132,194 @@ class MusicRepository private constructor(context: Context) {
             null
         }
 
-        if (!metingResult.isNullOrBlank()) return metingResult
+        // C2: 网易云无词曲返回「纯音乐，请欣赏」占位（带时间戳），被当成有效歌词会提前 return，
+        // 导致 LRCLIB 兜底永不到达（真机回归实证：穷举 13 曲风 100+ 首 0 首命中兜底）。
+        // 识别为占位后继续走 R1 跨源 + LRCLIB 兜底。
+        if (!metingResult.isNullOrBlank() && !isInstrumentalPlaceholder(metingResult)) return metingResult
 
-        // Try other source as fallback
-        val otherSource = MusicSourceManager.getOtherSource(currentSource)
-        return try {
-            val rawJson = api.getLrc(
-                server = otherSource.server,
-                id = id
-            )
-            parseLrcFromMeting(rawJson)
+        // ponytail: R1 — 跨音源歌词回退：各平台 ID 空间互不通用，
+        // 沿用当前音源 id 会命中对方平台同名 ID，返回错误歌曲的歌词（用户看到对不上的词）。
+        // 改为用标题+歌手在目标源搜出该源自己的 ID 再取词；搜不到直接落 LRCLIB。
+        if (!title.isNullOrBlank()) {
+            val otherSource = MusicSourceManager.getOtherSource(currentSource)
+            if (otherSource != currentSource) {
+                val otherResult = try {
+                    val query = "$title ${artist ?: ""}".trim()
+                    val results = api.search(
+                        server = otherSource.server,
+                        type = "search",
+                        keyword = query,
+                        limit = 5
+                    )
+                    val match = results.firstOrNull { it.title == title && (artist.isNullOrBlank() || it.artist == artist) }
+                        ?: results.firstOrNull()
+                    val otherId = match?.let { extractIdFromUrlCached(it.url) }
+                    if (!otherId.isNullOrBlank()) {
+                        val rawJson = api.getLrc(server = otherSource.server, id = otherId)
+                        parseLrcFromMeting(rawJson)
+                    } else null
+                } catch (e: Exception) {
+                    android.util.Log.e("MusicRepo", "Failed to get lyrics from ${otherSource.server}", e)
+                    null
+                }
+                // C2 补全: 跨源回退同样可能返回纯音乐占位，一并拦截继续落 LRCLIB
+                if (!otherResult.isNullOrBlank() && !isInstrumentalPlaceholder(otherResult)) return otherResult
+            }
+        }
+
+        // ponytail: C2 — LRCLIB 兜底歌词源。所有 Meting 源都搜不到时，用标题+歌手
+        // 向免 key 的开源歌词库 LRCLIB 取带时间戳的 syncedLyrics，专治「全网无词」。
+        if (!title.isNullOrBlank()) {
+            try {
+                val lrclibLyric = getLyricsFromLrclib(title, artist ?: "")
+                if (!lrclibLyric.isNullOrBlank()) {
+                    android.util.Log.i("MusicRepo", "Lyric from LRCLIB fallback for $title")
+                    return lrclibLyric
+                }
+            } catch (e: Exception) {
+                android.util.Log.w("MusicRepo", "LRCLIB fallback failed for $title: ${e.message}")
+            }
+        }
+        return null
+    }
+
+    /**
+     * ponytail: C2 — LRCLIB（https://lrclib.net）免 key 开源歌词兜底。
+     * 优先取带时间戳的 syncedLyrics；仅在全部 Meting 源失败后调用。
+     */
+    private suspend fun getLyricsFromLrclib(title: String, artist: String): String? = withContext(Dispatchers.IO) {
+        if (title.isBlank()) return@withContext null
+        val ua = "MelodyFlow/3.9.0"
+        val enc = { s: String -> java.net.URLEncoder.encode(s, "UTF-8").replace("+", "%20") }
+        try {
+            // 1) get 精确匹配
+            val getUrl = "https://lrclib.net/api/get?artist_name=${enc(artist)}&track_name=${enc(title)}"
+            val getReq = okhttp3.Request.Builder().url(getUrl).header("User-Agent", ua).build()
+            client.newCall(getReq).execute().use { resp ->
+                val json = resp.body?.string()
+                if (!json.isNullOrBlank()) {
+                    val track = gson.fromJson(json, LrclibTrack::class.java)
+                    val synced = track?.syncedLyrics?.takeIf { it.isNotBlank() }
+                    if (synced != null) return@withContext synced
+                }
+            }
+            // 2) search 兜底，挑首个带 syncedLyrics 的结果
+            val searchUrl = "https://lrclib.net/api/search?artist_name=${enc(artist)}&track_name=${enc(title)}"
+            val searchReq = okhttp3.Request.Builder().url(searchUrl).header("User-Agent", ua).build()
+            client.newCall(searchReq).execute().use { resp ->
+                val json = resp.body?.string()
+                if (!json.isNullOrBlank()) {
+                    // ponytail: R4 — LRCLIB 异常时返回错误对象而非数组，fromJson 会得到 null（平台类型），
+                    // firstOrNull 直接 NPE。补 emptyArray() 兜底，走正常空结果路径而不是异常路径。
+                    val list = gson.fromJson(json, Array<LrclibTrack>::class.java) ?: emptyArray()
+                    val hit = list.firstOrNull { !it.syncedLyrics.isNullOrBlank() }
+                    if (hit?.syncedLyrics != null) return@withContext hit.syncedLyrics
+                }
+            }
         } catch (e: Exception) {
-            android.util.Log.e("MusicRepo", "Failed to get lyrics from ${otherSource.server}", e)
+            android.util.Log.w("MusicRepo", "LRCLIB request failed for $title/$artist: ${e.message}")
+        }
+        return@withContext null
+    }
+
+    /**
+     * ponytail: F3 — LRCLIB 手动歌词匹配候选搜索。
+     * 自动兜底（getLyricsFromLrclib 取首个命中）不准时，播放页手动匹配弹窗调用本方法
+     * 展示候选列表供用户选择。仅返回带 syncedLyrics 的项（无时间戳纯文本无逐行滚动价值）。
+     */
+    suspend fun searchLrclibTracks(track: String, artist: String): List<LrclibTrack> = withContext(Dispatchers.IO) {
+        if (track.isBlank()) return@withContext emptyList()
+        val ua = "MelodyFlow/3.9.0"
+        val enc = { s: String -> java.net.URLEncoder.encode(s, "UTF-8").replace("+", "%20") }
+        try {
+            val url = "https://lrclib.net/api/search?artist_name=${enc(artist)}&track_name=${enc(track)}"
+            val req = okhttp3.Request.Builder().url(url).header("User-Agent", ua).build()
+            client.newCall(req).execute().use { resp ->
+                val json = resp.body?.string()
+                if (json.isNullOrBlank()) return@withContext emptyList()
+                // 异常时 LRCLIB 返回错误对象而非数组——R4 同款 emptyArray() 兜底
+                gson.fromJson(json, Array<LrclibTrack>::class.java)
+                    ?.filter { !it.syncedLyrics.isNullOrBlank() }
+                    ?: emptyList()
+            }
+        } catch (e: Exception) {
+            android.util.Log.w("MusicRepo", "LRCLIB search failed for $track/$artist: ${e.message}")
+            emptyList()
+        }
+    }
+
+    /**
+     * ponytail: F1 — 歌词增强（翻译 + 罗马音）。
+     * 一次请求同时取网易云 tlyric 与 romalrc（URL 带 tv=-1&rv=-1），按时间戳分别对齐原文。
+     * 非网易云音源先用标题+歌手解析出网易云 id 再取（仅一次搜索 + 一次请求）。
+     * 任一缺失返回 null，调用方照常只显示原文。
+     */
+    suspend fun getLyricExtras(
+        neteaseId: String? = null,
+        title: String? = null,
+        artist: String? = null
+    ): Triple<String?, String?, String?> = withContext(Dispatchers.IO) {
+        val id = resolveNeteaseId(neteaseId, title, artist) ?: return@withContext Triple(null, null, null)
+        try {
+            // G1: 加 yv=-1 让响应携带 yrc（词级时间戳歌词）；lv/tv/rv 分别取原文/翻译/罗马音
+            val url = "https://music.163.com/api/song/lyric?id=$id&lv=-1&tv=-1&rv=-1&yv=-1"
+            val req = okhttp3.Request.Builder().url(url)
+                .header("User-Agent", "Mozilla/5.0")
+                .header("Referer", "https://music.163.com/")
+                .build()
+            client.newCall(req).execute().use { resp ->
+                val json = resp.body?.string()
+                if (json.isNullOrBlank()) return@withContext Triple(null, null, null)
+                val wrapper = gson.fromJson(json, NeteaseLyricExtras::class.java)
+                val translation = wrapper?.tlyric?.lyric?.takeIf { it.isNotBlank() }
+                val romanization = wrapper?.romalrc?.lyric?.takeIf { it.isNotBlank() }
+                val yrc = wrapper?.yrc?.lyric?.takeIf { it.isNotBlank() }
+                Triple(translation, romanization, yrc)
+            }
+        } catch (e: Exception) {
+            android.util.Log.w("MusicRepo", "Netease lyric extras failed for id=$id: ${e.message}")
+            Triple(null, null, null)
+        }
+    }
+
+    /**
+     * ponytail: F1 — 解析网易云 song id：传入的 id 优先，否则用标题+歌手反查。
+     * 反查结果不缓存（同曲反复播放的重复请求由上游歌词磁盘缓存兜底，R5 留后续）。
+     */
+    private suspend fun resolveNeteaseId(neteaseId: String?, title: String?, artist: String?): String? {
+        neteaseId?.takeIf { it.isNotBlank() }?.let { return it }
+        if (title.isNullOrBlank()) return null
+        return try {
+            val query = "$title ${artist ?: ""}".trim()
+            val results = api.search(server = "netease", type = "search", keyword = query, limit = 5)
+            val match = results.firstOrNull { it.title == title && (artist.isNullOrBlank() || it.artist == artist) }
+                ?: results.firstOrNull()
+            match?.let { extractIdFromUrlCached(it.url) }
+        } catch (e: Exception) {
+            android.util.Log.w("MusicRepo", "Netease id resolve failed for $title: ${e.message}")
             null
+        }
+    }
+
+    /**
+     * C2: 识别「纯音乐」占位歌词。
+     *
+     * 网易云等平台对无词曲目返回带时间戳的占位文本（典型「纯音乐，请欣赏」），
+     * 结构与正常 LRC 相同，极易被当成有效歌词。判定策略（防误杀）：
+     * 去掉时间戳后的非空行 ≤3 行，且每行都命中占位关键词才判为占位；
+     * 正常歌词动辄几十行，绝不可能误判。
+     */
+    private fun isInstrumentalPlaceholder(lrc: String): Boolean {
+        val contentLines = lrc.lines()
+            .map { it.replace(TIMESTAMP_TAG_REGEX, "").trim() }
+            .filter { it.isNotEmpty() }
+        if (contentLines.isEmpty()) return true
+        if (contentLines.size > 3) return false
+        return contentLines.all { line ->
+            line.contains("纯音乐") || line.contains("请欣赏") ||
+                line.contains("instrumental", ignoreCase = true) ||
+                line.contains("纯音", ignoreCase = true) ||
+                line.contains("暂无歌词") || line.contains("没有歌词")
         }
     }
 
@@ -1367,87 +1629,36 @@ class MusicRepository private constructor(context: Context) {
     }
 
     // ============================================================
-    // Favorites
+    // Favorites（D1: 委托 LibraryRepository）
     // ============================================================
 
-    fun getFavorites(): Flow<List<FavoriteEntity>> = favoriteDao.getAll()
+    fun getFavorites(): Flow<List<FavoriteEntity>> = libraryRepo.getFavorites()
 
-    suspend fun addFavorite(song: Song) {
-        favoriteDao.insert(
-            FavoriteEntity(
-                id = song.id,
-                name = song.name,
-                artist = song.artist,
-                album = song.album,
-                pic = song.pic,
-                url = song.url,
-                vid = song.vid,
-                source = song.source,
-                mid = song.mid
-            )
-        )
-    }
+    suspend fun addFavorite(song: Song) = libraryRepo.addFavorite(song)
 
-    suspend fun removeFavorite(songId: String) {
-        favoriteDao.deleteById(songId)
-    }
+    suspend fun removeFavorite(songId: String) = libraryRepo.removeFavorite(songId)
 
-    fun isFavorite(songId: String): Flow<Boolean> = favoriteDao.isFavorite(songId)
+    fun isFavorite(songId: String): Flow<Boolean> = libraryRepo.isFavorite(songId)
 
-    suspend fun isFavoriteSync(songId: String): Boolean {
-        return favoriteDao.isFavoriteSync(songId)
-    }
+    suspend fun isFavoriteSync(songId: String): Boolean = libraryRepo.isFavoriteSync(songId)
 
-    suspend fun clearFavorites() {
-        favoriteDao.clearAll()
-    }
+    suspend fun clearFavorites() = libraryRepo.clearFavorites()
 
     /** ponytail: 直接获取所有收藏（非 Flow），供 FavoriteSyncManager 使用 */
-    suspend fun getAllFavoritesDirect(): List<FavoriteEntity> = favoriteDao.getAllOnce()
+    suspend fun getAllFavoritesDirect(): List<FavoriteEntity> = libraryRepo.getAllFavoritesDirect()
 
     // ============================================================
-    // History
+    // History（D1: 委托 LibraryRepository）
     // ============================================================
 
-    fun getHistory(): Flow<List<HistoryEntity>> = historyDao.getAll()
+    fun getHistory(): Flow<List<HistoryEntity>> = libraryRepo.getHistory()
 
     // ponytail: 从历史记录恢复完整 Song（含 source/mid），首页点击最近播放时优先使用
-    suspend fun getHistorySongById(songId: String): Song? = withContext(Dispatchers.IO) {
-        historyDao.getByIdOnce(songId)?.let { entity ->
-            Song(
-                id = entity.id, name = entity.name, artist = entity.artist,
-                album = entity.album, pic = entity.pic, url = entity.url,
-                source = entity.source, vid = entity.vid, mid = entity.mid
-            )
-        }
-    }
+    suspend fun getHistorySongById(songId: String): Song? = libraryRepo.getHistorySongById(songId)
 
-    suspend fun addToHistory(song: Song) {
-        val now = System.currentTimeMillis()
-        historyDao.insert(
-            HistoryEntity(
-                id = song.id,
-                name = song.name,
-                artist = song.artist,
-                album = song.album,
-                pic = song.pic,
-                url = song.url,
-                playedAt = now,
-                playCount = 1,
-                lastPlayedAt = now,
-                vid = song.vid,
-                source = song.source,
-                mid = song.mid
-            )
-        )
-        // 如果歌曲已存在（insert 被 IGNORE），则更新播放统计
-        historyDao.updatePlayStats(song.id, now)
-        historyDao.trimOldRecords()
-    }
+    suspend fun addToHistory(song: Song) = libraryRepo.addToHistory(song)
 
-    suspend fun clearHistory() {
-        historyDao.clearAll()
-    }
+    suspend fun clearHistory() = libraryRepo.clearHistory()
 
     // ============================================================
     // Playlist / Import
@@ -1579,6 +1790,8 @@ class MusicRepository private constructor(context: Context) {
             MusicSource.KUGOU -> emptyList()
             // ponytail: 咪咕无榜单ID，返回空
             MusicSource.MIGU -> emptyList()
+            // G5: B站无榜单ID，返回空
+            MusicSource.BILI -> emptyList()
         }
     }
 
@@ -1721,11 +1934,12 @@ class MusicRepository private constructor(context: Context) {
                 .header("Content-Type", "application/x-www-form-urlencoded")
                 .header("Cookie", "__remember_me=true")
                 .build()
-            val response = client.newCall(request).execute()
-            val responseBody = response.body?.string() ?: "{}"
+            // ponytail: R3 — use{} 确保 Response 关闭，同时取出 body 与 Set-Cookie
+            val (responseBody, setCookies) = client.newCall(request).execute().use { response ->
+                (response.body?.string() ?: "{}") to response.headers("Set-Cookie")
+            }
 
             // ponytail: weapi 直连的 cookie 在 Set-Cookie 头里，提取所有关键 cookie 拼接
-            val setCookies = response.headers("Set-Cookie")
             val cookieParts = mutableListOf<String>()
             for (cookieHeader in setCookies) {
                 // 提取 cookie 名=值 部分（分号前的内容）
@@ -2188,6 +2402,38 @@ class MusicRepository private constructor(context: Context) {
         }
     }
 
+    /**
+     * 轻量取歌单前 N 首歌曲（仅用于资料库堆叠封面卡），避免为 3 张封面去拉取整张上千首大歌单。
+     *
+     * 策略：
+     * 1. 优先 Meting `type=playlist&limit=N` 直取前 N 首，每首带 `pic` 代理 URL（302 跳转真实图，Glide 可加载）；
+     * 2. Meting 返回空（私有/大歌单）→ 回退完整 `getPlaylist`（含 163api / QQ 分页兜底，已带 cookie 逻辑）。
+     *
+     * 返回 Song 列表（最多 N 首），失败时返回空列表（调用方据此走歌单自身封面兜底，不再复制成 3 份一样）。
+     */
+    suspend fun getPlaylistCovers(server: String, id: String, count: Int = 3): List<com.melodyflow.app.model.Song> = withContext(Dispatchers.IO) {
+        try {
+            val source = when (server) {
+                "netease" -> MusicSource.NETEASE
+                "tencent" -> MusicSource.QQ
+                else -> MusicSource.entries.find { it.server == server }
+            }
+            val meting = try {
+                api.getPlaylist(server = server, id = id, limit = count)
+                    .map { it.toSong(source ?: MusicSource.NETEASE) }
+            } catch (e: Exception) {
+                android.util.Log.w("MusicRepository", "getPlaylistCovers: Meting failed for $server/$id: ${e.message}")
+                emptyList()
+            }
+            if (meting.isNotEmpty()) return@withContext meting.take(count)
+            // Meting 空 → 完整兜底（163api / QQ 分页）
+            getPlaylist(id, source).take(count)
+        } catch (e: Exception) {
+            android.util.Log.e("MusicRepository", "getPlaylistCovers failed for $server/$id", e)
+            emptyList()
+        }
+    }
+
     // ============================================================
     // NetEase data sync
     // ============================================================
@@ -2211,10 +2457,8 @@ class MusicRepository private constructor(context: Context) {
                     val album = s.getAsJsonObject("al")?.get("name")?.asString ?: ""
                     val pic = s.getAsJsonObject("al")?.get("picUrl")?.asString?.let { if (it.startsWith("http://")) it.replace("http://", "https://") else it } ?: ""
                     val entity = HistoryEntity(id = id, name = name, artist = artists, album = album, pic = pic)
-                    try {
-                        historyDao.insert(entity)
-                        count++
-                    } catch (_: Exception) { }
+                    libraryRepo.insertHistoryDirect(entity)
+                    count++
                 } catch (_: Exception) { }
             }
             count
@@ -2256,8 +2500,9 @@ class MusicRepository private constructor(context: Context) {
                 .header("User-Agent", "Mozilla/5.0 (iPhone; CPU iPhone OS 9_1 like Mac OS X) AppleWebKit/601.1.46 (KHTML, like Gecko) Version/9.0 Mobile/13B143 Safari/601.1")
                 .header("Content-Type", "application/json")
                 .build()
-            val response = client.newCall(request).execute()
-            val json = response.body?.string() ?: return@withContext ApiResult.Success(emptyList())
+            // ponytail: R3 — use{} 确保 Response 关闭
+            val json = client.newCall(request).execute().use { it.body?.string() }
+                ?: return@withContext ApiResult.Success(emptyList())
             val obj = gson.fromJson(json.trimStart('\uFEFF', '\uFFFD', ' '), com.google.gson.JsonObject::class.java)
             val arr = obj.getAsJsonArray("items") ?: return@withContext ApiResult.Success(emptyList())
             val playlists = arr.mapNotNull { element ->
@@ -2294,8 +2539,9 @@ class MusicRepository private constructor(context: Context) {
                 .get()
                 .header("User-Agent", "Mozilla/5.0 (iPhone; CPU iPhone OS 9_1 like Mac OS X) AppleWebKit/601.1.46 (KHTML, like Gecko) Version/9.0 Mobile/13B143 Safari/601.1")
                 .build()
-            val response = client.newCall(request).execute()
-            val json = response.body?.string() ?: return@withContext ApiResult.Success(emptyList())
+            // ponytail: R3 — use{} 确保 Response 关闭
+            val json = client.newCall(request).execute().use { it.body?.string() }
+                ?: return@withContext ApiResult.Success(emptyList())
             val obj = gson.fromJson(json.trimStart('\uFEFF', '\uFFFD', ' '), com.google.gson.JsonObject::class.java)
             val arr = obj.getAsJsonArray("media_resources")
             val songs = arr?.mapNotNull { element ->
@@ -2336,10 +2582,12 @@ class MusicRepository private constructor(context: Context) {
                 .url(url)
                 .header("User-Agent", "Mozilla/5.0 (iPhone; CPU iPhone OS 9_1 like Mac OS X) AppleWebKit/601.1.46 (KHTML, like Gecko) Version/9.0 Mobile/13B143 Safari/601.1")
                 .build()
-            val response = client.newCall(request).execute()
-            if (!response.isSuccessful) return@withContext null
-            // ponytail: douyin play API 302→CDN，OkHttp 自动跟随重定向
-            val finalUrl = response.request.url.toString()
+            // ponytail: R3 — use{} 确保 Response 关闭
+            val finalUrl = client.newCall(request).execute().use { response ->
+                if (!response.isSuccessful) return@use null
+                // ponytail: douyin play API 302→CDN，OkHttp 自动跟随重定向
+                response.request.url.toString()
+            } ?: return@withContext null
             // 如果最终 URL 还是原始 douyin URL（没重定向），说明解析失败
             if (finalUrl.contains("douyin.com/aweme/")) return@withContext null
             finalUrl

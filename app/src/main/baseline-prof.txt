@@ -1,0 +1,70 @@
+# MelodyFlow Baseline Profile (J3)
+# 启动热路径 AOT 预编译规则。
+# 格式约束（AGP 8.5 ArtProfile 解析器实测）：
+# - 类级规则：`L<点分类名>;`（L 开头、分号结尾，**不允许带 HSPL flags**）
+# - 方法级规则：`HSPL<点分类名>-><方法名>(<参数类型>)`（方法规则才可带 flags）
+# 签名写错会被忽略，不影响构建。
+
+# ---------- Application 与启动 Activity ----------
+Lcom.melodyflow.app.MelodyFlowApp;
+HSPLcom.melodyflow.app.MelodyFlowApp->onCreate()
+Lcom.melodyflow.app.ui.SplashActivity;
+HSPLcom.melodyflow.app.ui.SplashActivity->onCreate(android.os.Bundle)
+HSPLcom.melodyflow.app.ui.SplashActivity->onResume()
+Lcom.melodyflow.app.ui.MainActivity;
+HSPLcom.melodyflow.app.ui.MainActivity->onCreate(android.os.Bundle)
+HSPLcom.melodyflow.app.ui.MainActivity->onResume()
+HSPLcom.melodyflow.app.ui.MainActivity->setupAnimations()
+HSPLcom.melodyflow.app.ui.MainActivity->setupViewPager()
+HSPLcom.melodyflow.app.ui.MainActivity->setupBottomNav()
+HSPLcom.melodyflow.app.ui.MainActivity->setupMiniPlayer()
+
+# ---------- 首页与列表 ----------
+Lcom.melodyflow.app.ui.HomeFragmentV3;
+HSPLcom.melodyflow.app.ui.HomeFragmentV3->onCreateView(android.view.LayoutInflater,android.view.ViewGroup,android.os.Bundle)
+HSPLcom.melodyflow.app.ui.HomeFragmentV3->onViewCreated(android.view.View,android.os.Bundle)
+Lcom.melodyflow.app.ui.LibraryFragment;
+Lcom.melodyflow.app.ui.LocalSongsFragment;
+Lcom.melodyflow.app.ui.LocalSongsActivity;
+Lcom.melodyflow.app.ui.InfoPagerAdapter;
+
+# ---------- 播放链路（服务 + 播放页） ----------
+Lcom.melodyflow.app.service.MusicService;
+HSPLcom.melodyflow.app.service.MusicService->onCreate()
+HSPLcom.melodyflow.app.service.MusicService->onStartCommand(android.content.Intent,int,int)
+Lcom.melodyflow.app.ui.PlayerActivity;
+HSPLcom.melodyflow.app.ui.PlayerActivity->onCreate(android.os.Bundle)
+
+# ---------- 数据层（Room / 仓库） ----------
+Lcom.melodyflow.app.db.MusicDatabase;
+Lcom.melodyflow.app.data.MusicRepository;
+HSPLcom.melodyflow.app.data.MusicRepository->search(java.lang.String,com.melodyflow.app.model.MusicSource)
+Lcom.melodyflow.app.util.LyricsCache;
+Lcom.melodyflow.app.util.LyricOffsetManager;
+
+# ---------- 常用依赖（冷启动必然触碰） ----------
+Landroidx.core.app.ComponentActivity;
+Landroidx.fragment.app.FragmentActivity;
+Landroidx.fragment.app.Fragment;
+Landroidx.fragment.app.FragmentManager;
+Landroidx.appcompat.app.AppCompatActivity;
+Landroidx.lifecycle.LifecycleRegistry;
+Landroidx.lifecycle.ViewModelProvider;
+Landroidx.viewpager2.widget.ViewPager2;
+Landroidx.recyclerview.widget.RecyclerView;
+Landroidx.recyclerview.widget.LinearLayoutManager;
+Lcom.google.android.material.bottomnavigation.BottomNavigationView;
+Lcom.google.android.material.tabs.TabLayout;
+Lcom.bumptech.glide.Glide;
+Lcom.bumptech.glide.RequestBuilder;
+Lcom.bumptech.glide.RequestManager;
+Lcom.bumptech.glide.load.engine.GlideExecutor;
+Lokhttp3.OkHttpClient;
+Lokhttp3.internal.connection.RealCall;
+Lokhttp3.internal.connection.Exchange;
+Lcom.google.gson.Gson;
+Lcom.google.gson.internal.bind.ReflectiveTypeAdapterFactory;
+Lkotlinx.coroutines.Dispatchers;
+Lkotlinx.coroutines.CoroutineScopeKt;
+Landroidx.room.Room;
+Landroidx.room.RoomDatabase;

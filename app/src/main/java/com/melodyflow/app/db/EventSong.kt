@@ -2,10 +2,12 @@ package com.melodyflow.app.db
 
 import androidx.room.Entity
 import androidx.room.ForeignKey
+import androidx.room.Index
 import androidx.room.PrimaryKey
 
 @Entity(
     tableName = "event_songs",
+    indices = [Index("eventId"), Index("songId")],
     foreignKeys = [ForeignKey(
         entity = CalendarEvent::class,
         parentColumns = ["id"],

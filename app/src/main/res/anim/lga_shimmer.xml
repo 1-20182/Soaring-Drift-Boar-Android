@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 原型 .shimmer：translateX -100%→200%，1500ms linear infinite（骨架屏流光） -->
+<translate xmlns:android="http://schemas.android.com/apk/res/android"
+    android:fromXDelta="-100%" android:toXDelta="200%" android:duration="1500"
+    android:interpolator="@android:interpolator/linear" android:repeatCount="infinite" />

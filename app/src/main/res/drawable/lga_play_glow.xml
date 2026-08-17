@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  PRD 5.15 播放键脉冲发光 .playbtn：glow-primary 0 0 24px，1600ms 呼吸。
+  radial 渐变模拟 box-shadow 外发光，由 LgaMotion.pulseGlow() 驱动。
+-->
+<shape xmlns:android="http://schemas.android.com/apk/res/android"
+    android:shape="oval">
+    <gradient
+        android:type="radial"
+        android:gradientRadius="50%"
+        android:startColor="#738B6FE8"
+        android:centerColor="#3D8B6FE8"
+        android:endColor="#008B6FE8" />
+</shape>

@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 原型 .slideIn：translateX(-16→0) + alpha 0→1，240ms decelerate，stagger（快捷 chips / 结果行） -->
+<set xmlns:android="http://schemas.android.com/apk/res/android" android:shareInterpolator="false">
+    <translate android:fromXDelta="-16" android:toXDelta="0" android:duration="240"
+        android:interpolator="@interpolator/lga_ease_decelerate" />
+    <alpha android:fromAlpha="0" android:toAlpha="1" android:duration="240"
+        android:interpolator="@interpolator/lga_ease_decelerate" />
+</set>

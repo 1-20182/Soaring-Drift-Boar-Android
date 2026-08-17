@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- chip 默认态：—surface-3 底 + hairline 分隔线描边 -->
+<ripple xmlns:android="http://schemas.android.com/apk/res/android"
+    android:color="@color/lga_state_ripple">
+    <item>
+        <selector>
+            <item android:state_selected="true">
+                <shape android:shape="rectangle">
+                    <corners android:radius="@dimen/lga_radius_full" />
+                    <solid android:color="@color/lga_surface_tint" />
+                    <stroke android:width="1dp" android:color="@color/lga_state_selected" />
+                </shape>
+            </item>
+            <item>
+                <shape android:shape="rectangle">
+                    <corners android:radius="@dimen/lga_radius_full" />
+                    <solid android:color="@color/lga_surface_3" />
+                    <stroke android:width="1dp" android:color="@color/lga_divider" />
+                </shape>
+            </item>
+        </selector>
+    </item>
+</ripple>

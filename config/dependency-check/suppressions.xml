@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<suppressions xmlns="https://jeremylong.github.io/DependencyCheck/dependency-suppression.1.3.xsd">
+    <!-- 误报抑制文件：仅在确认某 CVE 不适用于本项目（如仅影响其他平台/场景）时添加条目 -->
+</suppressions>

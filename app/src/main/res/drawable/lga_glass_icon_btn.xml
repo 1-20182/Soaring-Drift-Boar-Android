@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- IconButtonGlass：36dp 玻璃圆图标底（触控热区由父布局撑到 44dp） -->
+<ripple xmlns:android="http://schemas.android.com/apk/res/android"
+    android:color="@color/lga_state_ripple">
+    <item>
+        <shape android:shape="oval">
+            <solid android:color="@color/lga_surface_glass_soft" />
+            <stroke android:width="1dp" android:color="@color/lga_border_glass" />
+        </shape>
+    </item>
+</ripple>

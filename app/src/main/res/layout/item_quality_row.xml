@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 跨源音质对比行：圆点 + 源名 + 音质标签 -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:gravity="center_vertical"
+    android:orientation="horizontal"
+    android:paddingVertical="6dp">
+
+    <View
+        android:id="@+id/ivQualityDot"
+        android:layout_width="8dp"
+        android:layout_height="8dp"
+        android:background="@drawable/lga_burst_dot" />
+
+    <TextView
+        android:id="@+id/tvSourceName"
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_marginStart="10dp"
+        android:layout_weight="1"
+        android:textColor="@color/lga_text_secondary"
+        android:textSize="13sp" />
+
+    <TextView
+        android:id="@+id/tvQualityLabel"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:textColor="@color/lga_brand_primary"
+        android:textSize="13sp"
+        android:textStyle="bold" />
+
+</LinearLayout>

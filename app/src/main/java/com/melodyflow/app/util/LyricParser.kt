@@ -64,6 +64,24 @@ object LyricParser {
     }
 
     /**
+     * ponytail: C1/F1 — 解析原文 LRC，并按时间戳把翻译行、罗马音行分别对齐到对应原文字。
+     * 翻译文本来自网易云 tlyric，罗马音来自网易云 romalrc，均为 [mm:ss.xx] 格式。
+     * 时间戳归一化到毫秒后精确匹配；匹配不上的行被忽略，原文字照常显示。
+     */
+    fun parse(lrcText: String, translationText: String? = null, romanizationText: String? = null): List<LyricLine> {
+        val base = parse(lrcText)
+        if (translationText.isNullOrBlank() && romanizationText.isNullOrBlank()) return base
+        val translationMap = if (translationText.isNullOrBlank()) emptyMap() else parse(translationText).associateBy { it.time }
+        val romanizationMap = if (romanizationText.isNullOrBlank()) emptyMap() else parse(romanizationText).associateBy { it.time }
+        if (translationMap.isEmpty() && romanizationMap.isEmpty()) return base
+        return base.map { line ->
+            val tr = translationMap[line.time]?.text
+            val rom = romanizationMap[line.time]?.text
+            line.copy(translation = tr, romanization = rom)
+        }
+    }
+
+    /**
      * ponytail: 解析增强型词级标签 <mm:ss.xx>词。
      * 返回 null 表示无词级标签（行级 LRC），由调用方走行级线性填充兜底。
      */
@@ -80,5 +98,49 @@ object LyricParser {
             val totalMillis = minutes * 60000 + seconds * 1000 + millis
             LyricLine.LyricWord(totalMillis, wordText)
         }.takeIf { it.isNotEmpty() }
+    }
+
+    // ============================================================
+    // G1: 网易云 YRC 词级时间戳激活
+    // ============================================================
+
+    // 实测网易云 yrc 真实格式（毫秒级、逗号分隔）：
+    //   [12580,3470](12580,250,0)难(12830,300,0)以(13130,370,0)忘(13500,430,0)记…
+    //   - 行级：[行开始毫秒,行时长毫秒]
+    //   - 词级：(词开始毫秒,词时长毫秒,序号)词文本
+    // 词开始毫秒是绝对时间戳（与行开始一致），直接作为 LyricWord.time。
+    private val YRC_LINE_REGEX = Regex("^\\[(\\d+),(\\d+)\\](.*)$")
+    private val YRC_WORD_REGEX = Regex("\\((\\d+),(\\d+),\\d+\\)([^(]*)")
+
+    /**
+     * G1: 把网易云 YRC 词级时间戳挂到已解析的 LRC 行上。
+     *
+     * YRC 行开始毫秒与 LRC 行时间戳（[mm:ss.xx] 换算）精确对应，行内是
+     * (词开始ms,词时长ms,0)词 的逐字序列。按行开始毫秒精确匹配；
+     * 仅当某行确有 ≥2 个词级标签时才挂 words（单词行无逐字意义，
+     * 保持 words=null 走行级线性填充）。匹配不上的行原样保留。
+     * 不可变返回（新 List），不修改入参。
+     */
+    fun attachWords(lyrics: List<LyricLine>, yrcText: String?): List<LyricLine> {
+        if (lyrics.isEmpty() || yrcText.isNullOrBlank()) return lyrics
+        val wordsByLine = mutableMapOf<Long, List<LyricLine.LyricWord>>()
+        yrcText.lines().forEach { rawLine ->
+            val line = rawLine.trim()
+            if (line.isEmpty()) return@forEach
+            val lineMatch = YRC_LINE_REGEX.find(line) ?: return@forEach
+            val lineStartMs = lineMatch.groupValues[1].toLongOrNull() ?: return@forEach
+            val words = YRC_WORD_REGEX.findAll(line).mapNotNull { m ->
+                val t = m.groupValues[1].toLongOrNull() ?: return@mapNotNull null
+                val text = m.groupValues[3].trim()
+                if (text.isEmpty()) null else LyricLine.LyricWord(t, text)
+            }.toList()
+            // 仅 ≥2 词才具有逐字渲染价值
+            if (words.size >= 2) wordsByLine[lineStartMs] = words
+        }
+        if (wordsByLine.isEmpty()) return lyrics
+        return lyrics.map { line ->
+            val words = wordsByLine[line.time] ?: return@map line
+            line.copy(words = words)
+        }
     }
 }

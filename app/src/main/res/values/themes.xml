@@ -70,6 +70,15 @@
         <item name="windowNoTitle">true</item>
     </style>
 
+    <!-- Player 变体：全屏沉浸式播放页（透明系统栏 + 短边刘海避让），继承 NoActionBar -->
+    <style name="Theme.MelodyFlow.Player" parent="Theme.MelodyFlow.NoActionBar">
+        <item name="android:windowFullscreen">false</item>
+        <item name="android:windowTranslucentStatus">false</item>
+        <item name="android:windowTranslucentNavigation">false</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+    </style>
+
     <!-- Splash 专用主题：windowBackground 与 MainActivity 一致，避免深→浅突变闪烁（光敏安全） -->
     <style name="Theme.MelodyFlow.Splash" parent="Theme.MelodyFlow.NoActionBar">
         <item name="android:windowIsTranslucent">false</item>

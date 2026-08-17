@@ -17,6 +17,7 @@ import androidx.recyclerview.widget.RecyclerView
 import com.melodyflow.app.R
 import com.melodyflow.app.model.LyricLine
 import com.melodyflow.app.util.CoverPalette
+import com.melodyflow.app.util.LyricStyleManager
 
 /**
  * ponytail: 歌词全屏 Adapter — 颜色跟随封面色彩渗透（CoverColorScheme），
@@ -32,17 +33,36 @@ class LyricAdapter : RecyclerView.Adapter<LyricAdapter.LyricViewHolder>() {
     private var fftBands: FloatArray? = null
     private var currentLyricView: TextView? = null
 
+    // V3.9: 歌词自定义样式 — 字号倍率 + 字体族（缓存放内存，避免逐帧读 SP）
+    private var lyricScale = LyricStyleManager.getScale()
+    private var lyricTypeface: Typeface = LyricStyleManager.getActiveTypeface()
+
+    fun activeSize(): Float = BASE_ACTIVE * lyricScale
+    fun inactiveSize(): Float = BASE_INACTIVE * lyricScale
+
+    /** ponytail: 设置变化时刷新缓存并重建，应用新字号/字体 */
+    fun applyStyle() {
+        lyricScale = LyricStyleManager.getScale()
+        lyricTypeface = LyricStyleManager.getActiveTypeface()
+        notifyDataSetChanged()
+    }
+
     // V3.6: 封面色彩渗透 — null 时回退白色
     private var colorScheme: CoverPalette.CoverColorScheme? = null
 
     companion object {
-        const val SIZE_ACTIVE = 18f
-        const val SIZE_INACTIVE = 14f
+        val BASE_ACTIVE = 18f
+        val BASE_INACTIVE = 14f
         const val ALPHA_PAST = 0.5f
         const val ALPHA_FUTURE = 0.35f
         const val ANIM_DURATION = 350L
         val COLOR_INTERPOLATOR = AccelerateDecelerateInterpolator()
         val SIZE_INTERPOLATOR = OvershootInterpolator(0.8f)
+
+        // ponytail: F4 — 三行字号层级：翻译 = 原文 × 0.85，罗马音 = 原文 × 0.78。
+        // 所有渲染路径（bind / 重绑）统一走这两个比例，避免字体自定义只影响原文行造成视觉割裂。
+        const val TRANSLATION_SIZE_RATIO = 0.85f
+        const val ROMANIZATION_SIZE_RATIO = 0.78f
 
         // ponytail: 高潮检测 — FFT 后 1/3 频段平均能量 > 0.45 判为高潮。天花板：固定阈值，不随歌曲动态调整。
         private const val CLIMAX_THRESHOLD = 0.45f
@@ -93,8 +113,8 @@ class LyricAdapter : RecyclerView.Adapter<LyricAdapter.LyricViewHolder>() {
     // V3.6: beat/FFT 驱动 — 直接更新当前行 TextView，避免 RecyclerView 重绑开销
     fun setBeatLevel(level: Float) {
         beatLevel = level
-        currentLyricView?.let { tv ->
-            val pulseSize = SIZE_ACTIVE + level * 4f
+            currentLyricView?.let { tv ->
+            val pulseSize = activeSize() + level * 4f
             tv.textSize = pulseSize
             applyClimaxEffect(tv)
         }
@@ -113,7 +133,7 @@ class LyricAdapter : RecyclerView.Adapter<LyricAdapter.LyricViewHolder>() {
         val glowColor = colorScheme?.primary ?: Color.WHITE
         if (isClimax) {
             tv.setShadowLayer(12f, 0f, 0f, withAlpha(glowColor, 0.7f))
-            tv.setTypeface(null, Typeface.BOLD)
+            tv.setTypeface(lyricTypeface, Typeface.BOLD)
         } else {
             tv.setShadowLayer(0f, 0f, 0f, Color.TRANSPARENT)
         }
@@ -159,6 +179,10 @@ class LyricAdapter : RecyclerView.Adapter<LyricAdapter.LyricViewHolder>() {
 
     inner class LyricViewHolder(itemView: View) : RecyclerView.ViewHolder(itemView) {
         val tvLyric: TextView = itemView.findViewById(R.id.tvLyric)
+        // ponytail: C1 — 翻译行
+        val tvTranslation: TextView = itemView.findViewById(R.id.tvLyricTranslation)
+        // ponytail: F1 — 罗马音行
+        val tvRomanization: TextView = itemView.findViewById(R.id.tvLyricRomanization)
 
         // ponytail: 动画器下沉到 ViewHolder — 修复旧行动画被新行取消的闪烁 bug
         private var colorAnim: ValueAnimator? = null
@@ -168,6 +192,28 @@ class LyricAdapter : RecyclerView.Adapter<LyricAdapter.LyricViewHolder>() {
 
         fun bind(lyric: LyricLine, isCurrent: Boolean) {
             tvLyric.text = lyric.text
+        // ponytail: C1 — 翻译行：有则显示并跟随封面色渗透，无则隐藏
+        if (lyric.translation != null) {
+            tvTranslation.text = lyric.translation
+            tvTranslation.visibility = View.VISIBLE
+            // ponytail: F4 — 翻译行跟随用户自定义字体族与字号倍率（正常字重），避免字体切换只影响原文行
+            tvTranslation.setTypeface(lyricTypeface, Typeface.NORMAL)
+            tvTranslation.textSize = (BASE_INACTIVE * lyricScale) * TRANSLATION_SIZE_RATIO
+            tvTranslation.setTextColor(withAlpha(colorScheme?.primary ?: 0xFFFFFFFF.toInt(), 0.6f))
+        } else {
+            tvTranslation.visibility = View.GONE
+        }
+        // ponytail: F1 — 罗马音/音译行：有则显示，样式同翻译更淡一档
+        if (lyric.romanization != null) {
+            tvRomanization.text = lyric.romanization
+            tvRomanization.visibility = View.VISIBLE
+            // ponytail: F4 — 罗马音行同样跟随自定义字体族与字号倍率
+            tvRomanization.setTypeface(lyricTypeface, Typeface.NORMAL)
+            tvRomanization.textSize = (BASE_INACTIVE * lyricScale) * ROMANIZATION_SIZE_RATIO
+            tvRomanization.setTextColor(withAlpha(colorScheme?.primary ?: 0xFFFFFFFF.toInt(), 0.4f))
+        } else {
+            tvRomanization.visibility = View.GONE
+        }
             // ponytail: bind 是全量重建，直接设最终态不走动画
             cancelAnimations()
             tvLyric.elevation = 0f
@@ -176,8 +222,8 @@ class LyricAdapter : RecyclerView.Adapter<LyricAdapter.LyricViewHolder>() {
             if (isCurrent) {
                 currentLyricView = tvLyric
                 tvLyric.setTextColor(getActiveColor())
-                tvLyric.textSize = SIZE_ACTIVE + beatLevel * 4f
-                tvLyric.setTypeface(null, Typeface.BOLD)
+                tvLyric.textSize = activeSize() + beatLevel * 4f
+                tvLyric.setTypeface(lyricTypeface, Typeface.BOLD)
                 tvLyric.alpha = 1f
                 tvLyric.scaleX = 1f
                 tvLyric.scaleY = 1f
@@ -188,7 +234,7 @@ class LyricAdapter : RecyclerView.Adapter<LyricAdapter.LyricViewHolder>() {
                 )
                 applyClimaxEffect(tvLyric)
             } else {
-                tvLyric.setTypeface(null, Typeface.NORMAL)
+                tvLyric.setTypeface(lyricTypeface, Typeface.NORMAL)
                 tvLyric.background = null
                 tvLyric.setPadding(0, 0, 0, 0)
                 tvLyric.scaleX = 1f
@@ -196,11 +242,11 @@ class LyricAdapter : RecyclerView.Adapter<LyricAdapter.LyricViewHolder>() {
                 val pos = adapterPosition
                 if (pos >= 0 && pos < this@LyricAdapter.currentIndex) {
                     tvLyric.setTextColor(getPastColor())
-                    tvLyric.textSize = SIZE_INACTIVE
+                    tvLyric.textSize = inactiveSize()
                     tvLyric.alpha = ALPHA_PAST
                 } else {
                     tvLyric.setTextColor(getFutureColor())
-                    tvLyric.textSize = SIZE_INACTIVE
+                    tvLyric.textSize = inactiveSize()
                     tvLyric.alpha = ALPHA_FUTURE
                 }
             }
@@ -216,16 +262,16 @@ class LyricAdapter : RecyclerView.Adapter<LyricAdapter.LyricViewHolder>() {
 
             if (isCurrent) {
                 targetColor = getActiveColor()
-                targetSize = SIZE_ACTIVE
+                targetSize = activeSize()
                 targetAlpha = 1f
                 currentLyricView = tvLyric
             } else if (position < currentIndex) {
                 targetColor = getPastColor()
-                targetSize = SIZE_INACTIVE
+                targetSize = inactiveSize()
                 targetAlpha = ALPHA_PAST
             } else {
                 targetColor = getFutureColor()
-                targetSize = SIZE_INACTIVE
+                targetSize = inactiveSize()
                 targetAlpha = ALPHA_FUTURE
             }
 
@@ -269,7 +315,7 @@ class LyricAdapter : RecyclerView.Adapter<LyricAdapter.LyricViewHolder>() {
 
             // 字体/背景立即切换（动画开销不值得）
             if (isCurrent) {
-                tvLyric.setTypeface(null, Typeface.BOLD)
+                tvLyric.setTypeface(lyricTypeface, Typeface.BOLD)
                 tvLyric.background = createRoundedBackground()
                 tvLyric.setPadding(
                     dpToPx(8f).toInt(), dpToPx(4f).toInt(),
@@ -277,7 +323,7 @@ class LyricAdapter : RecyclerView.Adapter<LyricAdapter.LyricViewHolder>() {
                 )
                 applyClimaxEffect(tvLyric)
             } else {
-                tvLyric.setTypeface(null, Typeface.NORMAL)
+                tvLyric.setTypeface(lyricTypeface, Typeface.NORMAL)
                 tvLyric.background = null
                 tvLyric.setPadding(0, 0, 0, 0)
                 tvLyric.setShadowLayer(0f, 0f, 0f, Color.TRANSPARENT)

@@ -1,0 +1,113 @@
+classDiagram
+  direction TB
+
+  class LgaMotion {
+    <<object>>
+    +DUR_INSTANT / FAST / MEDIUM / SLOW / XSLOW : Long
+    +STAGGER_STEP / STAGGER_CAP : Long
+    +PRESS_SCALE_CARD / ICON : Float
+    +standard(ctx) Interpolator
+    +decelerate(ctx) Interpolator
+    +springSoft(ctx) Interpolator
+    +springBouncy(ctx) Interpolator
+    +reducedMotion(ctx) Boolean
+    +enter(view, index) void
+    +attachPress(view, scale) void
+    +breath(view) ValueAnimator
+    +rippleOut(view) void
+    +popIn(view, index) void
+    +dropIn(view) void
+    +slideIn(view, index) void
+    +halo(view) ValueAnimator
+    +pulseGlow(view) ValueAnimator
+    +pulseRing(view) ValueAnimator
+    +heartBeat(view) ValueAnimator
+    +burst(view) ValueAnimator
+    +waveMove(view) ValueAnimator
+    +ringFill(view) ValueAnimator
+    +shimmer(view) ValueAnimator
+    +gradPan(view) ValueAnimator
+    +orbitFloat(view) ValueAnimator
+    +sweep(view) ValueAnimator
+    +springPhysics(view, stiffness, ratio) SpringAnimation
+    +reduceEnter(view) void
+  }
+
+  class LgaGlassContainer {
+    <<FrameLayout 新增>>
+    +setBlurRadiusDp(dp) void
+    +applyQualityTier(tier) void
+    +setHighlightEnabled(on) void
+    -drawInsetHighlight(canvas) void
+  }
+
+  class LgaAuroraBackgroundView {
+    <<View 新增>>
+    -orbA / orbB / orbC : ValueAnimator
+    +start() / stop() void
+  }
+
+  class LgaEnterObserver {
+    <<RecyclerView.OnScrollListener 新增>>
+    +attach(recyclerView, blockStaggerStep) void
+    +onScrolled(...) void
+    -fireEnterIfVisible(holder) void
+  }
+
+  class LgaTransitionController {
+    <<object 新增>>
+    +launch(activity, coverView, intent) void
+    +playEnterReveal(activity, rootView, centerView) void
+    +playExitReveal(activity, rootView, centerView) void
+    -centerFromExtras(intent) Point?
+  }
+
+  class LgaToggleView {
+    <<View 新增>>
+    -isChecked : Boolean
+    -knob : View
+    +setChecked(b, anim) void
+    +setOnCheckedChangeListener(l) void
+    +onTouchEvent(e) Boolean
+  }
+
+  class LgaEqBarsView {
+    <<View 已存在·扩展>>
+    -barCount : Int = 4
+    +setBarCount(n) void
+    +isPlaying : Boolean
+  }
+
+  class VideoBackgroundView {
+    <<TextureView 已存在·扩展>>
+    +onError aurora fallback
+    +ensureAlwaysPlaying() void
+  }
+
+  class PlayerColorBinder {
+    <<已存在·扩展>>
+    +injectHaloTint(color) void
+    +injectScrimTint(color) void
+  }
+
+  class BackgroundQualityManager {
+    <<object 复用>>
+    +resolveInitialTier(ctx) QualityTier
+  }
+
+  LgaGlassContainer ..> BackgroundQualityManager : 选型
+  LgaEnterObserver ..> LgaMotion : enter/popIn
+  LgaTransitionController ..> LgaMotion : 640ms 时长
+  LgaEqBarsView --|> View
+  PlayerActivity ..> LgaTransitionController : 进入/退出 reveal
+  PlayerActivity ..> LgaEqBarsView : 40 条频谱
+  PlayerActivity ..> VideoBackgroundView : 常驻视频
+  PlayerActivity ..> PlayerColorBinder : 取色注入
+  HomeFragmentV3 ..> LgaMotion : enter/attachPress
+  HomeFragmentV3 ..> LgaHeroArtView : 接入
+  HomeFragmentV3 ..> LgaTrendBarsView : 接入
+  HomeFragmentV3 ..> LgaAvatarStackView : 接入
+  SearchFragment ..> LgaGlassContainer
+  LibraryFragment ..> LgaEnterObserver
+  SettingsActivity ..> LgaToggleView
+  PlaylistActivity ..> LgaTransitionController : 封面到播放页

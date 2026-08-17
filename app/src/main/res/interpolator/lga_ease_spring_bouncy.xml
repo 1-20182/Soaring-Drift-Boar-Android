@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  DESIGN.md §6 —ease-spring-bouncy: cubic-bezier(.18,1.1,.32,1.28)
+  ≈ Compose spring(dampingRatio=.55, stiffness=400)，chip 回弹、喜欢心跳。
+-->
+<pathInterpolator xmlns:android="http://schemas.android.com/apk/res/android"
+    android:controlX1="0.18"
+    android:controlY1="1.1"
+    android:controlX2="0.32"
+    android:controlY2="1.28" />

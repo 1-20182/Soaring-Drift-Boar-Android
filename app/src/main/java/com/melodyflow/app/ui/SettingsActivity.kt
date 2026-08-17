@@ -35,7 +35,6 @@ import com.melodyflow.app.util.UpdateChecker
 import com.melodyflow.app.viewmodel.SettingsViewModel
 import com.melodyflow.app.ui.onboarding.OnboardingManager
 import com.melodyflow.app.ui.onboarding.OnboardingOverlay
-import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -232,6 +231,11 @@ class SettingsActivity : AppCompatActivity() {
         setupPromoteFrequencyToggle()
         setupBgQualityOverrideToggle()
         setupSpatialAudioToggle()
+        setupLyricTranslationToggle()
+        setupLyricRomanizationToggle()
+        setupLyricOffsetSeekBar()
+        setupLyricOverlayToggle()
+        setupOfflineModeToggle()
 
         // Custom icon picker
         setupIconPicker()
@@ -461,16 +465,22 @@ class SettingsActivity : AppCompatActivity() {
                 ).apply { setMargins(padding, 0, padding, 0) }
             }
 
+            // H2: 图标源是 drawable-nodpi 下 1920x1920 的 PNG，裸 setImageResource 会按原像素解码
+            // (14.06MB/张 × 14 ≈ 197MB 位图)，打开设置页即可能 OOM。改走 Glide 按显示尺寸 56dp 采样加载。
+            val resId = resources.getIdentifier(icon.drawableName, "drawable", pkg)
             val iv = ImageView(this).apply {
                 layoutParams = LinearLayout.LayoutParams(iconSize, iconSize)
                 scaleType = ImageView.ScaleType.FIT_CENTER
-                setImageResource(
-                    resources.getIdentifier(icon.drawableName, "drawable", pkg)
-                )
                 val pad = (6 * dens).toInt()
                 setPadding(pad, pad, pad, pad)
                 background = if (selected) selectedBorder.constantState?.newDrawable()?.mutate()
                     else unselectedBorder.constantState?.newDrawable()?.mutate()
+            }
+            if (resId != 0) {
+                com.bumptech.glide.Glide.with(this@SettingsActivity)
+                    .load(resId)
+                    .override(iconSize, iconSize)
+                    .into(iv)
             }
 
             val tv = TextView(this).apply {
@@ -516,7 +526,8 @@ class SettingsActivity : AppCompatActivity() {
     private fun setupPromoteFrequencyToggle() {
         val toggle = findViewById<com.google.android.material.button.MaterialButtonToggleGroup>(R.id.togglePromoteFrequency) ?: return
         val prefs = getSharedPreferences("MelodyFlow", MODE_PRIVATE)
-        val current = prefs.getString("promote_frequency", "every_time") ?: "every_time"
+        // J5: 默认值同步改为 daily（与 MainActivity.showPromoteDialog 一致）
+        val current = prefs.getString("promote_frequency", "daily") ?: "daily"
 
         when (current) {
             "every_time" -> toggle.check(R.id.btnPromoteEveryTime)
@@ -546,6 +557,54 @@ class SettingsActivity : AppCompatActivity() {
     }
 
     /**
+     * G4: 脱机模式开关。开启后 MusicService 只播已缓存/本地文件，
+     * 无网络也可播放已缓存曲目；未缓存的曲目自动跳过。
+     */
+    private fun setupOfflineModeToggle() {
+        val sw = findViewById<SwitchMaterial>(R.id.switchOfflineMode) ?: return
+        val prefs = getSharedPreferences("MelodyFlow", MODE_PRIVATE)
+        sw.isChecked = prefs.getBoolean("offline_mode", false)
+        sw.setOnCheckedChangeListener { _, checked ->
+            prefs.edit().putBoolean("offline_mode", checked).apply()
+            android.widget.Toast.makeText(
+                this,
+                if (checked) "已开启脱机模式，仅播放已缓存歌曲" else "已关闭脱机模式",
+                android.widget.Toast.LENGTH_SHORT
+            ).show()
+        }
+    }
+
+    /**
+     * G2: 悬浮歌词开关。开启时先检查 SYSTEM_ALERT_WINDOW 权限——
+     * 未授权则跳系统授权页（Settings.ACTION_MANAGE_OVERLAY_PERMISSION），
+     * 授权后启动 LyricOverlayService；关闭时停止并持久化。
+     */
+    private fun setupLyricOverlayToggle() {
+        val sw = findViewById<SwitchMaterial>(R.id.switchLyricOverlay) ?: return
+        sw.isChecked = com.melodyflow.app.service.LyricOverlayService.isOverlayEnabled(this)
+        sw.setOnCheckedChangeListener { _, checked ->
+            if (checked) {
+                if (!android.provider.Settings.canDrawOverlays(this)) {
+                    sw.isChecked = false
+                    android.widget.Toast.makeText(this, "需要悬浮窗权限，请在弹出的页面允许", android.widget.Toast.LENGTH_LONG).show()
+                    runCatching {
+                        startActivity(Intent(
+                            android.provider.Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                            android.net.Uri.parse("package:$packageName")
+                        ))
+                    }
+                } else {
+                    com.melodyflow.app.service.LyricOverlayService.setOverlayEnabled(this, true)
+                    com.melodyflow.app.service.LyricOverlayService.start(this)
+                }
+            } else {
+                com.melodyflow.app.service.LyricOverlayService.setOverlayEnabled(this, false)
+                com.melodyflow.app.service.LyricOverlayService.stop(this)
+            }
+        }
+    }
+
+    /**
      * ponytail: 杜比全景声/空间音频开关。MusicService 读取同一 pref，
      * 切歌时按 buildAudioAttributes() 生效；此处额外发 Intent 让当前播放立即应用。
      * 天花板：服务未运行时 Intent 静默丢弃，下次启动服务 onCreate 读 pref 仍生效。
@@ -569,6 +628,61 @@ class SettingsActivity : AppCompatActivity() {
                 // ponytail: 后台限制下 startService 可能抛异常，pref 已落盘，下次播放生效
             }
         }
+    }
+
+    // ponytail: C1 — 歌词翻译开关
+    private fun setupLyricTranslationToggle() {
+        val sw = findViewById<SwitchMaterial>(R.id.switchLyricTranslation) ?: return
+        val prefs = getSharedPreferences("MelodyFlow", MODE_PRIVATE)
+        sw.isChecked = prefs.getBoolean("show_lyric_translation", true)
+        sw.setOnCheckedChangeListener { _, checked ->
+            prefs.edit().putBoolean("show_lyric_translation", checked).apply()
+        }
+    }
+
+    // ponytail: F1 — 罗马音/音译开关（默认开）
+    private fun setupLyricRomanizationToggle() {
+        val sw = findViewById<SwitchMaterial>(R.id.switchLyricRomanization) ?: return
+        val prefs = getSharedPreferences("MelodyFlow", MODE_PRIVATE)
+        sw.isChecked = prefs.getBoolean("show_lyric_romanization", true)
+        sw.setOnCheckedChangeListener { _, checked ->
+            prefs.edit().putBoolean("show_lyric_romanization", checked).apply()
+        }
+    }
+
+    // ponytail: F2 — 歌词时间轴偏移滑杆（范围 -5.0s ~ +5.0s，步长 0.1s），按当前歌曲持久化并实时下发
+    private fun setupLyricOffsetSeekBar() {
+        val seekBar = findViewById<SeekBar>(R.id.seekBarLyricOffset) ?: return
+        val tvValue = findViewById<TextView>(R.id.tvLyricOffsetValue) ?: return
+        val songId = com.melodyflow.app.util.LyricOffsetManager.getCurrentSongId(this)
+        val currentOffset = if (songId != null) {
+            com.melodyflow.app.util.LyricOffsetManager.getOffset(this, songId)
+        } else 0L
+        seekBar.progress = ((currentOffset / 100) + 50).toInt().coerceIn(0, 100)
+        tvValue.text = formatOffset(currentOffset)
+
+        seekBar.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+            override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) {
+                tvValue.text = formatOffset((progress - 50) * 100L)
+            }
+            override fun onStartTrackingTouch(seekBar: SeekBar?) {}
+            override fun onStopTrackingTouch(seekBar: SeekBar?) {
+                val offset = ((seekBar?.progress ?: 50) - 50) * 100L
+                val sid = com.melodyflow.app.util.LyricOffsetManager.getCurrentSongId(this@SettingsActivity) ?: return
+                com.melodyflow.app.util.LyricOffsetManager.setOffset(this@SettingsActivity, sid, offset)
+                // F2: 实时下发，播放器若在前台则立即按新偏移重算当前行
+                val intent = android.content.Intent(com.melodyflow.app.util.LyricOffsetManager.ACTION_LYRIC_OFFSET_CHANGED).apply {
+                    putExtra(com.melodyflow.app.util.LyricOffsetManager.EXTRA_OFFSET_MS, offset)
+                    putExtra(com.melodyflow.app.util.LyricOffsetManager.EXTRA_SONG_ID, sid)
+                }
+                sendBroadcast(intent)
+            }
+        })
+    }
+
+    private fun formatOffset(ms: Long): String {
+        val sign = if (ms > 0) "+" else ""
+        return "$sign${"%.1f".format(ms / 1000.0)}s"
     }
 
     override fun onResume() {
@@ -631,7 +745,7 @@ class SettingsActivity : AppCompatActivity() {
     }
 
     private fun updateTotalCacheSize() {
-        CoroutineScope(Dispatchers.IO).launch {
+        lifecycleScope.launch(Dispatchers.IO) {
             var totalSize = 0L
 
             // Image cache size
@@ -1136,7 +1250,7 @@ class SettingsActivity : AppCompatActivity() {
     }
 
     private fun updateMusicCacheSize() {
-        CoroutineScope(Dispatchers.IO).launch {
+        lifecycleScope.launch(Dispatchers.IO) {
             val size = cacheManager.getCacheSize()
             val count = cacheManager.getCacheCount()
             withContext(Dispatchers.Main) {
@@ -1146,24 +1260,24 @@ class SettingsActivity : AppCompatActivity() {
     }
 
     private fun clearCache() {
-        Thread {
+        lifecycleScope.launch(Dispatchers.IO) {
             try {
                 com.bumptech.glide.Glide.get(this@SettingsActivity).clearDiskCache()
-                runOnUiThread {
+                withContext(Dispatchers.Main) {
                     updateCacheSize()
                     updateTotalCacheSize()
-                    Toast.makeText(this, "图片缓存已清除", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(this@SettingsActivity, "图片缓存已清除", Toast.LENGTH_SHORT).show()
                 }
             } catch (e: Exception) {
-                runOnUiThread {
-                    Toast.makeText(this, "清除失败", Toast.LENGTH_SHORT).show()
+                withContext(Dispatchers.Main) {
+                    Toast.makeText(this@SettingsActivity, "清除失败", Toast.LENGTH_SHORT).show()
                 }
             }
-        }.start()
+        }
     }
 
     private fun clearMusicCache() {
-        CoroutineScope(Dispatchers.IO).launch {
+        lifecycleScope.launch(Dispatchers.IO) {
             viewModel.clearAllCache()
             withContext(Dispatchers.Main) {
                 updateMusicCacheSize()

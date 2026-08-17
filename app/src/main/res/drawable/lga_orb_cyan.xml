@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 原型 #s1 .gcard.c .gc-orb（opacity .40） -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android"
+    android:shape="oval">
+    <gradient
+        android:type="radial"
+        android:gradientRadius="50%"
+        android:startColor="#666FD6FF"
+        android:centerColor="#336FD6FF"
+        android:endColor="#006FD6FF" />
+</shape>

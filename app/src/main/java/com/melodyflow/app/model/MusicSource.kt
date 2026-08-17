@@ -12,7 +12,9 @@ enum class MusicSource(val server: String, val displayName: String) {
     KUGOU("kugou", "酷狗音乐"),
     // ponytail: migu 经 qijieya Meting 验证可用（search/url/lrc 正常，pic 404 降级）。
     // kuwo/baidu 在公网 Meting 源不可用，不加死源。
-    MIGU("migu", "咪咕音乐")
+    MIGU("migu", "咪咕音乐"),
+    // G5: B站音源——视频当音乐（翻唱/同人/纯音乐/现场），BiliApi 直连（不走 Meting）
+    BILI("bilibili", "B站音乐")
 }
 
 // 音乐源管理器
@@ -55,13 +57,14 @@ object MusicSourceManager {
     }
     
     fun getOtherSource(source: MusicSource): MusicSource {
-        // ponytail: 四源时 getOtherSource 语义不明，只在 URL fallback 时调用，保留 NETEASE<->QQ 互切
+        // ponytail: 多源时 getOtherSource 语义不明，只在 URL fallback 时调用，保留 NETEASE<->QQ 互切
         return when (source) {
             MusicSource.NETEASE -> MusicSource.QQ
             MusicSource.QQ -> MusicSource.NETEASE
             MusicSource.QISHUI -> MusicSource.NETEASE
             MusicSource.KUGOU -> MusicSource.NETEASE // 酷狗无 fallback，回退网易云
             MusicSource.MIGU -> MusicSource.NETEASE // 咪咕无直连，回退网易云
+            MusicSource.BILI -> MusicSource.NETEASE // G5: B站无跨源歌词/直连，回退网易云
         }
     }
 }

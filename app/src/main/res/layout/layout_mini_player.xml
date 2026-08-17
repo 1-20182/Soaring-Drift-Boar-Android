@@ -1,26 +1,29 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- ============================================================ -->
-<!-- MelodyFlow V21 — Mini Player（对齐 Mineradio 底栏信息流）      -->
-<!-- 玻璃渐变背景 + 52dp 圆形唱片封面 + 36dp 控制按钮 + 歌名/歌手    -->
-<!-- ============================================================ -->
+<!--
+  迷你播放器 · Liquid Glass Aurora 玻璃药丸（对齐 design mini-player）
+  玻璃底（lga_glass_card radius-xl）+ 42dp 圆形封面 + 歌名/歌手
+  + 36dp 传输按钮（品牌紫）+ 底部 2dp 极光渐变进度条
+  说明：封面保持圆形，MainActivity / MiniPlayerHelper 会持续旋转
+        ivMiniCover（黑胶动效），圆形旋转无视觉跳动。
+-->
 <androidx.constraintlayout.widget.ConstraintLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:id="@+id/miniPlayerContainer"
     android:layout_width="match_parent"
-    android:layout_height="@dimen/mini_player_height"
-    android:background="@drawable/bg_control_bar_glass"
+    android:layout_height="@dimen/lga_mini_player_h"
+    android:background="@drawable/lga_glass_card"
     android:clickable="true"
+    android:clipToOutline="true"
     android:contentDescription="迷你播放器"
-    android:focusable="true"
-    android:elevation="8dp">
+    android:elevation="@dimen/lga_elev_2"
+    android:focusable="true">
 
-    <!-- 封面 52dp 圆形黑胶唱片 — 对齐 Mineradio vinyl disc style -->
+    <!-- 封面 42dp 圆形（共享元素转场锚点） -->
     <FrameLayout
         android:id="@+id/miniCoverContainer"
-        android:layout_width="52dp"
-        android:layout_height="52dp"
-        android:layout_marginStart="12dp"
-        android:background="@drawable/bg_mini_vinyl_ring"
+        android:layout_width="42dp"
+        android:layout_height="42dp"
+        android:layout_marginStart="10dp"
         android:transitionName="coverTransition"
         app:layout_constraintBottom_toBottomOf="parent"
         app:layout_constraintStart_toStartOf="parent"
@@ -28,27 +31,35 @@
 
         <com.google.android.material.imageview.ShapeableImageView
             android:id="@+id/ivMiniCover"
-            android:layout_width="48dp"
-            android:layout_height="48dp"
-            android:layout_gravity="center"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
             android:contentDescription="封面"
             android:scaleType="centerCrop"
             android:src="@drawable/ic_music_note"
             app:shapeAppearanceOverlay="@style/ShapeAppearance.MelodyFlow.Circle"
-            app:strokeColor="@color/vinyl_record_stroke"
-            app:strokeWidth="1dp" />
+            app:strokeColor="@color/lga_border_glass"
+            app:strokeWidth="@dimen/lga_hairline" />
+
+        <!-- 播放中：4 根等化条覆盖迷你封面（1.17 eqBar，L4），默认 GONE -->
+        <com.melodyflow.app.ui.view.lga.LgaEqBarsView
+            android:id="@+id/miniEqBars"
+            android:layout_width="24dp"
+            android:layout_height="14dp"
+            android:layout_gravity="center"
+            android:contentDescription="正在播放等化条"
+            android:visibility="gone" />
     </FrameLayout>
 
-    <!-- 歌名 — 对齐 Mineradio control-title 13.5px bold -->
+    <!-- 歌名 -->
     <TextView
         android:id="@+id/tvMiniTitle"
         android:layout_width="0dp"
         android:layout_height="wrap_content"
-        android:layout_marginStart="12dp"
-        android:layout_marginEnd="8dp"
+        android:layout_marginStart="@dimen/lga_sp_3"
+        android:layout_marginEnd="@dimen/lga_sp_2"
         android:ellipsize="end"
         android:maxLines="1"
-        android:textColor="@color/text_primary"
+        android:textColor="@color/lga_text_primary"
         android:textSize="13.5sp"
         android:textStyle="bold"
         app:layout_constraintBottom_toTopOf="@id/tvMiniArtist"
@@ -57,16 +68,17 @@
         app:layout_constraintTop_toTopOf="parent"
         app:layout_constraintVertical_chainStyle="packed" />
 
-    <!-- 歌手 — 对齐 Mineradio control-artist 11.5px -->
+    <!-- 歌手 -->
     <TextView
         android:id="@+id/tvMiniArtist"
         android:layout_width="0dp"
         android:layout_height="wrap_content"
-        android:layout_marginStart="12dp"
-        android:layout_marginEnd="8dp"
+        android:layout_marginStart="@dimen/lga_sp_3"
+        android:layout_marginEnd="@dimen/lga_sp_2"
+        android:layout_marginTop="1dp"
         android:ellipsize="end"
         android:maxLines="1"
-        android:textColor="@color/text_secondary"
+        android:textColor="@color/lga_text_tertiary"
         android:textSize="11.5sp"
         app:layout_constraintBottom_toBottomOf="parent"
         app:layout_constraintEnd_toStartOf="@id/btnMiniPrevious"
@@ -84,7 +96,7 @@
         app:layout_constraintBottom_toBottomOf="parent"
         app:layout_constraintEnd_toStartOf="@id/btnMiniPlay"
         app:layout_constraintTop_toTopOf="parent"
-        app:tint="@color/fc_accent" />
+        app:tint="@color/lga_brand_primary" />
 
     <!-- 播放/暂停 36dp -->
     <ImageButton
@@ -98,30 +110,34 @@
         app:layout_constraintBottom_toBottomOf="parent"
         app:layout_constraintEnd_toStartOf="@id/btnMiniNext"
         app:layout_constraintTop_toTopOf="parent"
-        app:tint="@color/fc_accent" />
+        app:tint="@color/lga_brand_primary" />
 
     <!-- 下一曲 36dp -->
     <ImageButton
         android:id="@+id/btnMiniNext"
         android:layout_width="36dp"
         android:layout_height="36dp"
-        android:layout_marginEnd="8dp"
+        android:layout_marginEnd="@dimen/lga_sp_3"
         android:background="?attr/selectableItemBackgroundBorderless"
         android:contentDescription="下一曲"
         android:src="@drawable/ic_next"
         app:layout_constraintBottom_toBottomOf="parent"
         app:layout_constraintEnd_toEndOf="parent"
         app:layout_constraintTop_toTopOf="parent"
-        app:tint="@color/fc_accent" />
+        app:tint="@color/lga_brand_primary" />
 
-    <!-- ponytail: 2dp 进度条——MiniPlayerHelper 按 scaleX 控制宽度；MainActivity 不绑定即保持 GONE 不影响竖屏 -->
+    <!-- 底部 2dp 极光渐变进度条：MiniPlayerHelper 按 scaleX 控制进度，默认 GONE -->
     <View
         android:id="@+id/miniProgressBar"
-        android:layout_width="match_parent"
+        android:layout_width="0dp"
         android:layout_height="2dp"
-        android:background="@color/fc_accent"
+        android:layout_marginStart="64dp"
+        android:layout_marginEnd="14dp"
+        android:layout_marginBottom="6dp"
+        android:background="@drawable/lga_pill_cta"
         android:visibility="gone"
         app:layout_constraintBottom_toBottomOf="parent"
+        app:layout_constraintEnd_toEndOf="parent"
         app:layout_constraintStart_toStartOf="parent" />
 
 </androidx.constraintlayout.widget.ConstraintLayout>

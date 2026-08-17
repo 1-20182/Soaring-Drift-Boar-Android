@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- LGA 自定义 View 属性（C6：新增 Kotlin 类落 ui/view/lga/，属性随类定义） -->
+<resources>
+    <declare-styleable name="LgaGlassContainer">
+        <!-- 模糊半径 dp，对应 lga_blur 各级（xs/sm/md/lg/xl/strong） -->
+        <attr name="lga_blurRadius" format="dimension" />
+        <!-- 圆角 dp，对应 lga_radius 各级 -->
+        <attr name="lga_radius" format="dimension" />
+        <!-- 顶部内高光边开关（lga_elev_glass_inset） -->
+        <attr name="lga_highlight" format="boolean" />
+    </declare-styleable>
+
+    <declare-styleable name="LgaToggleView">
+        <!-- 初始选中态 -->
+        <attr name="lga_checked" format="boolean" />
+    </declare-styleable>
+</resources>

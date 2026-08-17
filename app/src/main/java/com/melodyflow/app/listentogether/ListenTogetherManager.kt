@@ -148,6 +148,19 @@ class ListenTogetherManager(private val context: Context) {
 
     // --- 客人：WebSocket 客户端 ---
     @Volatile private var wsClient: okhttp3.WebSocket? = null
+    // K3: OkHttpClient 提升为 lazy 单例——原来每次连接/重连都 new 一个实例，
+    // 各带独立 ConnectionPool+Dispatcher，重连路径会持续堆积连接池。
+    // 两类连接 pingInterval 不同，故各持一个单例。
+    private val guestHttpClient: okhttp3.OkHttpClient by lazy {
+        okhttp3.OkHttpClient.Builder()
+            .pingInterval(15, java.util.concurrent.TimeUnit.SECONDS)
+            .build()
+    }
+    private val supabaseHttpClient: okhttp3.OkHttpClient by lazy {
+        okhttp3.OkHttpClient.Builder()
+            .pingInterval(30, java.util.concurrent.TimeUnit.SECONDS)
+            .build()
+    }
     private var onStateChanged: ((SyncState) -> Unit)? = null
     private var onPlaylistReceived: ((List<Song>) -> Unit)? = null
     private var onDisconnected: (() -> Unit)? = null
@@ -279,9 +292,8 @@ class ListenTogetherManager(private val context: Context) {
 
         // ponytail: 如果地址没有 ws:// 前缀，自动添加
         val url = if (hostAddress.startsWith("ws://")) hostAddress else "ws://$hostAddress"
-        val client = okhttp3.OkHttpClient.Builder()
-            .pingInterval(15, java.util.concurrent.TimeUnit.SECONDS)
-            .build()
+        // K3: 复用单例 client，重连不再堆积连接池
+        val client = guestHttpClient
         val request = okhttp3.Request.Builder().url(url).build()
 
         wsClient = client.newWebSocket(request, object : okhttp3.WebSocketListener() {
@@ -523,9 +535,8 @@ class ListenTogetherManager(private val context: Context) {
     /** 连接 Supabase Realtime WebSocket 并加入房间频道 */
     private fun connectSupabaseWebSocket(host: Boolean) {
         val url = buildRealtimeWsUrl()
-        val client = okhttp3.OkHttpClient.Builder()
-            .pingInterval(30, java.util.concurrent.TimeUnit.SECONDS)
-            .build()
+        // K3: 复用单例 client，重连不再堆积连接池
+        val client = supabaseHttpClient
         val request = okhttp3.Request.Builder().url(url).build()
 
         supabaseWs = client.newWebSocket(request, object : okhttp3.WebSocketListener() {

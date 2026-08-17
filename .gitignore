@@ -159,3 +159,8 @@ cover_kugou.png
 s1.png
 test.png
 test2.png
+
+# Local agent/tool state
+.workbuddy/
+.cw_skill/
+_tmp_media/

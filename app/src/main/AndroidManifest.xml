@@ -4,6 +4,8 @@
 
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <!-- G2: 悬浮歌词——系统级悬浮窗（用户需在设置页授权，Settings.ACTION_MANAGE_OVERLAY_PERMISSION） -->
+    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
     <!-- ponytail: 一起听歌 LAN 模式需要读取 WiFi IP 地址；normal 权限，安装时自动授予 -->
     <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
@@ -18,8 +20,16 @@
         android:maxSdkVersion="29" />
     <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE"
         android:maxSdkVersion="32" />
-    <!-- ponytail: Visualizer API (频谱) 需要 RECORD_AUDIO，Android 9+ 强制要求 -->
-    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <!-- ponytail: L1 — Android 13+ (API 33+) 本地音乐扫描改用更窄的 READ_MEDIA_AUDIO，
+         不再强求 MANAGE_EXTERNAL_STORAGE（All-files-access，受 Play 上架品类限制） -->
+    <uses-permission android:name="android.permission.READ_MEDIA_AUDIO" />
+    <!-- ponytail: 频谱 Visualizer 仅绑定当前 MediaPlayer 音频会话（session-specific），
+         不申请 RECORD_AUDIO 麦克风权限；旧实现里的全局混音回退已移除。 -->
+
+    <!-- ponytail: L6 — security-crypto 库自身 minSdk=23，但项目 minSdk=21；
+         代码已在 SecurePrefs 内用 Build.VERSION 分支隔离（API<23 完全不触碰 security 类，
+         回退普通 SharedPreferences），故 overrideLibrary 强制合并安全 -->
+    <uses-sdk tools:overrideLibrary="androidx.security" />
 
     <application
         android:name=".MelodyFlowApp"
@@ -255,6 +265,11 @@
             android:screenOrientation="unspecified"
             android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden"
             android:windowSoftInputMode="adjustResize">
+            <!-- G3: 启动器静态快捷方式（长按图标：搜索/收藏/历史） -->
+            <meta-data
+                android:name="android.app.shortcuts"
+                android:resource="@xml/shortcuts" />
+
             <!-- ponytail: 协同听歌 deep link——好友点击链接后 app 自动打开并播放相同歌曲。
                  exported=true 必需：从微信/QQ/浏览器等外部应用跳转才能命中 intent-filter -->
             <intent-filter>
@@ -271,7 +286,7 @@
             android:launchMode="singleTop"
             android:screenOrientation="unspecified"
             android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden"
-            android:theme="@style/Theme.MelodyFlow.NoActionBar" />
+            android:theme="@style/Theme.MelodyFlow.Player" />
 
         <!-- ponytail: 鸣潮爱弥斯彩蛋视频页（spec: player-easter-egg-aimisi-video）——横屏全屏沉浸式，
              configChanges 避免旋转重建丢失 MediaPlayer；exported=false 仅 PlayerActivity 内部跳转 -->
@@ -423,6 +438,24 @@
             android:theme="@style/Theme.MelodyFlow.NoActionBar" />
 
         <activity
+            android:name=".ui.DownloadManagerActivity"
+            android:exported="false"
+            android:screenOrientation="unspecified"
+            android:theme="@style/Theme.MelodyFlow.NoActionBar" />
+
+        <activity
+            android:name=".ui.FollowArtistActivity"
+            android:exported="true"
+            android:screenOrientation="unspecified"
+            android:theme="@style/Theme.MelodyFlow.NoActionBar" />
+
+        <activity
+            android:name=".ui.StorageManagerActivity"
+            android:exported="false"
+            android:screenOrientation="unspecified"
+            android:theme="@style/Theme.MelodyFlow.NoActionBar" />
+
+        <activity
             android:name=".ui.InfoDialogActivity"
             android:exported="false"
             android:screenOrientation="unspecified"
@@ -460,6 +493,12 @@
                 <action android:name="android.media.browse.MediaBrowserService" />
             </intent-filter>
         </service>
+
+        <!-- G2: 悬浮歌词（系统级悬浮窗，非前台服务） -->
+        <service
+            android:name=".service.LyricOverlayService"
+            android:enabled="true"
+            android:exported="false" />
 
         <receiver
             android:name="androidx.media.session.MediaButtonReceiver"

@@ -1,0 +1,89 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Liquid Glass Aurora · 圆角 / 间距 / 排版 / 布局 令牌
+  1:1 对齐 design/DESIGN.md §2 §3 §5 §6。
+-->
+<resources>
+
+    <!-- ============ §3 圆角阶梯 ============ -->
+    <dimen name="lga_radius_sm">8dp</dimen>
+    <dimen name="lga_radius_md">12dp</dimen>
+    <dimen name="lga_radius_lg">16dp</dimen>
+    <dimen name="lga_radius_xl">24dp</dimen>
+    <dimen name="lga_radius_sheet">28dp</dimen>
+    <dimen name="lga_radius_full">999dp</dimen>
+
+    <!-- ============ §5 间距栅格（4pt base） ============ -->
+    <dimen name="lga_sp_1">4dp</dimen>
+    <dimen name="lga_sp_2">8dp</dimen>
+    <dimen name="lga_sp_3">12dp</dimen>
+    <dimen name="lga_sp_4">16dp</dimen>
+    <!-- 页面左右安全边距，固定 20 -->
+    <dimen name="lga_sp_5">20dp</dimen>
+    <dimen name="lga_sp_6">24dp</dimen>
+    <dimen name="lga_sp_8">32dp</dimen>
+    <dimen name="lga_sp_10">40dp</dimen>
+    <dimen name="lga_sp_12">48dp</dimen>
+
+    <!-- ============ 布局固定尺寸 ============ -->
+    <dimen name="lga_topbar_h">56dp</dimen>
+    <dimen name="lga_touch_min">44dp</dimen>
+    <dimen name="lga_icon_btn">36dp</dimen>
+    <dimen name="lga_row_h_single">64dp</dimen>
+    <dimen name="lga_row_h_double">72dp</dimen>
+    <dimen name="lga_tabbar_h">64dp</dimen>
+    <dimen name="lga_mini_player_h">60dp</dimen>
+    <dimen name="lga_mini_player_gap">8dp</dimen>
+    <dimen name="lga_orb_size">72dp</dimen>
+    <dimen name="lga_grid_gutter">12dp</dimen>
+    <dimen name="lga_hairline">1dp</dimen>
+
+    <!-- ============ §4 Elevation（阴影高度近似映射） ============ -->
+    <dimen name="lga_elev_1">2dp</dimen>
+    <dimen name="lga_elev_2">8dp</dimen>
+    <dimen name="lga_elev_3">16dp</dimen>
+    <dimen name="lga_elev_4">32dp</dimen>
+
+    <!-- ============ §2 Type Scale ============ -->
+    <dimen name="lga_text_display">34sp</dimen>
+    <dimen name="lga_text_title">22sp</dimen>
+    <dimen name="lga_text_subtitle">17sp</dimen>
+    <dimen name="lga_text_body">15sp</dimen>
+    <dimen name="lga_text_body_sm">14sp</dimen>
+    <dimen name="lga_text_caption">12sp</dimen>
+    <dimen name="lga_text_micro">11sp</dimen>
+    <!-- 歌词专用 -->
+    <dimen name="lga_text_lyric_current">20sp</dimen>
+    <dimen name="lga_text_lyric_other">17sp</dimen>
+
+    <!-- ============ §6 动效令牌（毫秒） ============ -->
+    <integer name="lga_dur_instant">80</integer>
+    <integer name="lga_dur_fast">160</integer>
+    <integer name="lga_dur_medium">240</integer>
+    <integer name="lga_dur_slow">400</integer>
+    <integer name="lga_dur_xslow">640</integer>
+    <integer name="lga_dur_loop_breath">1600</integer>
+    <integer name="lga_dur_loop_aurora">20000</integer>
+    <integer name="lga_dur_loop_hero">8000</integer>
+    <integer name="lga_dur_loop_sheen">12000</integer>
+    <integer name="lga_dur_loop_float">3000</integer>
+    <integer name="lga_dur_loop_vinyl">12000</integer>
+    <!-- 错峰：列表 40ms / 大卡 60ms，累计硬上限 320ms -->
+    <integer name="lga_stagger_step">40</integer>
+    <integer name="lga_stagger_step_card">60</integer>
+    <integer name="lga_stagger_cap">320</integer>
+    <integer name="lga_delay_focus">120</integer>
+
+    <!-- 按压反馈缩放 -->
+    <item name="lga_press_scale_card" format="float" type="dimen">0.96</item>
+    <item name="lga_press_scale_icon" format="float" type="dimen">0.92</item>
+
+    <!-- ============ §1/§4 模糊档 + 屏幕圆角（映射 DESIGN.md lga_blur-* / lga_radius_screen） ============ -->
+    <dimen name="lga_blur_xs">8dp</dimen>
+    <dimen name="lga_blur_sm">12dp</dimen>
+    <dimen name="lga_blur_md">24dp</dimen>
+    <dimen name="lga_blur_lg">40dp</dimen>
+    <dimen name="lga_blur_xl">64dp</dimen>
+    <dimen name="lga_blur_strong">48dp</dimen>
+    <dimen name="lga_radius_screen">44dp</dimen>
+</resources>

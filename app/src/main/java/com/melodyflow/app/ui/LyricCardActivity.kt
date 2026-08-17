@@ -110,7 +110,8 @@ class LyricCardActivity : AppCompatActivity() {
                     it.server.equals(song.source, ignoreCase = true)
                 }
                 val lrcText = withContext(Dispatchers.IO) {
-                    repo.getLyrics(song.id, source, existingLrc = null, mid = song.mid)
+                    // ponytail: C2 — 传入标题/歌手供 LRCLIB 兜底
+                    repo.getLyrics(song.id, source, existingLrc = null, mid = song.mid, title = song.name, artist = song.artist)
                 }
                 val parsed = if (lrcText.isNullOrBlank()) emptyList()
                     else com.melodyflow.app.util.LyricParser.parse(lrcText)

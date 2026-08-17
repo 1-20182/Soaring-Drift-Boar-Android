@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 下载进度环（s3.5 ringFill：stroke 渐变常转，近似 stroke-dashoffset 64→6 的下载指示） -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android"
+    android:shape="ring"
+    android:innerRadiusRatio="2.6"
+    android:thicknessRatio="9"
+    android:useLevel="false">
+    <gradient
+        android:type="sweep"
+        android:startColor="@android:color/transparent"
+        android:centerColor="@color/lga_brand_primary"
+        android:endColor="@color/lga_brand_primary" />
+</shape>

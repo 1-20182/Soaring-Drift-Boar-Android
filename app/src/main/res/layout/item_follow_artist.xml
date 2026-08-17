@@ -1,0 +1,48 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 关注的艺人行：圆形渐变头像 + 首字母 + 名称 + 取消关注 -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:gravity="center_vertical"
+    android:orientation="horizontal"
+    android:paddingTop="@dimen/lga_sp_2"
+    android:paddingBottom="@dimen/lga_sp_2">
+
+    <TextView
+        android:id="@+id/avatar"
+        android:layout_width="40dp"
+        android:layout_height="40dp"
+        android:background="@drawable/lga_cover_1"
+        android:gravity="center"
+        android:textColor="@android:color/white"
+        android:textSize="16sp"
+        android:textStyle="bold" />
+
+    <TextView
+        android:id="@+id/tvName"
+        style="@style/LgaText.CardTitle"
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_marginStart="@dimen/lga_sp_3"
+        android:layout_weight="1"
+        android:text="艺人名" />
+
+    <TextView
+        style="@style/LgaText.Caption"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginEnd="@dimen/lga_sp_3"
+        android:text="已关注"
+        android:textColor="@color/lga_brand_primary" />
+
+    <ImageButton
+        android:id="@+id/btnRemove"
+        android:layout_width="@dimen/lga_icon_btn"
+        android:layout_height="@dimen/lga_icon_btn"
+        android:background="?attr/selectableItemBackgroundBorderless"
+        android:padding="9dp"
+        android:scaleType="fitCenter"
+        android:src="@drawable/ic_lga_trash"
+        app:tint="@color/lga_text_tertiary" />
+</LinearLayout>

@@ -5,11 +5,12 @@ import com.melodyflow.app.db.ListeningLog
 import com.melodyflow.app.db.MusicDatabase
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 
 object ListeningLogger {
 
-    private val scope = CoroutineScope(Dispatchers.IO)
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     fun logPlayback(
         context: Context,

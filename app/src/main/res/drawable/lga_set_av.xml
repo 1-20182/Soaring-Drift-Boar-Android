@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  #s6 .set-av 设置页头像底（PRD 6.2）
+  原型：width/height 56px; border-radius 50%; background var(grad-aurora)
+  呼吸缩放（breathe 2600ms）与 halo 光晕由 LgaMotion 驱动，此处只负责静态外观。
+-->
+<shape xmlns:android="http://schemas.android.com/apk/res/android"
+    android:shape="oval">
+    <gradient
+        android:angle="315"
+        android:startColor="@color/lga_grad_aurora_start"
+        android:centerColor="@color/lga_grad_aurora_center"
+        android:endColor="@color/lga_grad_aurora_end"
+        android:type="linear" />
+</shape>

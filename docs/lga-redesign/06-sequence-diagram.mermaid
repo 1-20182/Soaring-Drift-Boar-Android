@@ -1,0 +1,48 @@
+sequenceDiagram
+    autonumber
+    actor U as 用户
+    participant H as HomeFragmentV3
+    participant L as LibraryFragment
+    participant C as ChartAdapter
+    participant R as MusicRepository
+    participant TC as LgaTransitionController
+    participant P as PlayerActivity
+    participant SL as SongListActivity
+    participant S as SettingsActivity
+    participant M as MainActivity
+
+    %% ① 反馈胶囊
+    U->>H: 点击顶栏「反馈建议」文字胶囊（btnTopFeedback）
+    H->>H: LgaMotion.rippleOut(this)
+    H->>H: showFeedbackDialog()
+    H-->>U: BottomSheetDialog（QQ 群 1070171969 / 二维码，功能不变）
+
+    %% ② 歌单行内播放（本轮新增核心路径）
+    U->>L: 资料库「歌单」组 行内点 ▶（btnPlay）
+    L->>C: onPlayClick(chart)
+    C->>L: playPlaylist(chart)
+    L->>R: getPlaylistTracksWithAuth(chart.server, chart.id)
+    R-->>L: ApiResult.Success(songs)
+    alt songs 非空
+        L->>R: setPendingPlaylist(songs)
+        L->>TC: launch(activity, ivIcon, PlayerActivity(song=songs[0], clickIndex=0))
+        TC->>P: 640ms reveal 进 + 封面 FLIP
+    else Error / 空
+        L-->>U: Toast「暂无歌曲数据」
+    end
+
+    %% ③ 歌单详情（保留）
+    U->>L: 歌单行主体点击
+    L->>L: openPlaylist(chart)
+    L->>SL: startActivity(SongListActivity)
+    SL-->>U: 详情页浏览 / 列表内播放
+
+    %% ④ 资料库设置入口（P0 补监听）
+    U->>L: 顶栏 btnSettings 齿轮
+    L->>S: startActivity(SettingsActivity)
+    S-->>U: 标题「设置」+ 用户卡 + 个性化开关（⑤⑥ 保留）
+
+    %% ⑤ 3 tab 导航（删 nav_profile 后）
+    U->>M: 底部导航点「资料库」
+    M->>M: playTabSwitchMotion + viewPager.setCurrentItem(2, true)
+    M-->>U: 3 tab（发现/搜索/资料库）正常

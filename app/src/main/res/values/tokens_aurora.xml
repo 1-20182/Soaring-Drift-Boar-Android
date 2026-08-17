@@ -1,0 +1,127 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Liquid Glass Aurora · Design Tokens v1
+  1:1 对齐 design/DESIGN.md §1 色彩体系。
+  哲学：内容是光，界面是玻璃。
+  命名规则：lga_ 前缀 = Liquid Glass Aurora，下游布局稳定引用。
+-->
+<resources>
+
+    <!-- ============ 品牌与强调 ============ -->
+    <color name="lga_brand_primary">#6750A4</color>
+    <color name="lga_brand_primary_bright">#8B6FE8</color>
+    <color name="lga_brand_primary_deep">#4A3880</color>
+    <color name="lga_accent_blue">#3D7BFF</color>
+    <color name="lga_accent_blue_aa">#2F5FD6</color>
+    <color name="lga_accent_cyan">#6FD6FF</color>
+
+    <!-- 极光主渐变 135°：#8B6FE8 0% → #6750A4 46% → #3D7BFF 100% -->
+    <color name="lga_grad_aurora_start">#8B6FE8</color>
+    <color name="lga_grad_aurora_center">#6750A4</color>
+    <color name="lga_grad_aurora_end">#3D7BFF</color>
+
+    <!-- 页面级极光背景 radial：#EDE7FF → #F7F6FB → #E9F0FF -->
+    <color name="lga_grad_bg_start">#EDE7FF</color>
+    <color name="lga_grad_bg_center">#F7F6FB</color>
+    <color name="lga_grad_bg_end">#E9F0FF</color>
+
+    <!-- CTA 渐变（白字 AA 达标） -->
+    <color name="lga_grad_cta_start">#7B5FC9</color>
+    <color name="lga_grad_cta_center">#6750A4</color>
+    <color name="lga_grad_cta_end">#3866E0</color>
+
+    <!-- ============ 背景与表层 ============ -->
+    <color name="lga_bg_base">#F7F6FB</color>
+    <color name="lga_surface_1">#FFFFFF</color>
+    <color name="lga_surface_2">#FBFAFE</color>
+    <color name="lga_surface_3">#F2F0F9</color>
+    <!-- rgba(255,255,255,.62) -->
+    <color name="lga_surface_glass">#9EFFFFFF</color>
+    <!-- rgba(255,255,255,.78) -->
+    <color name="lga_surface_glass_strong">#C7FFFFFF</color>
+    <!-- rgba(255,255,255,.72) sticky 顶栏滚动态 -->
+    <color name="lga_surface_glass_bar">#B8FFFFFF</color>
+    <!-- rgba(255,255,255,.50) 轻玻璃圆图标底 -->
+    <color name="lga_surface_glass_soft">#80FFFFFF</color>
+    <!-- rgba(103,80,164,.08) 品牌染色层 -->
+    <color name="lga_surface_tint">#146750A4</color>
+
+    <!-- ============ 文本与分隔 ============ -->
+    <color name="lga_text_primary">#16131F</color>
+    <color name="lga_text_secondary">#55506B</color>
+    <color name="lga_text_tertiary">#6F6A85</color>
+    <color name="lga_text_tertiary_aa">#6A6480</color>
+    <color name="lga_text_placeholder">#8B87A0</color>
+    <color name="lga_text_on_brand">#FFFFFF</color>
+    <color name="lga_divider">#E7E4F0</color>
+    <color name="lga_divider_strong">#D8D4E6</color>
+    <!-- rgba(255,255,255,.55) 玻璃层内高光边 -->
+    <color name="lga_border_glass">#8CFFFFFF</color>
+
+    <!-- ============ 功能色 ============ -->
+    <color name="lga_success">#23A26B</color>
+    <color name="lga_success_soft">#E4F6EE</color>
+    <color name="lga_warning">#E8A33D</color>
+    <color name="lga_warning_soft">#FDF1DE</color>
+    <color name="lga_danger">#E5484D</color>
+    <color name="lga_danger_soft">#FCEAEA</color>
+    <color name="lga_info">#3D7BFF</color>
+    <color name="lga_info_soft">#E8F0FF</color>
+    <color name="lga_like">#FA2E4E</color>
+
+    <!-- ============ 交互状态 ============ -->
+    <color name="lga_state_hover">#0F6750A4</color>      <!-- 6%  -->
+    <color name="lga_state_pressed">#1F6750A4</color>    <!-- 12% -->
+    <color name="lga_state_selected">#1A6750A4</color>   <!-- 10% -->
+    <color name="lga_state_ripple">#388B6FE8</color>     <!-- 22% -->
+    <color name="lga_focus_ring">#6B3D7BFF</color>       <!-- 42% -->
+
+    <!-- ============ 发光 / 光晕 ============ -->
+    <color name="lga_glow_primary">#738B6FE8</color>     <!-- 45% -->
+    <color name="lga_glow_halo">#476750A4</color>        <!-- 28% -->
+    <color name="lga_glow_like">#66FA2E4E</color>        <!-- 40% -->
+    <color name="lga_glow_wave">#8C6FD6FF</color>        <!-- 55% -->
+
+    <!-- 遮罩：rgba(22,19,31,.32)，禁止纯黑 -->
+    <color name="lga_scrim">#5216131F</color>
+    <color name="lga_scrim_deep">#A316131F</color>
+
+    <!-- 阴影底色：必须带紫调 #16131F，禁止 rgba(0,0,0,x) -->
+    <color name="lga_shadow_ambient">#0A16131F</color>
+    <color name="lga_shadow_key">#1416131F</color>
+    <color name="lga_shadow_bar">#1A6750A4</color>
+
+    <!-- 极光背景三团光斑（scr-bg .aur）：1:1 对齐原型 .a1/.a2/.a3
+         a1=#EDE7FF @ .62 · a2=#E9F0FF @ .55 · a3=#DCEBFF @ .42 -->
+    <color name="lga_aurora_blob_a">#9EEDE7FF</color>
+    <color name="lga_aurora_blob_b">#8CE9F0FF</color>
+    <color name="lga_aurora_blob_c">#6BDCEBFF</color>
+
+    <!-- ============ 封面色板（6 组三段渐变，用于无封面占位 / 头像 / 图标底） ============ -->
+    <color name="lga_cover_1">#8B6FE8</color>
+    <color name="lga_cover_1b">#6750A4</color>
+    <color name="lga_cover_1c">#3D7BFF</color>
+    <color name="lga_cover_2">#FF9A6C</color>
+    <color name="lga_cover_2b">#E0567F</color>
+    <color name="lga_cover_2c">#7A3FA8</color>
+    <color name="lga_cover_3">#6FD6FF</color>
+    <color name="lga_cover_3b">#3D7BFF</color>
+    <color name="lga_cover_3c">#4A3880</color>
+    <color name="lga_cover_4">#3FC79A</color>
+    <color name="lga_cover_4b">#2C8FA8</color>
+    <color name="lga_cover_4c">#3A4FA0</color>
+    <color name="lga_cover_5">#F5C86B</color>
+    <color name="lga_cover_5b">#E08B4C</color>
+    <color name="lga_cover_5c">#A24E6E</color>
+    <color name="lga_cover_6">#B79CFF</color>
+    <color name="lga_cover_6b">#7B6BE0</color>
+    <color name="lga_cover_6c">#2F3E8C</color>
+
+    <!-- ============ 玻璃内高光 / 阴影补充令牌（DESIGN §4 屏①重做新增） ============ -->
+    <!-- 顶部内高光边 lga_elev_glass_inset: inset 0 1px 0 rgba(255,255,255,.70) -->
+    <color name="lga_elev_glass_inset">#B3FFFFFF</color>
+    <!-- 玻璃栏阴影紫调压线 lga_elev_bar_scrolled -->
+    <color name="lga_elev_bar_scrolled">#1A6750A4</color>
+    <!-- 玻璃投影主色（带紫调，禁纯黑） lga_elev_glass 阴影成分 -->
+    <color name="lga_elev_glass_shadow">#231350A4</color>
+</resources>

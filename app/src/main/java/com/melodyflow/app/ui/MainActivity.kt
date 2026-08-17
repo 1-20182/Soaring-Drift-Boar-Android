@@ -194,6 +194,18 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    // ponytail: L1 — Android 13+ 使用 READ_MEDIA_AUDIO 窄权限扫描本地音乐，无需 All-files-access
+    private val mediaAudioPermissionLauncher = registerForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (granted) {
+            onStoragePermissionGranted()
+        } else {
+            // 权限被拒：仍可播放在线音乐，仅跳过本地扫描
+            startMusicService()
+        }
+    }
+
     companion object {
         private const val REQUEST_STORAGE_PERMISSION = 1001
 
@@ -244,6 +256,8 @@ class MainActivity : AppCompatActivity() {
         val startupPage = prefs.getString("startup_page", "home") ?: "home"
         val startPosition = when {
             navTo == "search" || searchQuery != null -> 1
+            // G3: 启动器快捷方式「我的收藏/播放历史」→ 我的页（收藏/历史/本地音乐入口）
+            navTo == "library" -> 2
             navTo == "ai" -> 0
             startupPage == "ai" -> 0
             else -> 0
@@ -463,7 +477,9 @@ class MainActivity : AppCompatActivity() {
         hasShownPromoteThisSession = true
 
         val prefs = getSharedPreferences("MelodyFlow", MODE_PRIVATE)
-        val frequency = prefs.getString("promote_frequency", "every_time") ?: "every_time"
+        // J5: 默认值从 every_time 改为 daily——每次冷启动都弹求 Star 弹窗观感极差，
+        // 且叠加权限/协议/onboarding/更新共 5 条弹窗链，主线程窗口竞争易 ANR
+        val frequency = prefs.getString("promote_frequency", "daily") ?: "daily"
         if (frequency == "never") return
 
         val lastShown = prefs.getLong("promote_last_shown", 0L)
@@ -1044,7 +1060,30 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun checkStoragePermission() {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            // Android 13+: 使用 READ_MEDIA_AUDIO 窄权限扫描本地音乐，无需 All-files-access
+            if (ContextCompat.checkSelfPermission(
+                    this, Manifest.permission.READ_MEDIA_AUDIO
+                ) == PackageManager.PERMISSION_GRANTED
+            ) {
+                onStoragePermissionGranted()
+            } else if (ActivityCompat.shouldShowRequestPermissionRationale(
+                    this, Manifest.permission.READ_MEDIA_AUDIO
+                )
+            ) {
+                AlertDialog.Builder(this)
+                    .setTitle("需要音乐访问权限")
+                    .setMessage("悠音流需要读取本地音乐文件的权限来扫描和管理您的音乐库。")
+                    .setPositiveButton("授权") { _, _ ->
+                        mediaAudioPermissionLauncher.launch(Manifest.permission.READ_MEDIA_AUDIO)
+                    }
+                    .setNegativeButton("稍后") { _, _ -> startMusicService() }
+                    .setCancelable(false)
+                    .show()
+            } else {
+                mediaAudioPermissionLauncher.launch(Manifest.permission.READ_MEDIA_AUDIO)
+            }
+        } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             // Android 11+: Use MANAGE_EXTERNAL_STORAGE
             if (Environment.isExternalStorageManager()) {
                 onStoragePermissionGranted()

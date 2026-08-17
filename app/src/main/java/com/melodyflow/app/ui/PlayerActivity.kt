@@ -58,6 +58,7 @@ import com.melodyflow.app.util.EasterEggManager
 import com.melodyflow.app.util.Logger
 import com.melodyflow.app.util.LyricParser
 import com.melodyflow.app.util.LyricsCache
+import com.melodyflow.app.util.LyricStyleManager
 import com.melodyflow.app.viewmodel.PlayerViewModel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -122,6 +123,7 @@ class PlayerActivity : AppCompatActivity() {
     private lateinit var btnCloseLyrics: ImageButton
     private lateinit var rvLyricsFocus: RecyclerView
     private lateinit var tvNoLyricsFocus: TextView
+    private var btnLyricFont: TextView? = null
     // V9: 沉浸式玻璃歌词 header（仅竖屏布局存在，横屏 findViewById 返回 null）
     private var lyricsBgBlur: ImageView? = null
     private var lyricsMiniCover: ImageView? = null
@@ -153,8 +155,21 @@ class PlayerActivity : AppCompatActivity() {
     private var isLyricsFocusMode = false
     private var lyricsList = listOf<LyricLine>()
     private var currentLyricIndex = -1
+    // ponytail: F2 — 本曲歌词时间轴偏移（毫秒），由设置页按 songId 微调后实时下发
+    private var currentLyricOffsetMs: Long = 0L
+    // ponytail: F2 — 记录最近一次播放进度，供偏移广播到达后即时重算当前行
+    private var lastLyricPosition: Int = 0
     private lateinit var lyricsFocusAdapter: LyricAdapter
     private lateinit var lyricsPreviewAdapter: LyricsFocusAdapter
+
+    // ponytail: F2 — 接收设置页歌词偏移变更广播，实时重算当前行（含焦点/预览/舞台三处）
+    private val lyricOffsetReceiver = object : android.content.BroadcastReceiver() {
+        override fun onReceive(context: android.content.Context?, intent: android.content.Intent?) {
+            val offset = intent?.getLongExtra(com.melodyflow.app.util.LyricOffsetManager.EXTRA_OFFSET_MS, 0L) ?: 0L
+            currentLyricOffsetMs = offset
+            updateLyricsFocusPosition(lastLyricPosition)
+        }
+    }
 
     private val serviceConnection = object : ServiceConnection {
         override fun onServiceConnected(name: ComponentName?, binder: IBinder?) {
@@ -222,6 +237,8 @@ class PlayerActivity : AppCompatActivity() {
                         vinylDiscView?.setPlaying(isPlaying)
                         // V19: 粒子进度条圆点呼吸动画
                         particleProgressView?.setPlaying(isPlaying)
+                        // A1: 实时频谱条跟随播放/暂停（暂停衰减，播放由 FFT 驱动）
+                        playerEqBars?.isPlaying = isPlaying
                         // F2: BeatAnalyzer 重试 — initBeatAnalyzer 时 audioSessionId 可能为 0（MediaPlayer 未 prepare 完），
                         // 播放状态变化时重试启动，确保 FFT 数据流接通 MoodDataCollector
                         if (isPlaying) {
@@ -260,6 +277,8 @@ class PlayerActivity : AppCompatActivity() {
 
     // V20: 节拍分析器
     private var beatAnalyzer: com.melodyflow.app.util.BeatAnalyzer? = null
+    // A1: 播放页实时频谱条（真实音频 FFT 驱动，无需麦克风权限）
+    private var playerEqBars: com.melodyflow.app.ui.view.lga.LgaEqBarsView? = null
     // V3.6: 情绪数据采集
     private var moodDataCollector: com.melodyflow.app.util.MoodDataCollector? = null
     // V20: 当前视觉预设
@@ -318,6 +337,15 @@ class PlayerActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         // ponytail: 不再强制深色模式，跟随全局浅色模式
         super.onCreate(savedInstanceState)
+        // ponytail: F2 — 注册歌词偏移变更广播（设置页微调时实时下发），在 onDestroy 注销
+        try {
+            androidx.core.content.ContextCompat.registerReceiver(
+                this,
+                lyricOffsetReceiver,
+                android.content.IntentFilter(com.melodyflow.app.util.LyricOffsetManager.ACTION_LYRIC_OFFSET_CHANGED),
+                androidx.core.content.ContextCompat.RECEIVER_NOT_EXPORTED
+            )
+        } catch (_: Exception) { }
         // ponytail: 透明系统栏沉浸式。天花板：未做 edge-to-edge 真实内容延伸到状态栏下，靠 fitsSystemWindows 兜底。
         // 升级路径：WindowCompat.setDecorFitsSystemWindows(false) + ViewCompat.setOnApplyWindowInsetsListener。
         window.statusBarColor = android.graphics.Color.TRANSPARENT
@@ -478,6 +506,8 @@ class PlayerActivity : AppCompatActivity() {
     }
 
     override fun onDestroy() {
+        // ponytail: F2 — 注销歌词偏移广播接收器
+        try { unregisterReceiver(lyricOffsetReceiver) } catch (_: Exception) { }
         // ponytail: 所有自定义清理必须在 super.onDestroy() 之前完成。
         // 旧代码 super 在最前，View 树拆卸时 VideoBackgroundView.onSurfaceTextureDestroyed
         // → MediaPlayer.release() 在主线程同步阻塞（切歌后视频正在 prepareAsync 时尤为严重）→ ANR/卡死。
@@ -594,6 +624,9 @@ class PlayerActivity : AppCompatActivity() {
         setupBackground()
         // V19: 粒子进度条（竖屏布局）
         particleProgressView = findViewById(R.id.particleProgressView)
+        // A1: 播放页实时频谱条（40 根，真实 FFT 驱动）
+        playerEqBars = findViewById(R.id.playerEqBars)
+        playerEqBars?.barCount = 40
         // V21: 叠加透明 SeekBar（可拖动）
         seekBarProgress = findViewById(R.id.seekBarProgress)
         // V14: 旋转转场目标
@@ -606,6 +639,9 @@ class PlayerActivity : AppCompatActivity() {
         lyricsPreviewContainer = findViewById(R.id.lyricsPreviewContainer)
         // V3: 当前行歌词舞台
         lyricStageView = findViewById(R.id.lyricStageView)
+        // V3.9: 应用已保存的歌词字体样式
+        lyricStageView?.setLyricTypeface(LyricStyleManager.getActiveTypeface())
+        lyricStageView?.setLyricScale(LyricStyleManager.getScale())
         // ponytail: 黑胶唱片 — 绑定并接入双击唤起播放队列
         vinylDiscView = findViewById(R.id.vinylDiscView)
 
@@ -619,6 +655,7 @@ class PlayerActivity : AppCompatActivity() {
         lyricsMiniCover = findViewById(R.id.lyricsMiniCover)
         lyricsMiniTitle = findViewById(R.id.lyricsMiniTitle)
         lyricsMiniArtist = findViewById(R.id.lyricsMiniArtist)
+        btnLyricFont = findViewById(R.id.btnLyricFont)
 
         // V13: 双击银河空白处唤起悬浮播放队列
         val doubleTapListener = View.OnClickListener {
@@ -986,6 +1023,11 @@ class PlayerActivity : AppCompatActivity() {
             collapseLyricsFocus()
         }
 
+        btnLyricFont?.setOnClickListener {
+            Logger.d("PlayerActivity", "btnLyricFont clicked")
+            showLyricFontDialog()
+        }
+
         // V21: 透明 SeekBar 拖动进度
         seekBarProgress?.setOnSeekBarChangeListener(object : android.widget.SeekBar.OnSeekBarChangeListener {
             override fun onProgressChanged(seekBar: android.widget.SeekBar?, progress: Int, fromUser: Boolean) {
@@ -1012,6 +1054,16 @@ class PlayerActivity : AppCompatActivity() {
 
         // 歌词界面通过左右滑动手势进入/退出
         // 保留关闭按钮作为辅助退出方式
+    }
+
+    private fun showLyricFontDialog() {
+        Logger.d("PlayerActivity", "showLyricFontDialog")
+        val dialog = LyricFontDialog(this) {
+            lyricsFocusAdapter.applyStyle()
+            lyricStageView?.setLyricTypeface(LyricStyleManager.getActiveTypeface())
+            lyricStageView?.setLyricScale(LyricStyleManager.getScale())
+        }
+        dialog.show()
     }
 
     private fun setupSwipeGestures() {
@@ -1241,7 +1293,11 @@ class PlayerActivity : AppCompatActivity() {
     private fun updateLyricsFocusPosition(position: Int) {
         if (lyricsList.isEmpty()) return
 
-        val newIndex = findLyricIndexByPosition(position)
+        // ponytail: F2 — 时间轴偏移：把播放进度按本曲偏移量平移，统一影响
+        // 焦点列表 / 预览列表 / 舞台视图的当前行判定。
+        lastLyricPosition = position
+        val adjusted = (position + currentLyricOffsetMs).toInt()
+        val newIndex = findLyricIndexByPosition(adjusted)
         if (newIndex != currentLyricIndex) {
             currentLyricIndex = newIndex
             viewModel.updateLyricIndex(newIndex)
@@ -1267,7 +1323,7 @@ class PlayerActivity : AppCompatActivity() {
                     lyricsList.getOrNull(newIndex + 1)?.time ?: (line.time + 5000L)
                 )
                 stage.setLyricLine(line)
-                stage.setProgress(position.toLong())
+                stage.setProgress(adjusted.toLong())
                 stage.visibility = View.VISIBLE
             } else {
                 stage.visibility = View.GONE
@@ -1384,11 +1440,36 @@ class PlayerActivity : AppCompatActivity() {
         )
     }
 
+    // K1: in-flight 去重——同一首歌已在加载中（快速切歌又切回）则跳过，避免并发请求放大
+    private val lyricsInFlight = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
+
     private fun loadLyrics(song: Song) {
         // V3: 切歌时隐藏歌词舞台，等首行命中再显示
         lyricStageView?.visibility = View.GONE
+        // ponytail: F2 — 记录当前歌曲，供设置页按 songId 微调时间轴偏移
+        com.melodyflow.app.util.LyricOffsetManager.setCurrentSongId(this, song.id)
+        // ponytail: F2 — 读取本曲已保存的偏移
+        currentLyricOffsetMs = com.melodyflow.app.util.LyricOffsetManager.getOffset(this, song.id)
+        // K1: 已有在途请求则直接返回，等其完成后回调刷新 UI（applyLyricsToUI 会覆盖展示）
+        if (!lyricsInFlight.add(song.id)) {
+            Logger.d("PlayerActivity", "loadLyrics: in-flight request exists for ${song.id}, skip")
+            return
+        }
         lifecycleScope.launch {
             try {
+                // C1: 翻译开关（默认开）；F1: 罗马音开关（默认开）
+                val prefs = getSharedPreferences("MelodyFlow", MODE_PRIVATE)
+                val showTranslation = prefs.getBoolean("show_lyric_translation", true)
+                val showRomanization = prefs.getBoolean("show_lyric_romanization", true)
+
+                // K1: 负缓存命中（本曲已确认无词，TTL 内不再请求）
+                if (LyricsCache.isMissCached(song.id)) {
+                    lyricsList = emptyList()
+                    viewModel.updateLyrics(emptyList())
+                    showNoLyrics()
+                    return@launch
+                }
+
                 // Check cache first
                 val cached = LyricsCache.get(song.id)
                 if (cached != null) {
@@ -1399,9 +1480,20 @@ class PlayerActivity : AppCompatActivity() {
                 }
 
                 // Load from network with retry
-                val lrcText = loadLyricsWithRetry(song.id, song.mid, song.source)
+                val lrcText = loadLyricsWithRetry(song.id, song.mid, song.source, song.name, song.artist)
                 if (!lrcText.isNullOrBlank()) {
-                    val parsed = LyricParser.parse(lrcText)
+                    // C1/F1/G1: 一次请求同时取翻译、罗马音与 YRC 词级歌词（网易云管道）。
+                    // G1 修复：始终调用——yrc 逐字是独立功能，不随翻译/罗马音开关关闭而失效
+                    val (translationText, romajiText, yrcText) = fetchLyricExtras(song)
+                    var parsed = LyricParser.parse(
+                        lrcText,
+                        if (showTranslation) translationText else null,
+                        if (showRomanization) romajiText else null
+                    )
+                    // G1: YRC 词级时间戳挂载——渲染层 LyricStageView 已支持 words 逐字插值，此前恒 null 空转
+                    if (!yrcText.isNullOrBlank()) {
+                        parsed = LyricParser.attachWords(parsed, yrcText)
+                    }
                     if (parsed.isNotEmpty()) {
                         lyricsList = parsed
                         viewModel.updateLyrics(parsed)
@@ -1410,6 +1502,8 @@ class PlayerActivity : AppCompatActivity() {
                         return@launch
                     }
                 }
+                // K1: 整条兜底链确认无词——写入负缓存，下次直接跳过
+                LyricsCache.putMissing(song.id)
                 lyricsList = emptyList()
                 viewModel.updateLyrics(emptyList())
                 showNoLyrics()
@@ -1418,11 +1512,33 @@ class PlayerActivity : AppCompatActivity() {
                 lyricsList = emptyList()
                 viewModel.updateLyrics(emptyList())
                 showNoLyrics()
+            } finally {
+                lyricsInFlight.remove(song.id)
             }
         }
     }
 
-    private suspend fun loadLyricsWithRetry(songId: String, mid: String? = null, songSource: String? = null, maxRetries: Int = 3): String? {
+    // ponytail: F1 — 取歌词增强（网易云 tlyric 翻译 + romalrc 罗马音 + yrc 词级歌词）。
+    // 非网易云音源先解析网易云 id。返回 (翻译, 罗马音, YRC) 三元组。
+    private suspend fun fetchLyricExtras(song: Song): Triple<String?, String?, String?> {
+        val repo = (application as MelodyFlowApp).repository
+        return withContext(Dispatchers.IO) {
+            repo.getLyricExtras(
+                neteaseId = if (song.source == "netease") song.id else null,
+                title = song.name,
+                artist = song.artist
+            )
+        }
+    }
+
+    private suspend fun loadLyricsWithRetry(
+        songId: String,
+        mid: String? = null,
+        songSource: String? = null,
+        title: String? = null,
+        artist: String? = null,
+        maxRetries: Int = 3
+    ): String? {
         val repo = (application as MelodyFlowApp).repository
         val source = songSource?.let { src ->
             com.melodyflow.app.model.MusicSource.entries.find { it.server == src || it.name.lowercase() == src }
@@ -1430,9 +1546,15 @@ class PlayerActivity : AppCompatActivity() {
         var lastException: Exception? = null
         for (attempt in 1..maxRetries) {
             try {
-                val result = withContext(Dispatchers.IO) { repo.getLyrics(songId, source = source, mid = mid) }
+                // ponytail: C2 — 传入标题/歌手供 LRCLIB 兜底
+                val result = withContext(Dispatchers.IO) {
+                    repo.getLyrics(songId, source = source, mid = mid, title = title, artist = artist)
+                }
                 if (!result.isNullOrBlank()) return result
-                Logger.d("PlayerActivity", "loadLyrics attempt $attempt: empty result for $songId")
+                // ponytail: K1 — 整条兜底链确定查无此词（null/空），重试不会改变结果，
+                // 原来这里会零间隔连打 maxRetries 轮，改为立即返回（由调用点写负缓存）
+                Logger.d("PlayerActivity", "loadLyrics: confirmed no lyrics for $songId (attempt $attempt)")
+                return null
             } catch (e: Exception) {
                 lastException = e
                 Logger.w("PlayerActivity", "loadLyrics attempt $attempt failed for $songId: ${e.message}")
@@ -1462,11 +1584,165 @@ class PlayerActivity : AppCompatActivity() {
 
     private fun showNoLyrics() {
         tvNoLyricsFocus.visibility = View.VISIBLE
-        tvNoLyricsFocus.text = "歌词加载失败"
+        // ponytail: F3 — 歌词加载失败/确认为空时提供手动匹配入口（LRCLIB 候选搜索弹窗）
+        tvNoLyricsFocus.text = "歌词加载失败，点击手动匹配"
+        tvNoLyricsFocus.setOnClickListener { showManualLyricMatchDialog() }
         rvLyricsFocus.visibility = View.GONE
         tvNoLyricsPreview?.visibility = View.VISIBLE
         tvNoLyricsPreview?.text = "歌词加载失败"
         rvLyricsPreview?.visibility = View.GONE
+    }
+
+    // ============================================================
+    // F3: 手动歌词匹配（LRCLIB 候选搜索 + 选择弹窗）
+    // ============================================================
+
+    /**
+     * F3: 打开手动歌词匹配弹窗。自动匹配失败/不准时，用户可手动搜索 LRCLIB 候选并选择。
+     * 歌名/歌手预填当前播放歌曲，可修改；选择后解析应用并写入缓存（自动清除 K1 负缓存）。
+     */
+    private fun showManualLyricMatchDialog() {
+        val song = currentSong ?: return
+        val dialog = com.google.android.material.bottomsheet.BottomSheetDialog(this)
+        val ctx = dialog.context
+        val dp = ctx.resources.displayMetrics.density
+        fun pad(dpV: Float): Int = (dpV * dp).toInt()
+
+        val container = android.widget.LinearLayout(ctx).apply {
+            orientation = android.widget.LinearLayout.VERTICAL
+            setPadding(pad(16f), pad(16f), pad(16f), pad(16f))
+        }
+
+        container.addView(TextView(ctx).apply {
+            text = "手动匹配歌词"
+            textSize = 18f
+            setTypeface(null, android.graphics.Typeface.BOLD)
+            setPadding(0, 0, 0, pad(8f))
+        })
+
+        val trackInput = android.widget.EditText(ctx).apply {
+            hint = "歌名"
+            setText(song.name)
+            isSingleLine = true
+            setPadding(0, pad(6f), 0, pad(6f))
+        }
+        container.addView(trackInput)
+
+        val artistInput = android.widget.EditText(ctx).apply {
+            hint = "歌手"
+            setText(song.artist)
+            isSingleLine = true
+            setPadding(0, pad(6f), 0, pad(6f))
+        }
+        container.addView(artistInput)
+
+        val resultList = android.widget.LinearLayout(ctx).apply {
+            orientation = android.widget.LinearLayout.VERTICAL
+            setPadding(0, pad(8f), 0, 0)
+        }
+        val scroll = android.widget.ScrollView(ctx).apply {
+            addView(
+                resultList,
+                android.widget.FrameLayout.LayoutParams(
+                    android.view.ViewGroup.LayoutParams.MATCH_PARENT, pad(280f)
+                )
+            )
+        }
+        container.addView(scroll)
+
+        container.addView(
+            android.widget.Button(ctx).apply {
+                text = "搜索"
+                setOnClickListener {
+                    val repo = (application as MelodyFlowApp).repository
+                    val track = trackInput.text.toString().trim()
+                    val artist = artistInput.text.toString().trim()
+                    if (track.isEmpty()) {
+                        android.widget.Toast.makeText(
+                            this@PlayerActivity, "请输入歌名", android.widget.Toast.LENGTH_SHORT
+                        ).show()
+                        return@setOnClickListener
+                    }
+                    resultList.removeAllViews()
+                    resultList.addView(
+                        TextView(ctx).apply {
+                            text = "搜索中…"
+                            setPadding(0, pad(10f), 0, pad(10f))
+                        }
+                    )
+                    lifecycleScope.launch {
+                        val hits = repo.searchLrclibTracks(track, artist)
+                        resultList.removeAllViews()
+                        if (hits.isEmpty()) {
+                            resultList.addView(
+                                TextView(ctx).apply {
+                                    text = "未找到匹配歌词，试试修改歌名/歌手"
+                                    setPadding(0, pad(10f), 0, pad(10f))
+                                }
+                            )
+                        } else {
+                            hits.forEach { hit ->
+                                resultList.addView(
+                                    TextView(ctx).apply {
+                                        text = "${hit.trackName} - ${hit.artistName}"
+                                        textSize = 15f
+                                        setPadding(0, pad(10f), 0, pad(10f))
+                                        setOnClickListener {
+                                            val lrc = hit.syncedLyrics
+                                            if (!lrc.isNullOrBlank()) {
+                                                dialog.dismiss()
+                                                applyManualLyrics(song, lrc)
+                                            }
+                                        }
+                                    }
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        )
+
+        dialog.setContentView(container)
+        dialog.show()
+    }
+
+    /**
+     * F3: 应用手动选定的歌词——解析 + 缓存 + 刷新 UI（翻译/罗马音按现有开关对齐）。
+     */
+    private fun applyManualLyrics(song: Song, lrcText: String) {
+        val prefs = getSharedPreferences("MelodyFlow", MODE_PRIVATE)
+        val showTranslation = prefs.getBoolean("show_lyric_translation", true)
+        val showRomanization = prefs.getBoolean("show_lyric_romanization", true)
+        lifecycleScope.launch {
+            try {
+                val (translationText, romajiText, _) = fetchLyricExtras(song)
+                val parsed = LyricParser.parse(
+                    lrcText,
+                    if (showTranslation) translationText else null,
+                    if (showRomanization) romajiText else null
+                )
+                if (parsed.isNotEmpty()) {
+                    lyricsList = parsed
+                    viewModel.updateLyrics(parsed)
+                    // put 会顺带清除 K1 负缓存项——手动匹配成功即解除「无词」标记
+                    LyricsCache.put(song.id, parsed)
+                    applyLyricsToUI(parsed)
+                    android.widget.Toast.makeText(
+                        this@PlayerActivity, "歌词已更新", android.widget.Toast.LENGTH_SHORT
+                    ).show()
+                } else {
+                    android.widget.Toast.makeText(
+                        this@PlayerActivity, "该歌词无有效内容", android.widget.Toast.LENGTH_SHORT
+                    ).show()
+                }
+            } catch (e: Exception) {
+                Logger.e("PlayerActivity", "apply manual lyrics failed", e)
+                android.widget.Toast.makeText(
+                    this@PlayerActivity, "歌词应用失败：${e.message}", android.widget.Toast.LENGTH_SHORT
+                ).show()
+            }
+        }
     }
 
     private fun initPlayer() {
@@ -1529,6 +1805,8 @@ class PlayerActivity : AppCompatActivity() {
                     lyricsFocusAdapter?.setFftBands(bands)
                     // V3.6: 情绪数据采样
                     moodDataCollector?.sample(bands)
+                    // A1: 播放页实时频谱条——真实音频 FFT 投射（无规律的律动与音频实际对应）
+                    playerEqBars?.setFftBands(bands)
                 }
             })
         }

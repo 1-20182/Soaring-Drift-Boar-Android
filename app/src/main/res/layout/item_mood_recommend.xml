@@ -1,0 +1,54 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Home · 此刻心情推荐小卡 · Liquid Glass Aurora
+  横向前小卡（约 140dp 宽），方形圆角封面 + 歌名 + 歌手。
+  玻璃风格与 item_home_card（lga_hero_glass）统一，可点击。
+  保留 id：ivMoodCover / tvMoodTitle / tvMoodArtist。
+-->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="140dp"
+    android:layout_height="wrap_content"
+    android:orientation="vertical"
+    android:background="@drawable/lga_hero_glass"
+    android:elevation="@dimen/lga_elev_1"
+    android:padding="10dp"
+    android:clipToOutline="true"
+    android:clickable="true"
+    android:focusable="true"
+    android:foreground="?attr/selectableItemBackground">
+
+    <!-- 方形圆角封面：centerCrop，占位 ic_music_note -->
+    <ImageView
+        android:id="@+id/ivMoodCover"
+        android:layout_width="match_parent"
+        android:layout_height="120dp"
+        android:scaleType="centerCrop"
+        android:src="@drawable/ic_music_note"
+        android:background="@drawable/lga_gcard"
+        android:importantForAccessibility="no" />
+
+    <!-- 歌名：14sp bold，主文本色 -->
+    <com.google.android.material.textview.MaterialTextView
+        android:id="@+id/tvMoodTitle"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="8dp"
+        android:ellipsize="end"
+        android:maxLines="1"
+        android:textColor="@color/lga_text_primary"
+        android:textSize="14sp"
+        android:textStyle="bold"
+        android:text="" />
+
+    <!-- 歌手：11.5sp，次级文本色 -->
+    <com.google.android.material.textview.MaterialTextView
+        android:id="@+id/tvMoodArtist"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="2dp"
+        android:ellipsize="end"
+        android:maxLines="1"
+        android:textColor="@color/lga_text_secondary"
+        android:textSize="11.5sp"
+        android:text="" />
+</LinearLayout>

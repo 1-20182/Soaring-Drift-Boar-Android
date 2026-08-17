@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  标准玻璃卡片 .glass
+  —surface-glass rgba(255,255,255,.62) + —border-glass rgba(255,255,255,.55) 内高光边
+  圆角 —radius-xl 24
+-->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item>
+        <shape android:shape="rectangle">
+            <corners android:radius="@dimen/lga_radius_xl" />
+            <gradient
+                android:angle="315"
+                android:startColor="#B8FFFFFF"
+                android:centerColor="#9EFFFFFF"
+                android:endColor="#8AFBFAFE" />
+            <stroke
+                android:width="1dp"
+                android:color="@color/lga_border_glass" />
+        </shape>
+    </item>
+</layer-list>

@@ -839,6 +839,56 @@
                         android:layout_marginTop="@dimen/spacing_xs"
                         android:text="启用" />
 
+                    <!-- G2: 悬浮歌词（系统级悬浮窗，播放时在其他应用上层显示当前歌词行） -->
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="@dimen/spacing_lg"
+                        android:text="悬浮歌词"
+                        android:textColor="@color/text_primary"
+                        android:textSize="@dimen/text_size_subtitle"
+                        android:textStyle="bold" />
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="@dimen/spacing_xs"
+                        android:text="在其他应用上层显示当前歌词，可拖动（需悬浮窗权限）"
+                        android:textColor="@color/text_secondary"
+                        android:textSize="@dimen/text_size_small" />
+
+                    <com.google.android.material.switchmaterial.SwitchMaterial
+                        android:id="@+id/switchLyricOverlay"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="@dimen/spacing_xs"
+                        android:text="启用" />
+
+                    <!-- G4: 脱机模式（无网络时仅播放已缓存歌曲） -->
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="@dimen/spacing_lg"
+                        android:text="脱机模式"
+                        android:textColor="@color/text_primary"
+                        android:textSize="@dimen/text_size_subtitle"
+                        android:textStyle="bold" />
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="@dimen/spacing_xs"
+                        android:text="无网络时仅播放已缓存/本地歌曲，未缓存的自动跳过"
+                        android:textColor="@color/text_secondary"
+                        android:textSize="@dimen/text_size_small" />
+
+                    <com.google.android.material.switchmaterial.SwitchMaterial
+                        android:id="@+id/switchOfflineMode"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="@dimen/spacing_xs"
+                        android:text="启用" />
+
                     <!-- 自定义图标 -->
                     <TextView
                         android:layout_width="wrap_content"
@@ -917,6 +967,116 @@
                         android:layout_height="wrap_content"
                         android:layout_marginTop="@dimen/spacing_xs"
                         android:text="启用" />
+                </LinearLayout>
+            </com.google.android.material.card.MaterialCardView>
+
+            <!-- ponytail: C1 — 歌词翻译开关 -->
+            <com.google.android.material.card.MaterialCardView
+                style="@style/Widget.MelodyFlow.GlassCard"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="@dimen/spacing_md">
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical"
+                    android:padding="@dimen/spacing_base">
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="歌词增强"
+                        android:textColor="@color/text_primary"
+                        android:textSize="@dimen/text_size_section"
+                        android:textStyle="bold" />
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="@dimen/spacing_sm"
+                        android:text="开启后，日/韩语等曲目在歌词下方显示翻译（来自网易云翻译歌词）"
+                        android:textColor="@color/text_secondary"
+                        android:textSize="@dimen/text_size_subtitle" />
+
+                    <com.google.android.material.switchmaterial.SwitchMaterial
+                        android:id="@+id/switchLyricTranslation"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="@dimen/spacing_xs"
+                        android:text="显示歌词翻译" />
+
+                    <!-- ponytail: F1 — 罗马音/音译开关 -->
+                    <com.google.android.material.switchmaterial.SwitchMaterial
+                        android:id="@+id/switchLyricRomanization"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="@dimen/spacing_xs"
+                        android:text="显示罗马音（音译）" />
+                </LinearLayout>
+            </com.google.android.material.card.MaterialCardView>
+
+            <!-- ponytail: F2 — 歌词时间轴微调 -->
+            <com.google.android.material.card.MaterialCardView
+                style="@style/Widget.MelodyFlow.GlassCard"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="@dimen/spacing_md">
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical"
+                    android:padding="@dimen/spacing_base">
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="歌词时间轴微调"
+                        android:textColor="@color/text_primary"
+                        android:textSize="@dimen/text_size_section"
+                        android:textStyle="bold" />
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="@dimen/spacing_sm"
+                        android:text="多源聚合时不同音源音频起点可能差半秒。拖动可整体平移歌词时间轴，按当前歌曲单独保存。"
+                        android:textColor="@color/text_secondary"
+                        android:textSize="@dimen/text_size_subtitle" />
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="@dimen/spacing_sm"
+                        android:gravity="center_vertical"
+                        android:orientation="horizontal">
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="偏移"
+                            android:textColor="@color/text_secondary"
+                            android:textSize="@dimen/text_size_subtitle" />
+
+                        <TextView
+                            android:id="@+id/tvLyricOffsetValue"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginStart="@dimen/spacing_sm"
+                            android:text="0.0s"
+                            android:textColor="@color/text_primary"
+                            android:textSize="@dimen/text_size_subtitle"
+                            android:textStyle="bold" />
+                    </LinearLayout>
+
+                    <SeekBar
+                        android:id="@+id/seekBarLyricOffset"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="@dimen/spacing_sm"
+                        android:max="100"
+                        android:progress="50" />
                 </LinearLayout>
             </com.google.android.material.card.MaterialCardView>
 

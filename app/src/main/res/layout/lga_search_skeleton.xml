@@ -1,0 +1,212 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  PRD 2.8 搜索骨架屏 .skel + shimmer（替代既有 mf_skeleton_pulse 的 pulse 观感）
+
+  设计稿：.skel{ background:var(surface-3); border-radius:var(radius-sm/md) }
+          .skel::after{ background:linear-gradient(90deg,transparent,rgba(255,255,255,.92),transparent);
+                        animation:shimmer 1.5s var(ease-standard) infinite;   /* translateX -100%→200% */ }
+
+  Android 实现：静态占位块（lga_skel_block）铺 5 行「封面 + 双行文本」骨架，
+  上面盖一条整宽流光带（lga_skel_shimmer），由 LgaMotion.shimmer() 1500ms linear infinite 横移；
+  外层 FrameLayout 默认 clipChildren=true，流光带移出边界即被裁掉，形成「扫过」效果。
+  仅 transform 参与循环（L4），不触发 layout / 不改 width。
+-->
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/searchSkeleton"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:background="@drawable/lga_gcard"
+    android:clipChildren="true"
+    android:padding="@dimen/lga_sp_3"
+    android:importantForAccessibility="no"
+    android:visibility="gone">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical">
+
+        <!-- 行 1 -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:paddingTop="@dimen/lga_sp_2"
+            android:paddingBottom="@dimen/lga_sp_2">
+
+            <View
+                android:layout_width="44dp"
+                android:layout_height="44dp"
+                android:background="@drawable/lga_skel_block" />
+
+            <LinearLayout
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="@dimen/lga_sp_3"
+                android:layout_weight="1"
+                android:orientation="vertical">
+
+                <View
+                    android:layout_width="match_parent"
+                    android:layout_height="12dp"
+                    android:layout_marginEnd="@dimen/lga_sp_10"
+                    android:background="@drawable/lga_skel_block" />
+
+                <View
+                    android:layout_width="120dp"
+                    android:layout_height="10dp"
+                    android:layout_marginTop="@dimen/lga_sp_2"
+                    android:background="@drawable/lga_skel_block" />
+            </LinearLayout>
+        </LinearLayout>
+
+        <!-- 行 2 -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:paddingTop="@dimen/lga_sp_2"
+            android:paddingBottom="@dimen/lga_sp_2">
+
+            <View
+                android:layout_width="44dp"
+                android:layout_height="44dp"
+                android:background="@drawable/lga_skel_block" />
+
+            <LinearLayout
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="@dimen/lga_sp_3"
+                android:layout_weight="1"
+                android:orientation="vertical">
+
+                <View
+                    android:layout_width="match_parent"
+                    android:layout_height="12dp"
+                    android:layout_marginEnd="@dimen/lga_sp_12"
+                    android:background="@drawable/lga_skel_block" />
+
+                <View
+                    android:layout_width="96dp"
+                    android:layout_height="10dp"
+                    android:layout_marginTop="@dimen/lga_sp_2"
+                    android:background="@drawable/lga_skel_block" />
+            </LinearLayout>
+        </LinearLayout>
+
+        <!-- 行 3 -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:paddingTop="@dimen/lga_sp_2"
+            android:paddingBottom="@dimen/lga_sp_2">
+
+            <View
+                android:layout_width="44dp"
+                android:layout_height="44dp"
+                android:background="@drawable/lga_skel_block" />
+
+            <LinearLayout
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="@dimen/lga_sp_3"
+                android:layout_weight="1"
+                android:orientation="vertical">
+
+                <View
+                    android:layout_width="match_parent"
+                    android:layout_height="12dp"
+                    android:layout_marginEnd="@dimen/lga_sp_8"
+                    android:background="@drawable/lga_skel_block" />
+
+                <View
+                    android:layout_width="132dp"
+                    android:layout_height="10dp"
+                    android:layout_marginTop="@dimen/lga_sp_2"
+                    android:background="@drawable/lga_skel_block" />
+            </LinearLayout>
+        </LinearLayout>
+
+        <!-- 行 4 -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:paddingTop="@dimen/lga_sp_2"
+            android:paddingBottom="@dimen/lga_sp_2">
+
+            <View
+                android:layout_width="44dp"
+                android:layout_height="44dp"
+                android:background="@drawable/lga_skel_block" />
+
+            <LinearLayout
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="@dimen/lga_sp_3"
+                android:layout_weight="1"
+                android:orientation="vertical">
+
+                <View
+                    android:layout_width="match_parent"
+                    android:layout_height="12dp"
+                    android:layout_marginEnd="@dimen/lga_sp_10"
+                    android:background="@drawable/lga_skel_block" />
+
+                <View
+                    android:layout_width="108dp"
+                    android:layout_height="10dp"
+                    android:layout_marginTop="@dimen/lga_sp_2"
+                    android:background="@drawable/lga_skel_block" />
+            </LinearLayout>
+        </LinearLayout>
+
+        <!-- 行 5 -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:paddingTop="@dimen/lga_sp_2"
+            android:paddingBottom="@dimen/lga_sp_2">
+
+            <View
+                android:layout_width="44dp"
+                android:layout_height="44dp"
+                android:background="@drawable/lga_skel_block" />
+
+            <LinearLayout
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="@dimen/lga_sp_3"
+                android:layout_weight="1"
+                android:orientation="vertical">
+
+                <View
+                    android:layout_width="match_parent"
+                    android:layout_height="12dp"
+                    android:layout_marginEnd="@dimen/lga_sp_12"
+                    android:background="@drawable/lga_skel_block" />
+
+                <View
+                    android:layout_width="88dp"
+                    android:layout_height="10dp"
+                    android:layout_marginTop="@dimen/lga_sp_2"
+                    android:background="@drawable/lga_skel_block" />
+            </LinearLayout>
+        </LinearLayout>
+    </LinearLayout>
+
+    <!-- 流光带：整宽，LgaMotion.shimmer 横移 −100%→200%，超出即被父容器裁剪 -->
+    <View
+        android:id="@+id/searchSkeletonShimmer"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:background="@drawable/lga_skel_shimmer"
+        android:importantForAccessibility="no" />
+</FrameLayout>

@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  DESIGN.md §6 —ease-spring-soft: cubic-bezier(.22,.9,.3,1.02)
+  ≈ Compose spring(dampingRatio=.80, stiffness=300)，卡片/Sheet 柔性收敛。
+-->
+<pathInterpolator xmlns:android="http://schemas.android.com/apk/res/android"
+    android:controlX1="0.22"
+    android:controlY1="0.9"
+    android:controlX2="0.3"
+    android:controlY2="1.02" />

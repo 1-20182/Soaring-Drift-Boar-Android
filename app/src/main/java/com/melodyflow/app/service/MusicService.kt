@@ -5,20 +5,26 @@ import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
+import android.content.BroadcastReceiver
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.graphics.Bitmap
 import android.media.AudioManager
 import android.media.MediaMetadataRetriever
 import android.media.MediaPlayer
 import android.media.PlaybackParams
+import android.net.wifi.WifiManager
 import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
+import android.os.PowerManager
+import android.os.SystemClock
 import android.support.v4.media.MediaBrowserCompat
+import android.support.v4.media.MediaDescriptionCompat
 import android.support.v4.media.MediaMetadataCompat
 import android.support.v4.media.session.MediaSessionCompat
 import android.support.v4.media.session.PlaybackStateCompat
@@ -70,6 +76,11 @@ class MusicService : MediaBrowserServiceCompat() {
         private const val WIDGET_PROVIDER_4X1 = "com.melodyflow.app.widget.SpectrumWidgetProvider4x1"
         private const val WIDGET_PROVIDER_4X2 = "com.melodyflow.app.widget.SpectrumWidgetProvider4x2"
         private const val RETRY_DELAY_MS = 30 * 60 * 1000L // 30 minutes before allowing retry
+
+        /** G4: 脱机模式开关（SettingsActivity 可切换）。开启后只播缓存/本地文件 */
+        fun isOfflineModeEnabled(context: android.content.Context): Boolean =
+            context.getSharedPreferences("MelodyFlow", android.content.Context.MODE_PRIVATE)
+                .getBoolean("offline_mode", false)
     }
 
     enum class SleepTimerMode {
@@ -86,7 +97,41 @@ class MusicService : MediaBrowserServiceCompat() {
 
     private fun notifyPlayStateChanged(isPlaying: Boolean) {
         _isPlaying.value = isPlaying
+        updateWifiLock(isPlaying)
         notifyWidgetRefresh()
+    }
+
+    // J2: WifiLock 跟随播放状态。所有播放状态变更都汇聚到 notifyPlayStateChanged，故在此收口。
+    // 本地文件播放不需要占用 Wi-Fi，只在播放在线流时持锁。
+    private fun updateWifiLock(hold: Boolean) {
+        try {
+            val needLock = hold && isCurrentSongStreaming()
+            if (needLock) {
+                if (wifiLock == null) {
+                    val wm = applicationContext.getSystemService(Context.WIFI_SERVICE) as? WifiManager
+                    val mode = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                        WifiManager.WIFI_MODE_FULL_LOW_LATENCY
+                    } else {
+                        @Suppress("DEPRECATION")
+                        WifiManager.WIFI_MODE_FULL_HIGH_PERF
+                    }
+                    wifiLock = wm?.createWifiLock(mode, "MelodyFlow:playback")?.apply {
+                        setReferenceCounted(false)
+                    }
+                }
+                wifiLock?.let { if (!it.isHeld) it.acquire() }
+            } else {
+                wifiLock?.let { if (it.isHeld) it.release() }
+            }
+        } catch (e: Exception) {
+            android.util.Log.w("MusicService", "updateWifiLock failed: ${e.message}")
+        }
+    }
+
+    // 本地文件 / 已缓存文件走 file 路径，无需 Wi-Fi 锁
+    private fun isCurrentSongStreaming(): Boolean {
+        val path = currentPlayingPath ?: return true
+        return path.startsWith("http://", true) || path.startsWith("https://", true)
     }
 
     // ponytail: 字符串 ComponentName 定向广播到两个频谱小组件，避免 service 反向 import widget/ 架构违规。
@@ -152,6 +197,20 @@ class MusicService : MediaBrowserServiceCompat() {
     // ponytail: 记住失去焦点前是否在播放，AUDIOFOCUS_GAIN 时恢复
     private var wasPlayingBeforeFocusLoss = false
 
+    // ponytail: A2 — 耳机/蓝牙断开自动暂停。ACTION_AUDIO_BECOMING_NOISY 在拔掉有线耳机、
+    // 断开蓝牙音频时由系统广播；音频焦点(AudioFocus)不覆盖该场景，必须独立处理。
+    private val becomingNoisyReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            if (intent?.action == AudioManager.ACTION_AUDIO_BECOMING_NOISY) {
+                try {
+                    if (mediaPlayer?.isPlaying == true) pause()
+                } catch (_: Exception) {
+                    // ponytail: 后台 MediaPlayer 状态异常时静默
+                }
+            }
+        }
+    }
+
     private val audioFocusChangeListener = AudioManager.OnAudioFocusChangeListener { focusChange ->
         when (focusChange) {
             AudioManager.AUDIOFOCUS_LOSS -> {
@@ -204,6 +263,30 @@ class MusicService : MediaBrowserServiceCompat() {
     private lateinit var mediaSession: MediaSessionCompat
     private var mediaPlayer: MediaPlayer? = null
     private var isPlayerPrepared = false
+    // B1: 音量归一化——LoudnessEnhancer 跟随 MediaPlayer 生命周期，释放旧 player 时一并 release
+    private var loudnessEnhancer: android.media.audiofx.LoudnessEnhancer? = null
+
+    // J2: 前台服务只保证进程不被回收，不保证 Wi-Fi 不进省电轮询。
+    // 本项目以在线流播放为主，息屏后 Wi-Fi 降频会造成缓冲欠载 → 断流。
+    // CPU 侧由 MediaPlayer.setWakeMode(PARTIAL_WAKE_LOCK) 负责，这里只补 Wi-Fi 侧。
+    private var wifiLock: WifiManager.WifiLock? = null
+
+    // J2: 记录当前 setDataSource 的路径，用于区分在线流与本地/已缓存文件
+    @Volatile private var currentPlayingPath: String? = null
+
+    /** B1: 释放响度增强器（native 资源，MediaPlayer 释放后会话已销毁，必须手动 release） */
+    private fun releaseLoudnessEnhancer() {
+        try {
+            loudnessEnhancer?.release()
+        } catch (_: Exception) {
+        }
+        loudnessEnhancer = null
+    }
+
+    // J1: 小部件 1Hz AlarmManager 自续期循环已删除（SpectrumWidgetProvider.scheduleTickIfNeeded），
+    // 改由本服务既有的 1 秒 Handler 循环节流推送（2s 一次 + 息屏停推）。
+    // 状态变化（播放/暂停/切歌）仍走 notifySongChanged / notifyPlayStateChanged 立即推送。
+    @Volatile private var lastWidgetRefreshAt = 0L
     private val handler = Handler(Looper.getMainLooper())
     private val serviceJob = SupervisorJob()
     private val serviceScope = CoroutineScope(Dispatchers.Main + serviceJob)
@@ -300,6 +383,7 @@ class MusicService : MediaBrowserServiceCompat() {
                         updatePlaybackState(PlaybackStateCompat.STATE_PLAYING)
                         maybePreloadNext(player)
                         maybeStartSleepFade(player)
+                        maybePushWidgetRefresh()   // J1: 取代 widget 自己的 AlarmManager 循环
                     }
                 }
             } catch (e: Exception) {
@@ -311,6 +395,17 @@ class MusicService : MediaBrowserServiceCompat() {
             }
             handler.postDelayed(this, 1000)
         }
+    }
+
+    // J1: 节流推送小组件刷新——2s 一次，息屏停推（息屏时小部件不可见，推送纯浪费）。
+    // 亮屏后下一拍（≤1s）自动恢复。功耗从 1Hz 系统闹钟唤醒降为进程内广播（进程本来就在跑）。
+    private fun maybePushWidgetRefresh() {
+        val now = SystemClock.elapsedRealtime()
+        if (now - lastWidgetRefreshAt < 2_000L) return
+        lastWidgetRefreshAt = now
+        val pm = getSystemService(Context.POWER_SERVICE) as? PowerManager ?: return
+        if (!pm.isInteractive()) return
+        notifyWidgetRefresh()
     }
 
     /**
@@ -413,6 +508,13 @@ class MusicService : MediaBrowserServiceCompat() {
     override fun onCreate() {
         super.onCreate()
         audioManager = getSystemService(Context.AUDIO_SERVICE) as AudioManager
+        // ponytail: A2 — 注册耳机/蓝牙断开广播，仅播放中收到才暂停
+        // ponytail: R6 — 显式 NOT_EXPORTED，消除 lint UnspecifiedRegisterReceiverFlag（受保护系统广播本身也只会投递给本应用）
+        registerReceiver(
+            becomingNoisyReceiver,
+            IntentFilter(AudioManager.ACTION_AUDIO_BECOMING_NOISY),
+            Context.RECEIVER_NOT_EXPORTED
+        )
         cacheManager = CacheManager.getInstance(this)
         musicRepository = MusicRepository.getInstance(this)
         createNotificationChannel()
@@ -481,6 +583,12 @@ class MusicService : MediaBrowserServiceCompat() {
         cancelSleepTimer()
         serviceJob.cancel()
         audioManager?.abandonAudioFocus(audioFocusChangeListener)
+        // ponytail: A2 — 注销耳机/蓝牙断开广播
+        try {
+            unregisterReceiver(becomingNoisyReceiver)
+        } catch (_: Exception) {
+            // ponytail: 重复销毁或尚未注册时静默
+        }
 
         // Stop and clear old player callbacks before releasing
         mediaPlayer?.let { oldPlayer ->
@@ -493,12 +601,21 @@ class MusicService : MediaBrowserServiceCompat() {
                 }
                 oldPlayer.reset()
                 oldPlayer.release()
+                // B1: 释放跟随旧 player 的响度增强器（native 资源，防泄漏）
+                releaseLoudnessEnhancer()
             } catch (e: Exception) {
                 android.util.Log.w("MusicService", "Error releasing old player: ${e.message}")
             }
         }
         mediaPlayer = null
         isPlayerPrepared = false
+        // J2: 兜底释放 WifiLock，避免服务被销毁后锁残留
+        try {
+            wifiLock?.let { if (it.isHeld) it.release() }
+        } catch (_: Exception) {
+        }
+        wifiLock = null
+        currentPlayingPath = null
         albumArtCache.clear()
         cachedNotificationBitmap = null
         cachedNotificationSongId = null
@@ -534,6 +651,12 @@ class MusicService : MediaBrowserServiceCompat() {
                 override fun onSkipToPrevious() { playPrevious() }
                 override fun onSeekTo(pos: Long) { seekTo(pos.toInt()) }
                 override fun onStop() { stopSelf() }
+                // E1: 车机点击媒体项播放（mediaId = song:{queueIndex}）
+                override fun onPlayFromMediaId(mediaId: String?, extras: Bundle?) {
+                    val index = mediaId?.removePrefix("song:")?.toIntOrNull()
+                    if (index == null || index !in playlist.indices) return
+                    playSong(playlist[index], index)
+                }
             })
             isActive = true
         }
@@ -544,8 +667,46 @@ class MusicService : MediaBrowserServiceCompat() {
         return BrowserRoot("root", null)
     }
 
+    // E1: Android Auto / 车机媒体树——根 → 播放队列（当前播放列表）。
+    // 队列项 Song 完整（含 source/mid），可直接播放；收藏/历史实体缺 source 字段，
+    // 从实体重建无法可靠取播放链接，暂不暴露（避免交付点不响的坏功能）。
+    // mediaId 编码为 "song:{queueIndex}"，onPlayFromMediaId 直接按索引播放。
     override fun onLoadChildren(parentId: String, result: Result<MutableList<MediaBrowserCompat.MediaItem>>) {
+        if (parentId == "root") {
+            val queueSize = playlist.size
+            result.sendResult(mutableListOf(
+                mediaCategoryItem("queue", if (queueSize > 0) "播放队列（$queueSize 首）" else "播放队列（空）")
+            ))
+            return
+        }
+        if (parentId == "queue") {
+            result.sendResult(playlist.mapIndexed { index, song -> songMediaItem(song, index) }.toMutableList())
+            return
+        }
         result.sendResult(mutableListOf())
+    }
+
+    /** E1: 车机点击媒体项播放（mediaId = song:{queueIndex}），见 MediaSessionCompat.Callback.onPlayFromMediaId */
+    private fun mediaCategoryItem(id: String, title: String): MediaBrowserCompat.MediaItem =
+        MediaBrowserCompat.MediaItem(
+            MediaDescriptionCompat.Builder()
+                .setMediaId(id)
+                .setTitle(title)
+                .build(),
+            MediaBrowserCompat.MediaItem.FLAG_BROWSABLE
+        )
+
+    private fun songMediaItem(song: Song, index: Int): MediaBrowserCompat.MediaItem {
+        val desc = MediaDescriptionCompat.Builder()
+            .setMediaId("song:$index")
+            .setTitle(song.name)
+            .setSubtitle(song.artist)
+            .apply {
+                val cover = song.getCoverUrl()
+                if (cover.isNotBlank()) setIconUri(android.net.Uri.parse(cover))
+            }
+            .build()
+        return MediaBrowserCompat.MediaItem(desc, MediaBrowserCompat.MediaItem.FLAG_PLAYABLE)
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -656,6 +817,28 @@ class MusicService : MediaBrowserServiceCompat() {
             return
         }
 
+        // G4: 脱机模式——只播缓存/本地文件，跳过全部网络解析。
+        // 无缓存则跳过本曲（日志），下次切歌恢复在线再试。
+        if (isOfflineModeEnabled(applicationContext)) {
+            serviceScope.launch {
+                val song0 = playlist[currentIndex]
+                val cachedPath = cacheManager.getCachePath(song0.id)
+                if (cachedPath != null && java.io.File(cachedPath).exists()) {
+                    android.util.Log.i("MusicService", "Offline mode: playing cached ${song0.id}")
+                    startPlayback(song0, cachedPath, true)
+                    return@launch
+                }
+                val local = song0.url
+                if (local != null && !local.startsWith("http") && java.io.File(local).exists()) {
+                    android.util.Log.i("MusicService", "Offline mode: playing local ${song0.id}")
+                    startPlayback(song0, local, true)
+                    return@launch
+                }
+                android.util.Log.w("MusicService", "Offline mode: no cache/local for ${song0.id}, skipped")
+            }
+            return
+        }
+
         // V3.6: 切歌时取消渐弱，恢复音量
         volumeFader?.cancel()
         volumeFader = null
@@ -684,6 +867,8 @@ class MusicService : MediaBrowserServiceCompat() {
                 }
                 oldPlayer.reset()
                 oldPlayer.release()
+                // B1: 释放跟随旧 player 的响度增强器（native 资源，防泄漏）
+                releaseLoudnessEnhancer()
             } catch (e: Exception) {
                 android.util.Log.w("MusicService", "Error releasing old player: ${e.message}")
                 try { oldPlayer.reset() } catch (_: Exception) {}
@@ -881,6 +1066,8 @@ class MusicService : MediaBrowserServiceCompat() {
                 }
                 oldPlayer.reset()
                 oldPlayer.release()
+                // B1: 释放跟随旧 player 的响度增强器（native 资源，防泄漏）
+                releaseLoudnessEnhancer()
             } catch (e: Exception) {
                 android.util.Log.w("MusicService", "Error releasing old player: ${e.message}")
             }
@@ -921,6 +1108,21 @@ class MusicService : MediaBrowserServiceCompat() {
         // Capture the version at the start of playback
         val versionAtStart = playbackVersion
 
+        // A1: 预解析 302 直链，规避 MIUI MediaPlayer 不跟随跨域 302 导致的 MediaPlayer Error(1,-1010)。
+        // 仅对 http(s) 在线流做解析；本地/缓存文件原样直出。
+        val effectivePath = if (!isCached && path.startsWith("http", ignoreCase = true)) {
+            val resolved = try {
+                musicRepository.resolvePlayableUrl(path)
+            } catch (e: Exception) {
+                android.util.Log.w("MusicService", "resolvePlayableUrl failed: ${e.message}")
+                path
+            }
+            android.util.Log.i("MusicService", "Resolved audio URL: ${path.take(45)} -> ${resolved.take(60)}")
+            resolved
+        } else {
+            path
+        }
+
         // Request audio focus before playing
         if (!requestAudioFocus()) {
             android.util.Log.w("MusicService", "Audio focus not granted, cannot play")
@@ -942,6 +1144,25 @@ class MusicService : MediaBrowserServiceCompat() {
 
             isPlayerPrepared = false
             val player = MediaPlayer().apply {
+                // J2: 官方对 MediaPlayer 的明确要求 —— 不设 wake mode，息屏后 CPU 深睡会导致播放卡顿/断续/停止。
+                try {
+                    setWakeMode(applicationContext, PowerManager.PARTIAL_WAKE_LOCK)
+                } catch (e: Exception) {
+                    android.util.Log.w("MusicService", "setWakeMode failed: ${e.message}")
+                }
+                // B1: 音量归一化——在线流响度普遍偏低，LoudnessEnhancer 做温和增益补偿。
+                // 固定 +3dB（300mB），内部 limiter 防削波。不同源母带差异无法完全消除，
+                // 但能缓解多源聚合「切歌忽大忽小」的可感知度。
+                // 升级路径（后续）：按曲响度分析（LoudnessAnalyzer）动态设置 targetGain。
+                try {
+                    loudnessEnhancer?.release()
+                    loudnessEnhancer = android.media.audiofx.LoudnessEnhancer(audioSessionId).apply {
+                        setTargetGain(300)
+                        setEnabled(true)
+                    }
+                } catch (e: Exception) {
+                    android.util.Log.w("MusicService", "LoudnessEnhancer init failed: ${e.message}")
+                }
                 setOnPreparedListener {
                     // Check if this callback is still valid
                     if (playbackVersion != versionAtStart) {
@@ -1129,7 +1350,8 @@ class MusicService : MediaBrowserServiceCompat() {
                 setAudioAttributes(buildAudioAttributes())
             }
 
-            player.setDataSource(path)
+            player.setDataSource(effectivePath)
+            currentPlayingPath = path   // J2: 供 updateWifiLock 判断是否为在线流
             player.prepareAsync()
             mediaPlayer = player
         } catch (e: Exception) {

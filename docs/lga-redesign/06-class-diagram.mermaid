@@ -1,0 +1,65 @@
+classDiagram
+    class HomeFragmentV3 {
+        -binding: FragmentHomeV3Binding
+        +setupTopBar()
+        +setupMarqueeFeedback()
+        +showFeedbackDialog()
+    }
+    class MainActivity {
+        +viewPager: ViewPager2
+        -bottomNav: BottomNavigationView
+        -navigationRail: NavigationRailView
+        -setupBottomNav()
+        -updateNavSelection(position: Int)
+        -setupViewPager()
+    }
+    class LibraryFragment {
+        -playlistAdapter: ChartAdapter
+        -rvPlaylists: RecyclerView
+        -btnSettings: View
+        +setupPlaylists()
+        +openPlaylist(chart: Chart)
+        +playPlaylist(chart: Chart)
+        +setupLgaMotion(view: View)
+    }
+    class ChartAdapter {
+        +onItemViewClick: ((Chart, View) -> Unit)?
+        +itemLayout: Int
+        +onItemClick: (Chart) -> Unit
+        +onPlayClick: ((Chart) -> Unit)?
+        +bind(chart: Chart)
+        -animatePress(view: View)
+    }
+    class Chart {
+        +String id
+        +String name
+        +String server
+    }
+    class SongAdapter {
+        +onItemClick: (Song, Int) -> Unit
+        +setPlayingId(id: String?)
+        +sourceMeta(source: String): Pair(String, Int)?
+    }
+    class MusicRepository {
+        +getPlaylistTracksWithAuth(server: String, id: String): ApiResult
+        +setPendingPlaylist(songs: List(Song))
+    }
+    class PlayerActivity
+    class SongListActivity
+    class SettingsActivity
+    class LgaTransitionController {
+        +launch(activity, coverView, intent)
+        +launch(activity, intent)
+    }
+
+    LibraryFragment --> ChartAdapter : 驱动 rvPlaylists（onItemClick=openPlaylist, onPlayClick=playPlaylist）
+    LibraryFragment --> MusicRepository : getPlaylistTracksWithAuth / setPendingPlaylist
+    LibraryFragment --> LgaTransitionController : 行内播放转场（640ms + 封面 FLIP）
+    LibraryFragment --> PlayerActivity : 行内播放（song=songs[0]）
+    LibraryFragment --> SongListActivity : 行主体进详情（chart_id/name/server/is_playlist）
+    LibraryFragment --> SettingsActivity : btnSettings 补监听（P0）
+    ChartAdapter --> Chart : ListAdapter<Chart>
+    ChartAdapter ..> SongAdapter : tvSource 平台角标同款（音源 A/B）
+    HomeFragmentV3 --> SettingsActivity : btnTopSettings 既有入口
+    HomeFragmentV3 --> MainActivity : ViewPager2 tab 0
+    MainActivity --> LibraryFragment : tab 2（3 tab 之一）

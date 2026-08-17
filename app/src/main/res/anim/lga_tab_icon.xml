@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 原型 .tabIcon：Tab 图标弹跳，scale 1→1.15 过冲回落，160ms spring-bouncy（切 Tab 发光指示） -->
+<scale xmlns:android="http://schemas.android.com/apk/res/android"
+    android:fromXScale="1" android:toXScale="1.15" android:fromYScale="1" android:toYScale="1.15"
+    android:pivotX="50%" android:pivotY="50%" android:duration="160"
+    android:interpolator="@interpolator/lga_ease_spring_bouncy" />

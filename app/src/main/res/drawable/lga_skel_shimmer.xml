@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  PRD 2.8 骨架屏流光条带 .skel::after：
+    background: linear-gradient(90deg, transparent, rgba(255,255,255,.92), transparent)
+  横移 translateX -100%→200% / 1500ms linear infinite，由 LgaMotion.shimmer() 驱动。
+  angle=0 即从左到右（Android 角度 0° = 左→右）。
+-->
+<shape xmlns:android="http://schemas.android.com/apk/res/android"
+    android:shape="rectangle">
+    <gradient
+        android:angle="0"
+        android:startColor="#00FFFFFF"
+        android:centerColor="#EAFFFFFF"
+        android:endColor="#00FFFFFF" />
+</shape>

@@ -74,9 +74,15 @@ class SearchViewModel(application: Application) : AndroidViewModel(application) 
                 val albumNeteaseDeferred = async { repository.searchAlbum(query, com.melodyflow.app.model.MusicSource.NETEASE) }
                 val albumQqDeferred = async { repository.searchAlbum(query, com.melodyflow.app.model.MusicSource.QQ) }
 
-                val neteaseSongs = (neteaseDeferred.await() as? ApiResult.Success)?.data ?: emptyList()
-                val qqSongs = (qqDeferred.await() as? ApiResult.Success)?.data ?: emptyList()
-                val kugouSongs = (kugouDeferred.await() as? ApiResult.Success)?.data ?: emptyList()
+                val neteaseResult = neteaseDeferred.await()
+                val qqResult = qqDeferred.await()
+                val kugouResult = kugouDeferred.await()
+                // ponytail: 错误反馈质量——三源任一失败即记 flag；若最终全空，UI 显示"网络错误"
+                // 而非误报"未找到相关歌曲"（断网/服务不可达时结果为空但语义不同）
+                val anySourceFailed = neteaseResult is ApiResult.Error || qqResult is ApiResult.Error || kugouResult is ApiResult.Error
+                val neteaseSongs = (neteaseResult as? ApiResult.Success)?.data ?: emptyList()
+                val qqSongs = (qqResult as? ApiResult.Success)?.data ?: emptyList()
+                val kugouSongs = (kugouResult as? ApiResult.Success)?.data ?: emptyList()
                 // ponytail: 跨源聚合——不去重，三源结果全部展示，UI 用 source 标签区分平台。
                 // 用户明确要求"看到跨源匹配"：同一首歌在网易/QQ/酷狗各显示一条，让用户自选播放源。
                 // 天花板：同歌名多版本会重复展示（这正是用户想要的"跨源"可见性）；
@@ -108,7 +114,8 @@ class SearchViewModel(application: Application) : AndroidViewModel(application) 
                         artistResults = artistResults,
                         albumResults = albumResults,
                         isLoading = false,
-                        error = null
+                        // ponytail: 全空且任一源失败 → 报网络错误；全空但无失败 → 真无结果
+                        error = if (songs.isEmpty() && anySourceFailed) "网络错误" else null
                     )
                 }
                 Logger.d(TAG, "search '$query' -> songs=${songs.size} (netease=${neteaseSongs.size}, qq=${qqSongs.size}, kugou=${kugouSongs.size}), artists=${artistResults.size}, albums=${albumResults.size}")

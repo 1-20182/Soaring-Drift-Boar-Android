@@ -1,11 +1,8 @@
 package com.melodyflow.app.data
 
 import android.content.Context
-import android.graphics.Bitmap
-import android.graphics.BitmapFactory
 import android.os.Build
 import android.os.Environment
-import android.util.LruCache
 import com.google.gson.Gson
 import com.google.gson.reflect.TypeToken
 import com.melodyflow.app.db.CacheDao
@@ -50,9 +47,6 @@ class CacheManager private constructor(context: Context) {
         .followRedirects(false)  // 禁用自动重定向跟随，手动处理
         .build()
 
-    // LRU bitmap cache: key = url hash, value = Bitmap
-    private val bitmapLruCache: LruCache<String, Bitmap>
-
     companion object {
         @Volatile
         private var INSTANCE: CacheManager? = null
@@ -62,28 +56,17 @@ class CacheManager private constructor(context: Context) {
                 INSTANCE ?: CacheManager(context.applicationContext).also { INSTANCE = it }
             }
         }
-
-        /** Calculate a reasonable inSampleSize so that the decoded bitmap uses at most maxPixels. */
-        private fun calculateInSampleSize(
-            options: BitmapFactory.Options, reqWidth: Int, reqHeight: Int
-        ): Int {
-            val (height, width) = options.outHeight to options.outWidth
-            var inSampleSize = 1
-            if (height > reqHeight || width > reqWidth) {
-                val halfHeight = height / 2
-                val halfWidth = width / 2
-                while (halfHeight / inSampleSize >= reqHeight && halfWidth / inSampleSize >= reqWidth) {
-                    inSampleSize *= 2
-                }
-            }
-            return inSampleSize
-        }
     }
 
     init {
-        cacheDir.mkdirs()
-        picCacheDir.mkdirs()
-        lrcCacheDir.mkdirs()
+        // J6: mkdirs 从主线程移入 IO scope——外置存储目录创建是磁盘 IO，
+        // 原实现阻塞 Application 启动主线程（getInstance 在首帧热路径上被调用）。
+        // 目录不创建成功的窗口内不会有任何读写操作依赖它（migrateDirectory 也会自建目录）。
+        cacheScope.launch {
+            cacheDir.mkdirs()
+            picCacheDir.mkdirs()
+            lrcCacheDir.mkdirs()
+        }
 
         // Check if migration from internal cache is needed
         val prefs = appContext.getSharedPreferences("melodyflow_cache", 0)
@@ -96,16 +79,6 @@ class CacheManager private constructor(context: Context) {
                     // Migration failed, continue with external dir anyway
                     android.util.Log.e("CacheManager", "Migration from internal cache failed", e)
                 }
-            }
-        }
-
-        // Use 1/8 of available app memory for bitmap LRU cache
-        val maxMemory = (Runtime.getRuntime().maxMemory() / 1024).toInt() // in KB
-        val cacheSize = maxMemory / 8
-        bitmapLruCache = object : LruCache<String, Bitmap>(cacheSize) {
-            override fun sizeOf(key: String, bitmap: Bitmap): Int {
-                // Return size in KB
-                return bitmap.allocationByteCount / 1024
             }
         }
     }
@@ -241,80 +214,6 @@ class CacheManager private constructor(context: Context) {
         } catch (e: Exception) {
             android.util.Log.e("CacheManager", "Failed to update DB paths after migration", e)
         }
-    }
-
-    // ============================================================
-    // Bitmap LRU cache helpers
-    // ============================================================
-
-    /**
-     * Load a bitmap with sampling (inSampleSize) to avoid OOM on large images.
-     * Results are cached in the LRU memory cache.
-     */
-    suspend fun loadBitmap(url: String, reqWidth: Int, reqHeight: Int): Bitmap? {
-        // Check LRU cache first
-        val cacheKey = url
-        bitmapLruCache.get(cacheKey)?.let { return it }
-
-        return withContext(Dispatchers.IO) {
-            try {
-                val request = Request.Builder().url(url).build()
-                val response = client.newCall(request).execute()
-                if (!response.isSuccessful) return@withContext null
-                val body = response.body ?: return@withContext null
-
-                val bytes = body.bytes()
-
-                // First decode with inJustDecodeBounds=true to read dimensions
-                val options = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-                BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options)
-
-                // Calculate inSampleSize
-                options.inSampleSize = calculateInSampleSize(options, reqWidth, reqHeight)
-                options.inJustDecodeBounds = false
-                options.inPreferredConfig = Bitmap.Config.RGB_565 // Save memory
-
-                val bitmap = BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options)
-                bitmap?.let { bitmapLruCache.put(cacheKey, it) }
-                bitmap
-            } catch (e: Exception) {
-                android.util.Log.e("CacheManager", "load sampled bitmap failed", e)
-                null
-            }
-        }
-    }
-
-    /**
-     * Load a bitmap without sampling (full size). Cached in LRU.
-     */
-    suspend fun loadBitmap(url: String): Bitmap? {
-        val cacheKey = url
-        bitmapLruCache.get(cacheKey)?.let { return it }
-
-        return withContext(Dispatchers.IO) {
-            try {
-                val request = Request.Builder().url(url).build()
-                val response = client.newCall(request).execute()
-                if (!response.isSuccessful) return@withContext null
-                val body = response.body ?: return@withContext null
-
-                val bytes = body.bytes()
-                val bitmap = BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
-                bitmap?.let { bitmapLruCache.put(cacheKey, it) }
-                bitmap
-            } catch (e: Exception) {
-                android.util.Log.e("CacheManager", "load bitmap failed", e)
-                null
-            }
-        }
-    }
-
-    fun evictBitmapFromCache(url: String) {
-        bitmapLruCache.remove(url)
-    }
-
-    fun clearBitmapCache() {
-        bitmapLruCache.evictAll()
     }
 
     /**

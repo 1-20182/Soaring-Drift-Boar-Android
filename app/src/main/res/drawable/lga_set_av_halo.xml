@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  #s6 .set-av 外侧 glow-halo 光晕层（PRD 6.2）
+  原型 box-shadow var(glow-halo) 无法用 elevation 表达（彩色外发光），
+  故用一层比头像更大的 radial 渐隐圆盘垫在头像下方，由 LgaMotion.halo 呼吸。
+-->
+<shape xmlns:android="http://schemas.android.com/apk/res/android"
+    android:shape="oval">
+    <gradient
+        android:type="radial"
+        android:gradientRadius="50%"
+        android:startColor="#4C8B6FE8"
+        android:centerColor="#268B6FE8"
+        android:endColor="#008B6FE8" />
+</shape>

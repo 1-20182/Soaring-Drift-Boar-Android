@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  PRD 1.15 求宣传光球 .promo-orb —— 组件级令牌 ..grad..orb（DESIGN.md §8，作用域 #s1）：
+    radial-gradient(circle at 32% 28%,
+      #B79CFF 0%, #8B6FE8 38%, #3D7BFF 76%, rgba(61,123,255,0) 100%)
+
+  Android GradientDrawable 单个 radial 只支持 3 个色标，故用 layer-list 拆两层表达 4 色标：
+    外层 = #3D7BFF 球体 + 100% 处淡出（承载 76%→100% 段）
+    内层 = #B79CFF → #8B6FE8 → 透明（承载 0%→38% 段），38% 之后淡出露出外层蓝
+  两层光心同为 (32%, 28%)，与设计稿同一光源方向（左上偏高）。零 PNG / 零外链。
+-->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <!-- 外层：蓝调球体，边缘淡出到全透明 -->
+    <item>
+        <shape android:shape="oval">
+            <gradient
+                android:type="radial"
+                android:centerX="0.32"
+                android:centerY="0.28"
+                android:gradientRadius="100%"
+                android:startColor="#3D7BFF"
+                android:centerColor="#3D7BFF"
+                android:endColor="#003D7BFF" />
+        </shape>
+    </item>
+
+    <!-- 内核：亮紫 → 品牌紫，38% 后淡出交棒给外层蓝 -->
+    <item>
+        <shape android:shape="oval">
+            <gradient
+                android:type="radial"
+                android:centerX="0.32"
+                android:centerY="0.28"
+                android:gradientRadius="46%"
+                android:startColor="#B79CFF"
+                android:centerColor="#8B6FE8"
+                android:endColor="#008B6FE8" />
+        </shape>
+    </item>
+</layer-list>

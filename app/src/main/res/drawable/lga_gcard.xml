@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  原型 #s1 .gcard：surface-1 底 + divider 描边 + radius-lg + elev-1。
+  ripple 用 state-ripple（22% 品牌亮紫），按压位移由 LgaMotion 处理。
+-->
+<ripple xmlns:android="http://schemas.android.com/apk/res/android"
+    android:color="@color/lga_state_ripple">
+    <item android:id="@android:id/mask">
+        <shape android:shape="rectangle">
+            <corners android:radius="@dimen/lga_radius_xl" />
+            <solid android:color="@color/lga_surface_1" />
+        </shape>
+    </item>
+    <item>
+        <shape android:shape="rectangle">
+            <corners android:radius="@dimen/lga_radius_xl" />
+            <solid android:color="@color/lga_surface_1" />
+            <stroke
+                android:width="@dimen/lga_hairline"
+                android:color="@color/lga_divider" />
+        </shape>
+    </item>
+</ripple>

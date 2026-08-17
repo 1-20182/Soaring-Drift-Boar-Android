@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 原型 #s1 .tg-btn：34dp 极光胶囊「加入」 -->
+<ripple xmlns:android="http://schemas.android.com/apk/res/android"
+    android:color="#4DFFFFFF">
+    <item>
+        <shape android:shape="rectangle">
+            <corners android:radius="@dimen/lga_radius_full" />
+            <gradient
+                android:angle="315"
+                android:startColor="@color/lga_grad_aurora_start"
+                android:centerColor="@color/lga_grad_aurora_center"
+                android:endColor="@color/lga_grad_aurora_end"
+                android:type="linear" />
+        </shape>
+    </item>
+</ripple>

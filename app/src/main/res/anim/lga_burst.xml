@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 原型 .burst：scale 1→.3 + alpha 1→0 + rotate 0→30，620ms decelerate forwards（喜欢粒子爆散） -->
+<set xmlns:android="http://schemas.android.com/apk/res/android" android:shareInterpolator="false">
+    <scale android:fromXScale="1" android:toXScale="0.3" android:fromYScale="1" android:toYScale="0.3"
+        android:pivotX="50%" android:pivotY="50%" android:duration="620"
+        android:interpolator="@interpolator/lga_ease_decelerate" />
+    <alpha android:fromAlpha="1" android:toAlpha="0" android:duration="620"
+        android:interpolator="@interpolator/lga_ease_decelerate" />
+    <rotate android:fromDegrees="0" android:toDegrees="30" android:pivotX="50%" android:pivotY="50%"
+        android:duration="620" android:interpolator="@interpolator/lga_ease_decelerate" />
+</set>

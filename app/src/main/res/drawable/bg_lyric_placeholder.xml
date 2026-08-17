@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  ponytail: F3 — 「歌词加载失败，点击手动匹配」提示的背景。
+  半透明黑色 + 圆角 + padding，确保在视频/动态背景上可见且不干扰视觉。
+-->
+<shape xmlns:android="http://schemas.android.com/apk/res/android"
+    android:shape="rectangle">
+    <solid android:color="#88000000" />
+    <corners android:radius="12dp" />
+</shape>

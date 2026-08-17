@@ -47,6 +47,10 @@ class LyricStageView @JvmOverloads constructor(
     private var gradPrimary: Int = DEFAULT_TINT
     private var gradSecondary: Int = DEFAULT_TINT
 
+    // V3.9: 歌词样式（字号倍率 + 字体族）由 LyricStyleManager 驱动
+    private var lyricTypeface: android.graphics.Typeface? = null
+    private var lyricScale: Float = 1f
+
     private val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         textSize = 64f
         typeface = android.graphics.Typeface.DEFAULT_BOLD
@@ -68,13 +72,15 @@ class LyricStageView @JvmOverloads constructor(
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
         super.onSizeChanged(w, h, oldw, oldh)
         if (w > 0) {
-            textPaint.textSize = (w * 0.06f).coerceIn(56f, 130f)
+            textPaint.textSize = (w * 0.06f).coerceIn(56f, 130f) * lyricScale
             glowPaint.textSize = textPaint.textSize
         }
     }
 
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
+        textPaint.typeface = lyricTypeface ?: android.graphics.Typeface.DEFAULT_BOLD
+        glowPaint.typeface = textPaint.typeface
         val line = currentLine ?: return
         if (line.text.isEmpty()) return
 
@@ -249,6 +255,21 @@ class LyricStageView @JvmOverloads constructor(
         _lyricBreathAmp = preset.lyricBreathAmplitude
         _lyricGlowEnabled = preset.lyricGlowEnabled
         _lyricGlowRadius = preset.lyricGlowRadius
+        invalidate()
+    }
+
+    // V3.9: 应用歌词自定义字体与字号倍率
+    fun setLyricTypeface(tf: android.graphics.Typeface?) {
+        lyricTypeface = tf
+        invalidate()
+    }
+
+    fun setLyricScale(scale: Float) {
+        lyricScale = scale
+        if (width > 0) {
+            textPaint.textSize = (width * 0.06f).coerceIn(56f, 130f) * lyricScale
+            glowPaint.textSize = textPaint.textSize
+        }
         invalidate()
     }
 

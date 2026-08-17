@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  PRD 5.4 盘面定向高光 .vinyl-gloss：固定光源反射，不随唱片旋转。
+  实现要点：本层是黑胶视图的「兄弟叠层」而非子节点，因此唱片自转时它保持静止，
+  天然满足「反向补偿旋转」的视觉结果，且零额外逐帧计算。
+  45 度线性高光，oval 形状裁切到盘面圆形内。
+-->
+<shape xmlns:android="http://schemas.android.com/apk/res/android"
+    android:shape="oval">
+    <gradient
+        android:type="linear"
+        android:angle="45"
+        android:startColor="#3DFFFFFF"
+        android:centerColor="#0AFFFFFF"
+        android:endColor="#00FFFFFF" />
+</shape>

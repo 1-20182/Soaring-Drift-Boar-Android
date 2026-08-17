@@ -409,6 +409,19 @@
             android:layout_height="match_parent"
             android:background="@drawable/bg_lyrics_scrim" />
 
+        <androidx.recyclerview.widget.RecyclerView
+            android:id="@+id/rvLyricsFocus"
+            android:layout_width="0dp"
+            android:layout_height="0dp"
+            android:clipToPadding="false"
+            android:paddingTop="80dp"
+            android:paddingBottom="80dp"
+            app:layout_constraintBottom_toBottomOf="parent"
+            app:layout_constraintEnd_toEndOf="parent"
+            app:layout_constraintStart_toStartOf="parent"
+            app:layout_constraintTop_toBottomOf="@id/lyricsHeader"
+            app:layout_constraintWidth_percent="0.65" />
+
         <LinearLayout
             android:id="@+id/lyricsHeader"
             android:layout_width="0dp"
@@ -456,6 +469,23 @@
                     android:textSize="12sp" />
             </LinearLayout>
 
+            <TextView
+                android:id="@+id/btnLyricFont"
+                android:layout_width="wrap_content"
+                android:layout_height="36dp"
+                android:gravity="center_vertical"
+                android:paddingStart="14dp"
+                android:paddingEnd="14dp"
+                android:layout_marginEnd="8dp"
+                android:background="@drawable/mf_pill_bg"
+                android:text="字体"
+                android:textSize="13sp"
+                android:textStyle="bold"
+                android:textColor="?attr/colorOnSurfaceVariant"
+                android:clickable="true"
+                android:focusable="true"
+                android:contentDescription="歌词字体设置" />
+
             <ImageButton
                 android:id="@+id/btnCloseLyrics"
                 android:layout_width="36dp"
@@ -466,19 +496,6 @@
                 android:src="@drawable/ic_expand_more"
                 app:tint="?attr/colorOnSurfaceVariant" />
         </LinearLayout>
-
-        <androidx.recyclerview.widget.RecyclerView
-            android:id="@+id/rvLyricsFocus"
-            android:layout_width="0dp"
-            android:layout_height="0dp"
-            android:clipToPadding="false"
-            android:paddingTop="80dp"
-            android:paddingBottom="80dp"
-            app:layout_constraintBottom_toBottomOf="parent"
-            app:layout_constraintEnd_toEndOf="parent"
-            app:layout_constraintStart_toStartOf="parent"
-            app:layout_constraintTop_toTopOf="parent"
-            app:layout_constraintWidth_percent="0.65" />
 
         <TextView
             android:id="@+id/tvNoLyricsFocus"

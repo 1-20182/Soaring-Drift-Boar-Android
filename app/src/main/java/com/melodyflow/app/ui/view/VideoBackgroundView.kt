@@ -1,12 +1,13 @@
 package com.melodyflow.app.ui.view
 
 import android.content.Context
+import android.graphics.Bitmap
 import android.graphics.SurfaceTexture
+import android.media.AudioAttributes
 import android.media.MediaPlayer
 import android.net.Uri
 import android.view.Surface
 import android.view.TextureView
-import android.graphics.Bitmap
 
 /**
  * 视频动态背景（spec: player-easter-egg-aimisi-video）。
@@ -23,6 +24,8 @@ class VideoBackgroundView(context: Context) : TextureView(context), PlayerBackgr
     private var videoUri: Uri? = null
     private var isActivityPaused = false
     private var wantPlaying = true
+    // H4: 标记 MediaPlayer 是否已完成 prepare，避免在 Preparing 状态调用 start() 抛 IllegalStateException。
+    @Volatile private var isPrepared = false
     // ponytail: 标记已主动销毁——防止 onSurfaceTextureDestroyed 在 super.onDestroy 拆 View 树时重复 release。
     @Volatile private var destroyed = false
 
@@ -48,12 +51,22 @@ class VideoBackgroundView(context: Context) : TextureView(context), PlayerBackgr
     private fun startVideo(surface: SurfaceTexture) {
         val uri = videoUri ?: return
         releasePlayer()
+        isPrepared = false
         mediaPlayer = MediaPlayer().apply {
+            // H3: 显式声明音频用途为 UNKNOWN，避免作为 music 流抢占音频焦点/音量路由。
+            // 重压后视频已无音轨，此处做双保险。
+            setAudioAttributes(
+                AudioAttributes.Builder()
+                    .setUsage(AudioAttributes.USAGE_UNKNOWN)
+                    .setContentType(AudioAttributes.CONTENT_TYPE_UNKNOWN)
+                    .build()
+            )
             setSurface(Surface(surface))
             setDataSource(context, uri)
             setVolume(0f, 0f)
             isLooping = true
             setOnPreparedListener {
+                isPrepared = true
                 if (wantPlaying && !isActivityPaused && !destroyed) it.start()
             }
             setOnErrorListener { _, what, extra ->
@@ -70,6 +83,7 @@ class VideoBackgroundView(context: Context) : TextureView(context), PlayerBackgr
             mp.release()
         }
         mediaPlayer = null
+        isPrepared = false
     }
 
     /**
@@ -84,12 +98,15 @@ class VideoBackgroundView(context: Context) : TextureView(context), PlayerBackgr
 
     fun onActivityResume() {
         isActivityPaused = false
-        if (wantPlaying) mediaPlayer?.start()
+        // H4: 仅在已 prepared 时 start，并包 try-catch 兜底（切歌重建播放器时 prepare 尚未完成时可能被调用）。
+        if (wantPlaying && isPrepared) {
+            try { mediaPlayer?.start() } catch (_: IllegalStateException) { }
+        }
     }
 
     fun onActivityPause() {
         isActivityPaused = true
-        mediaPlayer?.pause()
+        try { mediaPlayer?.pause() } catch (_: IllegalStateException) { }
     }
 
     // --- PlayerBackground 实现（仅 setPlaying 有效，其余 no-op）---
@@ -97,7 +114,14 @@ class VideoBackgroundView(context: Context) : TextureView(context), PlayerBackgr
     override fun setPlaying(playing: Boolean) {
         wantPlaying = playing
         if (isActivityPaused) return
-        if (playing) mediaPlayer?.start() else mediaPlayer?.pause()
+        // H4: prepare 未完成时不直接 start（留给 onPrepared 回调），完成后再 start；统一 try-catch 兜底。
+        try {
+            if (playing) {
+                if (isPrepared) mediaPlayer?.start()
+            } else {
+                mediaPlayer?.pause()
+            }
+        } catch (_: IllegalStateException) { }
     }
 
     override fun setBeatLevel(level: Float) {}

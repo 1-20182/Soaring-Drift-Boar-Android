@@ -19,7 +19,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         LocalSongEntity::class,
         PlayHistoryEntity::class
     ],
-    version = 14,
+    version = 15,
     exportSchema = true
 )
 abstract class MusicDatabase : RoomDatabase() {
@@ -269,6 +269,17 @@ abstract class MusicDatabase : RoomDatabase() {
             }
         }
 
+        // ponytail: L4/L5 — v14→v15 补齐索引（event_songs 外键索引 + music_diaries 索引），纯加索引零数据风险。
+        // 与 EventSong/MusicDiary 的 indices 注解对齐，保证新装用户（直接建 v15 schema）与升级用户（走本迁移）索引一致。
+        val MIGRATION_14_15 = object : Migration(14, 15) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_event_songs_eventId ON event_songs(eventId)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_event_songs_songId ON event_songs(songId)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_music_diaries_date ON music_diaries(date)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_music_diaries_songId ON music_diaries(songId)")
+            }
+        }
+
         fun getInstance(context: Context): MusicDatabase {
             return INSTANCE ?: synchronized(this) {
                 INSTANCE ?: Room.databaseBuilder(
@@ -279,9 +290,11 @@ abstract class MusicDatabase : RoomDatabase() {
                     MIGRATION_5_6, MIGRATION_5_7, MIGRATION_6_7,
                     MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10,
                     MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13,
-                    MIGRATION_13_14
+                    MIGRATION_13_14, MIGRATION_14_15
                 )
-                    .fallbackToDestructiveMigration()
+                    // ponytail: L2 — 仅远古版本(1-4)允许破坏式迁移清库；v5+ 已有完整迁移链。
+                    // 未来若漏写迁移路径，将抛 IllegalStateException 而非静默清库，便于测试期发现。
+                    .fallbackToDestructiveMigrationFrom(1, 2, 3, 4)
                     .build().also { INSTANCE = it }
             }
         }

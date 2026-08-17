@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  #s1 .hero-sheen 玻璃扫光带
+  原型：linear-gradient(100deg, transparent, rgba(255,255,255,.55), transparent)
+        + skewX(-18deg)，12s 划过一次（横移由 LgaMotion/代码驱动）
+  「克制到几乎察觉不到，只用来点亮玻璃质感」
+-->
+<shape xmlns:android="http://schemas.android.com/apk/res/android"
+    android:shape="rectangle">
+    <gradient
+        android:type="linear"
+        android:angle="10"
+        android:startColor="#00FFFFFF"
+        android:centerColor="#8CFFFFFF"
+        android:endColor="#00FFFFFF" />
+</shape>

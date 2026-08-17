@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  #s6 .slider .sf 填充条（PRD 6.8）
+  原型：background var(brand-primary) 渐变，随取值 scaleX 实时推进
+  （严禁动 width，只用 scaleX，pivotX=0 由布局 transformPivotX 指定）
+-->
+<shape xmlns:android="http://schemas.android.com/apk/res/android"
+    android:shape="rectangle">
+    <corners android:radius="@dimen/lga_radius_full" />
+    <gradient
+        android:angle="0"
+        android:startColor="@color/lga_grad_aurora_start"
+        android:endColor="@color/lga_brand_primary"
+        android:type="linear" />
+</shape>

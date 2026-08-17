@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  #s6 .seg .seg-i 分段控件指示块（PRD 6.7）
+  原型：position absolute; background var(grad-aurora); border-radius var(radius-full);
+        transition transform var(dur-medium) var(ease-spring-soft)
+  由 LgaMotion.segIndicator 在既有 checked 回调中驱动 translationX（不改选中态数据流）。
+  颜色仅取 DESIGN.md 既有 token，不新增色值。
+-->
+<shape xmlns:android="http://schemas.android.com/apk/res/android"
+    android:shape="rectangle">
+    <corners android:radius="@dimen/lga_radius_full" />
+    <gradient
+        android:angle="350"
+        android:centerColor="@color/lga_grad_aurora_center"
+        android:endColor="@color/lga_grad_aurora_end"
+        android:startColor="@color/lga_grad_aurora_start"
+        android:type="linear" />
+</shape>

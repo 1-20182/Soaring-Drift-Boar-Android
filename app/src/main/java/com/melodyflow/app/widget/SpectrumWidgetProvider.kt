@@ -1,14 +1,11 @@
 package com.melodyflow.app.widget
 
-import android.app.AlarmManager
-import android.app.PendingIntent
 import android.appwidget.AppWidgetManager
 import android.appwidget.AppWidgetProvider
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
-import android.os.Build
 import android.view.View
 import android.widget.RemoteViews
 import androidx.core.content.ContextCompat
@@ -23,10 +20,12 @@ import kotlinx.coroutines.launch
 /**
  * 桌面频谱小组件抽象基类（4x1 / 4x2 共用 RemoteViews 构建与采样快照刷新）。
  *
- * ponytail: RemoteViews 仅支持预渲染 Bitmap 推送，无法 60fps 自定义动画；
- * 采用采样快照策略——播放时 AlarmManager ~1s 自广播驱动重渲染，暂停冻结。
- * ceiling: ~1s AlarmManager 唤醒循环在播放且小部件存在时持续耗电，暂停/移除自动停止；
- *       无 Visualizer 真实数据，用 sin 波形伪频谱；进阶可绑 Service Visualizer。
+ * J1: 已删除 AlarmManager 1Hz 自续期唤醒循环（原 scheduleTickIfNeeded）。
+ * 该循环与 MusicService 既有的 1 秒 Handler 循环完全重复，且用它刷新息屏时
+ * 根本不可见的小部件是纯浪费，容易被 MIUI/华为判为「后台异常耗电」。
+ * 现改为被动刷新：状态变化（播放/暂停/切歌）由 MusicService 立即推送，
+ * 播放中的进度/频谱由 MusicService 的 1 秒循环节流推送（2s 一次 + 息屏停推）。
+ * RemoteViews 仅支持预渲染 Bitmap 推送，无 Visualizer 真实数据，用 sin 波形伪频谱。
  */
 abstract class SpectrumWidgetProvider : AppWidgetProvider() {
 
@@ -56,7 +55,6 @@ abstract class SpectrumWidgetProvider : AppWidgetProvider() {
             widgetScope.launch { updateWidget(context, mgr, id) }
             i++
         }
-        scheduleTickIfNeeded(context)
     }
 
     private suspend fun updateWidget(
@@ -122,35 +120,8 @@ abstract class SpectrumWidgetProvider : AppWidgetProvider() {
         return views
     }
 
-    // ponytail: 自广播 tick 复用 ACTION_WIDGET_REFRESH，无 extras → saveStateFromIntent 跳过覆写。
-    // 无小部件 / 暂停时取消定时，停止循环。
-    private fun scheduleTickIfNeeded(context: Context) {
-        val state = SpectrumWidgetSupport.readState(context)
-        val mgr = AppWidgetManager.getInstance(context)
-        val ids = mgr.getAppWidgetIds(ComponentName(context, this::class.java))
-        val intent = Intent(context, this::class.java).apply {
-            action = MusicService.ACTION_WIDGET_REFRESH
-        }
-        val pi = PendingIntent.getBroadcast(
-            context, TICK_REQ, intent,
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-        )
-        val alarm = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
-        if (ids.isEmpty() || !state.isPlaying) {
-            alarm.cancel(pi)
-            return
-        }
-        val triggerAt = System.currentTimeMillis() + TICK_MS
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-            alarm.setAndAllowWhileIdle(AlarmManager.RTC, triggerAt, pi)
-        } else {
-            alarm.set(AlarmManager.RTC, triggerAt, pi)
-        }
-    }
-
     companion object {
-        private const val TICK_MS = 1000L
-        private const val TICK_REQ = 0x5718
+        // J1: TICK_MS / TICK_REQ 已随 AlarmManager 循环一并删除
         private const val SPEC_W_PER_BAR = 14
         private const val SPEC_H = 56
     }

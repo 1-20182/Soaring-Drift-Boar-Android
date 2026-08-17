@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  PRD 5.13 进度波纹 .wave：glow-wave 0 0 12px，translateX 0 到 -20px，1.1s linear infinite。
+  三段横向渐变（透明 → 青色高光 → 透明）在填充条上滚动，形成流动波纹。
+-->
+<shape xmlns:android="http://schemas.android.com/apk/res/android"
+    android:shape="rectangle">
+    <gradient
+        android:type="linear"
+        android:angle="0"
+        android:startColor="#006FD6FF"
+        android:centerColor="@color/lga_glow_wave"
+        android:endColor="#006FD6FF" />
+    <corners android:radius="@dimen/lga_radius_full" />
+</shape>

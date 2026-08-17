@@ -1,0 +1,98 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  资料库 · 我的收藏 / 最近播放 堆叠封面歌单卡片
+  3 张 48dp 封面左向层叠（负 margin + 绘制层级）+ 标题/数量 + chevron
+-->
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:id="@+id/cardPlaylist"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:background="@drawable/lga_gcard"
+    android:clickable="true"
+    android:clipChildren="false"
+    android:clipToPadding="false"
+    android:elevation="@dimen/lga_elev_1"
+    android:focusable="true"
+    android:foreground="?attr/selectableItemBackground"
+    android:padding="@dimen/lga_sp_3">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:clipChildren="false"
+        android:clipToPadding="false"
+        android:gravity="center_vertical"
+        android:orientation="horizontal">
+
+        <!-- 堆叠封面：绘制顺序决定层级，后覆盖先；负 marginStart 产生重叠 -->
+        <com.google.android.material.imageview.ShapeableImageView
+            android:id="@+id/ivCover1"
+            android:layout_width="48dp"
+            android:layout_height="48dp"
+            android:contentDescription="封面 1"
+            android:elevation="0dp"
+            android:scaleType="centerCrop"
+            android:src="@drawable/ic_music_note"
+            app:shapeAppearanceOverlay="@style/ShapeAppearance.MelodyFlow.MediumCorner"
+            app:strokeColor="@color/lga_border_glass"
+            app:strokeWidth="@dimen/lga_hairline" />
+
+        <com.google.android.material.imageview.ShapeableImageView
+            android:id="@+id/ivCover2"
+            android:layout_width="48dp"
+            android:layout_height="48dp"
+            android:layout_marginStart="-14dp"
+            android:contentDescription="封面 2"
+            android:elevation="2dp"
+            android:scaleType="centerCrop"
+            android:src="@drawable/ic_music_note"
+            app:shapeAppearanceOverlay="@style/ShapeAppearance.MelodyFlow.MediumCorner"
+            app:strokeColor="@color/lga_border_glass"
+            app:strokeWidth="@dimen/lga_hairline" />
+
+        <com.google.android.material.imageview.ShapeableImageView
+            android:id="@+id/ivCover3"
+            android:layout_width="48dp"
+            android:layout_height="48dp"
+            android:layout_marginStart="-14dp"
+            android:contentDescription="封面 3"
+            android:elevation="4dp"
+            android:scaleType="centerCrop"
+            android:src="@drawable/ic_music_note"
+            app:shapeAppearanceOverlay="@style/ShapeAppearance.MelodyFlow.MediumCorner"
+            app:strokeColor="@color/lga_border_glass"
+            app:strokeWidth="@dimen/lga_hairline" />
+
+        <LinearLayout
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="@dimen/lga_sp_4"
+            android:layout_weight="1"
+            android:orientation="vertical">
+
+            <com.google.android.material.textview.MaterialTextView
+                android:id="@+id/tvTitle"
+                style="@style/LgaText.CardTitle"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="歌单" />
+
+            <com.google.android.material.textview.MaterialTextView
+                android:id="@+id/tvSubtitle"
+                style="@style/LgaText.CardSub"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="2dp"
+                android:text="0 首" />
+        </LinearLayout>
+
+        <ImageView
+            android:id="@+id/ivChevron"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:contentDescription="查看"
+            android:src="@drawable/ic_chevron_right"
+            app:tint="@color/lga_text_tertiary" />
+    </LinearLayout>
+</FrameLayout>

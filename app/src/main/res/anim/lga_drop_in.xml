@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 原型 .dropIn：translateY(-16→0) + alpha 0→1，240ms decelerate（大标题 / Large Title） -->
+<set xmlns:android="http://schemas.android.com/apk/res/android" android:shareInterpolator="false">
+    <translate android:fromYDelta="-16" android:toYDelta="0" android:duration="240"
+        android:interpolator="@interpolator/lga_ease_decelerate" />
+    <alpha android:fromAlpha="0" android:toAlpha="1" android:duration="240"
+        android:interpolator="@interpolator/lga_ease_decelerate" />
+</set>
