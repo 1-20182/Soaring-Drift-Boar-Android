@@ -52,8 +52,15 @@ class NextTrackPreloader(context: Context) {
         /** 单文件容量上限，超出视为非音频/异常流，放弃落盘。 */
         private const val MAX_SINGLE_BYTES = 48L * 1024 * 1024
 
-        /** 判定为完整曲目的最短字节数，低于此值多半是试听片段或错误页。 */
-        private const val MIN_VALID_BYTES = 128L * 1024
+        /** 判定为完整曲目的最短字节数，低于此值多半是试听片段或错误页。
+         *  与 MusicRepository.TRIAL_CLIP_MAX_BYTES 对齐：30s 试听 @128k≈480KB、@192k≈720KB，
+         *  旧值 128KB 拦不住任何试听片段。 */
+        private const val MIN_VALID_BYTES = 900L * 1024
+
+        /** 已知真实短曲（时长 1..150s）的放行阈值——<900KB 的合法短文件（OST 插曲等）
+         *  不再被误判为试听残片而反复重下。 */
+        private const val SHORT_SONG_MIN_BYTES = 128L * 1024
+        private const val SHORT_SONG_MAX_DURATION_MS = 150_000L
     }
 
     private val appContext = context.applicationContext
@@ -160,15 +167,20 @@ class NextTrackPreloader(context: Context) {
     }
 
     private fun downloadFirstPlayable(song: Song, urls: List<String>): File? {
+        // 已知真实短曲降低验收阈值，避免 <900KB 的合法短文件被判残片反复重下
+        val minBytes = if (song.duration in 1..SHORT_SONG_MAX_DURATION_MS) SHORT_SONG_MIN_BYTES else MIN_VALID_BYTES
         for (url in urls) {
             if (!url.startsWith("http")) continue
-            val f = downloadToFile(song.id, url)
-            if (f != null) return f
+            val f = downloadToFile(song.id, url, minBytes)
+            if (f != null) {
+                acceptedMinBytes[song.id] = minBytes
+                return f
+            }
         }
         return null
     }
 
-    private fun downloadToFile(songId: String, url: String): File? {
+    private fun downloadToFile(songId: String, url: String, minBytes: Long = MIN_VALID_BYTES): File? {
         val target = File(dir, "$songId.mp3")
         val part = File(dir, "$songId.part")
         try {
@@ -211,8 +223,8 @@ class NextTrackPreloader(context: Context) {
                         output.flush()
                     }
                 }
-                if (total < MIN_VALID_BYTES) {
-                    Log.w(TAG, "预取体积过小(${total})，判为无效片段")
+                if (total < minBytes) {
+                    Log.w(TAG, "预取体积过小(${total} < $minBytes)，判为无效片段")
                     part.delete()
                     return null
                 }
@@ -256,14 +268,19 @@ class NextTrackPreloader(context: Context) {
     // 消费
     // ---------------------------------------------------------------
 
+    /** songId → 该曲预取文件验收时采用的最小字节数（已知短曲为 128KB，其余 900KB） */
+    private val acceptedMinBytes = ConcurrentHashMap<String, Long>()
+
     /**
      * 取出已预缓存的本地音频路径；取出后即从表中移除（一次性消费），
      * 文件本身保留到 [trim] 淘汰，避免用户立刻回退上一首时又要重下。
      */
     fun takeAudioPath(songId: String): String? {
         val f = readyFiles[songId] ?: return null
-        if (!f.exists() || f.length() < MIN_VALID_BYTES) {
+        val minBytes = acceptedMinBytes[songId] ?: MIN_VALID_BYTES
+        if (!f.exists() || f.length() < minBytes) {
             readyFiles.remove(songId)
+            acceptedMinBytes.remove(songId)
             return null
         }
         f.setLastModified(System.currentTimeMillis())

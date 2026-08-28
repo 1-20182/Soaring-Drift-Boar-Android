@@ -4,6 +4,7 @@
 
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <!-- G2: 悬浮歌词——系统级悬浮窗（用户需在设置页授权，Settings.ACTION_MANAGE_OVERLAY_PERMISSION） -->
     <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
     <!-- ponytail: 一起听歌 LAN 模式需要读取 WiFi IP 地址；normal 权限，安装时自动授予 -->
@@ -59,6 +60,14 @@
                 <data android:scheme="melodyflow" android:host="listen" />
             </intent-filter>
         </activity>
+
+        <!-- 首次启动 / 版本更新 4 步引导（Splash 闸门后展示，非 exported） -->
+        <activity
+            android:name=".ui.onboarding.OnboardingActivity"
+            android:exported="false"
+            android:screenOrientation="portrait"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden"
+            android:theme="@style/Theme.MelodyFlow" />
 
         <!-- ponytail: 自定义图标 — 每个 activity-alias 对应一种图标，切换时启用目标 alias 并禁用其他 -->
         <!-- 默认：pastel_rainbow_note（24号图标） -->
@@ -269,15 +278,6 @@
             <meta-data
                 android:name="android.app.shortcuts"
                 android:resource="@xml/shortcuts" />
-
-            <!-- ponytail: 协同听歌 deep link——好友点击链接后 app 自动打开并播放相同歌曲。
-                 exported=true 必需：从微信/QQ/浏览器等外部应用跳转才能命中 intent-filter -->
-            <intent-filter>
-                <action android:name="android.intent.action.VIEW" />
-                <category android:name="android.intent.category.DEFAULT" />
-                <category android:name="android.intent.category.BROWSABLE" />
-                <data android:scheme="melodyflow" android:host="listen" />
-            </intent-filter>
         </activity>
 
         <activity
@@ -288,14 +288,26 @@
             android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden"
             android:theme="@style/Theme.MelodyFlow.Player" />
 
-        <!-- ponytail: 鸣潮爱弥斯彩蛋视频页（spec: player-easter-egg-aimisi-video）——横屏全屏沉浸式，
-             configChanges 避免旋转重建丢失 MediaPlayer；exported=false 仅 PlayerActivity 内部跳转 -->
+        <!-- 歌曲详情页（含音质对比、收藏管理、加入歌单等） -->
         <activity
-            android:name=".ui.EasterEggVideoActivity"
+            android:name=".ui.SongDetailActivity"
             android:exported="false"
-            android:screenOrientation="landscape"
             android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden"
-            android:theme="@style/Theme.MelodyFlow.NoActionBar" />
+            android:theme="@style/Theme.MelodyFlow" />
+
+        <!-- 我的歌单管理页 -->
+        <activity
+            android:name=".ui.MyPlaylistsActivity"
+            android:exported="false"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden"
+            android:theme="@style/Theme.MelodyFlow" />
+
+        <!-- 鸣谢页：第三方开源许可 + 项目成员名单 -->
+        <activity
+            android:name=".ui.CreditsActivity"
+            android:exported="false"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden"
+            android:theme="@style/Theme.MelodyFlow" />
 
         <!-- V3.6: 跨源匹配全屏页（浅色，configChanges 避免旋转重建） -->
         <activity
@@ -352,6 +364,12 @@
             android:parentActivityName=".ui.PlayerActivity"
             android:theme="@style/Theme.MelodyFlow.NoActionBar" />
 
+        <!-- 评论页 -->
+        <activity
+            android:name=".ui.CommentsActivity"
+            android:exported="false"
+            android:theme="@style/Theme.MelodyFlow.NoActionBar" />
+
         <!-- V4: 音迹报告页（深色沉浸式，configChanges 避免旋转重建） -->
         <activity
             android:name=".ui.SoundTrailActivity"
@@ -404,10 +422,26 @@
         <activity
             android:name=".ui.SettingsActivity"
             android:exported="false"
+            android:launchMode="singleTop"
             android:screenOrientation="unspecified" />
+
+        <!-- ponytail: adb 云恢复一次性入口。exported=false：第三方应用无法拉起做密码爆破。
+             注意：MIUI 上 shell 也无法启动 exported=false 组件（含 debug 构建），adb 恢复入口随之关闭——
+             恢复走应用内 设置→云备份 对话框即可。用完即删。 -->
+        <activity
+            android:name=".ui.CloudRestoreSenderActivity"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:noHistory="true"
+            android:screenOrientation="portrait" />
 
         <activity
             android:name=".ui.FavoritesActivity"
+            android:exported="false"
+            android:screenOrientation="unspecified" />
+
+        <activity
+            android:name=".ui.CustomPlaylistDetailActivity"
             android:exported="false"
             android:screenOrientation="unspecified" />
 
@@ -418,6 +452,11 @@
 
         <activity
             android:name=".ui.SongListActivity"
+            android:exported="false"
+            android:screenOrientation="unspecified" />
+
+        <activity
+            android:name=".ui.DailyRecommendActivity"
             android:exported="false"
             android:screenOrientation="unspecified" />
 
@@ -445,7 +484,7 @@
 
         <activity
             android:name=".ui.FollowArtistActivity"
-            android:exported="true"
+            android:exported="false"
             android:screenOrientation="unspecified"
             android:theme="@style/Theme.MelodyFlow.NoActionBar" />
 
@@ -488,7 +527,10 @@
             android:name=".service.MusicService"
             android:enabled="true"
             android:exported="true"
-            android:foregroundServiceType="mediaPlayback">
+            android:foregroundServiceType="mediaPlayback"
+            tools:ignore="ExportedService">
+            <!-- ponytail: exported=true 为 MediaBrowserService 必要导出（系统媒体会话/通知/车载需要），
+                 非安全暴露——平台对 MediaBrowserService 连接做了限定，不能用 permission 收紧。 -->
             <intent-filter>
                 <action android:name="android.media.browse.MediaBrowserService" />
             </intent-filter>

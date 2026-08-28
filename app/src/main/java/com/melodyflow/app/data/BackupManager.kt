@@ -105,6 +105,11 @@ class BackupManager private constructor(context: Context) {
     // Export
     // ============================================================
 
+    /** ponytail: 云备份复用本导出数据（纯内存 JSON，不落盘）。 */
+    suspend fun collectBackupJson(): String = withContext(Dispatchers.IO) {
+        gson.toJson(collectBackupData())
+    }
+
     suspend fun exportBackup(): File = withContext(Dispatchers.IO) {
         val data = collectBackupData()
         val json = gson.toJson(data)
@@ -326,11 +331,23 @@ class BackupManager private constructor(context: Context) {
                 }
             }
 
-            // Import calendar events (merge by title+date)
+            // Import calendar events
+            // ponytail: ① (title,date) 相同视为同一事件，已存在则跳过插入——否则同一备份
+            // 导入两次（静默恢复 + 云恢复/手动导入）事件成倍重复；② 备份里的 eventSongs
+            // 挂的是备份时的旧 eventId，必须重映射到本库新插入行的 id，否则歌单串事件/丢失。
             if (options.importCalendar) {
                 try {
+                    val existingEvents = calendarEventDao.getAllOnce()
+                    val eventIdMap = HashMap<Long, Long>() // 备份旧 eventId → 本库 eventId
                     for (event in data.calendarEvents) {
-                        calendarEventDao.insertEvent(CalendarEvent(
+                        val existing = existingEvents.firstOrNull {
+                            it.date == event.date && it.title == event.title
+                        }
+                        if (existing != null) {
+                            eventIdMap[event.id] = existing.id
+                            continue
+                        }
+                        val newId = calendarEventDao.insertEvent(CalendarEvent(
                             date = event.date,
                             title = event.title,
                             description = event.description,
@@ -341,10 +358,16 @@ class BackupManager private constructor(context: Context) {
                             hasAlarm = event.hasAlarm,
                             alarmTime = event.alarmTime
                         ))
+                        eventIdMap[event.id] = newId
                     }
                     for (song in data.eventSongs) {
+                        val targetEventId = eventIdMap[song.eventId] ?: continue // 挂不到任何事件的歌跳过
+                        val alreadyImported = eventSongDao.getSongsForEvent(targetEventId).any {
+                            it.songId == song.songId && it.playType == song.playType
+                        }
+                        if (alreadyImported) continue
                         eventSongDao.insertSong(EventSong(
-                            eventId = song.eventId,
+                            eventId = targetEventId,
                             songId = song.songId,
                             songName = song.songName,
                             artist = song.artist,
@@ -359,7 +382,13 @@ class BackupManager private constructor(context: Context) {
             // Import diaries
             if (options.importDiaries) {
                 try {
+                    // ponytail: (date,content) 相同视为同一篇，跳过——否则同一备份重复导入日记成倍重复
+                    val existingDiaries = musicDiaryDao.getAllDiaries()
                     for (diary in data.diaries) {
+                        val exists = existingDiaries.any {
+                            it.date == diary.date && it.content == diary.content
+                        }
+                        if (exists) continue
                         musicDiaryDao.insertDiary(MusicDiary(
                             date = diary.date,
                             content = diary.content,

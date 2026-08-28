@@ -16,6 +16,7 @@ import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.melodyflow.app.MelodyFlowApp
 import com.melodyflow.app.R
 import com.melodyflow.app.adapter.SongAdapter
+import com.melodyflow.app.data.SilentCacheManager
 import com.melodyflow.app.db.PlaylistSongEntity
 import com.melodyflow.app.model.Song
 import com.melodyflow.app.ui.anim.LgaTransitionController
@@ -25,6 +26,7 @@ import kotlinx.coroutines.launch
 class CustomPlaylistDetailActivity : AppCompatActivity() {
 
     private val repository by lazy { (application as MelodyFlowApp).repository }
+    private val customPlaylistRepository by lazy { (application as MelodyFlowApp).customPlaylistRepository }
     private lateinit var rvSongs: RecyclerView
     private lateinit var tvEmpty: TextView
     private lateinit var songAdapter: SongAdapter
@@ -61,9 +63,12 @@ class CustomPlaylistDetailActivity : AppCompatActivity() {
         tvEmpty = findViewById(R.id.tvEmpty)
 
         songAdapter = SongAdapter(
-            onItemClick = { _, _ -> },
+            onItemClick = { song, position -> playSong(song, position, null) },
             onItemViewClick = { song, position, cover ->
                 playSong(song, position, cover)
+            },
+            onCacheClick = { song ->
+                lifecycleScope.launch { SilentCacheManager.cacheSong(this@CustomPlaylistDetailActivity, song, findViewById(android.R.id.content)) }
             },
             showCacheIndicator = false
         )
@@ -83,7 +88,7 @@ class CustomPlaylistDetailActivity : AppCompatActivity() {
     private fun observeSongs() {
         lifecycleScope.launch {
             lifecycle.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.STARTED) {
-                repository.getPlaylistSongsFlow(playlistId).collect { list ->
+                customPlaylistRepository.getPlaylistSongsFlow(playlistId).collect { list ->
                     entities.clear()
                     entities.addAll(list)
                     currentSongs.clear()
@@ -145,7 +150,7 @@ class CustomPlaylistDetailActivity : AppCompatActivity() {
                 if (position < 0 || position >= entities.size) return
                 val entity = entities[position]
                 lifecycleScope.launch {
-                    repository.removeSongFromPlaylist(playlistId, entity)
+                    customPlaylistRepository.removeSong(playlistId, entity)
                     Toast.makeText(this@CustomPlaylistDetailActivity, "已移出歌单", Toast.LENGTH_SHORT).show()
                 }
             }
@@ -155,7 +160,7 @@ class CustomPlaylistDetailActivity : AppCompatActivity() {
                 songAdapter.commitMove()
                 if (entities.size > 1) {
                     lifecycleScope.launch {
-                        repository.reorderPlaylistSongs(playlistId, entities.toList())
+                        customPlaylistRepository.reorderSongs(playlistId, entities.toList())
                     }
                 }
             }
@@ -197,7 +202,7 @@ class CustomPlaylistDetailActivity : AppCompatActivity() {
                         var added = 0
                         favorites.forEachIndexed { index, fav ->
                             if (checked[index]) {
-                                if (repository.addSongToPlaylist(playlistId, fav.toSong())) added++
+                                if (customPlaylistRepository.addSong(playlistId, fav.toSong())) added++
                             }
                         }
                         Toast.makeText(
@@ -229,7 +234,7 @@ class CustomPlaylistDetailActivity : AppCompatActivity() {
                         var added = 0
                         history.forEachIndexed { index, h ->
                             if (checked[index]) {
-                                if (repository.addSongToPlaylist(playlistId, h.toSong())) added++
+                                if (customPlaylistRepository.addSong(playlistId, h.toSong())) added++
                             }
                         }
                         Toast.makeText(
@@ -258,7 +263,11 @@ class CustomPlaylistDetailActivity : AppCompatActivity() {
                     return@setPositiveButton
                 }
                 lifecycleScope.launch {
-                    repository.renamePlaylist(playlistId, name)
+                    if (customPlaylistRepository.isNameTaken(name, excludeId = playlistId)) {
+                        Toast.makeText(this@CustomPlaylistDetailActivity, "此名字已经重复，换一个吧~", Toast.LENGTH_SHORT).show()
+                        return@launch
+                    }
+                    customPlaylistRepository.renamePlaylist(playlistId, name)
                     findViewById<MaterialToolbar>(R.id.toolbar).title = name
                 }
             }
@@ -272,7 +281,7 @@ class CustomPlaylistDetailActivity : AppCompatActivity() {
             .setMessage("确定要删除「$playlistName」吗？歌单里的歌曲不会被删除。")
             .setPositiveButton("删除") { _, _ ->
                 lifecycleScope.launch {
-                    repository.deletePlaylist(playlistId)
+                    customPlaylistRepository.deletePlaylist(playlistId)
                     finish()
                 }
             }

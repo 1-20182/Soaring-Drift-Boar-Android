@@ -20,6 +20,7 @@ import kotlinx.coroutines.launch
 class MyPlaylistsActivity : AppCompatActivity() {
 
     private val repository by lazy { (application as MelodyFlowApp).repository }
+    private val playlistRepository by lazy { (application as MelodyFlowApp).customPlaylistRepository }
     private lateinit var adapter: PlaylistCardAdapter
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -48,7 +49,7 @@ class MyPlaylistsActivity : AppCompatActivity() {
     private fun observePlaylists() {
         lifecycleScope.launch {
             lifecycle.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.STARTED) {
-                repository.getPlaylists().collect { list ->
+                playlistRepository.getPlaylists().collect { list ->
                     adapter.submitList(list)
                     findViewById<View>(R.id.tvEmpty).visibility =
                         if (list.isEmpty()) View.VISIBLE else View.GONE
@@ -78,7 +79,12 @@ class MyPlaylistsActivity : AppCompatActivity() {
                     return@setPositiveButton
                 }
                 lifecycleScope.launch {
-                    val id = repository.createPlaylist(name)
+                    // 重名校验：同名歌单会破坏首页主题歌单按名复用的假设，创建前拦截
+                    if (playlistRepository.isNameTaken(name)) {
+                        Toast.makeText(this@MyPlaylistsActivity, "此名字已经重复，换一个吧~", Toast.LENGTH_SHORT).show()
+                        return@launch
+                    }
+                    val id = playlistRepository.createPlaylist(name)
                     openPlaylist(PlaylistEntity(id = id, name = name))
                 }
             }
@@ -112,7 +118,13 @@ class MyPlaylistsActivity : AppCompatActivity() {
                     Toast.makeText(this, "名字不能为空哦~", Toast.LENGTH_SHORT).show()
                     return@setPositiveButton
                 }
-                lifecycleScope.launch { repository.renamePlaylist(playlist.id, name) }
+                lifecycleScope.launch {
+                    if (playlistRepository.isNameTaken(name, excludeId = playlist.id)) {
+                        Toast.makeText(this@MyPlaylistsActivity, "此名字已经重复，换一个吧~", Toast.LENGTH_SHORT).show()
+                        return@launch
+                    }
+                    playlistRepository.renamePlaylist(playlist.id, name)
+                }
             }
             .setNegativeButton("取消", null)
             .show()
@@ -124,7 +136,7 @@ class MyPlaylistsActivity : AppCompatActivity() {
             .setMessage("确定要删除「${playlist.name}」吗？歌单里的歌曲不会被删除。")
             .setPositiveButton("删除") { _, _ ->
                 lifecycleScope.launch {
-                    repository.deletePlaylist(playlist.id)
+                    playlistRepository.deletePlaylist(playlist.id)
                     Toast.makeText(this@MyPlaylistsActivity, "歌单已删除", Toast.LENGTH_SHORT).show()
                 }
             }

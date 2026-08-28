@@ -1,6 +1,7 @@
 package com.melodyflow.app.data
 
 import android.content.Context
+import android.media.MediaMetadataRetriever
 import android.os.Build
 import android.os.Environment
 import com.google.gson.Gson
@@ -96,8 +97,27 @@ class CacheManager private constructor(context: Context) {
         return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             Environment.isExternalStorageManager()
         } else {
-            true // For older versions, READ/WRITE_EXTERNAL_STORAGE is sufficient
+            // ponytail: CQ-3——旧版本也需 WRITE_EXTERNAL_STORAGE，原来是无条件 true（失真）
+            android.Manifest.permission.WRITE_EXTERNAL_STORAGE.let {
+                appContext.checkSelfPermission(it) == android.content.pm.PackageManager.PERMISSION_GRANTED
+            }
         }
+    }
+
+    /**
+     * ponytail: CQ-1/3 存储闸门——写盘前「权限校验 + 同步 mkdirs()」，失败可观测。
+     * 原来 mkdirs 在异步 init 且未判返回值，无权限或目录建不出时静默失败 → 收藏即缓存 ENOENT。
+     */
+    private fun ensureWritable(dir: File): Boolean {
+        if (!hasStoragePermission()) {
+            android.util.Log.e("CacheManager", "Storage permission not granted, cannot write ${dir.absolutePath}")
+            return false
+        }
+        if (!dir.exists() && !dir.mkdirs()) {
+            android.util.Log.e("CacheManager", "Failed to create dir ${dir.absolutePath}, cache will ENOENT")
+            return false
+        }
+        return true
     }
 
     /**
@@ -270,6 +290,12 @@ class CacheManager private constructor(context: Context) {
                     return@withContext true
                 }
 
+                // ponytail: 本地/URI 路径不缓存——不存在网络下载，直接跳过
+                if (song.url != null && !song.url.startsWith("http", ignoreCase = true)) {
+                    android.util.Log.i("CacheManager", "Song ${song.id} has local path, skipping cache")
+                    return@withContext false
+                }
+
                 // If URL is null, try to resolve it via MusicRepository
                 var url = song.url
                 if (url.isNullOrBlank()) {
@@ -281,15 +307,21 @@ class CacheManager private constructor(context: Context) {
                             android.util.Log.w("CacheManager", "Could not resolve URL for song ${song.id}, skipping")
                             return@withContext false
                         }
-                        android.util.Log.i("CacheManager", "Resolved URL for song ${song.id}: $url")
+                        android.util.Log.i("CacheManager", "Resolved URL for song ${song.id}: ${url.substringBefore('?')}")
                     } catch (e: Exception) {
                         android.util.Log.w("CacheManager", "Failed to resolve URL for song ${song.id}: ${e.message}")
                         return@withContext false
                     }
                 }
                 android.util.Log.i("CacheManager", "Starting download for ${song.name} (ID: ${song.id})")
-                android.util.Log.i("CacheManager", "URL: $url")
-                
+                android.util.Log.i("CacheManager", "URL: ${url.substringBefore('?')}")
+
+                // ponytail: CQ-1——写盘前走存储闸门：权限 + 同步建目录，缺任一即明确失败返回，避免 ENOENT
+                if (!ensureWritable(cacheDir)) {
+                    android.util.Log.e("CacheManager", "Cache dir not writable, cannot cache ${song.id}")
+                    return@withContext false
+                }
+
                 val request = Request.Builder().url(url)
                     .header("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36")
                     .header("Referer", "https://music.163.com/")
@@ -303,7 +335,7 @@ class CacheManager private constructor(context: Context) {
                 // Check if response is a redirect
                 if (response.code == 302 || response.code == 301) {
                     val location = response.header("Location")
-                    android.util.Log.i("CacheManager", "Redirect to: $location")
+                    android.util.Log.i("CacheManager", "Redirect to: ${location?.substringBefore('?')}")
                     if (location != null) {
                         // Follow the redirect manually to get the actual URL
                         val redirectRequest = Request.Builder().url(location)
@@ -319,6 +351,8 @@ class CacheManager private constructor(context: Context) {
                             return@withContext false
                         }
                         
+                        // CQ-7: 原始 response 已不再需要，关闭后再移交 redirectResponse 给 downloadToFile（其 finally 关闭）
+                        response.close()
                         return@withContext downloadToFile(redirectResponse, song, progressCallback)
                     }
                 }
@@ -339,6 +373,7 @@ class CacheManager private constructor(context: Context) {
                     // Try to parse the URL from the response
                     val bodyText = response.body?.string() ?: ""
                     android.util.Log.i("CacheManager", "Response body: ${bodyText.take(200)}")
+                    response.close()   // CQ-7: JSON/text 非音频，读完后关闭释放
                     return@withContext false
                 }
 
@@ -380,6 +415,23 @@ class CacheManager private constructor(context: Context) {
                 }
 
                 android.util.Log.i("CacheManager", "Downloaded ${outputFile.length()} bytes to ${outputFile.absolutePath}")
+
+                // ponytail: 校验下载文件的音频时长——Meting 对 VIP 歌只返回约 30 秒试播片段，
+                // <90s 视为试播拒绝入库，避免离线播放时拿到残曲。
+                val trialDurationMs = try {
+                    val retriever = MediaMetadataRetriever()
+                    retriever.setDataSource(outputFile.absolutePath)
+                    val d = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: 0L
+                    retriever.release()
+                    d
+                } catch (e: Exception) { 0L }
+                // ponytail: 已知真实 <90s 的合法短曲（duration 1..150s）放行，否则收藏短曲会陷入
+                // 下载→判残→删→再自动下载 的死循环；时长未知（<=0）保守按残片处理。
+                if (trialDurationMs in 1..89_999 && (song.duration >= 150_000L || song.duration <= 0L)) {
+                    android.util.Log.w("CacheManager", "Downloaded file for ${song.id} is only ${trialDurationMs}ms (trial clip), rejecting cache entry")
+                    outputFile.delete()
+                    return@withContext false
+                }
 
                 // Cache picture if available
                 val picPath = if (song.pic.isNotBlank() && song.pic.startsWith("http")) {
@@ -424,6 +476,9 @@ class CacheManager private constructor(context: Context) {
             } catch (e: Exception) {
                 android.util.Log.e("CacheManager", "Failed to save file for ${song.id}", e)
                 false
+            } finally {
+                // CQ-7: 读完整后关闭 Response 释放连接（redirect 分支的 redirectResponse 也走这里）
+                response.close()
             }
         }
     }
@@ -570,10 +625,40 @@ class CacheManager private constructor(context: Context) {
                     }.awaitAll()
                 }
                 cacheDao.clearAll()
+                // ponytail: 兜底删除无 DB 记录的孤儿文件——getCacheStats 是目录遍历,
+                // 若不删孤儿,清理后统计仍非 0,与"已清空"口径不一致。
+                listOf(cacheDir, picCacheDir, lrcCacheDir).forEach { dir ->
+                    dir.listFiles()?.forEach { it.delete() }
+                }
             } catch (e: Exception) {
                 android.util.Log.e("CacheManager", "clear all cache failed", e)
             }
         }
+    }
+
+    /** ponytail: 缓存占用统计结果（音乐/封面/歌词字节数） */
+    data class CacheStats(
+        val musicBytes: Long,
+        val picBytes: Long,
+        val lrcBytes: Long
+    ) {
+        val totalBytes: Long get() = musicBytes + picBytes + lrcBytes
+    }
+
+    /** ponytail: 统计三类缓存目录总大小（非 Flow，一次性），供存储管理页展示 */
+    suspend fun getCacheStats(): CacheStats = withContext(Dispatchers.IO) {
+        fun dirSize(dir: File): Long = try {
+            if (!dir.exists()) 0L
+            else dir.walkTopDown().filter { it.isFile }.sumOf { it.length() }
+        } catch (e: Exception) {
+            android.util.Log.w("CacheManager", "dirSize failed for $dir: ${e.message}")
+            0L
+        }
+        CacheStats(
+            musicBytes = dirSize(cacheDir),
+            picBytes = dirSize(picCacheDir),
+            lrcBytes = dirSize(lrcCacheDir)
+        )
     }
 
     /**

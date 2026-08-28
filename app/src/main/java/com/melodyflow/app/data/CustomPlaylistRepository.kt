@@ -34,6 +34,17 @@ class CustomPlaylistRepository(private val db: MusicDatabase) {
         playlistDao.rename(id, name)
     }
 
+    /**
+     * 歌单名是否已被其他歌单占用（trim + 忽略大小写比较，[excludeId] 用于重命名时排除自身）。
+     * 新建/重命名入口统一走这里做「此名字已重复」校验，避免同名歌单破坏
+     * 首页主题歌单按名复用（firstOrNull { it.name == ... }）的假设。
+     */
+    suspend fun isNameTaken(name: String, excludeId: Long = -1L): Boolean {
+        val normalized = name.trim().lowercase()
+        if (normalized.isEmpty()) return false
+        return getPlaylistsOnce().any { it.id != excludeId && it.name.trim().lowercase() == normalized }
+    }
+
     suspend fun deletePlaylist(id: Long) {
         songDao.deleteByPlaylistId(id)
         playlistDao.deleteById(id)

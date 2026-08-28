@@ -2,6 +2,35 @@
 
 本文件记录悠音流音乐播放器开发中需要长期记忆的细枝末节规则，供后续开发参考。
 
+## Liquid Glass 主界面重构 · 回归审计记录（2026-08-18）
+
+> 设计稿唯一真源：`design-glass/prototypes/prototype-v3.html` / `tokens.css` / `DESIGN-TOKENS.md` / `SPEC/00-05`
+> 任务清单：`feature-plan/glass-redesign-plan.md`（Phase 0-9，勾选状态即进度）
+
+### 已完成对齐（Phase 1-7）
+- **令牌层**：圆角 lga_radius_{xs..screen}、五档玻璃 rgba、blur 档、双层阴影 LgaShadow、玻璃动效时长、字号阶梯均补齐到 tokens_aurora
+- **骨架壳**：底栏浮条化（圆角30 + 62%白玻璃 + 左右margin14贴底18高64）、设置 Tab 入底栏（4 Tab）、首页顶栏玻璃化、搜索页根透明吃粉金渐变、MiniPlayer 玻璃浮条（高62圆角20）
+- **首页**：排行榜/歌单墙/最近播放迁回首页 + 区块标题 `.sec-h`(17px/800+品牌紫)；四季问候系统已生效
+- **搜索页**：搜索框玻璃化（占位「搜歌、歌手、专辑…」）、热搜榜6行、猜你想听（网易云每日推荐→时段关键词→历史）、热门歌单（共享 PlaylistWallAdapter）
+- **资料库**：未登录卡 + 三段瓷砖（我的/本地与下载/音源）共10入口接 AppPages
+- **设置页**：登录卡→音源→通用4→数据玩法5→账号服务5→外观→背景色板；版本 1.2.0 与 versionName 一致
+- **播放器**：视频背景+白淡遮罩（bg_player_scrim）、hero-cover 248×248 圆角30dp 双图层(cl-a/cl-b)交叉淡入接管黑胶、控制条染品牌紫（播放键紫底白标60dp）、工具浮层4入口（含歌曲详情）
+
+### 回归审计发现并修复（Phase 9，本轮）
+1. **热门歌单空白**（SearchFragment）：163api discovery/personalized 整体超时 → `getRecommendPlaylists` 加多级回退（recommend→personalized→内置 getCharts），一处守卫修首页歌单墙+搜索热门歌单两处。设备实测已显示内容。
+2. **[HIGH] `@color/bottom_nav_color` 悬空引用**：activity_main.xml:46-47 + layout-land 引用但**从未定义**（规划 Phase0.1 曾误判已有 selector）。AAPT2 按 lazy symbol 容忍，运行时底栏 tint 静默退化。已新建 `res/color/bottom_nav_color.xml` selector（选中 `lga_icon_active`#3D2E66 / 未选中 `lga_icon_inactive`#6E6A82）。设备实测选中紫/未选中灰 ✓。
+3. **[MED] `lyricsPreviewContainer` 死代码**：portrait 布局已删该 id，Kotlin 仅赋值从不读取。已删字段+赋值行。
+4. **[LOW] `heroCoverPrev` 缺 `clipToOutline`**：交叉淡入旧封面 400ms 内可能在圆角边缘露直角。已补 `clipToOutline=true` 与 heroCover 对称。
+5. **[LOW] `VinylDiscView` XML 未设 gone**：隐藏仅依赖 Kotlin 一行(PlayerActivity:696)。已在 XML 加 `android:visibility="gone"` 兜底，防该行被删后黑胶重现压住 hero-cover。
+
+### 关键红线（重构时不可破坏）
+- 封面容器重构**不得破坏 Glide 加载链**；交叉淡入用双 ImageView 各自 attach Target，切歌 `clear` 旧 Target（PlayerActivity bgBlurTarget/galaxyCoverTarget 跟踪）
+- 全圆角：任何可见元素不得直角（底栏/顶栏/封面/卡片/输入框/按钮/图片）
+- 数据层（MusicRepository/DB/队列）不动，只换视觉壳；强浅色模式不变；播放器背景用视频
+
+### 待确认/关注点（非本轮回归，外部音源降级）
+- 设备实测播放器：进入/退出、hero 封面加载、控制键接线（btnPlayPause→ACTION_PLAY_PAUSE 等）均正常。但单曲流播出现 `MediaPlayer error what=-38 (getDuration in wrong state)` 后服务 reset，UI 停在 ▶/00:00 —— 日志显示 `MusicService Got 1 URLs` 已拿到真实 meting URL，判定为外部 meting/netease 网络降级（与当日 163api 整体超时同源），**非 UI 回归**。待稳定网络下复测播放音频是否持续。
+
 ## 音乐源解析规则
 
 ### 优先源：qijieya Meting API
@@ -43,11 +72,57 @@
 
 OkHttp interceptor 优先请求 qijieya，失败/返回 error JSON 时自动遍历其余源并更新 `activeMetingBaseUrl`。`getSongUrl()` 用 `activeMetingBaseUrl` 构造 URL，因此网易云与 QQ 解析均默认走 qijieya；QQ VIP 歌曲在直连与 `server=tencent` 均失败后返回 null，由 `MusicService` 触发跨源回退，跨源到网易云时复用 qijieya `server=netease` 解析（支持 VIP）。
 
+### 死曲（无法播放）自动跳过规则（2026-08-21，最小改动）
+
+> 死曲 = 音源有搜索/条目但拿不到可播 URL，或 URL 无法播放。我们不预先知道哪首是死曲，靠日常使用实测触发。
+
+**机制**：`MusicService.markSongFailed(songId)` 在记录失败后**直接调用 `playNext()` 自动跳下一首**（用 try-catch 兜底，避免跳歌抛异常导致卡死）。
+
+**防死循环闸门**：`playCurrentWithSource()` 顶部已有 `songFailCount >= playlist.size` 判断——当整张歌单全部失败时执行 `resetPlayback()` 并提示用户，**绝不死循环**。
+
+**实现现状**：
+- `MusicService`：`markSongFailed` → 内存记录 `failedSongIds` + `songFailCount++` → `playNext()`。
+- 失败仅记内存，**不写入 SharedPreferences**（不再做"变灰死曲"持久化）。
+- 每根音源抛出 `UNPLAYABLE` / URL 为 null 时都会走到 `markSongFailed`，故各根共用同一处守卫（一处修补，全链生效）。
+
+**测试**：日常使用中遇死曲应自动切下一首，整单全死后提示并复位、不卡死。改动必须保持最小，不重复在每根音源加跳过逻辑。
+
+### 多镜像并发解析（2026-08-21，type=url）
+
+> 背景：20 个候选音源实测仅 meting(qijieya/injahow) 可解析成可播 URL；TuneHub/kxzjoker 域名整体查无此名（下线）、nxvav 401 密钥未知、BugPk 慢且网易版权受限、kit9 只给外链弱流。故**不加新音源**，改**同音源多镜像并发**。
+
+`MusicRepository.raceMetingUrl(path)`：
+- 同一 meting `type=url` 请求**同时并发发往 baseUrlPriority 全部镜像**，`CompletableDeferred` 取**最先返回 200/206 + audio Content-Type** 的镜像并写回 `activeMetingBaseUrl`。
+- 放弃 OkHttp application interceptor（它在构建期拿不到 client，无法并发）。网易云 + QQ 的 meting 回退路径都已改走此并发函数；search/pic/lrc 仍走 interceptor 串行 fallback（非播放关键路径，不动）。
+- 收益：播放等待 = 最快镜像；单镜像抽风/返回坏 URL 不拖垮整体；死曲更少（只认音频，403/HTML 判败触发跨源）。
+- 天花板：每镜像一次 Range0-0 探测 GET（不下载正文）；`verifyMetingUrlFormat` 自检仍可用。
+
 ## 测试设备
 
-- 设备 ID：`85d56ea6`
-- 型号：`24117RK2CC`（Redmi/小米）
-- 用 `adb -s 85d56ea6` 指定设备执行命令
+- 设备 ID：`120332d0`（2026-08-28 起；旧设备 85d56ea6 已不在位）
+- 型号：`24117RK2CC`（Redmi/小米，1200×1920）
+- 用 `adb -s 120332d0` 指定设备执行命令
+- 注意：该机 MIUI 上 `adb shell am start` **无法启动 exported=false 的组件**（debug 构建也不行），rom 对 shell 启动未导出组件做了硬化
+
+## 播放链路试听修复与审计（2026-08-28/29）
+
+### 30 秒试听 / 无法获取链接（已修复，本版本合入）
+- **根因**：163api `song/url` 对免费账号+VIP 歌返回带 `freeTrialInfo` 的 30s 试听 URL，旧代码只判 url 非空就采信，短路了本可给完整 VIP 曲的 Meting 路径；Meting 探针不看大小；流播路径无时长校验
+- 三层拦截：①getSongUrl 网易云分支解析 `freeTrialInfo` 拒收试听 ②raceMetingUrl 探针按 `TRIAL_CLIP_MAX_BYTES`(900KB) 拒收试听大小音频 ③MusicService onPrepared 时长兜底（实际 <90s 且已知应 ≥150s → 跨源一次，`trialFallbackTriedFor` 防循环，失败跳歌）
+- 短曲保护：缓存/下载/preload 的「<90s 判残」都必须带 `song.duration` 上下文（已知 1–150s 短曲放行），否则 OST 插曲会陷入「删缓存→重下→再删」死循环
+- 163api 502 是常态性故障（enrichAlbumData/song/url 均会 502），修复后只影响路径选择不再产生试听曲；实测 QQ VIP 晴天跨源后完整播放 04:39
+- 跨源匹配只认同名曲（normalizeForMatch 相等）——**绝不静默取搜索第一条**，宁跳歌不播错歌
+
+### 同步/重名规则（本轮新增）
+- 自定义歌单新建/重命名必须过 `CustomPlaylistRepository.isNameTaken`（trim+忽略大小写），重名 Toast「此名字已经重复，换一个吧~」
+- 云备份上传前必须探测同名备份，存在则弹「覆盖备份」确认（云端按 display_name 寻址同名即覆盖）
+- 备份导入：日历事件按 (title,date) 去重 + eventId 重映射；日记按 (date,content) 去重——同一备份重复导入不得产生重复行
+
+### 安全红线（本轮新增）
+- CloudRestoreSenderActivity `exported=false`（防第三方爆破备份密码；代价：MIUI 上 adb 恢复入口关闭，恢复走应用内对话框）
+- 禁止日志打印 QQ uin / cookie 键名列表（只报 hasCookie/hasUin 布尔）
+- 审计报告：`deliverables/gstack/修复与审计汇总_20260829.md`（H3 ACRCloud、M1-M6 网络面、L 系列等延后项在列）
+
 
 ## 代码审计修复记录（2026-08-06）
 
@@ -304,11 +379,16 @@ ffmpeg -i input.mp4 -vf "scale=960:540:flags=lanczos" -r 24 -c:v libx264 -profil
 - `windowDisablePreview=true`，`HomeDiscView.onAttachedToWindow` 不自动启动 `beatPulse`（无歌曲时假频谱脉冲有光敏风险）
 
 ### 版本管理
+- **版本体系（用户约定，2026-08-17 确认）**：对外新版本**从 v1.2.0 起算**；3.9.0 及之前的 3.x 是旧体系，已废弃。
+  - `build.gradle.kts` 的 `versionName` 必须是新体系名（如 `"1.2.0"`），**不能写回 3.9.0**。
+  - `versionCode` 必须**单调递增**：当前设备/已发布最新 = 30902（对应 3.9.2 编码，name=v1.2.0），新包 versionCode 必须 **> 30902**（如 30903），否则覆盖安装报「无法降级安装 / INSTALL_FAILED_VERSION_DOWNGRADE」。
+  - 历史教训：某轮把源码 versionCode 停在 30900/3.9.0（旧值），设备实装 30902/1.2.0（新体系），构建的包比设备旧 → 用户安装直接报降级。**构建前先 `adb shell dumpsys package com.melodyflow.app | grep versionCode` 对比，确保新版 > 已装**。
 - `versionName` 必须与 `InfoPagerAdapter` 更新日志最新条目一致（曾出现 versionName=1.0 但日志到 v3.9.0 导致检查更新误判）
 - 软件启动时自动检查更新（24 小时冷却避免频繁请求 GitHub API）
 
 ### 签名
-- Debug 构建用固定 keystore：`app/melodyflow-debug.jks`，alias `melodyflow`，密码 `127879@XMH`，RSA 2048，SHA384withRSA
+- Debug/Release 共用固定 keystore：`D:/CODE/melodyflow-debug.jks`，alias 与密码从 `local.properties` 读取（`DEBUG_STORE_PASSWORD` / `DEBUG_KEY_ALIAS` / `DEBUG_KEY_PASSWORD`，该文件不入库）
+- **安全红线（2026-08-28 审计）**：禁止把 keystore 密码/别名明文写进任何 git 跟踪的文件（agents.md、build.gradle.kts、文档、源码注释）；丢失时改 local.properties 并在历史清理前不推送公开仓库
 - 确保跨设备签名一致
 
 ### 品牌文本
