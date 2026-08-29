@@ -1,17 +1,14 @@
 package com.melodyflow.app.ui.anim
 
-import android.animation.Animator
-import android.animation.AnimatorListenerAdapter
-import android.animation.ValueAnimator
 import android.app.Activity
 import android.app.ActivityOptions
 import android.content.Context
 import android.content.Intent
 import android.graphics.drawable.GradientDrawable
+import android.util.Log
+import android.view.Choreographer
 import android.view.View
 import android.view.ViewGroup
-import android.view.ViewAnimationUtils
-import android.view.animation.DecelerateInterpolator
 import com.melodyflow.app.ui.view.lga.LgaMotion
 
 /**
@@ -29,6 +26,9 @@ object LgaTransitionController {
     const val KEY_REVEAL_CX = "lga_reveal_cx"
     const val KEY_REVEAL_CY = "lga_reveal_cy"
     private const val TRANSITION_NAME = "coverTransition"
+
+    /** 转场缩放起点/终点偏移：0.92→1 的容器变换手感（旧值 0.001 整页拉伸已废弃，观感别扭） */
+    private const val BASE_SCALE = 0.92f
 
     /**
      * 带共享元素（封面 FLIP）+ 圆形扩散圆心 extra 启动播放页。
@@ -96,6 +96,63 @@ object LgaTransitionController {
     }
 
     /**
+     * ⑥ 关键修复：实时圆形扩散转场（替代 ViewAnimationUtils.createCircularReveal）。
+     * 用 Choreographer 按真实墙钟时间驱动裁剪半径，完全不受系统 ANIMATOR_DURATION_SCALE 影响——
+     * 即便系统「移除动画」(scale=0) 也能正常播放，彻底解决「动画无法显示」。
+     * reverse=true 为反向收敛（退出转场 A4）。
+     *
+     * ponytail(2026-08-29 转场手感修复)：旧实现整页从 scale 0.001 拉伸到 1（640ms），
+     * 全部内容从一个点「长」出来，观感廉价且拖沓——这是用户反馈「转场别扭」的主因。
+     * 改为容器变换手感：0.92→1 + 淡入 400ms（圆心仍锚定点击处），退出 1→0.92 + 淡出。
+     * 机制保持 Choreographer 墙钟驱动红线不变。
+     */
+    private fun startReveal(
+        view: View,
+        cx: Int,
+        cy: Int,
+        fromR: Float,
+        toR: Float,
+        durationMs: Long,
+        reverse: Boolean,
+        onStart: (() -> Unit)? = null,
+        onEnd: (() -> Unit)? = null
+    ) {
+        if (durationMs <= 0 || (toR <= 0f && fromR <= 0f)) { onEnd?.invoke(); return }
+        // ⑥ 关键修复：用「圆心缩放 + 透明度」从点击处展开/收敛（替代 Outline 圆形裁剪，规避部分平台
+        // View.setOutline 不可用问题），完全由 Choreographer 实时驱动，不受系统 ANIMATOR_DURATION_SCALE 影响。
+        view.pivotX = cx.toFloat()
+        view.pivotY = cy.toFloat()
+        val durationNs = durationMs * 1_000_000L
+        val startTime = System.nanoTime()
+        view.scaleX = BASE_SCALE
+        view.scaleY = BASE_SCALE
+        view.alpha = if (reverse) 1f else 0f
+        onStart?.invoke()
+        val cb = object : Choreographer.FrameCallback {
+            override fun doFrame(frameTimeNanos: Long) {
+                val raw = ((frameTimeNanos - startTime).toDouble() / durationNs).coerceIn(0.0, 1.0)
+                // 进入用 emphasized 近似（1-(1-t)^3），退出用 accelerate（t^2）；统一 Float
+                val e: Float = if (reverse) (raw * raw).toFloat() else (1.0 - Math.pow(1.0 - raw, 3.0)).toFloat()
+                // 进入 scale 0.92→1 / 退出 1→0.92；alpha 与 easing 同步
+                val s = if (reverse) (1f - (1f - BASE_SCALE) * e) else (BASE_SCALE + (1f - BASE_SCALE) * e)
+                view.scaleX = s
+                view.scaleY = s
+                view.alpha = if (reverse) (1f - e).coerceAtLeast(0f) else e
+                if (raw < 1.0) {
+                    Choreographer.getInstance().postFrameCallback(this)
+                } else {
+                    view.scaleX = if (reverse) BASE_SCALE else 1f
+                    view.scaleY = view.scaleX
+                    view.alpha = if (reverse) 0f else 1f
+                    Log.d("LgaReveal", "startReveal completed reverse=$reverse duration=$durationMs")
+                    onEnd?.invoke()
+                }
+            }
+        }
+        Choreographer.getInstance().postFrameCallback(cb)
+    }
+
+    /**
      * 进入：圆形扩散 reveal 640ms emphasized。
      *
      * 修复（kou）：移除手动 `setLayerType(LAYER_TYPE_HARDWARE, null)` —— `RevealAnimator.start()`
@@ -110,6 +167,7 @@ object LgaTransitionController {
     fun playEnterReveal(activity: Activity, rootView: View, centerView: View? = null) {
         val cxExtra = activity.intent.getIntExtra(KEY_REVEAL_CX, -1)
         val cyExtra = activity.intent.getIntExtra(KEY_REVEAL_CY, -1)
+        Log.d("LgaReveal", "playEnterReveal called; cxExtra=$cxExtra cyExtra=$cyExtra")
         val (cx, cy) = if (cxExtra >= 0 && cyExtra >= 0) {
             centerInRoot(rootView, cxExtra, cyExtra)
         } else {
@@ -126,17 +184,65 @@ object LgaTransitionController {
             // View 未测量/布局完成（width/height=0），reveal 无意义，跳过
             return
         }
-        try {
-            val reveal = ViewAnimationUtils.createCircularReveal(rootView, cx, cy, 0f, maxR)
-            reveal.duration = LgaMotion.DUR_XSLOW
-            reveal.interpolator = LgaMotion.emphasized(activity)
-            // 不再手动 setLayerType(LAYER_TYPE_HARDWARE) —— RevealAnimator 内部管理
-            reveal.start()
-            // A1: 水波纹涟漪叠加——以封面圆心向外扩散的同心环，呼应「水面涟漪」观感
-            spawnRipple(activity, rootView, cx, cy, maxR)
-        } catch (e: Exception) {
-            com.melodyflow.app.util.Logger.e("LgaTransition", "createCircularReveal 失败: ${e.message}")
+        // ⑥ 关键修复：圆形扩散改 Choreographer 实时驱动，不受系统 scale=0 影响
+        // ⑥ 代码审计修正：必须显式 named arg onStart，否则 trailing lambda 会绑定到最后一个参数 onEnd，
+        // 导致 A1 涟漪在 reveal 结束后才启动，与设计稿「扩散同时有水波纹」不符。
+        startReveal(
+            rootView, cx, cy, 0f, maxR,
+            durationMs = LgaMotion.DUR_SLOW,
+            reverse = false,
+            onStart = { spawnRipple(activity, rootView, cx, cy, maxR) }
+        )
+    }
+
+    /**
+     * A3（Fragment 版）：圆形扩散 reveal 640ms emphasized，圆心由全局屏幕坐标 (globalCx, globalCy) 给定。
+     * 供 SecondaryFragment 在单 Activity + Fragment 架构下复用与 Activity 版一致的扩散 + A1 涟漪。
+     */
+    @JvmStatic
+    fun playEnterRevealFrom(activity: Activity, rootView: View, globalCx: Int, globalCy: Int) {
+        val (cx, cy) = centerInRoot(rootView, globalCx, globalCy)
+        if (LgaMotion.reducedMotion(activity)) {
+            rootView.alpha = 1f
+            return
         }
+        rootView.alpha = 1f
+        val maxR = maxRadius(rootView, cx, cy)
+        if (maxR <= 0f) return
+        // ⑥ 关键修复：圆形扩散改 Choreographer 实时驱动，不受系统 scale=0 影响
+        // ⑥ 代码审计修正：显式 named arg onStart，确保 A1 涟漪与 reveal 同步启动。
+        startReveal(
+            rootView, cx, cy, 0f, maxR,
+            durationMs = LgaMotion.DUR_SLOW,
+            reverse = false,
+            onStart = { spawnRipple(activity, rootView, cx, cy, maxR) }
+        )
+    }
+
+    /**
+     * A4（Fragment 版）：反向收敛 reveal 640ms accelerate，圆心由全局屏幕坐标给定，
+     * 结束后回调 onFinished（供 SecondaryFragment 移除自身）。
+     */
+    @JvmStatic
+    @JvmOverloads
+    fun playExitRevealFrom(
+        activity: Activity,
+        rootView: View,
+        globalCx: Int,
+        globalCy: Int,
+        onFinished: () -> Unit = {}
+    ) {
+        val (cx, cy) = centerInRoot(rootView, globalCx, globalCy)
+        if (LgaMotion.reducedMotion(activity)) {
+            onFinished()
+            return
+        }
+        val maxR = maxRadius(rootView, cx, cy)
+        if (maxR <= 0f) {
+            onFinished()
+            return
+        }
+        startReveal(rootView, cx, cy, maxR, 0f, LgaMotion.DUR_SLOW, reverse = true, onEnd = onFinished)
     }
 
     /**
@@ -154,6 +260,7 @@ object LgaTransitionController {
     ) {
         val cxExtra = activity.intent.getIntExtra(KEY_REVEAL_CX, -1)
         val cyExtra = activity.intent.getIntExtra(KEY_REVEAL_CY, -1)
+        Log.d("LgaReveal", "playExitReveal called; cxExtra=$cxExtra cyExtra=$cyExtra")
         val (cx, cy) = if (cxExtra >= 0 && cyExtra >= 0) {
             centerInRoot(rootView, cxExtra, cyExtra)
         } else {
@@ -168,28 +275,7 @@ object LgaTransitionController {
             onFinished()
             return
         }
-        try {
-            val reveal = ViewAnimationUtils.createCircularReveal(rootView, cx, cy, maxR, 0f)
-            reveal.duration = LgaMotion.DUR_XSLOW
-            reveal.interpolator = LgaMotion.accelerate(activity)
-            reveal.addListener(object : Animator.AnimatorListener {
-                override fun onAnimationEnd(animation: Animator) {
-                    onFinished()
-                }
-
-                override fun onAnimationStart(animation: Animator) {}
-
-                override fun onAnimationCancel(animation: Animator) {
-                    onFinished()
-                }
-
-                override fun onAnimationRepeat(animation: Animator) {}
-            })
-            reveal.start()
-        } catch (e: Exception) {
-            com.melodyflow.app.util.Logger.e("LgaTransition", "createCircularReveal(exit) 失败: ${e.message}")
-            onFinished()
-        }
+        startReveal(rootView, cx, cy, maxR, 0f, LgaMotion.DUR_SLOW, reverse = true, onEnd = onFinished)
     }
 
     /**
@@ -199,6 +285,7 @@ object LgaTransitionController {
      * 不受 reveal 的圆形裁剪影响；转场结束自动移除，零残留。
      */
     private fun spawnRipple(activity: Activity, rootView: View, cx: Int, cy: Int, maxR: Float) {
+        Log.d("LgaReveal", "spawnRipple cx=$cx cy=$cy maxR=$maxR")
         val parent = rootView.parent as? ViewGroup ?: return
         val density = activity.resources.displayMetrics.density
         val stroke = (3f * density).toInt().coerceAtLeast(1)
@@ -218,27 +305,34 @@ object LgaTransitionController {
                 topMargin = top
             }
             parent.addView(ring, params)
+            // ponytail: 用 LAYER_TYPE_NONE 而非 HARDWARE。ring 基座直径 side≈对角线×2（数千 px），
+            // setLayerType(HARDWARE) 会为此创建 ~58MB GPU 纹理，Android 对超大图层降级为软件渲染，
+            // 每帧缩放都重光栅整片画布 → 反而卡顿（上轮所谓「硬件加速修复」正是掉帧源）。
+            // 保持 NONE：硬件加速下 dispatchDraw 只按描边像素走矩阵变换，成本极低。
             ring.pivotX = side / 2f
             ring.pivotY = side / 2f
             ring.scaleX = 0.25f
             ring.scaleY = 0.25f
-            val anim = ValueAnimator.ofFloat(0f, 1f).apply {
-                duration = 760L
-                startDelay = idx * 150L
-                interpolator = DecelerateInterpolator()
-                addUpdateListener {
-                    val t = it.animatedValue as Float
-                    val s = 0.25f + 0.95f * t
+            // ⑥ 关键修复：涟漪也改 Choreographer 实时驱动，不受系统 scale=0 影响
+            val durationMs = 760L
+            val startTime = System.nanoTime() + idx * 150L * 1_000_000L
+            val durNs = durationMs * 1_000_000L
+            val cb = object : Choreographer.FrameCallback {
+                override fun doFrame(frameTimeNanos: Long) {
+                    val raw = ((frameTimeNanos - startTime).toDouble() / durNs).coerceIn(0.0, 1.0)
+                    val e = 1.0 - Math.pow(1.0 - raw, 3.0) // emphasized 近似
+                    val s = 0.25f + 0.95f * e.toFloat()
                     ring.scaleX = s
                     ring.scaleY = s
-                    ring.alpha = (0.7f * (1f - t)).coerceAtLeast(0f)
+                    ring.alpha = (0.7f * (1f - e.toFloat())).coerceAtLeast(0f)
+                    if (raw < 1.0) {
+                        Choreographer.getInstance().postFrameCallback(this)
+                    } else {
+                        parent.removeView(ring)
+                    }
                 }
-                addListener(object : AnimatorListenerAdapter() {
-                    override fun onAnimationEnd(animation: Animator) { parent.removeView(ring) }
-                    override fun onAnimationCancel(animation: Animator) { parent.removeView(ring) }
-                })
             }
-            anim.start()
+            Choreographer.getInstance().postFrameCallback(cb)
         }
     }
 }

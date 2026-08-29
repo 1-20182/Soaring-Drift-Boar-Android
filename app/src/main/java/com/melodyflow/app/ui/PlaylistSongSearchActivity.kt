@@ -18,6 +18,7 @@ import kotlinx.coroutines.launch
 class PlaylistSongSearchActivity : AppCompatActivity() {
 
     private val repository by lazy { (application as MelodyFlowApp).repository }
+    private val playlistRepository by lazy { (application as MelodyFlowApp).customPlaylistRepository }
     private var playlistId: Long = -1
     private var searchJob: Job? = null
     private lateinit var adapter: PlaylistSongSearchAdapter
@@ -64,7 +65,7 @@ class PlaylistSongSearchActivity : AppCompatActivity() {
 
     private fun addToPlaylist(song: Song) {
         lifecycleScope.launch {
-            val added = repository.addSongToPlaylist(playlistId, song)
+            val added = playlistRepository.addSong(playlistId, song)
             Toast.makeText(
                 this@PlaylistSongSearchActivity,
                 if (added) "已加入歌单" else "已在歌单中",

@@ -26,6 +26,7 @@ import android.view.animation.OvershootInterpolator
 import android.widget.ImageButton
 import android.widget.ImageView
 import android.widget.TextView
+import androidx.activity.OnBackPressedCallback
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
@@ -43,6 +44,8 @@ import kotlinx.coroutines.withContext
 import com.melodyflow.app.BuildConfig
 import com.melodyflow.app.R
 import com.melodyflow.app.ui.SoundTrailActivity
+import com.melodyflow.app.ui.SecondaryFragment
+import com.melodyflow.app.data.AppPages
 import com.melodyflow.app.adapter.MainPagerAdapter
 import com.melodyflow.app.adapter.PlaylistAdapter
 import com.melodyflow.app.data.BackupManager
@@ -51,6 +54,8 @@ import com.melodyflow.app.model.Song
 import com.melodyflow.app.service.MusicService
 import com.melodyflow.app.ui.onboarding.OnboardingManager
 import com.melodyflow.app.ui.onboarding.OnboardingOverlay
+import com.melodyflow.app.ui.onboarding.OnboardingPrefs
+import com.melodyflow.app.ui.anim.LgaTransitionController
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 
@@ -59,6 +64,10 @@ class MainActivity : AppCompatActivity() {
     internal lateinit var viewPager: ViewPager2
     internal var bottomNav: BottomNavigationView? = null
     private var navigationRail: NavigationRailView? = null
+
+    // Phase 2：二级页宿主（常驻覆盖层，承载 SecondaryFragment）
+    private lateinit var secondaryHost: View
+    private var secondaryFragment: SecondaryFragment? = null
     private lateinit var miniPlayer: View
     private lateinit var ivMiniCover: ImageView
     private lateinit var tvMiniTitle: TextView
@@ -220,6 +229,7 @@ class MainActivity : AppCompatActivity() {
         // ponytail: 供 ListenTogetherActivity 等外部页面获取 MusicService 引用
         // Ceiling: Activity 被回收后引用可能过期，调用方需 null 检查
         @Volatile
+        @android.annotation.SuppressLint("StaticFieldLeak")
         private var latestInstance: MainActivity? = null
 
         fun getLatestInstance(): MainActivity? = latestInstance
@@ -234,17 +244,19 @@ class MainActivity : AppCompatActivity() {
         com.melodyflow.app.util.BackgroundManager.applyToActivity(this)
 
         // Register background change receiver
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            registerReceiver(backgroundChangeReceiver, IntentFilter("com.melodyflow.app.BACKGROUND_CHANGED"), Context.RECEIVER_NOT_EXPORTED)
-        } else {
-            registerReceiver(backgroundChangeReceiver, IntentFilter("com.melodyflow.app.BACKGROUND_CHANGED"))
-        }
+        // P1: 应用内广播，统一用 ContextCompat.registerReceiver 显式 NOT_EXPORTED（跨版本安全，消除 API33+ 未指定标志崩溃）
+        ContextCompat.registerReceiver(
+            this, backgroundChangeReceiver,
+            IntentFilter("com.melodyflow.app.BACKGROUND_CHANGED"),
+            ContextCompat.RECEIVER_NOT_EXPORTED
+        )
 
         initViews()
         setupViewPager()
         setupBottomNav()
         setupMiniPlayer()
         setupAnimations()
+        registerBackPressed()
 
         // ponytail: 初始显示占位 MiniPlayer（service 绑定后 updateMiniPlayer 会自动切换为真实数据）
         updateMiniPlayer()
@@ -255,39 +267,39 @@ class MainActivity : AppCompatActivity() {
         val prefs = getSharedPreferences("MelodyFlow", MODE_PRIVATE)
         val startupPage = prefs.getString("startup_page", "home") ?: "home"
         val startPosition = when {
-            navTo == "search" || searchQuery != null -> 1
+            navTo == "search" || searchQuery != null -> MainPagerAdapter.POS_SEARCH
             // G3: 启动器快捷方式「我的收藏/播放历史」→ 我的页（收藏/历史/本地音乐入口）
-            navTo == "library" -> 2
+            navTo == "library" -> MainPagerAdapter.POS_LIBRARY
             navTo == "ai" -> 0
             startupPage == "ai" -> 0
             else -> 0
         }
         viewPager.setCurrentItem(startPosition, false)
+        // 用户要求：页面切换固定从底部导航点选，取消左右滑动快捷切换手势
+        viewPager.isUserInputEnabled = false
         updateNavSelection(startPosition)
         bottomNav?.selectedItemId = when (startPosition) {
             0 -> R.id.nav_home
-            1 -> R.id.nav_search
-            2 -> R.id.nav_library
+            MainPagerAdapter.POS_SEARCH -> R.id.nav_search
+            MainPagerAdapter.POS_LIBRARY -> R.id.nav_library
             else -> R.id.nav_home
         }
 
         // 如果是从播放器跳转搜索歌手名，触发自动搜索
         if (!searchQuery.isNullOrEmpty()) {
-            val searchFragment = supportFragmentManager.findFragmentByTag("f1") as? com.melodyflow.app.ui.SearchFragment
+            val searchFragment = supportFragmentManager.findFragmentByTag("f2") as? com.melodyflow.app.ui.SearchFragment
             searchFragment?.performSearchFromExternal(searchQuery)
         }
 
         // ponytail: 权限请求与 onboarding/弹窗错开——同时弹多个窗口叠加 fragment 切换会触发 ANR
         // 存储权限立即检查（扫描本地音乐依赖），RECORD_AUDIO 延迟到 onboarding 后（仅频谱可视化用，非必要）
         checkStoragePermission()
-        checkAndShowInfoDialog()
-        checkAndShowOnboarding()
 
-        // Auto-check for updates on launch (once per day max)
-        checkForUpdateOnLaunch()
+        // Auto-check for updates on launch (once per day max) — 延后避免弹窗叠加
+        viewPager.postDelayed({ checkForUpdateOnLaunch() }, 1200)
 
-        // Show promote/nag dialog on launch
-        showPromoteDialog()
+        // Show promote/nag dialog on launch — 延后避免与 info/onboarding 叠加触发 ANR
+        viewPager.postDelayed({ showPromoteDialog() }, 2000)
 
         // ponytail: 协同听歌 deep link——冷启动经由 melodyflow://listen 进入时解析并播放
         handleListenDeepLink(intent)
@@ -422,6 +434,10 @@ class MainActivity : AppCompatActivity() {
             .setView(dialogView)
             .setCancelable(true)
             .create()
+        // 圆角玻璃弹窗（整体优雅风格统一）
+        dialog.window?.setBackgroundDrawable(
+            ContextCompat.getDrawable(this, R.drawable.bg_dialog_rounded)
+        )
 
         btnUpdateNow.setOnClickListener {
             btnUpdateNow.isEnabled = false
@@ -456,7 +472,7 @@ class MainActivity : AppCompatActivity() {
                     btnUpdateNow.text = "立即更新"
                     progressBar.visibility = View.GONE
                     tvProgress.text = "下载失败，请检查网络或代理设置"
-                    tvProgress.setTextColor(getColor(android.R.color.holo_red_dark))
+                    tvProgress.setTextColor(ContextCompat.getColor(this@MainActivity, android.R.color.holo_red_dark))
                 }
             }
         }
@@ -502,7 +518,9 @@ class MainActivity : AppCompatActivity() {
             "嘘——人家偷偷跟你说，如果你点了 Star，人家会唱得更好听哦…真的真的！🎵",
             "主人～人家蹲在这里等了好久好久了…就等你点一下那个小星星嘛…求求啦！🥺✨"
         )
-        val message = messages.random()
+        val message = messages.random().replace(
+            "主人", com.melodyflow.app.ui.gender.GenderProfile.address(OnboardingPrefs.getGender(this))
+        )
 
         val dialogView = layoutInflater.inflate(R.layout.dialog_promote, null)
         dialogView.findViewById<TextView>(R.id.tvPromoteMessage).text = message
@@ -511,6 +529,11 @@ class MainActivity : AppCompatActivity() {
             .setView(dialogView)
             .setCancelable(true)
             .create()
+
+        // 圆角玻璃弹窗（整体优雅风格统一）
+        dialog.window?.setBackgroundDrawable(
+            ContextCompat.getDrawable(this, R.drawable.bg_dialog_rounded)
+        )
 
         // Star button → open GitHub repo
         dialogView.findViewById<com.google.android.material.button.MaterialButton>(R.id.btnStar)
@@ -530,9 +553,9 @@ class MainActivity : AppCompatActivity() {
                 dialog.dismiss()
             }
 
-        // Feed button → open donate page directly
+        // 投喂开发者 → 赞赏页
         dialogView.findViewById<com.google.android.material.button.MaterialButton>(R.id.btnFeed)
-            .setOnClickListener {
+            ?.setOnClickListener {
                 startActivity(Intent(this, DonateActivity::class.java))
                 dialog.dismiss()
             }
@@ -555,78 +578,52 @@ class MainActivity : AppCompatActivity() {
         Handler(mainLooper).postDelayed({ dialog.show() }, 1500)
     }
 
-    private fun checkAndShowOnboarding() {
-        if (!OnboardingManager.isCompleted(this)) {
-            onboardingOverlay = OnboardingOverlay.show(this)
-            onboardingOverlay?.onPageChange = { page ->
-                // ponytail: post 到下一帧——同步 setCurrentItem 触发 fragment 切换 + Glide 加载，
-                // 叠加 overlay 重绘会阻塞主线程导致 ANR
-                viewPager.post {
-                    viewPager.setCurrentItem(page, true)
-                    bottomNav?.selectedItemId = when (page) {
-                        1 -> R.id.nav_search
-                        2 -> R.id.nav_library
-                        else -> R.id.nav_home
-                    }
-                }
-            }
-            onboardingOverlay?.setOnFinishedListener {
-                // ponytail: onboarding 完成后再请求 RECORD_AUDIO——避免权限弹窗与教程叠加
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M &&
-                    ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
-                    ActivityCompat.requestPermissions(this, arrayOf(Manifest.permission.RECORD_AUDIO), 1002)
-                }
-            }
-        } else {
-            // 已完成 onboarding，正常请求 RECORD_AUDIO
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M &&
-                ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
-                ActivityCompat.requestPermissions(this, arrayOf(Manifest.permission.RECORD_AUDIO), 1002)
-            }
-        }
-    }
+    /** 首页 Tab 且二级页栈为空时记录上次返回时间，2 秒内再次返回才真正退出（避免误触直接退出后重载） */
+    private var lastBackPressAt = 0L
 
+    /**
+     * 统一返回逻辑（API<33 由 framework 调用本方法；API>=33 由系统直接调度
+     * OnBackPressedDispatcher 中的 OnBackPressedCallback）。两者都路由到 dispatcher，
+     * 由 registerBackPressed() 注册的回调承载真实逻辑，避免新版系统绕过 onBackPressed
+     * 直接 finish() 退出应用。
+     */
     override fun onBackPressed() {
-        if (onboardingOverlay?.handleBack() == true) return
         super.onBackPressed()
     }
 
-    private fun checkAndShowInfoDialog() {
-        val prefs = getSharedPreferences("MelodyFlow", MODE_PRIVATE)
-        val lastVersionCode = prefs.getInt("last_version_code", 0)
-        val currentVersionCode = BuildConfig.VERSION_CODE
-        val hasAgreed = prefs.getBoolean("has_agreed_to_terms", false)
-
-        when {
-            !hasAgreed -> {
-                // 首次使用，显示用户协议
-                val intent = Intent(this, InfoDialogActivity::class.java).apply {
-                    putExtra(InfoDialogActivity.EXTRA_FIRST_TIME, true)
-                }
-                startActivity(intent)
-                // 首次使用时同时设置同意协议和当前版本号，避免下次启动误判为版本更新
-                prefs.edit()
-                    .putBoolean("has_agreed_to_terms", true)
-                    .putInt("last_version_code", currentVersionCode)
-                    .apply()
-            }
-            currentVersionCode > lastVersionCode -> {
-                // 版本更新，显示更新日志和捐赠提示
-                val intent = Intent(this, InfoDialogActivity::class.java).apply {
-                    putExtra(InfoDialogActivity.EXTRA_SHOW_ONLY_CHANGELOG, true)
-                    putExtra(InfoDialogActivity.EXTRA_SHOW_PROMOTION, true)
-                }
-                startActivity(intent)
-                // 延迟更新版本号，确保弹窗显示完成
-                Handler(mainLooper).postDelayed({
-                    prefs.edit().putInt("last_version_code", currentVersionCode).apply()
-                }, 500)
-                return
-            }
+    /**
+     * @return true 表示返回已被消费（不应退出应用）；false 表示应交给调用方决定（首页双击退出）。
+     */
+    private fun handleAppBack(): Boolean {
+        if (onboardingOverlay?.handleBack() == true) return true
+        // 二级页优先消费返回（A4 收敛 / 钻取回退）
+        if (AppPages.subStack.isNotEmpty()) {
+            onSecondaryBack()
+            return true
         }
+        // 在 搜索/资料库 Tab 时，返回键先回到「发现」，而不是直接退出应用
+        if (viewPager.currentItem != MainPagerAdapter.POS_HOME) {
+            switchTabInstant(MainPagerAdapter.POS_HOME)
+            return true
+        }
+        return false
+    }
 
-        // 更新最后版本号（仅在非更新弹窗情况下）
-        prefs.edit().putInt("last_version_code", currentVersionCode).apply()
+    private fun registerBackPressed() {
+        onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
+            override fun handleOnBackPressed() {
+                if (handleAppBack()) return
+                // 首页 Tab：双击退出（2 秒窗口），避免误触直接退出导致重新进入重载
+                val now = System.currentTimeMillis()
+                if (now - lastBackPressAt <= 2000L) {
+                    lastBackPressAt = 0L
+                    this@MainActivity.finish()
+                } else {
+                    lastBackPressAt = now
+                    android.widget.Toast.makeText(this@MainActivity, "再按一次退出", android.widget.Toast.LENGTH_SHORT).show()
+                }
+            }
+        })
     }
 
     override fun onConfigurationChanged(newConfig: Configuration) {
@@ -650,6 +647,8 @@ class MainActivity : AppCompatActivity() {
         super.onResume()
         (application as? com.melodyflow.app.MelodyFlowApp)?.onActivityResumed(this)
         updateMiniPlayer()
+        // 从「我的」(SettingsActivity) 等外部页返回后，重新同步底部导航选中态，避免 Tab 错乱
+        updateNavSelection(viewPager.currentItem)
         // ponytail: 背景热更换——检测 pendingUpdate 标记并全量刷新
         com.melodyflow.app.util.BackgroundManager.applyIfPending(this)
         // Fragment/RecyclerView 在 onResume 时才完全渲染，重新应用文字对比色
@@ -670,6 +669,9 @@ class MainActivity : AppCompatActivity() {
     override fun onDestroy() {
         super.onDestroy()
         latestInstance = null
+        // Phase 2：清理二级页钻取栈，避免重建后残留旧页
+        AppPages.subStack.clear()
+        removeSecondaryFragment()
         stopMiniPlayerProgressUpdate()
         stateFlowObserverJob?.cancel()
         if (serviceBound) {
@@ -689,6 +691,7 @@ class MainActivity : AppCompatActivity() {
         // Handle both portrait and landscape layouts
         bottomNav = findViewById(R.id.bottomNav)
         navigationRail = findViewById(R.id.navRail)
+        secondaryHost = findViewById(R.id.secondaryHost)
 
         miniPlayer = findViewById(R.id.miniPlayer) ?: findViewById(R.id.miniPlayerContainer)
         miniCoverContainer = miniPlayer.findViewById(R.id.miniCoverContainer)
@@ -706,29 +709,142 @@ class MainActivity : AppCompatActivity() {
         // 布局已作为僵尸文件删除，此处变量保持 null，所有 ?. 调用为 no-op。
 
         // Initialize landscape navigation — V21: NavigationRailView or legacy custom nav
-        val navRailView = findViewById<com.google.android.material.navigationrail.NavigationRailView?>(R.id.navRail)
-        navRailView?.setOnItemSelectedListener { item ->
-            when (item.itemId) {
-                R.id.nav_home -> viewPager.setCurrentItem(0, true)
-                R.id.nav_search -> viewPager.setCurrentItem(1, true)
-                R.id.nav_library -> viewPager.setCurrentItem(2, true)
+            val navRailView = findViewById<com.google.android.material.navigationrail.NavigationRailView?>(R.id.navRail)
+            navRailView?.setOnItemSelectedListener { item ->
+                when (item.itemId) {
+                    R.id.nav_home -> switchTabInstant(MainPagerAdapter.POS_HOME)
+                    R.id.nav_search -> switchTabInstant(MainPagerAdapter.POS_SEARCH)
+                    R.id.nav_library -> switchTabInstant(MainPagerAdapter.POS_LIBRARY)
+                    R.id.nav_settings -> {
+                        val intent = Intent(this, SettingsActivity::class.java)
+                        com.melodyflow.app.ui.anim.LgaTransitionController.launch(this, intent)
+                    }
+                    else -> return@setOnItemSelectedListener false
+                }
+                true
             }
-            true
-        }
     }
 
     private fun updateNavSelection(position: Int) {
-        // V21: NavigationRailView selection
+        // V21: NavigationRailView selection（横屏 rail 保留设置项）
         navigationRail?.selectedItemId = when (position) {
             0 -> R.id.nav_home
-            1 -> R.id.nav_search
-            else -> R.id.nav_library
+            MainPagerAdapter.POS_SEARCH -> R.id.nav_search
+            MainPagerAdapter.POS_LIBRARY -> R.id.nav_library
+            else -> R.id.nav_home
         }
+        // 底部导航 3 Tab（发现/搜索/资料库）
         bottomNav?.selectedItemId = when (position) {
             0 -> R.id.nav_home
-            1 -> R.id.nav_search
-            else -> R.id.nav_library
+            MainPagerAdapter.POS_SEARCH -> R.id.nav_search
+            MainPagerAdapter.POS_LIBRARY -> R.id.nav_library
+            else -> R.id.nav_home
         }
+    }
+
+    /** 跳回发现 Tab（供二级页返回复用） */
+    fun selectHomeTab() {
+        switchTabInstant(0)
+    }
+
+    // ===================== Phase 2：二级页宿主（A3/A4 圆形扩散转场） =====================
+
+    /** 入口：从资料库 9 瓷砖 / 设置入口触发，钻取或首开 SecondaryFragment。 */
+    fun openSecondary(spec: AppPages.PageSpec, originView: View, isDrillPush: Boolean = false) {
+        val (cx, cy) = centerOf(originView)
+        val firstOpen = AppPages.subStack.isEmpty()
+        AppPages.subStack.addLast(AppPages.PageState(spec, cx, cy))
+        if (firstOpen) {
+            ensureSecondaryAdded()
+            // ponytail: 宿主先盖不透明同款渐变，环外不露一级界面（杜绝「二级混一级」）。
+            if (::secondaryHost.isInitialized) {
+                secondaryHost.background = com.melodyflow.app.util.BackgroundManager.opaquePreset(this)
+            }
+            // ⑥ 关键修复：一级界面（ViewPager + 底部导航 + 侧栏）显式隐藏，
+            // 彻底消除「二级页与一级页相互重叠」——无论二级层背景是否被其它逻辑清成透明，
+            // 一级内容都已不在视图树中，绝无透出/叠加可能。
+            setPrimaryChromeVisible(false)
+            // 先渲染（注册布局回调触发 reveal），后置 VISIBLE——reveal 从半径 0 起步，
+            // 首帧即被裁剪，避免「先整页弹出、再缩回、再扩散」的闪跳。
+            secondaryFragment?.renderCurrent(spec, animateReveal = !isDrillPush, cx = cx, cy = cy)
+            secondaryHost.visibility = View.VISIBLE
+        } else {
+            // 多层钻取：复用已可见的覆盖层，仅做 body 推送动画（粉金三停渐变背景始终保留）
+            secondaryFragment?.renderCurrent(spec, isDrillPush = true)
+        }
+    }
+
+    /** 返回键 / 顶栏返回：出栈。栈深>1 回退上一页（无全屏收敛）；栈深=1 触发 A4 收敛并移除。 */
+    fun onSecondaryBack() {
+        // P1：多选态返回先清多选，不离开页面（左上返回已由 btnBack 拦截，此分支兜底系统返回键）
+        val frag = secondaryFragment
+        if (frag != null && frag.isInMultiSelect()) {
+            frag.exitMultiSelect()
+            return
+        }
+        if (AppPages.subStack.isEmpty()) { removeSecondaryFragment(); return }
+        if (AppPages.subStack.size <= 1) {
+            closeSecondaryTop(exit = true)
+        } else {
+            AppPages.subStack.removeLast()
+            secondaryFragment?.renderCurrent(AppPages.subStack.last().spec, isDrillPop = true)
+        }
+    }
+
+    private fun ensureSecondaryAdded() {
+        if (secondaryFragment != null) return
+        secondaryFragment = SecondaryFragment()
+        supportFragmentManager.beginTransaction()
+            .add(R.id.secondaryHost, secondaryFragment!!, "secondary")
+            .commitNow()
+    }
+
+    private fun closeSecondaryTop(exit: Boolean) {
+        if (AppPages.subStack.isEmpty()) { removeSecondaryFragment(); return }
+        AppPages.subStack.removeLast()
+        val frag = secondaryFragment ?: return
+        if (exit) {
+            val (cx, cy) = frag.getExitCenter()
+            val rootView = frag.view
+            if (rootView != null) {
+                rootView.post {
+                    LgaTransitionController.playExitRevealFrom(this, rootView, cx, cy) {
+                        removeSecondaryFragment()
+                    }
+                }
+            } else {
+                removeSecondaryFragment()
+            }
+        } else {
+            removeSecondaryFragment()
+        }
+    }
+
+    private fun removeSecondaryFragment() {
+        secondaryFragment?.let {
+            try {
+                supportFragmentManager.beginTransaction().remove(it).commitNowAllowingStateLoss()
+            } catch (_: Exception) { }
+        }
+        secondaryFragment = null
+        if (::secondaryHost.isInitialized) secondaryHost.visibility = View.GONE
+        // ⑥ 关键修复：二级页完全关闭后恢复一级界面骨架（ViewPager + 底部导航 + 侧栏）
+        setPrimaryChromeVisible(true)
+    }
+
+    /** 二级页开/关时显隐一级界面骨架（ViewPager + 底部导航 + 侧栏）。
+     *  关闭时恢复可见，确保返回一级界面后 Tab/内容完好、且绝不与二级页相互重叠。 */
+    private fun setPrimaryChromeVisible(visible: Boolean) {
+        val v = if (visible) View.VISIBLE else View.GONE
+        if (::viewPager.isInitialized) viewPager.visibility = v
+        bottomNav?.visibility = v
+        navigationRail?.visibility = v
+    }
+
+    private fun centerOf(v: View): Pair<Int, Int> {
+        val loc = IntArray(2)
+        v.getLocationOnScreen(loc)
+        return (loc[0] + v.width / 2) to (loc[1] + v.height / 2)
     }
 
     private fun setupAnimations() {
@@ -804,7 +920,8 @@ class MainActivity : AppCompatActivity() {
 
     private fun setupViewPager() {
         viewPager.adapter = MainPagerAdapter(this)
-        viewPager.isUserInputEnabled = true
+        // 用户要求：页面切换固定从底部导航点选，取消左右滑动快捷切换手势
+        viewPager.isUserInputEnabled = false
         // ponytail: offscreenPageLimit 设为 OFFSCREEN_PAGE_LIMIT_DEFAULT (0) —
         // 预加载 Fragment 导致非当前 Fragment 的 RecyclerView item 拦截触摸事件
         // （排行榜"新歌榜"覆盖在 QQ 电台封面上，触摸事件穿透 ViewPager2）
@@ -827,10 +944,11 @@ class MainActivity : AppCompatActivity() {
                 super.onPageSelected(position)
                 val itemId = when (position) {
                     0 -> R.id.nav_home
-                    1 -> R.id.nav_search
-                    2 -> R.id.nav_library
-                    else -> R.id.nav_home
+                    MainPagerAdapter.POS_SEARCH -> R.id.nav_search
+                    MainPagerAdapter.POS_LIBRARY -> R.id.nav_library
+                            else -> R.id.nav_home
                 }
+                // 底部导航 3 Tab（发现/搜索/资料库）
                 bottomNav?.selectedItemId = itemId
                 // Update landscape nav selection
                 updateNavSelection(position)
@@ -847,16 +965,37 @@ class MainActivity : AppCompatActivity() {
 
     private fun setupBottomNav() {
         bottomNav?.setOnItemSelectedListener { item ->
-            // TODO: nav_sound_trail 暂隐藏，重新设计后开放
+            // 兜底：若二级页栈已空但覆盖层未清理（退出动画期间切 tab），立即移除避免遮挡
+            if (AppPages.subStack.isEmpty() && secondaryFragment != null) {
+                removeSecondaryFragment()
+            }
+            // 底部导航 3 Tab（发现/搜索/资料库；设置入口在右上角）
             val position = when (item.itemId) {
-                R.id.nav_home -> 0
-                R.id.nav_search -> 1
-                R.id.nav_library -> 2
+                R.id.nav_home -> MainPagerAdapter.POS_HOME
+                R.id.nav_search -> MainPagerAdapter.POS_SEARCH
+                R.id.nav_library -> MainPagerAdapter.POS_LIBRARY
                 else -> 0
             }
-            viewPager.setCurrentItem(position, true)
+            switchTabInstant(position)
             true
         }
+    }
+
+    /**
+     * ponytail(2026-08-29 转场手感修复)：Tab 切换不再平滑滑过中间页。
+     * 旧 setCurrentItem(pos, true) 会让 ViewPager2 从中间页上滑过去，而 offscreenPageLimit=0
+     * 意味着中间 Fragment 在滑动途中现场 inflate——既掉帧又出现「页面从眼前穿过」的别扭观感。
+     * 改为即时切换 + 140ms 轻淡入：内容首帧即出现，仅轻微透明度过渡。
+     */
+    private fun switchTabInstant(position: Int) {
+        if (viewPager.currentItem == position) return
+        viewPager.setCurrentItem(position, false)
+        viewPager.animate().cancel()
+        viewPager.alpha = 0.5f
+        viewPager.animate().alpha(1f)
+            .setDuration(140L)
+            .setInterpolator(DecelerateInterpolator())
+            .start()
     }
 
     // Custom nav rail handling is done separately if needed
@@ -877,11 +1016,8 @@ class MainActivity : AppCompatActivity() {
         miniPlayer.setOnClickListener {
             animateButtonPress(miniPlayer)
             val intent = Intent(this, PlayerActivity::class.java)
-            // V22: 共享元素过渡 — mini 封面 → player 背景
-            val options = android.app.ActivityOptions.makeSceneTransitionAnimation(
-                this, miniCoverContainer!!, "coverTransition"
-            )
-            startActivity(intent, options.toBundle())
+            // ⑥ 封面圆心水波纹转场：从 MiniPlayer 封面破屏展开
+            LgaTransitionController.launch(this, miniCoverContainer!!, intent)
         }
 
         btnMiniPlay.setOnClickListener {
@@ -920,10 +1056,7 @@ class MainActivity : AppCompatActivity() {
         btnMiniExpand?.setOnClickListener {
             animateButtonPress(it)
             val intent = Intent(this, PlayerActivity::class.java)
-            val options = android.app.ActivityOptions.makeSceneTransitionAnimation(
-                this, miniCoverContainer!!, "coverTransition"
-            )
-            startActivity(intent, options.toBundle())
+            LgaTransitionController.launch(this, miniCoverContainer!!, intent)
         }
 
         // 设置进度条监听器
@@ -1052,11 +1185,6 @@ class MainActivity : AppCompatActivity() {
         }
 
         dialog.show()
-    }
-
-    private fun checkPermissions() {
-        // ponytail: RECORD_AUDIO 请求已移至 checkAndShowOnboarding 完成后，避免与教程/弹窗叠加触发 ANR
-        checkStoragePermission()
     }
 
     private fun checkStoragePermission() {

@@ -30,6 +30,7 @@ import kotlinx.coroutines.launch
 class SongDetailActivity : AppCompatActivity() {
 
     private val repository by lazy { (application as MelodyFlowApp).repository }
+    private val playlistRepository by lazy { (application as MelodyFlowApp).customPlaylistRepository }
     private var song: Song? = null
     private var musicService: MusicService? = null
     private var serviceBound = false
@@ -184,7 +185,7 @@ class SongDetailActivity : AppCompatActivity() {
 
     private fun showAddToPlaylistDialog(song: Song) {
         lifecycleScope.launch {
-            val playlists = repository.getPlaylistsOnce()
+            val playlists = playlistRepository.getPlaylistsOnce()
             if (playlists.isEmpty()) {
                 MaterialAlertDialogBuilder(this@SongDetailActivity)
                     .setTitle("还没有歌单")
@@ -201,7 +202,7 @@ class SongDetailActivity : AppCompatActivity() {
                 .setTitle("加入歌单")
                 .setItems(names) { _, which ->
                     lifecycleScope.launch {
-                        val ok = repository.addSongToPlaylist(playlists[which].id, song)
+                        val ok = playlistRepository.addSong(playlists[which].id, song)
                         if (ok) {
                             Toast.makeText(this@SongDetailActivity, "已加入「${playlists[which].name}」", Toast.LENGTH_SHORT).show()
                         } else {

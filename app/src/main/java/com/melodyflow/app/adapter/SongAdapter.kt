@@ -23,6 +23,7 @@ import com.melodyflow.app.model.UnplayableSongsHolder
 
 class SongAdapter(
     private val onItemClick: (Song, Int) -> Unit,
+    private val onItemViewClick: ((Song, Int, View?) -> Unit)? = null,
     private val onFavoriteClick: ((Song, Boolean) -> Unit)? = null,
     private val onCacheClick: ((Song) -> Unit)? = null,
     private val showCacheIndicator: Boolean = false
@@ -75,6 +76,20 @@ class SongAdapter(
 
     fun refreshUnplayable() {
         notifyItemRangeChanged(0, itemCount, "state_update")
+    }
+
+    /** ponytail: 拖拽排序——把当前列表按新顺序提交（DiffUtil 自动做位移动画） */
+    fun moveItem(from: Int, to: Int) {
+        val list = currentList.toMutableList()
+        if (from < 0 || from >= list.size || to < 0 || to >= list.size || from == to) return
+        val item = list.removeAt(from)
+        list.add(to, item)
+        submitList(list)
+    }
+
+    /** ponytail: 拖拽结束回调——列表已由 moveItem 落定，持久化由调用方（Activity）负责 */
+    fun commitMove() {
+        // no-op：持久化在 clearView 里由仓库落库，这里仅保持 API 契约
     }
 
     override fun onAttachedToRecyclerView(recyclerView: RecyclerView) {
@@ -205,6 +220,13 @@ class SongAdapter(
                 if (!UnplayableSongsHolder.contains(song.id) || isCached) {
                     animateButtonPress(itemView)
                     onItemClick(song, position)
+                }
+            }
+            // ponytail: 封面点击→播放页圆形扩散转场（共享元素源 View）
+            ivCover.setOnClickListener {
+                if (!UnplayableSongsHolder.contains(song.id) || isCached) {
+                    animateButtonPress(ivCover)
+                    onItemViewClick?.invoke(song, position, ivCover)
                 }
             }
             itemView.setOnLongClickListener {

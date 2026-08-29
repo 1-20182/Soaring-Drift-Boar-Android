@@ -30,6 +30,12 @@ class MelodyFlowApp : Application() {
 
     val repository by lazy { MusicRepository.getInstance(this) }
     val cacheManager by lazy { CacheManager.getInstance(this) }
+    /** ponytail: 自定义歌单仓库——playlists/playlist_songs 封闭 DAO 封装，独立于播放解析层 */
+    val customPlaylistRepository by lazy {
+        com.melodyflow.app.data.CustomPlaylistRepository(
+            com.melodyflow.app.db.MusicDatabase.getInstance(this)
+        )
+    }
 
     override fun onCreate() {
         super.onCreate()

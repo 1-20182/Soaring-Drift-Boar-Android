@@ -17,9 +17,11 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         MusicDiary::class,
         ListeningLog::class,
         LocalSongEntity::class,
-        PlayHistoryEntity::class
+        PlayHistoryEntity::class,
+        PlaylistEntity::class,
+        PlaylistSongEntity::class
     ],
-    version = 15,
+    version = 16,
     exportSchema = true
 )
 abstract class MusicDatabase : RoomDatabase() {
@@ -32,6 +34,8 @@ abstract class MusicDatabase : RoomDatabase() {
     abstract fun listeningLogDao(): ListeningLogDao
     abstract fun localSongDao(): LocalSongDao
     abstract fun playHistoryDao(): PlayHistoryDao
+    abstract fun playlistDao(): PlaylistDao
+    abstract fun playlistSongDao(): PlaylistSongDao
 
     companion object {
         @Volatile
@@ -280,6 +284,40 @@ abstract class MusicDatabase : RoomDatabase() {
             }
         }
 
+        // ponytail: v15→v16 新增自定义歌单表（playlists + playlist_songs），与 PlaylistEntity/PlaylistSongEntity 对齐。
+        // 纯新增表，零数据风险；外键 ON DELETE CASCADE 与实体定义一致。
+        val MIGRATION_15_16 = object : Migration(15, 16) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("""
+                    CREATE TABLE IF NOT EXISTS playlists (
+                        id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        name TEXT NOT NULL,
+                        coverUrl TEXT NOT NULL,
+                        songCount INTEGER NOT NULL,
+                        createdAt INTEGER NOT NULL,
+                        updatedAt INTEGER NOT NULL
+                    )
+                """)
+                db.execSQL("""
+                    CREATE TABLE IF NOT EXISTS playlist_songs (
+                        id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        playlistId INTEGER NOT NULL,
+                        orderIndex INTEGER NOT NULL,
+                        songId TEXT NOT NULL,
+                        songName TEXT NOT NULL,
+                        artist TEXT NOT NULL,
+                        album TEXT NOT NULL,
+                        coverUrl TEXT NOT NULL,
+                        source TEXT NOT NULL,
+                        mid TEXT,
+                        addedAt INTEGER NOT NULL,
+                        FOREIGN KEY(playlistId) REFERENCES playlists(id) ON UPDATE NO ACTION ON DELETE CASCADE
+                    )
+                """)
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_playlist_songs_playlistId ON playlist_songs(playlistId)")
+            }
+        }
+
         fun getInstance(context: Context): MusicDatabase {
             return INSTANCE ?: synchronized(this) {
                 INSTANCE ?: Room.databaseBuilder(
@@ -290,7 +328,7 @@ abstract class MusicDatabase : RoomDatabase() {
                     MIGRATION_5_6, MIGRATION_5_7, MIGRATION_6_7,
                     MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10,
                     MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13,
-                    MIGRATION_13_14, MIGRATION_14_15
+                    MIGRATION_13_14, MIGRATION_14_15, MIGRATION_15_16
                 )
                     // ponytail: L2 — 仅远古版本(1-4)允许破坏式迁移清库；v5+ 已有完整迁移链。
                     // 未来若漏写迁移路径，将抛 IllegalStateException 而非静默清库，便于测试期发现。

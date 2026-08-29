@@ -67,6 +67,9 @@ class LibraryRepository(private val db: MusicDatabase) {
 
     fun getHistory(): Flow<List<HistoryEntity>> = historyDao.getAll()
 
+    /** 一次性获取播放历史（非 Flow），供歌单添加等一次性场景使用 */
+    suspend fun getHistoryOnce(): List<HistoryEntity> = historyDao.getAllOnce()
+
     /** 从历史记录恢复完整 Song（含 source/mid），首页点击最近播放时优先使用 */
     suspend fun getHistorySongById(songId: String): Song? = withContext(Dispatchers.IO) {
         historyDao.getByIdOnce(songId)?.let { entity ->

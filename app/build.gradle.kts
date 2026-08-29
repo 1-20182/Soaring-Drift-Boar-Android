@@ -23,9 +23,11 @@ android {
         // ponytail: A1 — versionCode 编码为 major*10000+minor*100+patch。
         // ⚠️ 版本体系（用户约定，2026-08-17 修正）：对外新版本从 v1.2.0 起算，3.9.0 及以前是旧体系。
         // versionCode 必须单调递增（> 已发布 APK），否则老用户/设备无法覆盖安装（报 downgrade）。
-        // 当前对外版本 = v1.7.0（生日特别版）；versionCode 30922 > 已装的 30921。本轮：修复自定义视频背景(content:// 选择器来源)只显示左上 1/4——在 onPrepared 中用 player.videoWidth/Height 强制应用 setTransform，并加 layoutChange 兜底，避免 content:// / 复用 SurfaceTexture 时 onVideoSizeChanged 不触发导致恒等矩阵。
-        versionCode = 30922
-        versionName = "1.7.0"
+        // 当前对外版本 = v1.7.1；versionCode 30923 > 已装的 30922。本轮：30s试听三层拦截修复（163api freeTrialInfo
+        // 拒收 + Meting 探针 900KB 拦截 + onPrepared 时长兜底跨源）+ 转场动画手感重做（reveal 0.92 容器变换
+        // 400ms / Tab 即时切换 / 极光背景位图预渲染）+ 云同步重名校验 + 安全快修。
+        versionCode = 30923
+        versionName = "1.7.1"
 
         // ponytail: 一起听歌异地模式 Supabase Realtime 配置（开发者填一次，终端用户开箱即用）
         // 创建步骤：https://supabase.com/ → 新建项目 → Settings → API → 复制 URL 和 anon key 填下方

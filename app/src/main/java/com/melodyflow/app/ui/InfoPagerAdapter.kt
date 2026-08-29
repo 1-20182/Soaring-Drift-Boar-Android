@@ -116,9 +116,9 @@ class InfoPagerAdapter(
     }
 
     private fun getChangelog(): String {
-        return """更新日志
-
-v1.0.0 正式版 (2026-08-09)
+        // 统一真源: 当前版本取 Changelog.V1_7_0（与 BuildConfig.VERSION_NAME 对齐，单一真源），
+        // 历史版本保留在下方，避免本文件旧硬编码日志脱节（曾出现顶部停在 v1.0.0 正式版、缺失当前版本）。
+        val history = """v1.0.0 正式版 (2026-08-09)
 
 🎉 悠音流音乐播放器正式版首发
 - 多源曲库聚合：网易/QQ/酷狗/咪咕四大平台一站搜索，支持跨源匹配同曲版本与音质对比
@@ -431,5 +431,6 @@ v1.0.0-beta (2026-06-06)
 - 自定义背景主题
 - 迷你播放器
 - 横屏模式支持"""
+        return "更新日志\n\n" + com.melodyflow.app.Changelog.V1_7_1 + com.melodyflow.app.Changelog.V1_7_0 + "\n\n────────── 历史版本 ──────────\n\n" + history
     }
 }

@@ -74,6 +74,13 @@ class BeatAnalyzer {
     /** ponytail: Visualizer 是否已成功初始化且正在工作 */
     fun isRunning(): Boolean = visualizer != null
 
+    /** ponytail: 跟随播放态——暂停时停止捕获（FFT 数据归零、频谱条自然衰减），播放时由调用方负责 start */
+    fun setPlaying(playing: Boolean) {
+        if (!playing) {
+            stop()
+        }
+    }
+
     /**
      * 仅用给定音频会话启动 Visualizer（session-specific）。
      * 不回退到全局混音 Visualizer(0)——那需要 RECORD_AUDIO 麦克风权限，与「不申请麦克风」冲突。

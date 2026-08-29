@@ -1471,6 +1471,8 @@ class HomeFragmentV3 : Fragment() {
     private fun updateHeroPlayingState(isPlaying: Boolean) {
         val b = _binding ?: return
         b.heroEqBars?.isPlaying = isPlaying
+        // 2026-08-17: 首页唱片走 TurntableMotion 状态机——播放旋转 / 暂停减速停止
+        b.homeDiscView?.setPlaying(isPlaying)
     }
 
     private fun loadHeroBlur(coverUrl: String) {
