@@ -21,7 +21,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         PlaylistEntity::class,
         PlaylistSongEntity::class
     ],
-    version = 16,
+    version = 17,
     exportSchema = true
 )
 abstract class MusicDatabase : RoomDatabase() {
@@ -205,36 +205,36 @@ abstract class MusicDatabase : RoomDatabase() {
 
         val MIGRATION_8_9 = object : Migration(8, 9) {
             override fun migrate(db: SupportSQLiteDatabase) {
-                try { db.execSQL("ALTER TABLE favorites ADD COLUMN vid TEXT") } catch (_: Exception) {}
-                try { db.execSQL("ALTER TABLE history ADD COLUMN vid TEXT") } catch (_: Exception) {}
+                try { db.execSQL("ALTER TABLE favorites ADD COLUMN vid TEXT") } catch (e: Exception) { android.util.Log.w("MusicDatabase", "Migration idempotent DDL failed (swallowed): ${e.message}", e) }
+                try { db.execSQL("ALTER TABLE history ADD COLUMN vid TEXT") } catch (e: Exception) { android.util.Log.w("MusicDatabase", "Migration idempotent DDL failed (swallowed): ${e.message}", e) }
             }
         }
 
         val MIGRATION_9_10 = object : Migration(9, 10) {
             override fun migrate(db: SupportSQLiteDatabase) {
-                try { db.execSQL("ALTER TABLE history ADD COLUMN source TEXT NOT NULL DEFAULT 'netease'") } catch (_: Exception) {}
-                try { db.execSQL("ALTER TABLE history ADD COLUMN mid TEXT") } catch (_: Exception) {}
-                try { db.execSQL("ALTER TABLE favorites ADD COLUMN source TEXT NOT NULL DEFAULT 'netease'") } catch (_: Exception) {}
-                try { db.execSQL("ALTER TABLE favorites ADD COLUMN mid TEXT") } catch (_: Exception) {}
+                try { db.execSQL("ALTER TABLE history ADD COLUMN source TEXT NOT NULL DEFAULT 'netease'") } catch (e: Exception) { android.util.Log.w("MusicDatabase", "Migration idempotent DDL failed (swallowed): ${e.message}", e) }
+                try { db.execSQL("ALTER TABLE history ADD COLUMN mid TEXT") } catch (e: Exception) { android.util.Log.w("MusicDatabase", "Migration idempotent DDL failed (swallowed): ${e.message}", e) }
+                try { db.execSQL("ALTER TABLE favorites ADD COLUMN source TEXT NOT NULL DEFAULT 'netease'") } catch (e: Exception) { android.util.Log.w("MusicDatabase", "Migration idempotent DDL failed (swallowed): ${e.message}", e) }
+                try { db.execSQL("ALTER TABLE favorites ADD COLUMN mid TEXT") } catch (e: Exception) { android.util.Log.w("MusicDatabase", "Migration idempotent DDL failed (swallowed): ${e.message}", e) }
             }
         }
 
         // ponytail: v10→v11 移除 AI 相关表
         val MIGRATION_10_11 = object : Migration(10, 11) {
             override fun migrate(db: SupportSQLiteDatabase) {
-                try { db.execSQL("DROP TABLE IF EXISTS ai_config") } catch (_: Exception) {}
-                try { db.execSQL("DROP TABLE IF EXISTS ai_recommendations") } catch (_: Exception) {}
-                try { db.execSQL("DROP TABLE IF EXISTS user_conversations") } catch (_: Exception) {}
-                try { db.execSQL("DROP TABLE IF EXISTS feedbacks") } catch (_: Exception) {}
-                try { db.execSQL("DROP TABLE IF EXISTS audio_features") } catch (_: Exception) {}
+                try { db.execSQL("DROP TABLE IF EXISTS ai_config") } catch (e: Exception) { android.util.Log.w("MusicDatabase", "Migration idempotent DDL failed (swallowed): ${e.message}", e) }
+                try { db.execSQL("DROP TABLE IF EXISTS ai_recommendations") } catch (e: Exception) { android.util.Log.w("MusicDatabase", "Migration idempotent DDL failed (swallowed): ${e.message}", e) }
+                try { db.execSQL("DROP TABLE IF EXISTS user_conversations") } catch (e: Exception) { android.util.Log.w("MusicDatabase", "Migration idempotent DDL failed (swallowed): ${e.message}", e) }
+                try { db.execSQL("DROP TABLE IF EXISTS feedbacks") } catch (e: Exception) { android.util.Log.w("MusicDatabase", "Migration idempotent DDL failed (swallowed): ${e.message}", e) }
+                try { db.execSQL("DROP TABLE IF EXISTS audio_features") } catch (e: Exception) { android.util.Log.w("MusicDatabase", "Migration idempotent DDL failed (swallowed): ${e.message}", e) }
             }
         }
 
         // ponytail: v11→v12 确保 feedbacks/audio_features 已删除（修复 identity hash 不匹配闪退）
         val MIGRATION_11_12 = object : Migration(11, 12) {
             override fun migrate(db: SupportSQLiteDatabase) {
-                try { db.execSQL("DROP TABLE IF EXISTS feedbacks") } catch (_: Exception) {}
-                try { db.execSQL("DROP TABLE IF EXISTS audio_features") } catch (_: Exception) {}
+                try { db.execSQL("DROP TABLE IF EXISTS feedbacks") } catch (e: Exception) { android.util.Log.w("MusicDatabase", "Migration idempotent DDL failed (swallowed): ${e.message}", e) }
+                try { db.execSQL("DROP TABLE IF EXISTS audio_features") } catch (e: Exception) { android.util.Log.w("MusicDatabase", "Migration idempotent DDL failed (swallowed): ${e.message}", e) }
             }
         }
 
@@ -318,6 +318,16 @@ abstract class MusicDatabase : RoomDatabase() {
             }
         }
 
+        // ponytail: FEAT-B/E 提前部署（2026-08-29）——local_songs 新增 bpm/musicKey 两列，纯加列零数据风险。
+        // bpm: 端侧节奏检测结果（次/分钟），0=未分析；musicKey: Camelot 记号（如 "8A"），null=未分析。
+        // 注意：仓库里曾有 play_queue 实验残留的 17.json，从未随版发布，本迁移重新定义 v17。
+        val MIGRATION_16_17 = object : Migration(16, 17) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE local_songs ADD COLUMN bpm INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE local_songs ADD COLUMN musicKey TEXT")
+            }
+        }
+
         fun getInstance(context: Context): MusicDatabase {
             return INSTANCE ?: synchronized(this) {
                 INSTANCE ?: Room.databaseBuilder(
@@ -328,7 +338,8 @@ abstract class MusicDatabase : RoomDatabase() {
                     MIGRATION_5_6, MIGRATION_5_7, MIGRATION_6_7,
                     MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10,
                     MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13,
-                    MIGRATION_13_14, MIGRATION_14_15, MIGRATION_15_16
+                    MIGRATION_13_14, MIGRATION_14_15, MIGRATION_15_16,
+                    MIGRATION_16_17
                 )
                     // ponytail: L2 — 仅远古版本(1-4)允许破坏式迁移清库；v5+ 已有完整迁移链。
                     // 未来若漏写迁移路径，将抛 IllegalStateException 而非静默清库，便于测试期发现。

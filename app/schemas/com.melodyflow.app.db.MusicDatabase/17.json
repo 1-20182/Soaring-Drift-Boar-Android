@@ -2,7 +2,7 @@
   "formatVersion": 1,
   "database": {
     "version": 17,
-    "identityHash": "97c3891facd2fa391b5a59288dd3a281",
+    "identityHash": "586282e437563159f3e18cee7db12b64",
     "entities": [
       {
         "tableName": "favorites",
@@ -657,7 +657,7 @@
       },
       {
         "tableName": "local_songs",
-        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`dbId` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `filePath` TEXT NOT NULL, `title` TEXT NOT NULL, `artist` TEXT NOT NULL, `album` TEXT NOT NULL, `duration` INTEGER NOT NULL, `fileSize` INTEGER NOT NULL, `lastModified` INTEGER NOT NULL, `dateAdded` INTEGER NOT NULL)",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`dbId` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `filePath` TEXT NOT NULL, `title` TEXT NOT NULL, `artist` TEXT NOT NULL, `album` TEXT NOT NULL, `duration` INTEGER NOT NULL, `fileSize` INTEGER NOT NULL, `lastModified` INTEGER NOT NULL, `dateAdded` INTEGER NOT NULL, `bpm` INTEGER NOT NULL, `musicKey` TEXT)",
         "fields": [
           {
             "fieldPath": "dbId",
@@ -712,6 +712,18 @@
             "columnName": "dateAdded",
             "affinity": "INTEGER",
             "notNull": true
+          },
+          {
+            "fieldPath": "bpm",
+            "columnName": "bpm",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "musicKey",
+            "columnName": "musicKey",
+            "affinity": "TEXT",
+            "notNull": false
           }
         ],
         "primaryKey": {
@@ -803,44 +815,6 @@
             "createSql": "CREATE INDEX IF NOT EXISTS `index_play_history_timestamp` ON `${TABLE_NAME}` (`timestamp`)"
           }
         ],
-        "foreignKeys": []
-      },
-      {
-        "tableName": "playback_queue",
-        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER NOT NULL, `songsJson` TEXT NOT NULL, `currentIndex` INTEGER NOT NULL, `updatedAt` INTEGER NOT NULL, PRIMARY KEY(`id`))",
-        "fields": [
-          {
-            "fieldPath": "id",
-            "columnName": "id",
-            "affinity": "INTEGER",
-            "notNull": true
-          },
-          {
-            "fieldPath": "songsJson",
-            "columnName": "songsJson",
-            "affinity": "TEXT",
-            "notNull": true
-          },
-          {
-            "fieldPath": "currentIndex",
-            "columnName": "currentIndex",
-            "affinity": "INTEGER",
-            "notNull": true
-          },
-          {
-            "fieldPath": "updatedAt",
-            "columnName": "updatedAt",
-            "affinity": "INTEGER",
-            "notNull": true
-          }
-        ],
-        "primaryKey": {
-          "autoGenerate": false,
-          "columnNames": [
-            "id"
-          ]
-        },
-        "indices": [],
         "foreignKeys": []
       },
       {
@@ -999,7 +973,7 @@
     "views": [],
     "setupQueries": [
       "CREATE TABLE IF NOT EXISTS room_master_table (id INTEGER PRIMARY KEY,identity_hash TEXT)",
-      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, '97c3891facd2fa391b5a59288dd3a281')"
+      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, '586282e437563159f3e18cee7db12b64')"
     ]
   }
 }

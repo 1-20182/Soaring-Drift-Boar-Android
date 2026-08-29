@@ -44,8 +44,8 @@
 | PRD（PERF/B/C/E/F/G/H） | ✅ 已有（00-INDEX 汇总） |
 | UI 线框（B/C/E/F/G/H） | ✅ 已有 |
 | 版本路线图 + 挂载点（本文档） | ✅ 本轮补齐 |
-| 可交互 HTML 设计稿（LGA 语言，6 界面） | ✅ 本轮补齐 → [prototype-next.html](ui-design/prototype-next.html) |
-| Architect 技术方案（BPM 算法/v17 迁移/shader 抽象/壁纸服务） | ⏳ 派单高见远（v1.8.0 开工前） |
+| 可交互 HTML 设计稿（LGA 语言） | ✅ **设计工作区迁移至项目根目录 [ui-design/](../../ui-design/README.md)**：prototype-v18.html（全 App 11 屏，含既有主界面基线）；上一周期六界面稿留档 [prototype-next.html](ui-design/prototype-next.html) |
+| Architect 技术方案（BPM 算法/v17 迁移/shader 抽象/壁纸服务） | ◐ 提前部署已开工：v17 迁移（local_songs.bpm/musicKey）+ BpmAnalyzer（能量包络+自相关，含合成音轨单测）+ HarmonicSorter（Camelot 兼容/排序，含单测）已入库；KeyDetector/RunnerModeManager/AuraShaderController 待下轮 |
 | QA 验收 | ⏳ 真机 120332d0，按各 PRD 验收标准执行 |
 
 ## 五、实现顺序（v1.8.0 派单建议）
