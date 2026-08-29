@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- FEAT-C 氛围空间控制条：沉浸态深玻璃 rgba(20,16,40,.42) + 1px 白描边（UI-C §4） -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
+    <solid android:color="#6B14102A"/>
+    <corners android:radius="22dp"/>
+    <stroke android:width="1dp" android:color="#24FFFFFF"/>
+</shape>

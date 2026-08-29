@@ -435,6 +435,13 @@
             android:noHistory="true"
             android:screenOrientation="portrait" />
 
+        <!-- FEAT-C 氛围空间：全屏沉浸极光，挂载播放器「更多」浮窗（不新增底部 Tab） -->
+        <activity
+            android:name=".ui.AuraSpaceActivity"
+            android:exported="false"
+            android:screenOrientation="portrait"
+            android:theme="@style/Theme.MelodyFlow.NoActionBar" />
+
         <activity
             android:name=".ui.FavoritesActivity"
             android:exported="false"

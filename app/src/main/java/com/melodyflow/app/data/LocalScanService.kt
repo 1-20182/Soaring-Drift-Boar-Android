@@ -1,12 +1,16 @@
 package com.melodyflow.app.data
 
+import android.content.ContentUris
 import android.content.Context
 import android.media.MediaMetadataRetriever
+import android.os.Build
 import android.os.Environment
+import android.provider.MediaStore
 import com.melodyflow.app.db.LocalSongDao
 import com.melodyflow.app.db.LocalSongEntity
 import com.melodyflow.app.db.MusicDatabase
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
 
@@ -59,60 +63,130 @@ class LocalScanService private constructor(context: Context) {
     }
 
     /**
-     * Perform incremental scan - only scan files that are new or modified
+     * Perform incremental scan - only scan files that are new or modified.
+     * On Android 10+ (scoped storage) uses MediaStore; legacy File scan otherwise.
      */
-    suspend fun incrementalScan(onProgress: ((Int, Int) -> Unit)? = null): Int = withContext(Dispatchers.IO) {
-        val directories = getDefaultScanDirectories() + getCustomScanDirectories()
-        val audioFiles = findAudioFiles(directories)
-        var scanned = 0
-
-        for (file in audioFiles) {
-            val existing = localSongDao.getByPath(file.absolutePath)
-
-            // Skip if file hasn't been modified since last scan
-            if (existing != null && existing.lastModified == file.lastModified()) {
-                continue
-            }
-
-            val entity = extractMetadata(file)
-            if (entity != null) {
-                localSongDao.insert(entity)
-                scanned++
-            }
-
-            onProgress?.invoke(scanned, audioFiles.size)
+    suspend fun incrementalScan(onProgress: ((Int, Int) -> Unit)? = null): Int {
+        val n = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            scanViaMediaStore(incremental = true, onProgress)
+        } else {
+            legacyFileScan(incremental = true, onProgress)
         }
-
-        // Remove entries for files that no longer exist
-        val allPaths = audioFiles.map { it.absolutePath }
-        localSongDao.deleteNotInPaths(allPaths)
-
-        scanned
+        scheduleBpmAnalysis()
+        return n
     }
 
     /**
-     * Perform full scan - rescan all files regardless of modification time
+     * Perform full scan - rescan all regardless of modification time.
      */
-    suspend fun fullScan(onProgress: ((Int, Int) -> Unit)? = null): Int = withContext(Dispatchers.IO) {
-        val directories = getDefaultScanDirectories() + getCustomScanDirectories()
-        val audioFiles = findAudioFiles(directories)
-        var scanned = 0
+    suspend fun fullScan(onProgress: ((Int, Int) -> Unit)? = null): Int {
+        val n = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            scanViaMediaStore(incremental = false, onProgress)
+        } else {
+            legacyFileScan(incremental = false, onProgress)
+        }
+        scheduleBpmAnalysis()
+        return n
+    }
 
-        for (file in audioFiles) {
-            val entity = extractMetadata(file)
-            if (entity != null) {
-                localSongDao.insert(entity)
+    /**
+     * FEAT-B：扫描结束后后台补算新入库曲目的 BPM（每轮上限 20 首，解码失败标 -1 不重试）。
+     * 挂到受管 appCoroutineScope，不阻塞扫描返回；运行中的分析器自身有 running 重入闸。
+     */
+    private fun scheduleBpmAnalysis() {
+        (appContext as? com.melodyflow.app.MelodyFlowApp)?.appCoroutineScope()?.launch {
+            runCatching { com.melodyflow.app.audio.BpmLibraryAnalyzer.analyzePending(appContext) }
+                .onSuccess { if (it > 0) android.util.Log.i("LocalScanService", "BPM 分析完成 $it 首") }
+        }
+    }
+
+    /**
+     * ponytail: MediaStore 扫描（Android 10+/API 29+）。
+     * scoped storage 下 READ_MEDIA_AUDIO 只暴露 content:// URI，File.listFiles() 拿不到任何文件，
+     * 这是本地歌单为空、无法扫描的根因。content:// URI 可直接被 MediaPlayer.setDataSource(Context, Uri)
+     * 播放（MusicService 已配套支持），filePath 因此存 URI 字符串。
+     */
+    private suspend fun scanViaMediaStore(incremental: Boolean, onProgress: ((Int, Int) -> Unit)?): Int =
+        withContext(Dispatchers.IO) {
+            val collection = MediaStore.Audio.Media.getContentUri(MediaStore.VOLUME_EXTERNAL)
+            val projection = arrayOf(
+                MediaStore.Audio.Media._ID,
+                MediaStore.Audio.Media.TITLE,
+                MediaStore.Audio.Media.ARTIST,
+                MediaStore.Audio.Media.ALBUM,
+                MediaStore.Audio.Media.DURATION,
+                MediaStore.Audio.Media.SIZE,
+                MediaStore.Audio.Media.DATE_MODIFIED,
+                MediaStore.Audio.Media.IS_MUSIC
+            )
+            val selection = "${MediaStore.Audio.Media.IS_MUSIC} != 0"
+            val rows = mutableListOf<LocalSongEntity>()
+            val allPaths = mutableListOf<String>()
+            appContext.contentResolver.query(collection, projection, selection, null, null)?.use { c ->
+                val idCol = c.getColumnIndexOrThrow(MediaStore.Audio.Media._ID)
+                val titleCol = c.getColumnIndexOrThrow(MediaStore.Audio.Media.TITLE)
+                val artistCol = c.getColumnIndexOrThrow(MediaStore.Audio.Media.ARTIST)
+                val albumCol = c.getColumnIndexOrThrow(MediaStore.Audio.Media.ALBUM)
+                val durCol = c.getColumnIndexOrThrow(MediaStore.Audio.Media.DURATION)
+                val sizeCol = c.getColumnIndexOrThrow(MediaStore.Audio.Media.SIZE)
+                val dateCol = c.getColumnIndexOrThrow(MediaStore.Audio.Media.DATE_MODIFIED)
+                while (c.moveToNext()) {
+                    val uri = ContentUris.withAppendedId(collection, c.getLong(idCol)).toString()
+                    allPaths.add(uri)
+                    rows.add(
+                        LocalSongEntity(
+                            filePath = uri,
+                            title = c.getString(titleCol) ?: uri.substringAfterLast('/'),
+                            artist = c.getString(artistCol) ?: "未知艺术家",
+                            album = c.getString(albumCol) ?: "未知专辑",
+                            duration = c.getLong(durCol),
+                            fileSize = c.getLong(sizeCol),
+                            lastModified = c.getLong(dateCol) * 1000L
+                        )
+                    )
+                }
+            }
+            var scanned = 0
+            for (row in rows) {
+                if (incremental) {
+                    val existing = localSongDao.getByPath(row.filePath)
+                    if (existing != null && existing.lastModified == row.lastModified) continue
+                }
+                localSongDao.insert(row)
                 scanned++
             }
-            onProgress?.invoke(scanned, audioFiles.size)
+            localSongDao.deleteNotInPaths(allPaths)
+            scanned
         }
 
-        // Remove entries for files that no longer exist
-        val allPaths = audioFiles.map { it.absolutePath }
-        localSongDao.deleteNotInPaths(allPaths)
+    /** 旧版文件扫描（Android 9 及以下，READ_EXTERNAL_STORAGE 下 File API 仍可用） */
+    private suspend fun legacyFileScan(incremental: Boolean, onProgress: ((Int, Int) -> Unit)?): Int =
+        withContext(Dispatchers.IO) {
+            val directories = getDefaultScanDirectories() + getCustomScanDirectories()
+            val audioFiles = findAudioFiles(directories)
+            var scanned = 0
 
-        scanned
-    }
+            for (file in audioFiles) {
+                if (incremental) {
+                    val existing = localSongDao.getByPath(file.absolutePath)
+                    if (existing != null && existing.lastModified == file.lastModified()) {
+                        continue
+                    }
+                }
+                val entity = extractMetadata(file)
+                if (entity != null) {
+                    localSongDao.insert(entity)
+                    scanned++
+                }
+                onProgress?.invoke(scanned, audioFiles.size)
+            }
+
+            // Remove entries for files that no longer exist
+            val allPaths = audioFiles.map { it.absolutePath }
+            localSongDao.deleteNotInPaths(allPaths)
+
+            scanned
+        }
 
     private fun findAudioFiles(directories: List<File>): List<File> {
         val result = mutableListOf<File>()

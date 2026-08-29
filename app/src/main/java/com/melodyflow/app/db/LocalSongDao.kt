@@ -26,6 +26,17 @@ interface LocalSongDao {
     @Query("SELECT COUNT(*) FROM local_songs")
     suspend fun getCount(): Int
 
+    /** FEAT-B：待分析 BPM 的曲目（bpm=0=未分析；-1=解码失败不再重试） */
+    @Query("SELECT * FROM local_songs WHERE bpm = 0 ORDER BY dateAdded DESC")
+    suspend fun getPendingBpm(): List<LocalSongEntity>
+
+    @Query("UPDATE local_songs SET bpm = :bpm WHERE dbId = :dbId")
+    suspend fun updateBpm(dbId: Long, bpm: Int)
+
+    /** FEAT-E 预留：Camelot 调性写入 */
+    @Query("UPDATE local_songs SET musicKey = :key WHERE dbId = :dbId")
+    suspend fun updateMusicKey(dbId: Long, key: String?)
+
     @Query("DELETE FROM local_songs")
     suspend fun clearAll()
 }

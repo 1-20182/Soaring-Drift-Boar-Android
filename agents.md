@@ -97,6 +97,13 @@ OkHttp interceptor 优先请求 qijieya，失败/返回 error JSON 时自动遍�
 - 收益：播放等待 = 最快镜像；单镜像抽风/返回坏 URL 不拖垮整体；死曲更少（只认音频，403/HTML 判败触发跨源）。
 - 天花板：每镜像一次 Range0-0 探测 GET（不下载正文）；`verifyMetingUrlFormat` 自检仍可用。
 
+## MIUI 自绘 View 合成异常（2026-08-29 实测）
+
+- 120332d0 上：全屏自定义 Canvas View（继承 View、Choreographer 60fps invalidate）**onDraw 正常执行（日志证实）但绘制内容不上屏**——连 LAYER_TYPE_SOFTWARE、满屏纯色 Rect 都不显示；同窗口的 TextView 正常。
+- 已验证的绕行方案：**复用已验证能上屏的组件做底**（如 LgaAuroraBackgroundView）+ 轻量子视图（频谱条）叠加。
+- 新写全屏自绘 View 时必须真机验证上屏，不要只在模拟器/logcat 确认。
+- 应用内截图 View.draw() 拿不到 RenderThread 合成内容（存出纯色空图）——**用 PixelCopy.request(window, ...)**（注意 compileSdk 无 Activity 重载，用 Window 重载）。
+
 ## 测试设备
 
 - 设备 ID：`120332d0`（2026-08-28 起；旧设备 85d56ea6 已不在位）
