@@ -178,7 +178,7 @@ body{background:#171420;color:#EDEAF5;display:flex;gap:28px;padding:28px;min-hei
 .pool-card.hit .bpm{color:var(--aurora-cyan);font-weight:700}
 
 /* ============ 6 氛围空间 C ============ */
-.scr-aura{background:#0B0817}
+.scr-aura{background:radial-gradient(120% 80% at 30% 20%,#16301F 0%,#0B0817 55%),radial-gradient(90% 60% at 75% 85%,#1B1038 0%,transparent 70%),#0B0817}
 .aura-canvas{position:absolute;inset:0;overflow:hidden}
 .aura-layer{position:absolute;inset:-20%;filter:blur(46px);opacity:.9}
 .aur-1{background:radial-gradient(42% 34% at 28% 72%,rgba(103,80,164,.85),transparent 70%);animation:drift1 var(--aur-dur,16s) ease-in-out infinite alternate}
@@ -406,6 +406,10 @@ body{background:#171420;color:#EDEAF5;display:flex;gap:28px;padding:28px;min-hei
     <div class="player-tt"><div class="nm">晴天</div><div class="ar">周杰伦 · 叶惠美</div></div>
     <div class="player-progress"><i></i></div>
     <div class="player-times"><span>01:34</span><span>04:39</span></div>
+    <!-- v2：播放页频谱元素（进度条与控制键之间，居中收窄、品牌紫→极光青、低透明度不抢戏） -->
+    <div style="margin:14px 20% 0;height:22px;display:flex;align-items:flex-end;gap:3px;opacity:.75">
+      <div style="flex:1;height:35%;background:linear-gradient(180deg,#8B6FE8,#6750A4);border-radius:99px"></div><div style="flex:1;height:60%;background:linear-gradient(180deg,#8B6FE8,#6750A4);border-radius:99px"></div><div style="flex:1;height:90%;background:linear-gradient(180deg,#3FD0C0,#6750A4);border-radius:99px"></div><div style="flex:1;height:50%;background:linear-gradient(180deg,#8B6FE8,#6750A4);border-radius:99px"></div><div style="flex:1;height:75%;background:linear-gradient(180deg,#8B6FE8,#6750A4);border-radius:99px"></div><div style="flex:1;height:100%;background:linear-gradient(180deg,#3FD0C0,#6750A4);border-radius:99px"></div><div style="flex:1;height:45%;background:linear-gradient(180deg,#8B6FE8,#6750A4);border-radius:99px"></div><div style="flex:1;height:70%;background:linear-gradient(180deg,#8B6FE8,#6750A4);border-radius:99px"></div><div style="flex:1;height:30%;background:linear-gradient(180deg,#8B6FE8,#6750A4);border-radius:99px"></div><div style="flex:1;height:65%;background:linear-gradient(180deg,#3FD0C0,#6750A4);border-radius:99px"></div><div style="flex:1;height:55%;background:linear-gradient(180deg,#8B6FE8,#6750A4);border-radius:99px"></div><div style="flex:1;height:85%;background:linear-gradient(180deg,#8B6FE8,#6750A4);border-radius:99px"></div><div style="flex:1;height:40%;background:linear-gradient(180deg,#8B6FE8,#6750A4);border-radius:99px"></div><div style="flex:1;height:68%;background:linear-gradient(180deg,#8B6FE8,#6750A4);border-radius:99px"></div>
+    </div>
     <div class="player-ctrl"><span class="pc">⏮</span><span class="pc main">⏸</span><span class="pc">⏭</span></div>
     <div class="dim"></div>
     <div class="more-sheet">
@@ -465,6 +469,10 @@ body{background:#171420;color:#EDEAF5;display:flex;gap:28px;padding:28px;min-hei
       <div class="aura-layer aur-1"></div><div class="aura-layer aur-2"></div><div class="aura-layer aur-3"></div>
     </div>
     <div class="aura-song"><div class="nm">夜曲</div><div class="ar">周杰伦 · 11月的萧邦</div></div>
+    <!-- v2：紧凑频谱条（高约6%屏、居中收窄、低透明度，随频谱呼吸） -->
+    <div style="position:absolute;bottom:118px;left:15%;right:15%;height:6%;display:flex;align-items:flex-end;gap:4px;z-index:5;opacity:.5">
+      <div style="flex:1;height:30%;background:#3FD0C0;border-radius:99px"></div><div style="flex:1;height:55%;background:#3FD0C0;border-radius:99px"></div><div style="flex:1;height:80%;background:#3FD0C0;border-radius:99px"></div><div style="flex:1;height:45%;background:#3FD0C0;border-radius:99px"></div><div style="flex:1;height:95%;background:#3FD0C0;border-radius:99px"></div><div style="flex:1;height:60%;background:#3FD0C0;border-radius:99px"></div><div style="flex:1;height:35%;background:#3FD0C0;border-radius:99px"></div><div style="flex:1;height:70%;background:#3FD0C0;border-radius:99px"></div><div style="flex:1;height:50%;background:#3FD0C0;border-radius:99px"></div><div style="flex:1;height:85%;background:#3FD0C0;border-radius:99px"></div><div style="flex:1;height:40%;background:#3FD0C0;border-radius:99px"></div><div style="flex:1;height:65%;background:#3FD0C0;border-radius:99px"></div><div style="flex:1;height:25%;background:#3FD0C0;border-radius:99px"></div><div style="flex:1;height:55%;background:#3FD0C0;border-radius:99px"></div><div style="flex:1;height:75%;background:#3FD0C0;border-radius:99px"></div><div style="flex:1;height:38%;background:#3FD0C0;border-radius:99px"></div>
+    </div>
     <div class="aura-hint" id="auraHint">轻触任意处唤出控制条</div>
     <div class="aura-ctrl" id="auraCtrl">
       <div class="keys"><span class="k">⏮</span><span class="k main">⏸</span><span class="k">⏭</span></div>

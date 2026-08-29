@@ -79,6 +79,10 @@ class PlayerActivity : AppCompatActivity() {
     // V19: btnLyrics 改 nullable——竖屏布局移除了该按钮（入口由滑动手势承担），横屏仍保留
     private var btnLyrics: ImageButton? = null
     private var btnMore: ImageButton? = null
+
+    // FEAT：播放页实时频谱矮条（进度条上方，品牌紫，随播放律动；无会话时静默平线）
+    private var playerSpectrum: com.melodyflow.app.ui.view.lga.AuraBarsView? = null
+    private var spectrumPollJob: kotlinx.coroutines.Job? = null
     // 视频背景自定义：系统文件选择器持久化 URI
     private val videoBgPicker =
         registerForActivityResult(androidx.activity.result.contract.ActivityResultContracts.OpenDocument()) { uri ->
@@ -197,6 +201,7 @@ class PlayerActivity : AppCompatActivity() {
             serviceBound = true
             observeMusicServiceStateFlow()
             initPlayer()
+            startSpectrumSessionPoll()
         }
 
         override fun onServiceDisconnected(name: ComponentName?) {
@@ -208,6 +213,23 @@ class PlayerActivity : AppCompatActivity() {
 
     // StateFlow observation job references
     private var stateFlowObserverJob: kotlinx.coroutines.Job? = null
+
+    /** 频谱条会话轮询：切歌会换 audioSession，2s 周期对齐 */
+    private fun startSpectrumSessionPoll() {
+        spectrumPollJob?.cancel()
+        spectrumPollJob = lifecycleScope.launch {
+            var lastId = 0
+            while (!isFinishing && !isDestroyed) {
+                val id = musicService?.getAudioSessionId() ?: 0
+                // 仅 attach 成功才记 lastId——Visualizer 偶发 transient 失败（wrong state）时
+                // 下轮轮询对同会话重试，避免频谱条永久失联
+                if (id != 0 && id != lastId && playerSpectrum?.attachSession(id) == true) {
+                    lastId = id
+                }
+                delay(2000)
+            }
+        }
+    }
 
     private fun observeMusicServiceStateFlow() {
         stateFlowObserverJob?.cancel()
@@ -556,6 +578,8 @@ class PlayerActivity : AppCompatActivity() {
         equalizerOverlay?.detach()
         equalizerOverlay = null
         if (serviceBound) {
+            spectrumPollJob?.cancel()
+            playerSpectrum?.detachSession()
             try { unbindService(serviceConnection) } catch (_: Exception) { }
             serviceBound = false
         }
@@ -628,6 +652,12 @@ class PlayerActivity : AppCompatActivity() {
         // V19: btnLyrics nullable——竖屏布局已无此 ID，findViewById 返回 null
         btnLyrics = findViewById(R.id.btnLyrics)
         btnMore = findViewById(R.id.btnMore)
+        findViewById<com.melodyflow.app.ui.view.lga.AuraBarsView?>(R.id.playerSpectrum)?.let { spec ->
+            playerSpectrum = spec
+            // 品牌紫主色；条带上限即 26dp 视图高（areaHeightFraction=1f），左右不再内缩（布局已收边）
+            spec.configure(0xFF7050C0.toInt(), 1f, 0f, 80, 215)
+            spec.startRendering()
+        }
         btnPlayMode = findViewById(R.id.btnPlayMode)
         btnPrevious = findViewById(R.id.btnPrevious)
         btnPlayPause = findViewById(R.id.btnPlayPause)

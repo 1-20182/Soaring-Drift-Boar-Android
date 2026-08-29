@@ -97,6 +97,13 @@ OkHttp interceptor 优先请求 qijieya，失败/返回 error JSON 时自动遍�
 - 收益：播放等待 = 最快镜像；单镜像抽风/返回坏 URL 不拖垮整体；死曲更少（只认音频，403/HTML 判败触发跨源）。
 - 天花板：每镜像一次 Range0-0 探测 GET（不下载正文）；`verifyMetingUrlFormat` 自检仍可用。
 
+## 氛围空间/频谱 实现备忘（2026-08-29）
+
+- **氛围空间 v2 = 视频背景**：`res/raw/bg_aura_1.mp4`（NASA SVS15077 阿拉斯加极光延时，公有领域，ffmpeg 裁 540×960/24fps/无音轨/1.16MB），VideoBackgroundView 循环播放，极光 canvas 保留在视频下作播放失败兜底。接入容易+性能开销小（硬件解码）。
+- **频谱条（AuraBarsView）**：氛围空间底部+播放器进度条上方复用，`configure()` 配颜色/高度/内缩（播放器品牌紫 26dp 矮条，氛围空间极光青）。默认隐藏至有有效 FFT 数据。
+- **MIUI 120332d2 上 session Visualizer FFT 恒零**：播放正常（dumpsys state=started、session 号匹配、effect enabled）但 FFT 全零——疑似音频 offload/MIUI 音效链路旁路 session effect。无解，已做优雅降级（无数据 3s 隐藏条带）；标准 ROM 上 Visualizer 正常即自动律动。
+- **自绘 View 重绘驱动优先级**：`ValueAnimator + invalidate()`（HomeDiscView 同款）> `postInvalidateOnAnimation`（该机被吞）> Choreographer 自驱 + postInvalidateOnAnimation（首帧后不更新）。AuraBarsView 已实现双机制自适应自检。
+
 ## MIUI 自绘 View 合成异常（2026-08-29 实测）
 
 - 120332d0 上：全屏自定义 Canvas View（继承 View、Choreographer 60fps invalidate）**onDraw 正常执行（日志证实）但绘制内容不上屏**——连 LAYER_TYPE_SOFTWARE、满屏纯色 Rect 都不显示；同窗口的 TextView 正常。

@@ -72,6 +72,19 @@
         app:tint="?attr/colorOnSurface" />
 
     <ImageButton
+        android:id="@+id/btnComments"
+        android:layout_width="36dp"
+        android:layout_height="36dp"
+        android:layout_marginTop="8dp"
+        android:layout_marginEnd="8dp"
+        android:background="?attr/selectableItemBackgroundBorderless"
+        android:contentDescription="精选评论"
+        android:src="@drawable/ic_comment"
+        app:layout_constraintEnd_toStartOf="@id/btnFavorite"
+        app:layout_constraintTop_toTopOf="parent"
+        app:tint="?attr/colorOnSurfaceVariant" />
+
+    <ImageButton
         android:id="@+id/btnFavorite"
         android:layout_width="36dp"
         android:layout_height="36dp"
@@ -161,30 +174,59 @@
         android:clickable="false"
         android:focusable="false"
         android:visibility="gone"
-        app:layout_constraintBottom_toTopOf="@id/vinylDiscView"
+        app:layout_constraintBottom_toTopOf="@id/heroCover"
         app:layout_constraintEnd_toEndOf="parent"
         app:layout_constraintStart_toStartOf="parent"
         app:layout_constraintTop_toBottomOf="@id/tvArtist" />
 
-    <!-- ============ 黑胶唱片（坐落山谷，屏幕水平中央） ============ -->
+    <!-- ============ 黑胶唱片（坐落山谷，屏幕水平中央。Phase7-2 已由 hero-cover 大封面接管，此 View 保留引用但运行时 GONE） ============ -->
     <com.melodyflow.app.ui.view.VinylDiscView
         android:id="@+id/vinylDiscView"
         android:layout_width="120dp"
         android:layout_height="120dp"
         android:clickable="true"
         android:focusable="true"
+        android:visibility="gone"
         app:layout_constraintTop_toTopOf="@id/guideValleyY"
         app:layout_constraintBottom_toBottomOf="@id/guideValleyY"
         app:layout_constraintStart_toStartOf="parent"
         app:layout_constraintEnd_toEndOf="parent" />
 
-    <!-- ============ 实时频谱条（真实音频 FFT 驱动，无需麦克风权限） ============ -->
-    <com.melodyflow.app.ui.view.lga.LgaEqBarsView
-        android:id="@+id/playerEqBars"
+    <!-- ============ hero-cover 大封面（design-glass §6：248×248 圆角30px，双图层 cl-a/cl-b 交叉淡入） ============ -->
+    <androidx.appcompat.widget.AppCompatImageView
+        android:id="@+id/heroCoverPrev"
+        android:layout_width="248dp"
+        android:layout_height="248dp"
+        android:src="@drawable/ic_music_note"
+        android:scaleType="centerCrop"
+        android:alpha="0"
+        android:clipToOutline="true"
+        android:contentDescription="专辑封面"
+        app:layout_constraintTop_toTopOf="@id/guideValleyY"
+        app:layout_constraintBottom_toBottomOf="@id/guideValleyY"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintEnd_toEndOf="parent" />
+
+    <androidx.appcompat.widget.AppCompatImageView
+        android:id="@+id/heroCover"
+        android:layout_width="248dp"
+        android:layout_height="248dp"
+        android:src="@drawable/ic_music_note"
+        android:scaleType="centerCrop"
+        android:clipToOutline="true"
+        android:contentDescription="专辑封面"
+        app:layout_constraintTop_toTopOf="@id/guideValleyY"
+        app:layout_constraintBottom_toBottomOf="@id/guideValleyY"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintEnd_toEndOf="parent" />
+
+    <!-- ============ 实时频谱（进度条上方矮条，品牌紫→极光青，低调不抢戏） ============ -->
+    <com.melodyflow.app.ui.view.lga.AuraBarsView
+        android:id="@+id/playerSpectrum"
         android:layout_width="0dp"
-        android:layout_height="34dp"
-        android:layout_marginHorizontal="44dp"
-        android:layout_marginBottom="8dp"
+        android:layout_height="26dp"
+        android:layout_marginHorizontal="60dp"
+        android:layout_marginBottom="6dp"
         app:layout_constraintBottom_toTopOf="@id/particleProgressView"
         app:layout_constraintEnd_toEndOf="parent"
         app:layout_constraintStart_toStartOf="parent" />
@@ -251,7 +293,7 @@
                 android:background="?attr/selectableItemBackgroundBorderless"
                 android:contentDescription="@string/player_previous"
                 android:src="@drawable/ic_previous"
-                app:tint="@color/fc_accent" />
+                app:tint="@color/lga_brand_primary" />
 
             <com.google.android.material.floatingactionbutton.FloatingActionButton
                 android:id="@+id/btnPlayPause"
@@ -260,13 +302,13 @@
                 android:layout_marginHorizontal="12dp"
                 android:contentDescription="@string/player_play_pause"
                 android:src="@drawable/ic_play"
-                app:backgroundTint="@color/fab_glass_bg"
-                app:borderWidth="0.5dp"
+                app:backgroundTint="@color/lga_brand_primary"
+                app:borderWidth="0dp"
                 app:elevation="8dp"
-                app:fabCustomSize="54dp"
+                app:fabCustomSize="60dp"
                 app:fabSize="normal"
                 app:pressedTranslationZ="12dp"
-                app:tint="@color/fc_accent" />
+                app:tint="@android:color/white" />
 
             <ImageButton
                 android:id="@+id/btnNext"
@@ -275,7 +317,7 @@
                 android:background="?attr/selectableItemBackgroundBorderless"
                 android:contentDescription="@string/player_next"
                 android:src="@drawable/ic_next"
-                app:tint="@color/fc_accent" />
+                app:tint="@color/lga_brand_primary" />
         </LinearLayout>
 
         <!-- ===== Row 2: Actions (cover + title + artist) ===== -->
@@ -286,7 +328,7 @@
             android:gravity="center_vertical"
             android:orientation="horizontal">
 
-            <ImageView
+            <com.google.android.material.imageview.ShapeableImageView
                 android:id="@+id/ivControlCoverPrev"
                 android:layout_width="44dp"
                 android:layout_height="44dp"
@@ -294,16 +336,18 @@
                 android:contentDescription="封面"
                 android:scaleType="centerCrop"
                 android:src="@drawable/ic_music_note"
-                android:visibility="gone" />
+                android:visibility="gone"
+                app:shapeAppearanceOverlay="@style/ShapeAppearance.MelodyFlow.MediumCorner" />
 
-            <ImageView
+            <com.google.android.material.imageview.ShapeableImageView
                 android:id="@+id/ivControlCover"
                 android:layout_width="44dp"
                 android:layout_height="44dp"
                 android:background="@drawable/bg_glass_card"
                 android:contentDescription="封面"
                 android:scaleType="centerCrop"
-                android:src="@drawable/ic_music_note" />
+                android:src="@drawable/ic_music_note"
+                app:shapeAppearanceOverlay="@style/ShapeAppearance.MelodyFlow.MediumCorner" />
 
             <LinearLayout
                 android:layout_width="0dp"
@@ -349,7 +393,7 @@
                 android:background="?attr/selectableItemBackgroundBorderless"
                 android:contentDescription="@string/player_play_mode"
                 android:src="@drawable/ic_repeat"
-                app:tint="@color/fc_accent" />
+                app:tint="@color/lga_brand_primary" />
 
             <TextView
                 android:id="@+id/tvControlTime"
@@ -373,7 +417,7 @@
                 android:background="?attr/selectableItemBackgroundBorderless"
                 android:contentDescription="@string/player_playlist"
                 android:src="@drawable/ic_playlist"
-                app:tint="@color/fc_accent" />
+                app:tint="@color/lga_brand_primary" />
         </LinearLayout>
     </LinearLayout>
 

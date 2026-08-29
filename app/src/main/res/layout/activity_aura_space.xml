@@ -7,8 +7,14 @@
     android:layout_height="match_parent"
     android:background="#0B0817">
 
+    <!-- v2：视频背景底层（极光 canvas 保留在视频下作播放失败兜底） -->
     <com.melodyflow.app.ui.view.lga.LgaAuroraBackgroundView
         android:id="@+id/auraGlow"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent" />
+
+    <com.melodyflow.app.ui.view.VideoBackgroundView
+        android:id="@+id/auraVideo"
         android:layout_width="match_parent"
         android:layout_height="match_parent" />
 

@@ -5,6 +5,7 @@ import android.graphics.Bitmap
 import android.graphics.SurfaceTexture
 import android.media.AudioAttributes
 import android.media.MediaPlayer
+import android.util.AttributeSet
 import android.net.Uri
 import android.view.Surface
 import android.view.TextureView
@@ -16,9 +17,10 @@ import android.view.TextureView
  * 全屏 fitXY 拉伸——视频已裁剪为 9:16，TextureView 默认行为将 buffer 拉伸填满 View。
  *
  * ponytail: 不设 setTransform——TextureView 默认 fitXY，手动 Matrix 反而导致缩放错误。
+ * （回退自双层 CONTAIN/COVER 自适应版：其无法完整显示，回归本基线可完整铺满。）
  * PlayerBackground 8 方法中仅 setPlaying 有效，其余 no-op。
  */
-class VideoBackgroundView(context: Context) : TextureView(context), PlayerBackground {
+class VideoBackgroundView @JvmOverloads constructor(context: Context, attrs: AttributeSet? = null) : TextureView(context, attrs), PlayerBackground {
 
     private var mediaPlayer: MediaPlayer? = null
     private var videoUri: Uri? = null
@@ -34,7 +36,11 @@ class VideoBackgroundView(context: Context) : TextureView(context), PlayerBackgr
             override fun onSurfaceTextureAvailable(surface: SurfaceTexture, width: Int, height: Int) {
                 startVideo(surface)
             }
-            override fun onSurfaceTextureSizeChanged(surface: SurfaceTexture, width: Int, height: Int) {}
+            // CQ-2: 旋转/窗口尺寸变化时 SurfaceTexture 被重建但尺寸变更；若当前未渲染则重绑。
+            // 原来空实现导致旋转后 MediaPlayer 仍挂在旧 Surface 上 → 黑屏。重绑定走 startVideo(release+重建+repare)。
+            override fun onSurfaceTextureSizeChanged(surface: SurfaceTexture, width: Int, height: Int) {
+                if (videoUri != null && !isPrepared) startVideo(surface)
+            }
             override fun onSurfaceTextureDestroyed(surface: SurfaceTexture): Boolean {
                 releasePlayer()
                 return true
@@ -45,7 +51,9 @@ class VideoBackgroundView(context: Context) : TextureView(context), PlayerBackgr
 
     fun setVideoUri(uri: Uri) {
         this.videoUri = uri
-        if (isAvailable) startVideo(surfaceTexture!!)
+        // CQ-2: 消除 surfaceTexture!! 非空断言——surfaceTexture 在可用性回调前可能为 null
+        val st = surfaceTexture
+        if (st != null && isAvailable) startVideo(st)
     }
 
     private fun startVideo(surface: SurfaceTexture) {
@@ -124,7 +132,6 @@ class VideoBackgroundView(context: Context) : TextureView(context), PlayerBackgr
         } catch (_: IllegalStateException) { }
     }
 
-    override fun setBeatLevel(level: Float) {}
     override fun setProgress(ratio: Float) {}
     override fun setTint(primary: Int, secondary: Int) {}
     override fun setCoverBitmap(bmp: Bitmap?) {}

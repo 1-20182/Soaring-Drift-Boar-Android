@@ -45,6 +45,7 @@ class AuraSpaceActivity : AppCompatActivity() {
     private var sessionPollJob: kotlinx.coroutines.Job? = null
 
     private lateinit var canvasView: com.melodyflow.app.ui.view.lga.AuraBarsView
+    private lateinit var videoView: com.melodyflow.app.ui.view.VideoBackgroundView
     private lateinit var ctrlBar: View
     private lateinit var hint: TextView
     private lateinit var tvTitle: TextView
@@ -81,6 +82,7 @@ class AuraSpaceActivity : AppCompatActivity() {
         hideSystemBars()
 
         canvasView = findViewById(R.id.auraCanvas)
+        videoView = findViewById(R.id.auraVideo)
         ctrlBar = findViewById(R.id.auraCtrlBar)
         hint = findViewById(R.id.tvAuraHint)
         tvTitle = findViewById(R.id.tvAuraTitle)
@@ -106,6 +108,9 @@ class AuraSpaceActivity : AppCompatActivity() {
         }
         findViewById<TextView>(R.id.btnAuraExit).setOnClickListener { finish() }
         findViewById<TextView>(R.id.btnAuraShot).setOnClickListener { saveScreenshot() }
+
+        // v2：视频背景（极光视频循环，接入容易+性能开销低于逐帧自绘；播放失败露出下层极光 canvas 兜底）
+        videoView.setVideoUri(android.net.Uri.parse("android.resource://${packageName}/${R.raw.bg_aura_1}"))
 
         // 服务未起时先拉起（无歌可播则纯呼吸模式，不报错）
         startService(Intent(this, MusicService::class.java))
@@ -141,9 +146,8 @@ class AuraSpaceActivity : AppCompatActivity() {
             var lastId = 0
             while (!isFinishing && !isDestroyed) {
                 val id = musicService?.getAudioSessionId() ?: 0
-                if (id != 0 && id != lastId) {
+                if (id != 0 && id != lastId && canvasView.attachSession(id)) {
                     lastId = id
-                    canvasView.attachSession(id)
                 }
                 delay(2000)
             }
@@ -231,17 +235,20 @@ class AuraSpaceActivity : AppCompatActivity() {
     override fun onResume() {
         super.onResume()
         canvasView.startRendering()
+        videoView.onActivityResume()
     }
 
     override fun onPause() {
-        // 离开即停渲染与频谱捕获（PRD：防 GPU 常驻耗电，关联 PERF-P5）
+        // 离开即停渲染/频谱/视频（PRD：防 GPU 常驻耗电，关联 PERF-P5）
         canvasView.stopRendering()
         canvasView.detachSession()
+        videoView.onActivityPause()
         super.onPause()
     }
 
     override fun onDestroy() {
         sessionPollJob?.cancel()
+        videoView.releaseForDestroy()
         if (serviceBound) {
             try { unbindService(serviceConnection) } catch (_: Exception) {}
             serviceBound = false
