@@ -1,11 +1,17 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- IconButtonGlass：36dp 玻璃圆图标底（触控热区由父布局撑到 44dp） -->
-<ripple xmlns:android="http://schemas.android.com/apk/res/android"
-    android:color="@color/lga_state_ripple">
+<!-- v13 玻璃圆图标按钮（Lga.IconGlass 背景）。36dp 全圆角玻璃 + 1dp 描边 -->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
     <item>
-        <shape android:shape="oval">
-            <solid android:color="@color/lga_surface_glass_soft" />
-            <stroke android:width="1dp" android:color="@color/lga_border_glass" />
+        <shape android:shape="rectangle">
+            <corners android:radius="@dimen/lga_radius_full" />
+            <gradient
+                android:angle="315"
+                android:startColor="#B8FFFFFF"
+                android:centerColor="#9EFFFFFF"
+                android:endColor="#8AFBFAFE" />
+            <stroke
+                android:width="1dp"
+                android:color="@color/lga_border_glass" />
         </shape>
     </item>
-</ripple>
+</layer-list>

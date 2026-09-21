@@ -1,0 +1,1019 @@
+<!doctype html>
+<!--
+  MelodyFlow · 悠音流 — 自适应 Liquid Glass 高保真原型 (P0 · 七屏)
+  设计系统：DESIGN-TOKENS.md + tokens.css (Glass Spec v1)
+  铁律：所有色彩/圆角/间距/时长均取自 tokens.css 的 CSS 变量；
+        禁止硬编码、禁止手写 backdrop-filter；玻璃一律套 .glass-* 工具类。
+  自适应灵魂：切换封面 → 七屏玻璃层按算法同步重算（luma 判定 + 滞回 + 封面色 15% 注入 + 400ms 过渡 + 640ms 封面 cross-fade）。
+-->
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>悠音流 MelodyFlow · 自适应玻璃原型 (P0 七屏)</title>
+<link rel="stylesheet" href="../tokens.css">
+<style>
+/* ============================ 0. 原型级变量（不覆盖 tokens.css，仅新增） ============================ */
+[data-glass-theme="light"]{
+  --app-bg:#FFFFFF;
+  --surface-solid:#FBFAFE;
+  --surface-solid-2:#FFFFFF;
+  --hairline:rgba(27,24,34,.08);
+  --stage-bg:#FFFFFF;
+  --on-stage:#1B1822;
+}
+[data-glass-theme="dark"]{
+  --app-bg:#0C0B11;
+  --surface-solid:#17161F;
+  --surface-solid-2:#1E1D28;
+  --hairline:rgba(255,255,255,.08);
+  --stage-bg:#0A0910;
+  --on-stage:#F5F4F8;
+}
+
+/* @property 让 --cover-tint 可被过渡插值，实现 400ms 深浅态切换 */
+@property --cover-tint{ syntax:'<color>'; inherits:true; initial-value:rgba(28,28,34,.55); }
+
+* { box-sizing:border-box; margin:0; padding:0; }
+html,body{ height:100%; }
+body{
+  font-family:var(--font-cjk);
+  background:#15131C;
+  color:#EDEAF3;
+  -webkit-font-smoothing:antialiased;
+  text-rendering:optimizeLegibility;
+  line-height:1.5;
+}
+
+/* ============================ 1. 原型工具条（与 App 画布明显区分） ============================ */
+.toolbar{
+  position:sticky; top:0; z-index:1000;
+  display:flex; flex-wrap:wrap; align-items:center; gap:18px;
+  padding:12px 20px;
+  background:#1A1722;
+  color:#C9C6D6;
+  border-bottom:1px solid #2A2638;
+  font-family:var(--font-latin), var(--font-cjk);
+  box-shadow:0 2px 16px rgba(0,0,0,.4);
+}
+.tb-brand{ font-weight:600; color:#A78BFA; letter-spacing:.2px; font-size:13px; }
+.tb-brand b{ color:#EDEAF3; }
+.tb-group{ display:flex; align-items:center; gap:8px; }
+.tb-label{ font-size:11px; text-transform:uppercase; letter-spacing:.6px; color:#8C889C; }
+.cover-btn{
+  display:flex; flex-direction:column; align-items:flex-start; gap:2px;
+  padding:7px 11px; border-radius:10px; cursor:pointer;
+  background:#241F31; color:#C9C6D6; border:1px solid #322B45;
+  font-family:var(--font-latin), var(--font-cjk); font-size:12px; line-height:1.2;
+  transition:background var(--dur-fast) var(--ease-standard), border-color var(--dur-fast) var(--ease-standard);
+}
+.cover-btn small{ font-size:10px; color:#8C889C; font-variant-numeric:tabular-nums; }
+.cover-btn:hover{ background:#2C2640; }
+.cover-btn.active{ background:#3D2E66; border-color:#6750A4; color:#F5F4F8; }
+.cover-btn.active small{ color:#C9B8FF; }
+.seg{ display:inline-flex; background:#241F31; border:1px solid #322B45; border-radius:10px; padding:3px; gap:2px; }
+.seg button{
+  border:0; background:transparent; color:#8C889C; cursor:pointer;
+  padding:5px 12px; border-radius:8px; font-size:12px; font-family:inherit;
+  transition:background var(--dur-fast) var(--ease-standard), color var(--dur-fast) var(--ease-standard);
+}
+.seg button.active{ background:#6750A4; color:#fff; }
+.tb-check{ display:flex; align-items:center; gap:7px; font-size:12px; color:#C9C6D6; cursor:pointer; user-select:none; }
+.tb-check input{ width:16px; height:16px; accent-color:#6750A4; }
+.tb-status{
+  margin-left:auto; font-size:12px; color:#8C889C; font-variant-numeric:tabular-nums;
+  display:flex; gap:8px; align-items:center; flex-wrap:wrap;
+}
+.tb-status b{ color:#C9B8FF; font-weight:600; }
+
+/* ============================ 2. 舞台 / 画框网格 ============================ */
+.stage{
+  background:var(--stage-bg);
+  min-height:calc(100vh - 60px);
+  padding:28px 20px 56px;
+  transition:background-color var(--dur-slow) var(--ease-emphasized), --cover-tint var(--dur-slow) var(--ease-emphasized);
+}
+.frames{
+  display:flex; flex-wrap:wrap; gap:36px 28px; justify-content:center;
+  max-width:1500px; margin:0 auto;
+}
+.frame{ display:flex; flex-direction:column; align-items:center; gap:12px; }
+.frame-label{ text-align:center; max-width:393px; }
+.frame-label b{ display:block; font-size:13px; color:var(--on-stage); font-family:var(--font-cjk); font-weight:600; }
+.frame-label span{ display:block; font-size:11.5px; color:#7E7892; font-family:var(--font-cjk); margin-top:2px; line-height:1.4; }
+
+/* ============================ 3. 设备外框 393×852 ============================ */
+.phone{
+  position:relative; width:393px; height:852px; flex:none;
+  background:#0C0B11;
+  border-radius:var(--radius-screen);
+  border:10px solid #0C0B11;
+  box-shadow:
+    0 0 0 2px #2A2638,
+    0 30px 70px rgba(0,0,0,.55),
+    inset 0 0 0 1px rgba(255,255,255,.04);
+  overflow:hidden;
+}
+.screen{ position:absolute; inset:0; border-radius:34px; overflow:hidden; background:var(--app-bg); transition:background-color var(--dur-slow) var(--ease-emphasized); }
+
+/* 状态栏 */
+.statusbar{
+  position:absolute; top:0; left:0; right:0; height:44px; z-index:50;
+  display:flex; align-items:center; justify-content:space-between;
+  padding:0 var(--sp-5); color:var(--text-primary);
+  font-family:var(--font-latin); font-size:14px; font-weight:600;
+  transition:color var(--dur-slow) var(--ease-emphasized);
+}
+.sb-icons{ display:flex; align-items:center; gap:6px; }
+.sb-ic{ width:17px; height:17px; }
+/* Home indicator */
+.home-indicator{
+  position:absolute; bottom:var(--sp-2); left:0; right:0; height:6px; z-index:60;
+  display:flex; justify-content:center; pointer-events:none;
+}
+.hi-pill{ width:128px; height:5px; border-radius:var(--radius-full); background:var(--text-tertiary); opacity:.55; transition:background-color var(--dur-slow) var(--ease-emphasized); }
+
+/* 内容滚动区 */
+.app-content{
+  position:absolute; top:44px; left:0; right:0; bottom:0;
+  overflow-y:auto; overflow-x:hidden;
+  padding:0 var(--safe-margin);
+  -webkit-overflow-scrolling:touch;
+  scrollbar-width:none;
+}
+.app-content::-webkit-scrollbar{ display:none; }
+.has-mini .app-content{ padding-bottom:188px; }
+.has-nav  .app-content{ padding-bottom:108px; }
+
+/* ============================ 4. 顶部玻璃导航栏 ============================ */
+.topbar{
+  position:absolute; top:44px; left:0; right:0; height:var(--topbar-h); z-index:300;
+  display:flex; align-items:center; justify-content:space-between;
+  padding:0 var(--sp-4);
+  transition:box-shadow var(--dur-medium) var(--ease-standard);
+}
+.topbar.is-scrolled{ box-shadow:var(--elev-2), 0 1px 0 0 rgba(103,80,164,.20); }
+.tb-brand-wrap{ display:flex; align-items:center; gap:8px; color:var(--text-primary); }
+.tb-brand-wrap .name{ font:600 var(--fs-title)/1 var(--font-cjk); letter-spacing:-.2px; }
+.tb-actions{ display:flex; align-items:center; gap:4px; }
+.ic-btn{
+  width:var(--touch-min); height:var(--touch-min); display:grid; place-items:center;
+  border-radius:var(--radius-full); color:var(--icon-active); cursor:pointer;
+  transition:background-color var(--dur-fast) var(--ease-standard), transform var(--dur-fast) var(--ease-standard);
+}
+.ic-btn:active{ transform:scale(var(--press-scale-icon)); background:var(--state-pressed); }
+.ic-btn svg{ width:24px; height:24px; }
+
+/* ============================ 5. 底部玻璃导航（3 入口） ============================ */
+.bottomnav{
+  position:absolute; left:0; right:0; bottom:0; z-index:300;
+  height:calc(var(--bottomnav-h) + var(--sp-6));
+  display:flex; align-items:flex-start; justify-content:space-around;
+  padding:10px 0 var(--sp-6);
+}
+.bn-item{
+  display:flex; flex-direction:column; align-items:center; gap:3px;
+  width:88px; cursor:pointer; color:var(--icon-inactive);
+  transition:color var(--dur-fast) var(--ease-standard);
+}
+.bn-item svg{ width:24px; height:24px; }
+.bn-item .bn-label{ font:600 var(--fs-micro)/1 var(--font-cjk); letter-spacing:.2px; }
+.bn-item.active{ color:var(--brand-purple-on-glass); }
+.bn-item.active .bn-glyph{ filter:drop-shadow(0 0 8px rgba(139,111,232,.5)); }
+
+/* ============================ 6. MiniPlayer（玻璃 thick · 浮于底导上方 8px） ============================ */
+.miniplayer{
+  position:absolute; left:var(--sp-3); right:var(--sp-3); bottom:calc(var(--bottomnav-h) + var(--sp-6) + var(--sp-2));
+  height:var(--miniplayer-h); z-index:200;
+  display:flex; align-items:center; gap:var(--sp-3);
+  padding:0 var(--sp-3) 0 8px;
+  border-radius:var(--radius-lg);
+  cursor:pointer;
+  transition:transform var(--dur-fast) var(--ease-spring), box-shadow var(--dur-fast) var(--ease-standard);
+}
+.miniplayer:active{ transform:scale(var(--press-scale-card)); }
+.miniplayer.playing{ box-shadow:var(--elev-3), 0 0 0 1px rgba(139,111,232,.18); }
+.mini-cover{ width:48px; height:48px; border-radius:var(--radius-sm); flex:none; overflow:hidden; }
+.mini-meta{ flex:1; min-width:0; }
+.mini-title{ font:600 var(--fs-body-sm)/1.25 var(--font-cjk); color:var(--text-primary); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.mini-artist{ font:400 var(--fs-caption)/1.2 var(--font-cjk); color:var(--text-secondary); margin-top:2px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.mini-ctrls{ display:flex; align-items:center; gap:6px; flex:none; }
+.mini-ctrls .ic-btn{ width:40px; height:40px; }
+.mini-progress{
+  position:absolute; bottom:0; left:72px; right:0; height:2px;
+  background:var(--hairline);
+}
+.mini-progress > i{ display:block; height:100%; width:38%; background:var(--brand-purple); border-radius:var(--radius-full); }
+
+/* ============================ 7. 实色列表行（禁止玻璃） ============================ */
+.song-row{
+  display:flex; align-items:center; gap:var(--sp-3);
+  height:64px; padding:0 var(--sp-2);
+  border-radius:var(--radius-sm);
+  background:var(--surface-solid);
+  transition:background-color var(--dur-slow) var(--ease-emphasized), color var(--dur-slow) var(--ease-emphasized);
+}
+.song-row + .song-row{ margin-top:2px; }
+.song-row .idx{ width:22px; text-align:center; flex:none; font:500 var(--fs-caption)/1 var(--font-latin); color:var(--text-tertiary); font-variant-numeric:tabular-nums; }
+.song-row .cover-thumb{ width:44px; height:44px; border-radius:var(--radius-sm); flex:none; }
+.song-row .meta{ flex:1; min-width:0; }
+.song-row .title{ font:600 var(--fs-body-sm)/1.3 var(--font-cjk); color:var(--text-primary); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.song-row .artist{ font:400 var(--fs-caption)/1.2 var(--font-cjk); color:var(--text-secondary); margin-top:3px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.song-row .dur{ font:500 var(--fs-caption)/1 var(--font-latin); color:var(--text-tertiary); font-variant-numeric:tabular-nums; flex:none; }
+.song-row .ic-btn{ width:36px; height:36px; color:var(--icon-inactive); }
+.song-row .ic-btn svg{ width:20px; height:20px; }
+.song-row.playing{ background:var(--state-selected); }
+.song-row.playing .title{ color:var(--brand-purple-on-glass); }
+.song-row.playing .idx{ color:var(--brand-purple-on-glass); }
+
+/* ============================ 8. 卡片 / 区块 ============================ */
+.section-title{ font:600 var(--fs-subtitle)/1.3 var(--font-cjk); color:var(--text-primary); margin:var(--sp-5) 0 var(--sp-3); }
+.section-title.small{ font-size:var(--fs-body); }
+
+/* 一起听卡（玻璃 thin） */
+.together-card{
+  display:flex; align-items:center; gap:var(--sp-3);
+  padding:var(--sp-4); border-radius:var(--radius-lg);
+  margin:0 0 var(--sp-4);
+}
+.together-card .tc-info{ flex:1; min-width:0; }
+.together-card .tc-title{ font:600 var(--fs-subtitle)/1.3 var(--font-cjk); color:var(--text-primary); }
+.together-card .tc-sub{ font:400 var(--fs-body-sm)/1.3 var(--font-cjk); color:var(--text-secondary); margin-top:3px; }
+.avatars{ display:flex; flex:none; }
+.avatar{
+  width:34px; height:34px; border-radius:var(--radius-full);
+  display:grid; place-items:center; color:#fff; flex:none;
+  font:600 13px var(--font-cjk);
+  margin-left:-10px; border:2px solid var(--surface-solid);
+}
+.avatar:first-child{ margin-left:0; }
+.a1{ background:#7C5CFF; } .a2{ background:#FF7EB3; } .a3{ background:#3DB0FF; } .a4{ background:#28C2A0; }
+
+/* 推荐歌单横滑 */
+.playlists{ display:flex; gap:var(--sp-3); overflow-x:auto; padding:0 0 var(--sp-4); scroll-snap-type:x mandatory; scrollbar-width:none; }
+.playlists::-webkit-scrollbar{ display:none; }
+.playlist-card{ flex:none; width:148px; scroll-snap-align:start; }
+.playlist-cover{ width:148px; height:148px; border-radius:var(--radius-md); position:relative; background:var(--art); box-shadow:var(--elev-2); }
+.playlist-cover::after, .playlist-cover::before{
+  content:""; position:absolute; inset:0; border-radius:inherit; background:inherit; z-index:-1;
+}
+.playlist-cover::before{ transform:translate(8px,8px) scale(.96); filter:brightness(.78); }
+.playlist-cover::after{ transform:translate(16px,16px) scale(.92); filter:brightness(.6); }
+.playlist-card .pc-title{ font:600 var(--fs-body-sm)/1.3 var(--font-cjk); color:var(--text-primary); margin-top:var(--sp-2); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.playlist-card .pc-sub{ font:400 var(--fs-caption)/1.2 var(--font-cjk); color:var(--text-secondary); margin-top:2px; }
+
+/* 特色功能 4 宫格（实色） */
+.grid-4{ display:grid; grid-template-columns:1fr 1fr; gap:var(--sp-3); margin:0 0 var(--sp-6); }
+.grid-entry{
+  background:var(--surface-solid); border-radius:var(--radius-md);
+  padding:var(--sp-4); display:flex; flex-direction:column; gap:var(--sp-2);
+  transition:background-color var(--dur-slow) var(--ease-emphasized);
+}
+.grid-entry .ge-ic{
+  width:42px; height:42px; border-radius:var(--radius-sm);
+  display:grid; place-items:center; color:var(--brand-purple-on-glass);
+  background:var(--state-selected);
+}
+.grid-entry .ge-ic svg{ width:22px; height:22px; }
+.grid-entry .ge-title{ font:600 var(--fs-body-sm)/1.3 var(--font-cjk); color:var(--text-primary); }
+.grid-entry .ge-sub{ font:400 var(--fs-caption)/1.3 var(--font-cjk); color:var(--text-secondary); }
+
+/* ============================ 9. S4 搜索 ============================ */
+.search-box{
+  display:flex; align-items:center; gap:var(--sp-2);
+  height:44px; border-radius:var(--radius-md);
+  padding:0 var(--sp-3); margin:0 0 var(--sp-4);
+}
+.search-box svg{ width:20px; height:20px; color:var(--icon-inactive); flex:none; }
+.search-box input{
+  flex:1; border:0; background:transparent; outline:none;
+  font:400 var(--fs-body) var(--font-cjk); color:var(--text-primary);
+}
+.search-box input::placeholder{ color:var(--text-tertiary); }
+.search-box:focus-within{ box-shadow:var(--elev-glass), var(--focus-ring); }
+.chips{ display:flex; flex-wrap:wrap; gap:var(--sp-2); margin-bottom:var(--sp-5); }
+.chip{
+  display:inline-flex; align-items:center; gap:6px; height:32px;
+  padding:0 6px 0 14px; border-radius:var(--radius-full);
+  background:var(--surface-solid); border:1px solid var(--hairline);
+  color:var(--text-secondary); font:400 var(--fs-body-sm) var(--font-cjk);
+}
+.chip .x{ width:22px; height:22px; display:grid; place-items:center; border-radius:var(--radius-full); color:var(--text-tertiary); cursor:pointer; }
+.chip .x svg{ width:14px; height:14px; }
+.chip .x:active{ background:var(--state-pressed); }
+.hot-item{ display:flex; align-items:center; gap:var(--sp-3); padding:var(--sp-3) var(--sp-2); }
+.hot-item .rank{ width:22px; text-align:center; font:600 var(--fs-subtitle)/1 var(--font-latin); color:var(--text-tertiary); font-variant-numeric:tabular-nums; }
+.hot-item:nth-child(1) .rank{ color:var(--like); }
+.hot-item:nth-child(2) .rank{ color:var(--rank-2); }
+.hot-item:nth-child(3) .rank{ color:var(--rank-3); }
+.hot-item .ht-title{ flex:1; font:500 var(--fs-body-sm)/1.3 var(--font-cjk); color:var(--text-primary); }
+.hot-item .ht-heat{ font:500 var(--fs-caption)/1 var(--font-latin); color:var(--text-tertiary); font-variant-numeric:tabular-nums; }
+.result-tabs{ display:flex; gap:var(--sp-2); margin:var(--sp-4) 0 var(--sp-3); }
+.rtab{
+  padding:7px 16px; border-radius:var(--radius-full); cursor:pointer;
+  background:var(--surface-solid); color:var(--text-secondary);
+  font:500 var(--fs-body-sm) var(--font-cjk); border:1px solid var(--hairline);
+  transition:background-color var(--dur-fast) var(--ease-standard), color var(--dur-fast) var(--ease-standard);
+}
+.rtab.active{ background:var(--state-selected); color:var(--brand-purple-on-glass); border-color:transparent; }
+
+/* Shimmer 搜索中 */
+.shimmer{ display:flex; flex-direction:column; gap:14px; padding:var(--sp-4) 0; }
+.sh-item{ display:flex; align-items:center; gap:var(--sp-3); }
+.sh-block{ background:linear-gradient(90deg, var(--surface-solid) 25%, var(--surface-solid-2) 50%, var(--surface-solid) 75%); background-size:200% 100%; border-radius:var(--radius-sm); animation:shimmer 1.3s linear infinite; }
+.sh-cover{ width:48px; height:48px; flex:none; }
+.sh-line{ height:12px; border-radius:6px; }
+.sh-line.w60{ width:60%; } .sh-line.w40{ width:40%; } .sh-line.w30{ width:30%; }
+@keyframes shimmer{ from{background-position:200% 0;} to{background-position:-200% 0;} }
+.searching-note{ text-align:center; font:400 var(--fs-caption) var(--font-cjk); color:var(--text-tertiary); padding:var(--sp-2) 0 var(--sp-6); }
+.searching-note b{ color:var(--brand-purple-on-glass); }
+
+/* ============================ 10. S5 资料库 ============================ */
+.lib-card{
+  display:flex; align-items:center; gap:var(--sp-3);
+  padding:var(--sp-4); border-radius:var(--radius-lg);
+  background:var(--surface-solid); margin:0 0 var(--sp-3);
+  transition:background-color var(--dur-slow) var(--ease-emphasized);
+}
+.lib-stack{ position:relative; width:92px; height:64px; flex:none; }
+.lib-stack .s{ position:absolute; top:0; width:64px; height:64px; border-radius:var(--radius-md); box-shadow:var(--elev-1); }
+.lib-stack .s1{ left:28px; z-index:3; }
+.lib-stack .s2{ left:14px; z-index:2; filter:brightness(.85); }
+.lib-stack .s3{ left:0;   z-index:1; filter:brightness(.7); }
+.lib-info{ flex:1; min-width:0; }
+.lib-title{ font:600 var(--fs-subtitle)/1.3 var(--font-cjk); color:var(--text-primary); }
+.lib-sub{ font:400 var(--fs-body-sm)/1.3 var(--font-cjk); color:var(--text-secondary); margin-top:3px; }
+.lib-card .chev{ color:var(--text-tertiary); }
+.lib-card .chev svg{ width:20px; height:20px; }
+.entry-row{
+  display:flex; align-items:center; gap:var(--sp-3);
+  padding:var(--sp-4) var(--sp-3); border-radius:var(--radius-md);
+  background:var(--surface-solid); margin:0 0 var(--sp-2);
+}
+.entry-row .er-ic{ width:40px; height:40px; border-radius:var(--radius-sm); display:grid; place-items:center; background:var(--state-selected); color:var(--brand-purple-on-glass); flex:none; }
+.entry-row .er-ic svg{ width:22px; height:22px; }
+.entry-row .er-title{ flex:1; font:500 var(--fs-body-sm)/1.3 var(--font-cjk); color:var(--text-primary); }
+.entry-row .chev{ color:var(--text-tertiary); }
+.group-label{ font:600 var(--fs-caption)/1.3 var(--font-cjk); color:var(--text-tertiary); letter-spacing:.3px; margin:var(--sp-5) 0 var(--sp-2); text-transform:none; }
+
+/* 空状态（实色，非玻璃） */
+.empty-state{
+  background:var(--surface-solid); border-radius:var(--radius-lg);
+  padding:var(--sp-8) var(--sp-6); text-align:center; margin:var(--sp-4) 0 var(--sp-6);
+}
+.empty-state .ill{ width:96px; height:96px; margin:0 auto var(--sp-4); color:var(--brand-purple-on-glass); opacity:.9; }
+.empty-state .ill svg{ width:100%; height:100%; }
+.empty-state .et{ font:600 var(--fs-subtitle)/1.4 var(--font-cjk); color:var(--text-primary); }
+.empty-state .es{ font:400 var(--fs-body-sm)/1.5 var(--font-cjk); color:var(--text-secondary); margin-top:var(--sp-2); }
+.btn-primary{
+  display:inline-flex; align-items:center; justify-content:center; gap:8px;
+  height:44px; padding:0 var(--sp-6); margin-top:var(--sp-5);
+  border:0; border-radius:var(--radius-full); cursor:pointer;
+  background:var(--brand-purple); color:var(--text-on-brand); font:600 var(--fs-body-sm) var(--font-cjk);
+  box-shadow:var(--elev-2);
+  transition:transform var(--dur-fast) var(--ease-spring), background-color var(--dur-fast) var(--ease-standard);
+}
+.btn-primary:active{ transform:scale(var(--press-scale-card)); background:var(--brand-purple-press); }
+
+/* ============================ 11. S6 全屏播放页 ============================ */
+.player{ position:absolute; inset:0; overflow:hidden; background:#000; }
+.player-media{ position:absolute; inset:0; }
+.media-glow{ position:absolute; inset:-20%; background:radial-gradient(40% 40% at 50% 35%, rgba(255,255,255,.18), transparent 70%); animation:breath var(--dur-loop-breath) var(--ease-standard) infinite alternate; mix-blend-mode:screen; }
+@keyframes breath{ from{opacity:.45; transform:scale(1);} to{opacity:.85; transform:scale(1.12);} }
+.player-scrim{ position:absolute; inset:0; background:linear-gradient(180deg, rgba(0,0,0,.45) 0%, rgba(0,0,0,.12) 32%, rgba(0,0,0,.2) 60%, rgba(0,0,0,.72) 100%); }
+.player-top{ position:absolute; top:44px; left:0; right:0; height:var(--topbar-h); z-index:300; display:flex; align-items:center; justify-content:space-between; padding:0 var(--sp-4); }
+.player-top .pt-title{ font:600 var(--fs-body-sm)/1.3 var(--font-cjk); color:#fff; }
+.hero-wrap{ position:absolute; top:128px; left:0; right:0; display:flex; justify-content:center; }
+.hero-cover{ width:284px; height:284px; border-radius:var(--radius-lg); box-shadow:var(--elev-4); position:relative; overflow:hidden; }
+.track-meta{ position:absolute; top:436px; left:var(--sp-5); right:var(--sp-5); display:flex; align-items:flex-start; justify-content:space-between; gap:var(--sp-3); }
+.track-meta .tm-title{ font:600 var(--fs-title)/1.3 var(--font-cjk); color:#fff; }
+.track-meta .tm-artist{ font:400 var(--fs-body-sm)/1.4 var(--font-cjk); color:rgba(255,255,255,.75); margin-top:4px; }
+.lyrics{ position:absolute; top:500px; left:var(--sp-5); right:var(--sp-5); height:120px; overflow:hidden; text-align:center; -webkit-mask-image:linear-gradient(180deg,transparent,#000 30%,#000 70%,transparent); mask-image:linear-gradient(180deg,transparent,#000 30%,#000 70%,transparent); }
+.ly-line{ font:500 17px/1.7 var(--font-cjk); color:rgba(255,255,255,.45); transition:color var(--dur-medium) var(--ease-standard), opacity var(--dur-medium) var(--ease-standard); }
+.ly-line.active{ font:600 20px/1.6 var(--font-cjk); color:#fff; text-shadow:0 2px 16px rgba(0,0,0,.5); }
+.progress-line{ position:absolute; left:var(--sp-5); right:var(--sp-5); top:636px; height:4px; border-radius:var(--radius-full); background:rgba(255,255,255,.22); }
+.progress-line > i{ display:block; height:100%; width:38%; background:#fff; border-radius:var(--radius-full); position:relative; }
+.progress-line > i::after{ content:""; position:absolute; right:-6px; top:50%; transform:translateY(-50%); width:12px; height:12px; border-radius:50%; background:#fff; box-shadow:0 0 10px rgba(255,255,255,.6); }
+.time-row{ position:absolute; left:var(--sp-5); right:var(--sp-5); top:646px; display:flex; justify-content:space-between; font:500 var(--fs-caption)/1 var(--font-latin); color:rgba(255,255,255,.7); font-variant-numeric:tabular-nums; }
+/* 播放控件簇：Clear 玻璃 + dimming 层（禁止单独 clear） */
+.controls{ position:absolute; left:var(--sp-4); right:var(--sp-4); bottom:128px; height:72px; border-radius:var(--radius-lg); display:flex; align-items:center; justify-content:space-around; padding:0 var(--sp-2); z-index:200; }
+.controls .play-main{ width:64px; height:64px; border-radius:var(--radius-full); background:var(--brand-purple); display:grid; place-items:center; color:#fff; box-shadow:var(--glow-primary); }
+.controls .play-main svg{ width:28px; height:28px; }
+.ctrl-ic{ width:44px; height:44px; display:grid; place-items:center; color:#fff; border-radius:var(--radius-full); }
+.ctrl-ic svg{ width:24px; height:24px; }
+.ctrl-ic.on{ color:var(--brand-purple-dark); }
+/* 底部功能行：Clear 玻璃 + dimming */
+.func-row{ position:absolute; left:0; right:0; bottom:64px; height:56px; display:flex; align-items:center; justify-content:space-around; z-index:200; }
+.func-ic{ display:flex; flex-direction:column; align-items:center; gap:4px; color:#fff; cursor:pointer; }
+.func-ic svg{ width:24px; height:24px; }
+.func-ic span{ font:500 var(--fs-micro)/1 var(--font-cjk); color:rgba(255,255,255,.8); }
+
+/* ============================ 12. S7 MiniPlayer 特写 ============================ */
+.spec-h{ font:600 var(--fs-body)/1.3 var(--font-cjk); color:var(--text-primary); margin:var(--sp-5) 0 var(--sp-3); }
+.spec-note{ font:400 var(--fs-caption)/1.5 var(--font-cjk); color:var(--text-secondary); margin-top:var(--sp-2); background:var(--surface-solid); border-radius:var(--radius-sm); padding:var(--sp-3); border:1px solid var(--hairline); }
+.mini-sample{ position:relative; left:auto; right:auto; bottom:auto; margin:0 0 var(--sp-4); }
+.mini-sample.pressed{ transform:scale(.96); box-shadow:var(--elev-3), var(--glow-primary); }
+
+/* ============================ 13. 封面双缓冲（cross-fade 640ms） ============================ */
+.now-cover{ overflow:hidden; background-size:cover; background-position:center; }
+.cl-a, .cl-b{ position:absolute; inset:0; background-size:cover; background-position:center; transition:opacity var(--dur-xslow) var(--ease-standard); }
+.cl-b{ opacity:0; }
+
+/* ============================ 14. 图标基础 ============================ */
+.icon{ width:24px; height:24px; fill:none; stroke:currentColor; stroke-width:1.8; stroke-linecap:round; stroke-linejoin:round; display:block; }
+.icon-fill{ fill:currentColor; stroke:none; }
+
+/* ============================ 15. 减少动效闸门 ============================ */
+.reduced *{ animation-duration:.001ms !important; animation-iteration-count:1 !important; }
+.reduced .cl-a, .reduced .cl-b{ transition:none !important; }
+.reduced .sheen::after{ display:none; }
+.reduced .media-glow{ animation:none; opacity:.6; }
+.reduced .sh-block{ animation:none; }
+.reduced{ transition:none !important; }
+
+/* ============================ 16. 专辑封面渐变（设计感构成，非灰块） ============================ */
+.art-1{background:linear-gradient(135deg,#7C5CFF,#C8A2FF 58%,#FFD6F5);}
+.art-2{background:linear-gradient(135deg,#241F44,#5B3FA0 55%,#B98CFF);}
+.art-3{background:linear-gradient(135deg,#0E2A3A,#1F6FB0 50%,#7FE0D0);}
+.art-4{background:linear-gradient(135deg,#3A1E12,#E0563B 50%,#FFB36B);}
+.art-5{background:linear-gradient(135deg,#10261A,#2Fae7a 50%,#A8E6B0);}
+.art-6{background:linear-gradient(135deg,#2A1438,#8B2FB0 52%,#FF7EB3);}
+.art-7{background:linear-gradient(135deg,#0E1A3A,#3D5BFF 50%,#9CC0FF);}
+.art-8{background:linear-gradient(135deg,#3A3010,#E0A82E 50%,#FFE08A);}
+.art-9{background:linear-gradient(135deg,#1A1030,#6A2FE0 50%,#C8A2FF);}
+.art-10{background:linear-gradient(135deg,#06222A,#1FA8B0 50%,#9CF0E8);}
+</style>
+</head>
+<body>
+
+<!-- ============================ 内联 SVG 图标库（统一 stroke 线性） ============================ -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+  <symbol id="i-logo" viewBox="0 0 24 24"><path d="M9 18V6l10-2v10" class="icon"/><circle cx="6" cy="18" r="3" class="icon"/><circle cx="16" cy="14" r="3" class="icon"/></symbol>
+  <symbol id="i-feedback" viewBox="0 0 24 24"><path d="M21 11.5a8 8 0 0 1-11.5 7.2L4 20l1.4-5A8 8 0 1 1 21 11.5z" class="icon"/></symbol>
+  <symbol id="i-settings" viewBox="0 0 24 24"><path d="M4 7h10M18 7h2M4 17h2M10 17h10" class="icon"/><circle cx="15" cy="7" r="2" class="icon"/><circle cx="8" cy="17" r="2" class="icon"/></symbol>
+  <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7" class="icon"/><path d="m20 20-3.5-3.5" class="icon"/></symbol>
+  <symbol id="i-compass" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" class="icon"/><path d="m15.5 8.5-2 5-5 2 2-5z" class="icon"/></symbol>
+  <symbol id="i-library" viewBox="0 0 24 24"><path d="M4 5h4v14H4zM10 5h4v14h-4z" class="icon"/><path d="m16 5 4 1-3 13-4-1z" class="icon"/></symbol>
+  <symbol id="i-play" viewBox="0 0 24 24"><path d="M8 6v12l10-6z" class="icon-fill"/></symbol>
+  <symbol id="i-pause" viewBox="0 0 24 24"><path d="M9 5v14M15 5v14" class="icon"/></symbol>
+  <symbol id="i-prev" viewBox="0 0 24 24"><path d="M18 6v12M8 12l8-6v12z" class="icon-fill"/></symbol>
+  <symbol id="i-next" viewBox="0 0 24 24"><path d="M6 6v12M16 12 8 6v12z" class="icon-fill"/></symbol>
+  <symbol id="i-more" viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.9" class="icon-fill"/><circle cx="12" cy="12" r="1.9" class="icon-fill"/><circle cx="19" cy="12" r="1.9" class="icon-fill"/></symbol>
+  <symbol id="i-heart" viewBox="0 0 24 24"><path d="M12 20s-7-4.5-9.2-8.5C1.3 8.5 3 5.5 6 5.5c2 0 3.2 1.2 4 2.3.8-1.1 2-2.3 4-2.3 3 0 4.7 3 3.2 6C19 15.5 12 20 12 20z" class="icon"/></symbol>
+  <symbol id="i-heart-fill" viewBox="0 0 24 24"><path d="M12 20s-7-4.5-9.2-8.5C1.3 8.5 3 5.5 6 5.5c2 0 3.2 1.2 4 2.3.8-1.1 2-2.3 4-2.3 3 0 4.7 3 3.2 6C19 15.5 12 20 12 20z" class="icon-fill"/></symbol>
+  <symbol id="i-listen" viewBox="0 0 24 24"><circle cx="9" cy="8" r="3" class="icon"/><path d="M3.6 19a5.4 5.4 0 0 1 10.8 0" class="icon"/><circle cx="17.5" cy="9" r="2.3" class="icon"/><path d="M15.8 19a4.3 4.3 0 0 1 4.4-4.1" class="icon"/></symbol>
+  <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 4v10M8 11l4 4 4-4" class="icon"/><path d="M5 19h14" class="icon"/></symbol>
+  <symbol id="i-quality" viewBox="0 0 24 24"><path d="M4 12h2l2-6 3 12 3-9 2 5h4" class="icon"/></symbol>
+  <symbol id="i-lyrics" viewBox="0 0 24 24"><path d="M5 5h14v11H9l-4 4z" class="icon"/><path d="M8 9h8M8 12h5" class="icon"/></symbol>
+  <symbol id="i-repeat" viewBox="0 0 24 24"><path d="M17 3l3 3-3 3" class="icon"/><path d="M20 6H8a4 4 0 0 0-4 4" class="icon"/><path d="M7 21l-3-3 3-3" class="icon"/><path d="M4 18h12a4 4 0 0 0 4-4" class="icon"/></symbol>
+  <symbol id="i-queue" viewBox="0 0 24 24"><path d="M4 7h11M4 12h11M4 17h7" class="icon"/><path d="m16 14 4-2v6l-4-2z" class="icon-fill"/></symbol>
+  <symbol id="i-chevron" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6" class="icon"/></symbol>
+  <symbol id="i-close" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18" class="icon"/></symbol>
+  <symbol id="i-mood" viewBox="0 0 24 24"><circle cx="12" cy="12" r="2.6" class="icon"/><path d="M8 8a5.7 5.7 0 0 0 0 8M16 8a5.7 5.7 0 0 1 0 8M5.5 5.5a9 9 0 0 0 0 13M18.5 5.5a9 9 0 0 1 0 13" class="icon"/></symbol>
+  <symbol id="i-report" viewBox="0 0 24 24"><path d="M7 3h7l4 4v14H7z" class="icon"/><path d="M14 3v4h4" class="icon"/><path d="M10 12v4M13 11v5M16 13v3" class="icon"/></symbol>
+  <symbol id="i-stats" viewBox="0 0 24 24"><path d="M5 19V5M5 19h14" class="icon"/><path d="M9 16v-4M13 16V9M17 16v-7" class="icon"/></symbol>
+  <symbol id="i-time" viewBox="0 0 24 24"><path d="M3.6 12a8.4 8.4 0 1 1 2.6 6" class="icon"/><path d="M3 14v4h4" class="icon"/><path d="M12 8v4l3 2" class="icon"/></symbol>
+  <symbol id="i-bell" viewBox="0 0 24 24"><path d="M6 9a6 6 0 0 1 12 0c0 5 2 6 2 6H4s2-1 2-6z" class="icon"/><path d="M10 19a2 2 0 0 0 4 0" class="icon"/></symbol>
+  <symbol id="i-signal" viewBox="0 0 24 24"><path d="M3 14h2v6H3zM8 11h2v9H8zM13 8h2v12h-2zM18 5h2v15h-2z" class="icon-fill"/></symbol>
+  <symbol id="i-wifi" viewBox="0 0 24 24"><path d="M3 9a14 14 0 0 1 18 0M6 12.5a9 9 0 0 1 12 0M9 16a4 4 0 0 1 6 0" class="icon"/><circle cx="12" cy="19" r="1.2" class="icon-fill"/></symbol>
+  <symbol id="i-battery" viewBox="0 0 24 24"><rect x="2" y="8" width="18" height="9" rx="2" class="icon"/><path d="M22 11v3" class="icon"/><rect x="4" y="10" width="13" height="5" rx="1" class="icon-fill"/></symbol>
+  <symbol id="i-empty" viewBox="0 0 64 64"><circle cx="32" cy="24" r="14" class="icon" style="stroke-width:2"/><path d="M20 42c0-7 5-12 12-12s12 5 12 12" class="icon" style="stroke-width:2"/><circle cx="26" cy="22" r="2" class="icon-fill"/><circle cx="38" cy="22" r="2" class="icon-fill"/><path d="M28 30q4 4 8 0" class="icon" style="stroke-width:2"/></symbol>
+</defs></svg>
+
+<!-- ============================ 原型工具条 ============================ -->
+<header class="toolbar">
+  <div class="tb-brand">MelodyFlow · <b>原型工具条</b>（非 App 界面）</div>
+  <div class="tb-group">
+    <span class="tb-label">封面切换</span>
+    <button class="cover-btn" data-cover="bright"><span>①高亮封面</span><small>L=0.74 · 浅态</small></button>
+    <button class="cover-btn" data-cover="dark"><span>②低亮封面</span><small>L=0.46 · 深态</small></button>
+    <button class="cover-btn" data-cover="hyst"><span>③滞回封面</span><small>L=0.60 · 保持</small></button>
+    <button class="cover-btn" data-cover="satur"><span>④高饱和封面</span><small>C=0.24→0.04</small></button>
+  </div>
+  <div class="tb-group">
+    <span class="tb-label">深浅态</span>
+    <div class="seg" id="themeSeg">
+      <button data-theme="auto">自动</button>
+      <button data-theme="dark">深态</button>
+      <button data-theme="light" class="active">浅态</button>
+    </div>
+  </div>
+  <div class="tb-group">
+    <label class="tb-check"><input type="checkbox" id="rmToggle"> 减少动效</label>
+  </div>
+  <div class="tb-status">
+    <span>当前：<b id="curTheme">浅态</b></span>
+    <span>封面 L=<b id="curL">0.46</b></span>
+    <span>判定：<b id="curVerdict">深态</b></span>
+  </div>
+</header>
+
+<!-- ============================ 舞台（七屏共享自适应主题） ============================ -->
+<main class="stage" id="stage" data-glass-theme="light">
+
+  <div class="frames">
+
+    <!-- ============ S1 启动页 ============ -->
+    <div class="frame">
+      <div class="frame-label"><b>S1 启动页 Splash</b><span>品牌标识 + 活力 slogan + 极简加载指示，全屏玻璃质感</span></div>
+      <div class="phone">
+        <div class="screen">
+          <div class="now-cover player-media" data-top="a"><div class="cl-a art-2"></div><div class="cl-b"></div></div>
+          <div class="media-glow"></div>
+          <div class="statusbar">
+            <span class="sb-time">9:41</span>
+            <span class="sb-icons"><svg class="icon sb-ic"><use href="#i-signal"/></svg><svg class="icon sb-ic"><use href="#i-wifi"/></svg><svg class="icon sb-ic"><use href="#i-battery"/></svg></span>
+          </div>
+          <div class="glass-thick splash" style="position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;text-align:center;padding:0 32px;">
+            <div style="width:72px;height:72px;border-radius:22px;background:rgba(255,255,255,.14);display:grid;place-items:center;">
+              <svg class="icon" style="width:40px;height:40px;color:#fff;stroke-width:1.6"><use href="#i-logo"/></svg>
+            </div>
+            <div style="font:600 30px/1.2 var(--font-cjk);color:#fff;letter-spacing:-.5px;">悠音流</div>
+            <div style="font:400 16px/1.6 var(--font-cjk);color:rgba(255,255,255,.85);">戴上耳机，世界就安静了 ✨</div>
+            <div class="loader" style="display:flex;gap:8px;margin-top:8px;">
+              <span style="width:8px;height:8px;border-radius:50%;background:#C9B8FF;animation:dot 1.2s var(--ease-standard) infinite;"></span>
+              <span style="width:8px;height:8px;border-radius:50%;background:#C9B8FF;animation:dot 1.2s var(--ease-standard) .2s infinite;"></span>
+              <span style="width:8px;height:8px;border-radius:50%;background:#C9B8FF;animation:dot 1.2s var(--ease-standard) .4s infinite;"></span>
+            </div>
+            <div style="font:400 13px/1.4 var(--font-cjk);color:rgba(255,255,255,.6);">正在为你调好音色的温度…</div>
+          </div>
+        </div>
+        <div class="home-indicator"><span class="hi-pill"></span></div>
+      </div>
+    </div>
+
+    <!-- ============ S2 底导壳 App Shell ============ -->
+    <div class="frame">
+      <div class="frame-label"><b>S2 底导壳 App Shell</b><span>玻璃底导 + MiniPlayer 双层条边界处理（不糊成一坨）</span></div>
+      <div class="phone">
+        <div class="screen">
+          <div class="now-cover player-media" data-top="a"><div class="cl-a art-9"></div><div class="cl-b"></div></div>
+          <div class="media-glow"></div>
+          <div class="statusbar">
+            <span class="sb-time">9:41</span>
+            <span class="sb-icons"><svg class="icon sb-ic"><use href="#i-signal"/></svg><svg class="icon sb-ic"><use href="#i-wifi"/></svg><svg class="icon sb-ic"><use href="#i-battery"/></svg></span>
+          </div>
+          <div class="app-content has-mini">
+            <div class="section-title">发现</div>
+            <div class="together-card glass-thin">
+              <div class="tc-info"><div class="tc-title">周五夜·线上 K 歌房</div><div class="tc-sub">12 位小伙伴正在一起听 🎤</div></div>
+              <div class="avatars"><span class="avatar a1">小</span><span class="avatar a2">阿</span><span class="avatar a3">柚</span><span class="avatar a4">你</span></div>
+            </div>
+            <div class="section-title small">为你推荐</div>
+            <div class="playlists">
+              <div class="playlist-card"><div class="playlist-cover art-1"></div><div class="pc-title">深夜电台·Lo-Fi</div><div class="pc-sub">陪你入睡的 48 首</div></div>
+              <div class="playlist-card"><div class="playlist-cover art-6"></div><div class="pc-title">二次元燃向合集</div><div class="pc-sub">热血开战 BGM</div></div>
+              <div class="playlist-card"><div class="playlist-cover art-3"></div><div class="pc-title">雨声白噪音</div><div class="pc-sub">专注 & 助眠</div></div>
+            </div>
+          </div>
+          <!-- MiniPlayer（玻璃 thick） -->
+          <div class="miniplayer glass-thick playing now-cover" data-top="a">
+            <div class="cl-a mini-cover art-1"></div><div class="cl-b mini-cover"></div>
+            <div class="mini-meta"><div class="mini-title">星屑散步</div><div class="mini-artist">柚柚子</div></div>
+            <div class="mini-ctrls">
+              <div class="ic-btn"><svg class="icon"><use href="#i-play"/></svg></div>
+              <div class="ic-btn"><svg class="icon"><use href="#i-next"/></svg></div>
+            </div>
+            <div class="mini-progress"><i></i></div>
+          </div>
+          <!-- 底部导航（玻璃 regular） -->
+          <nav class="bottomnav glass-regular">
+            <div class="bn-item active"><span class="bn-glyph" style="display:grid;place-items:center;"><svg class="icon"><use href="#i-compass"/></svg></span><span class="bn-label">发现</span></div>
+            <div class="bn-item"><span class="bn-glyph" style="display:grid;place-items:center;"><svg class="icon"><use href="#i-search"/></svg></span><span class="bn-label">搜索</span></div>
+            <div class="bn-item"><span class="bn-glyph" style="display:grid;place-items:center;"><svg class="icon"><use href="#i-library"/></svg></span><span class="bn-label">资料库</span></div>
+          </nav>
+        </div>
+        <div class="home-indicator"><span class="hi-pill"></span></div>
+      </div>
+    </div>
+
+    <!-- ============ S3 首页/发现 ============ -->
+    <div class="frame">
+      <div class="frame-label"><b>S3 首页/发现</b><span>玻璃顶栏 scroll edge + 一起听/推荐/榜单/四宫格，列表行实色</span></div>
+      <div class="phone">
+        <div class="screen">
+          <div class="now-cover player-media" data-top="a"><div class="cl-a art-1"></div><div class="cl-b"></div></div>
+          <div class="media-glow"></div>
+          <div class="statusbar">
+            <span class="sb-time">9:41</span>
+            <span class="sb-icons"><svg class="icon sb-ic"><use href="#i-signal"/></svg><svg class="icon sb-ic"><use href="#i-wifi"/></svg><svg class="icon sb-ic"><use href="#i-battery"/></svg></span>
+          </div>
+          <!-- 顶部玻璃导航栏 -->
+          <header class="topbar glass-regular">
+            <div class="tb-brand-wrap"><svg class="icon" style="width:26px;height:26px;color:var(--brand-purple-on-glass)"><use href="#i-logo"/></svg><span class="name">悠音流</span></div>
+            <div class="tb-actions">
+              <div class="ic-btn"><svg class="icon"><use href="#i-feedback"/></svg></div>
+              <div class="ic-btn"><svg class="icon"><use href="#i-settings"/></svg></div>
+            </div>
+          </header>
+          <div class="app-content has-mini" data-edge>
+            <div class="together-card glass-thin">
+              <div class="tc-info"><div class="tc-title">周五夜·线上 K 歌房</div><div class="tc-sub">小悠、阿音、柚柚 正在一起听 🎤</div></div>
+              <div class="avatars"><span class="avatar a1">小</span><span class="avatar a2">阿</span><span class="avatar a3">柚</span><span class="avatar a4">你</span></div>
+            </div>
+            <div class="section-title small">推荐歌单</div>
+            <div class="playlists">
+              <div class="playlist-card"><div class="playlist-cover art-1"></div><div class="pc-title">深夜电台·Lo-Fi</div><div class="pc-sub">陪你入睡 48 首</div></div>
+              <div class="playlist-card"><div class="playlist-cover art-6"></div><div class="pc-title">二次元燃向合集</div><div class="pc-sub">热血开战 BGM</div></div>
+              <div class="playlist-card"><div class="playlist-cover art-3"></div><div class="pc-title">雨声白噪音</div><div class="pc-sub">专注 & 助眠</div></div>
+              <div class="playlist-card"><div class="playlist-cover art-4"></div><div class="pc-title">通勤元气歌单</div><div class="pc-sub">唤醒早晨</div></div>
+            </div>
+            <div class="section-title small">飙升榜单</div>
+            <div class="song-row playing"><span class="idx">1</span><span class="cover-thumb art-1"></span><div class="meta"><div class="title">星屑散步</div><div class="artist">柚柚子</div></div><span class="dur">03:42</span><span class="ic-btn"><svg class="icon"><use href="#i-more"/></svg></span></div>
+            <div class="song-row"><span class="idx">2</span><span class="cover-thumb art-2"></span><div class="meta"><div class="title">晚安，地球人</div><div class="artist">阿音</div></div><span class="dur">04:15</span><span class="ic-btn"><svg class="icon"><use href="#i-more"/></svg></span></div>
+            <div class="song-row"><span class="idx">3</span><span class="cover-thumb art-3"></span><div class="meta"><div class="title">薄荷汽水味的夏天</div><div class="artist">小悠</div></div><span class="dur">03:08</span><span class="ic-btn"><svg class="icon"><use href="#i-more"/></svg></span></div>
+            <div class="song-row"><span class="idx">4</span><span class="cover-thumb art-9"></span><div class="meta"><div class="title">电子羊会做梦吗</div><div class="artist">夜航</div></div><span class="dur">05:21</span><span class="ic-btn"><svg class="icon"><use href="#i-more"/></svg></span></div>
+            <div class="song-row"><span class="idx">5</span><span class="cover-thumb art-6"></span><div class="meta"><div class="title">给月亮写封信</div><div class="artist">盐汽水</div></div><span class="dur">02:57</span><span class="ic-btn"><svg class="icon"><use href="#i-more"/></svg></span></div>
+            <div class="song-row"><span class="idx">6</span><span class="cover-thumb art-4"></span><div class="meta"><div class="title">像素烟花</div><div class="artist">橘次郎</div></div><span class="dur">04:03</span><span class="ic-btn"><svg class="icon"><use href="#i-more"/></svg></span></div>
+            <div class="section-title small">特色功能</div>
+            <div class="grid-4">
+              <div class="grid-entry"><div class="ge-ic"><svg class="icon"><use href="#i-mood"/></svg></div><div class="ge-title">心情电台</div><div class="ge-sub">按此刻心情选歌</div></div>
+              <div class="grid-entry"><div class="ge-ic"><svg class="icon"><use href="#i-report"/></svg></div><div class="ge-title">音迹报告</div><div class="ge-sub">你的年度声音档案</div></div>
+              <div class="grid-entry"><div class="ge-ic"><svg class="icon"><use href="#i-stats"/></svg></div><div class="ge-title">听歌统计</div><div class="ge-sub">看看都听了啥</div></div>
+              <div class="grid-entry"><div class="ge-ic"><svg class="icon"><use href="#i-time"/></svg></div><div class="ge-title">时间机器</div><div class="ge-sub">回到某天的旋律</div></div>
+            </div>
+          </div>
+          <!-- MiniPlayer + 底导 -->
+          <div class="miniplayer glass-thick playing now-cover" data-top="a">
+            <div class="cl-a mini-cover art-1"></div><div class="cl-b mini-cover"></div>
+            <div class="mini-meta"><div class="mini-title">星屑散步</div><div class="mini-artist">柚柚子</div></div>
+            <div class="mini-ctrls">
+              <div class="ic-btn"><svg class="icon"><use href="#i-play"/></svg></div>
+              <div class="ic-btn"><svg class="icon"><use href="#i-next"/></svg></div>
+            </div>
+            <div class="mini-progress"><i></i></div>
+          </div>
+          <nav class="bottomnav glass-regular">
+            <div class="bn-item active"><span class="bn-glyph" style="display:grid;place-items:center;"><svg class="icon"><use href="#i-compass"/></svg></span><span class="bn-label">发现</span></div>
+            <div class="bn-item"><span class="bn-glyph" style="display:grid;place-items:center;"><svg class="icon"><use href="#i-search"/></svg></span><span class="bn-label">搜索</span></div>
+            <div class="bn-item"><span class="bn-glyph" style="display:grid;place-items:center;"><svg class="icon"><use href="#i-library"/></svg></span><span class="bn-label">资料库</span></div>
+          </nav>
+        </div>
+        <div class="home-indicator"><span class="hi-pill"></span></div>
+      </div>
+    </div>
+
+    <!-- ============ S4 搜索 ============ -->
+    <div class="frame">
+      <div class="frame-label"><b>S4 搜索</b><span>玻璃搜索框 focus 紫环 + 历史 chips + 热搜 + 结果态 + 搜索中 shimmer</span></div>
+      <div class="phone">
+        <div class="screen">
+          <div class="now-cover player-media" data-top="a"><div class="cl-a art-7"></div><div class="cl-b"></div></div>
+          <div class="media-glow"></div>
+          <div class="statusbar">
+            <span class="sb-time">9:41</span>
+            <span class="sb-icons"><svg class="icon sb-ic"><use href="#i-signal"/></svg><svg class="icon sb-ic"><use href="#i-wifi"/></svg><svg class="icon sb-ic"><use href="#i-battery"/></svg></span>
+          </div>
+          <div class="app-content has-nav">
+            <div class="search-box glass-chrome" style="margin-top:var(--sp-4);">
+              <svg class="icon"><use href="#i-search"/></svg>
+              <input type="text" placeholder="搜首歌，或搜此刻心情 🌤">
+              <span class="ic-btn" style="width:32px;height:32px;color:var(--icon-inactive)"><svg class="icon" style="width:18px;height:18px"><use href="#i-close"/></svg></span>
+            </div>
+            <div class="section-title small">搜索历史</div>
+            <div class="chips">
+              <span class="chip">周深 <span class="x"><svg class="icon"><use href="#i-close"/></svg></span></span>
+              <span class="chip">燃向 <span class="x"><svg class="icon"><use href="#i-close"/></svg></span></span>
+              <span class="chip">雨声 <span class="x"><svg class="icon"><use href="#i-close"/></svg></span></span>
+              <span class="chip">Lo-Fi <span class="x"><svg class="icon"><use href="#i-close"/></svg></span></span>
+            </div>
+            <div class="section-title small">正在被大家搜</div>
+            <div class="hot-item"><span class="rank">1</span><span class="ht-title">毕业季催泪歌单</span><span class="ht-heat">128万</span></div>
+            <div class="hot-item"><span class="rank">2</span><span class="ht-title">二次元燃向 BGM</span><span class="ht-heat">96万</span></div>
+            <div class="hot-item"><span class="rank">3</span><span class="ht-title">雨天治愈系</span><span class="ht-heat">82万</span></div>
+            <div class="hot-item"><span class="rank">4</span><span class="ht-title">健身踩点神曲</span><span class="ht-heat">74万</span></div>
+            <div class="hot-item"><span class="rank">5</span><span class="ht-title">古风戏腔</span><span class="ht-heat">61万</span></div>
+            <div class="hot-item"><span class="rank">6</span><span class="ht-title">助眠白噪音</span><span class="ht-heat">53万</span></div>
+
+            <div class="result-tabs">
+              <span class="rtab active">歌曲</span><span class="rtab">歌单</span><span class="rtab">艺人</span>
+            </div>
+            <div id="searchResults">
+              <div class="song-row"><span class="idx"><svg class="icon"><use href="#i-play"/></svg></span><span class="cover-thumb art-1"></span><div class="meta"><div class="title">星屑散步</div><div class="artist">柚柚子</div></div><span class="dur">03:42</span><span class="ic-btn"><svg class="icon"><use href="#i-more"/></svg></span></div>
+              <div class="song-row"><span class="idx"><svg class="icon"><use href="#i-play"/></svg></span><span class="cover-thumb art-7"></span><div class="meta"><div class="title">星河漫游指南</div><div class="artist">夜航</div></div><span class="dur">04:28</span><span class="ic-btn"><svg class="icon"><use href="#i-more"/></svg></span></div>
+              <div class="song-row"><span class="idx"><svg class="icon"><use href="#i-play"/></svg></span><span class="cover-thumb art-4"></span><div class="meta"><div class="title">星光派对</div><div class="artist">橘次郎</div></div><span class="dur">03:33</span><span class="ic-btn"><svg class="icon"><use href="#i-more"/></svg></span></div>
+              <div class="searching-note">点下方按钮预览「搜索中」加载态 👇</div>
+              <button class="btn-primary" id="toggleSearch" style="width:100%">预览搜索中…</button>
+            </div>
+            <div class="shimmer" id="shimmerState" style="display:none;">
+              <div class="sh-item"><div class="sh-block sh-cover"></div><div style="flex:1"><div class="sh-block sh-line w60" style="margin-bottom:8px"></div><div class="sh-block sh-line w30"></div></div></div>
+              <div class="sh-item"><div class="sh-block sh-cover"></div><div style="flex:1"><div class="sh-block sh-line w40" style="margin-bottom:8px"></div><div class="sh-block sh-line w60"></div></div></div>
+              <div class="sh-item"><div class="sh-block sh-cover"></div><div style="flex:1"><div class="sh-block sh-line w60" style="margin-bottom:8px"></div><div class="sh-block sh-line w30"></div></div></div>
+            </div>
+          </div>
+          <nav class="bottomnav glass-regular">
+            <div class="bn-item"><span class="bn-glyph" style="display:grid;place-items:center;"><svg class="icon"><use href="#i-compass"/></svg></span><span class="bn-label">发现</span></div>
+            <div class="bn-item active"><span class="bn-glyph" style="display:grid;place-items:center;"><svg class="icon"><use href="#i-search"/></svg></span><span class="bn-label">搜索</span></div>
+            <div class="bn-item"><span class="bn-glyph" style="display:grid;place-items:center;"><svg class="icon"><use href="#i-library"/></svg></span><span class="bn-label">资料库</span></div>
+          </nav>
+        </div>
+        <div class="home-indicator"><span class="hi-pill"></span></div>
+      </div>
+    </div>
+
+    <!-- ============ S5 资料库 ============ -->
+    <div class="frame">
+      <div class="frame-label"><b>S5 资料库</b><span>大卡堆叠封面 + 平台分组 + 空状态（撒娇文案 + 紫 CTA）</span></div>
+      <div class="phone">
+        <div class="screen">
+          <div class="now-cover player-media" data-top="a"><div class="cl-a art-5"></div><div class="cl-b"></div></div>
+          <div class="media-glow"></div>
+          <div class="statusbar">
+            <span class="sb-time">9:41</span>
+            <span class="sb-icons"><svg class="icon sb-ic"><use href="#i-signal"/></svg><svg class="icon sb-ic"><use href="#i-wifi"/></svg><svg class="icon sb-ic"><use href="#i-battery"/></svg></span>
+          </div>
+          <header class="topbar glass-regular">
+            <div class="tb-brand-wrap"><span class="name">资料库</span></div>
+            <div class="tb-actions"><div class="ic-btn"><svg class="icon"><use href="#i-settings"/></svg></div></div>
+          </header>
+          <div class="app-content has-nav">
+            <div class="lib-card">
+              <div class="lib-stack"><span class="s s1 art-6"></span><span class="s s2 art-1"></span><span class="s s3 art-9"></span></div>
+              <div class="lib-info"><div class="lib-title">我喜欢的音乐</div><div class="lib-sub">1,284 首 · 永远的宝藏 💜</div></div>
+              <span class="chev"><svg class="icon"><use href="#i-chevron"/></svg></span>
+            </div>
+            <div class="lib-card">
+              <div class="lib-stack"><span class="s s1 art-3"></span><span class="s s2 art-7"></span><span class="s s3 art-10"></span></div>
+              <div class="lib-info"><div class="lib-title">最近播放</div><div class="lib-sub">86 首 · 上周听得最多</div></div>
+              <span class="chev"><svg class="icon"><use href="#i-chevron"/></svg></span>
+            </div>
+            <div class="entry-row"><span class="er-ic"><svg class="icon"><use href="#i-library"/></svg></span><span class="er-title">本地音乐</span><span class="chev"><svg class="icon"><use href="#i-chevron"/></svg></span></div>
+
+            <div class="group-label">平台歌单 A</div>
+            <div class="lib-card" style="margin-bottom:var(--sp-2);">
+              <div class="lib-stack"><span class="s s1 art-2"></span><span class="s s2 art-8"></span><span class="s s3 art-4"></span></div>
+              <div class="lib-info"><div class="lib-title">通勤路上 BGM</div><div class="lib-sub">32 首</div></div><span class="chev"><svg class="icon"><use href="#i-chevron"/></svg></span>
+            </div>
+            <div class="lib-card" style="margin-bottom:var(--sp-2);">
+              <div class="lib-stack"><span class="s s1 art-10"></span><span class="s s2 art-3"></span><span class="s s3 art-7"></span></div>
+              <div class="lib-info"><div class="lib-title">深夜单曲循环</div><div class="lib-sub">18 首</div></div><span class="chev"><svg class="icon"><use href="#i-chevron"/></svg></span>
+            </div>
+            <div class="group-label">平台歌单 B</div>
+            <div class="lib-card" style="margin-bottom:var(--sp-2);">
+              <div class="lib-stack"><span class="s s1 art-6"></span><span class="s s2 art-1"></span><span class="s s3 art-9"></span></div>
+              <div class="lib-info"><div class="lib-title">运动爆发歌单</div><div class="lib-sub">24 首</div></div><span class="chev"><svg class="icon"><use href="#i-chevron"/></svg></span>
+            </div>
+
+            <div class="group-label">更多</div>
+            <div class="entry-row"><span class="er-ic"><svg class="icon"><use href="#i-listen"/></svg></span><span class="er-title">关注艺人</span><span class="chev"><svg class="icon"><use href="#i-chevron"/></svg></span></div>
+            <div class="empty-state">
+              <div class="ill"><svg class="icon"><use href="#i-empty"/></svg></div>
+              <div class="et">你还没有关注任何艺人呢～</div>
+              <div class="es">来发现几个同好吧，专属新歌提醒在等你 🌟</div>
+              <button class="btn-primary">去发现音乐人</button>
+            </div>
+            <div class="entry-row"><span class="er-ic"><svg class="icon"><use href="#i-stats"/></svg></span><span class="er-title">存储管理</span><span class="chev"><svg class="icon"><use href="#i-chevron"/></svg></span></div>
+            <div class="entry-row"><span class="er-ic"><svg class="icon"><use href="#i-download"/></svg></span><span class="er-title">下载管理</span><span class="chev"><svg class="icon"><use href="#i-chevron"/></svg></span></div>
+          </div>
+          <nav class="bottomnav glass-regular">
+            <div class="bn-item"><span class="bn-glyph" style="display:grid;place-items:center;"><svg class="icon"><use href="#i-compass"/></svg></span><span class="bn-label">发现</span></div>
+            <div class="bn-item"><span class="bn-glyph" style="display:grid;place-items:center;"><svg class="icon"><use href="#i-search"/></svg></span><span class="bn-label">搜索</span></div>
+            <div class="bn-item active"><span class="bn-glyph" style="display:grid;place-items:center;"><svg class="icon"><use href="#i-library"/></svg></span><span class="bn-label">资料库</span></div>
+          </nav>
+        </div>
+        <div class="home-indicator"><span class="hi-pill"></span></div>
+      </div>
+    </div>
+
+    <!-- ============ S6 全屏播放页 ============ -->
+    <div class="frame">
+      <div class="frame-label"><b>S6 全屏播放页</b><span>强饱和媒体背景 + Clear 玻璃控件簇配 dimming 层（禁止单独 clear）</span></div>
+      <div class="phone">
+        <div class="screen">
+          <div class="player">
+            <div class="now-cover player-media" data-top="a"><div class="cl-a art-1"></div><div class="cl-b"></div></div>
+            <div class="media-glow"></div>
+            <div class="player-scrim"></div>
+            <div class="statusbar" style="color:#fff;"><span class="sb-time">9:41</span><span class="sb-icons"><svg class="icon sb-ic"><use href="#i-signal"/></svg><svg class="icon sb-ic"><use href="#i-wifi"/></svg><svg class="icon sb-ic"><use href="#i-battery"/></svg></span></div>
+
+            <div class="player-top glass-clear-strong" style="border-radius:0;position:absolute;">
+              <div class="glass-dim"></div>
+              <div style="position:relative;z-index:1;display:flex;align-items:center;justify-content:space-between;width:100%;padding:0 var(--sp-4);">
+                <span class="ic-btn" style="color:#fff"><svg class="icon"><use href="#i-chevron"/></svg></span>
+                <span class="pt-title">正在播放</span>
+                <span class="ic-btn" style="color:#fff"><svg class="icon"><use href="#i-more"/></svg></span>
+              </div>
+            </div>
+
+            <div class="hero-wrap"><div class="hero-cover now-cover sheen" data-top="a"><div class="cl-a art-1"></div><div class="cl-b"></div></div></div>
+
+            <div class="track-meta">
+              <div><div class="tm-title">星屑散步</div><div class="tm-artist">柚柚子 · 专辑《夜航星》</div></div>
+              <span class="ic-btn" style="color:#fff"><svg class="icon"><use href="#i-heart-fill"/></svg></span>
+            </div>
+
+            <div class="lyrics">
+              <p class="ly-line">夜色漫过窗台的边</p>
+              <p class="ly-line">你把耳机轻轻戴好</p>
+              <p class="ly-line active">我们就这样开始了流浪 🎧</p>
+              <p class="ly-line">风把心事吹得很轻</p>
+              <p class="ly-line">世界安静得刚刚好</p>
+            </div>
+
+            <div class="progress-line"><i></i></div>
+            <div class="time-row"><span>01:24</span><span>03:42</span></div>
+
+            <!-- 播放控件簇：Clear 玻璃 + dimming -->
+            <div class="controls glass-clear-strong">
+              <div class="glass-dim"></div>
+              <div style="position:relative;z-index:1;display:flex;align-items:center;justify-content:space-around;width:100%;">
+                <span class="ctrl-ic on"><svg class="icon"><use href="#i-repeat"/></svg></span>
+                <span class="ctrl-ic"><svg class="icon"><use href="#i-prev"/></svg></span>
+                <span class="play-main"><svg class="icon"><use href="#i-pause"/></svg></span>
+                <span class="ctrl-ic"><svg class="icon"><use href="#i-next"/></svg></span>
+                <span class="ctrl-ic"><svg class="icon"><use href="#i-queue"/></svg></span>
+              </div>
+            </div>
+
+            <!-- 底部功能行：Clear 玻璃 + dimming -->
+            <div class="func-row glass-clear-strong">
+              <div class="glass-dim"></div>
+              <div style="position:relative;z-index:1;display:flex;align-items:center;justify-content:space-around;width:100%;">
+                <span class="func-ic"><svg class="icon"><use href="#i-listen"/></svg><span>一起听</span></span>
+                <span class="func-ic"><svg class="icon"><use href="#i-lyrics"/></svg><span>歌词卡</span></span>
+                <span class="func-ic"><svg class="icon"><use href="#i-download"/></svg><span>下载</span></span>
+                <span class="func-ic"><svg class="icon"><use href="#i-quality"/></svg><span>音质</span></span>
+                <span class="func-ic"><svg class="icon"><use href="#i-more"/></svg><span>更多</span></span>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="home-indicator"><span class="hi-pill"></span></div>
+      </div>
+    </div>
+
+    <!-- ============ S7 MiniPlayer 特写 ============ -->
+    <div class="frame">
+      <div class="frame-label"><b>S7 MiniPlayer 特写</b><span>收起态 + 按下态规格；进度条不压封面，封面右侧留间距</span></div>
+      <div class="phone">
+        <div class="screen">
+          <div class="now-cover player-media" data-top="a"><div class="cl-a art-1"></div><div class="cl-b"></div></div>
+          <div class="media-glow"></div>
+          <div class="statusbar">
+            <span class="sb-time">9:41</span>
+            <span class="sb-icons"><svg class="icon sb-ic"><use href="#i-signal"/></svg><svg class="icon sb-ic"><use href="#i-wifi"/></svg><svg class="icon sb-ic"><use href="#i-battery"/></svg></span>
+          </div>
+          <div class="app-content has-nav">
+            <div class="spec-h">收起态（60h · 玻璃 thick）</div>
+            <div class="miniplayer glass-thick playing mini-sample now-cover" data-top="a" style="bottom:auto;">
+              <div class="cl-a mini-cover art-1"></div><div class="cl-b mini-cover"></div>
+              <div class="mini-meta"><div class="mini-title">星屑散步</div><div class="mini-artist">柚柚子</div></div>
+              <div class="mini-ctrls">
+                <div class="ic-btn"><svg class="icon"><use href="#i-play"/></svg></div>
+                <div class="ic-btn"><svg class="icon"><use href="#i-next"/></svg></div>
+              </div>
+              <div class="mini-progress"><i></i></div>
+            </div>
+            <div class="spec-note">进度条起于封面右侧（left:72px），与 48px 封面 + 间距不重叠；细进度 2px 紫填充。</div>
+
+            <div class="spec-h">按下态（scale .96 + 紫 glow）</div>
+            <div class="miniplayer glass-thick pressed mini-sample now-cover" data-top="a" style="bottom:auto;">
+              <div class="cl-a mini-cover art-1"></div><div class="cl-b mini-cover"></div>
+              <div class="mini-meta"><div class="mini-title">星屑散步</div><div class="mini-artist">柚柚子</div></div>
+              <div class="mini-ctrls">
+                <div class="ic-btn"><svg class="icon"><use href="#i-play"/></svg></div>
+                <div class="ic-btn"><svg class="icon"><use href="#i-next"/></svg></div>
+              </div>
+              <div class="mini-progress"><i></i></div>
+            </div>
+            <div class="spec-note">它始终浮在内容之上（z-index 200），与底导（z-index 300）相邻但边界分离 8px，不嵌套玻璃。</div>
+          </div>
+          <nav class="bottomnav glass-regular">
+            <div class="bn-item"><span class="bn-glyph" style="display:grid;place-items:center;"><svg class="icon"><use href="#i-compass"/></svg></span><span class="bn-label">发现</span></div>
+            <div class="bn-item"><span class="bn-glyph" style="display:grid;place-items:center;"><svg class="icon"><use href="#i-search"/></svg></span><span class="bn-label">搜索</span></div>
+            <div class="bn-item active"><span class="bn-glyph" style="display:grid;place-items:center;"><svg class="icon"><use href="#i-library"/></svg></span><span class="bn-label">资料库</span></div>
+          </nav>
+        </div>
+        <div class="home-indicator"><span class="hi-pill"></span></div>
+      </div>
+    </div>
+
+  </div>
+</main>
+
+<!-- loader dot 动画（全局） -->
+<style>@keyframes dot{0%,60%,100%{opacity:.25;transform:translateY(0)}30%{opacity:1;transform:translateY(-4px)}}</style>
+
+<script>
+/* ============================ 自适应算法（第 3 章落地） ============================ */
+const COVERS = {
+  bright:{ L:0.74, C:0.06, H:300, name:'①高亮封面',
+    css:'radial-gradient(120% 120% at 22% 16%, #FFF1C9 0%, #FFC9E6 44%, #C9B8FF 100%)', verdict:'浅态' },
+  dark:{   L:0.46, C:0.07, H:255, name:'②低亮封面',
+    css:'radial-gradient(120% 120% at 75% 20%, #2A2350 0%, #1A1438 46%, #0C0A1E 100%)', verdict:'深态' },
+  hyst:{   L:0.60, C:0.05, H:205, name:'③滞回封面',
+    css:'radial-gradient(120% 120% at 30% 30%, #8FA6D8 0%, #6E86B8 50%, #4A5E92 100%)', verdict:'保持' },
+  satur:{  L:0.52, C:0.24, H:335, name:'④高饱和封面',
+    css:'radial-gradient(120% 120% at 50% 20%, #FF2E7E 0%, #FF5A2E 46%, #C81E8C 100%)', verdict:'深态·压彩' }
+};
+
+const stage = document.getElementById('stage');
+let mode = 'light';          // auto | dark | light（默认浅色白底：App 强制浅色 MODE_NIGHT_NO + 用户定调纯白）
+let forcedTheme = 'light';
+let curTheme = 'light';
+let curCover = COVERS.dark;
+
+/* 封面色注入玻璃：色相保留，彩度硬上限 0.04(深)/0.035(浅)，明度归一 */
+function coverTint(cover, theme){
+  const Lc = cover.L;
+  const Lneutral = theme === 'dark' ? 0.18 : 0.92;
+  const Linject = Lneutral * 0.85 + Lc * 0.15;
+  const Ccap = theme === 'dark' ? 0.04 : 0.035;
+  const Cinject = Math.min(cover.C, Ccap);
+  return `oklch(${Linject.toFixed(3)} ${Cinject.toFixed(3)} ${cover.H})`;
+}
+
+/* 双缓冲 cross-fade（640ms） */
+function paintCover(el, css){
+  const a = el.querySelector('.cl-a'), b = el.querySelector('.cl-b');
+  const top = el.dataset.top === 'a' ? a : b;
+  const bottom = top === a ? b : a;
+  bottom.style.background = css;
+  // 触发重绘后交换
+  requestAnimationFrame(()=>{
+    bottom.style.opacity = '1';
+    top.style.opacity = '0';
+  });
+  el.dataset.top = top === a ? 'b' : 'a';
+}
+
+function setTheme(theme, cover){
+  curTheme = theme;
+  const tint = coverTint(cover, theme);
+  stage.setAttribute('data-glass-theme', theme);
+  stage.style.setProperty('--cover-tint', tint);
+  document.querySelectorAll('.now-cover').forEach(el=>paintCover(el, cover.css));
+}
+
+function applyCover(cover){
+  curCover = cover;
+  let theme;
+  if(mode === 'auto'){
+    // 背景恒为浅色白底（App 强制浅色 MODE_NIGHT_NO + 用户定调纯白）；
+    // 封面自适应仅体现在玻璃 tint（coverTint），不再翻转整屏背景为深态
+    theme = 'light';
+    curTheme = theme;
+  } else {
+    theme = forcedTheme;
+  }
+  setTheme(theme, cover);
+  updateStatus(cover, theme);
+}
+
+function updateStatus(cover, theme){
+  document.getElementById('curTheme').textContent = theme === 'dark' ? '深态' : '浅态';
+  document.getElementById('curL').textContent = cover.L.toFixed(2);
+  let v;
+  if(mode !== 'auto') v = '强制' + (theme==='dark'?'深态':'浅态');
+  else if(cover.verdict === '保持') v = '保持（' + (curTheme==='dark'?'深态':'浅态') + '）';
+  else v = cover.verdict;
+  document.getElementById('curVerdict').textContent = v;
+}
+
+/* 封面切换按钮 */
+document.querySelectorAll('.cover-btn').forEach(btn=>{
+  btn.addEventListener('click', ()=>{
+    document.querySelectorAll('.cover-btn').forEach(b=>b.classList.remove('active'));
+    btn.classList.add('active');
+    applyCover(COVERS[btn.dataset.cover]);
+  });
+});
+/* 深浅态分段（自动/深/浅） */
+document.getElementById('themeSeg').addEventListener('click', e=>{
+  const b = e.target.closest('button'); if(!b) return;
+  document.querySelectorAll('#themeSeg button').forEach(x=>x.classList.remove('active'));
+  b.classList.add('active');
+  mode = b.dataset.theme;
+  if(mode !== 'auto') forcedTheme = mode;
+  applyCover(curCover);
+});
+/* 减少动效闸门 */
+document.getElementById('rmToggle').addEventListener('change', e=>{
+  stage.classList.toggle('reduced', e.target.checked);
+  document.body.classList.toggle('reduced', e.target.checked);
+});
+
+/* S3 scroll edge effect */
+document.querySelectorAll('.app-content[data-edge]').forEach(ac=>{
+  const topbar = ac.parentElement.querySelector('.topbar');
+  ac.addEventListener('scroll', ()=>{
+    if(topbar) topbar.classList.toggle('is-scrolled', ac.scrollTop > 8);
+  });
+});
+
+/* S4 搜索中 shimmer 切换 */
+document.getElementById('toggleSearch').addEventListener('click', function(){
+  const r = document.getElementById('searchResults');
+  const s = document.getElementById('shimmerState');
+  const showing = s.style.display !== 'none';
+  s.style.display = showing ? 'none' : 'block';
+  r.style.display = showing ? 'block' : 'none';
+  this.textContent = showing ? '返回搜索结果' : '预览搜索中…';
+});
+
+/* 初始：低亮封面 → 深态 */
+document.querySelector('.cover-btn[data-cover="dark"]').classList.add('active');
+applyCover(COVERS.dark);
+</script>
+</body>
+</html>

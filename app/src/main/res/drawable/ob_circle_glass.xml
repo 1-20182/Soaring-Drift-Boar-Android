@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 圆形白玻璃底（Logo 容器 / 头像），62% 白 + 65% 白描边 -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android"
+    android:shape="oval">
+    <solid android:color="#9EFFFFFF" />
+    <stroke
+        android:width="1dp"
+        android:color="#A6FFFFFF" />
+</shape>

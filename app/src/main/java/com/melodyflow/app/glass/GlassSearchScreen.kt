@@ -1,0 +1,580 @@
+package com.melodyflow.app.glass
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import android.os.Bundle
+import kotlinx.coroutines.delay
+import com.melodyflow.app.MelodyFlowApp
+import com.melodyflow.app.data.ApiResult
+import com.melodyflow.app.model.Chart
+import com.melodyflow.app.model.Song
+import com.melodyflow.app.util.SearchHistoryManager
+
+/**
+ * v19 搜索页（Compose 落地·批次 2）
+ *
+ * 唯一真源：D:\UI\prototype-v19-all-pages.html 的 `#pg-search`。
+ */
+@Composable
+fun GlassSearchScreen(
+    selectedTab: Int = 1,
+    onTabSelected: (Int) -> Unit = {},
+    onOpenSongList: (Chart) -> Unit = {}
+) {
+    Box(modifier = Modifier.fillMaxSize()) {
+        // 真实数据：历史 / 热搜榜(getCharts) / 推荐歌单，各自失败回退空态（不阻塞）
+        var history by remember { mutableStateOf<List<String>>(emptyList()) }
+        var hotCharts by remember { mutableStateOf<List<Chart>>(emptyList()) }
+        var recPlaylists by remember { mutableStateOf<List<Chart>>(emptyList()) }
+        val ctx = LocalContext.current
+        // ponytail: 搜索覆盖层开关 —— 点搜索框/麦克风进入，真实搜索（repo.search）出结果可播放
+        var searching by remember { mutableStateOf(false) }
+        var autoVoice by remember { mutableStateOf(false) }
+        // QA 全量回归：历史 chip 点入自动搜索 + 猜你想听「换一批」轮转游标
+        var pendingQuery by remember { mutableStateOf("") }
+        var recTick by remember { mutableStateOf(0) }
+        LaunchedEffect(Unit) {
+            history = runCatching { SearchHistoryManager(ctx).getHistory() }.getOrDefault(emptyList())
+            val repo = (ctx.applicationContext as MelodyFlowApp).repository
+            hotCharts = runCatching { repo.getCharts() }.getOrDefault(emptyList()).take(6)
+            recPlaylists = runCatching {
+                (repo.getRecommendPlaylists() as? com.melodyflow.app.data.ApiResult.Success<List<Chart>>)?.data ?: emptyList()
+            }.getOrDefault(emptyList())
+        }
+        if (searching) {
+            SearchOverlay(
+                autoVoice = autoVoice,
+                initialQuery = pendingQuery,
+                onBack = { searching = false; pendingQuery = "" }
+            )
+        } else {
+            // V27 性能优化：滚动期间冻结 shimmer
+            val searchScroll = rememberPageScrollState()
+            // 横屏批次：横屏双列（左列搜索框+历史+热搜，右列猜你想听+热门歌单）
+            val landscape = isLandscape()
+            FreezeShimmerWhileScrolling(searchScroll) {
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .verticalScroll(searchScroll)
+                    .padding(horizontal = 16.dp)
+                    .padding(top = 8.dp, bottom = 120.dp)
+            ) {
+                if (landscape) {
+                    LandscapeTwoPane(
+                        left = {
+                            Spacer(Modifier.height(52.dp))
+                            SearchBox(
+                                onClick = { searching = true; autoVoice = false },
+                                onMic = { searching = true; autoVoice = true }
+                            )
+                            Section(
+                                title = "搜索历史", more = "清空",
+                                onMore = {
+                                    SearchHistoryManager(ctx).clearHistory()
+                                    history = emptyList()
+                                }
+                            ) { HistoryChips(history = history, onPick = { pendingQuery = it; searching = true; autoVoice = false }) }
+                            Section(title = "热搜榜") { HotList(charts = hotCharts, onOpenSongList = onOpenSongList) }
+                        },
+                        right = {
+                            Spacer(Modifier.height(52.dp))
+                            Section(title = "猜你想听", more = "换一批", onMore = { recTick++ }) {
+                                // 轮转展示，模拟「换一批」（数据源同一批推荐歌单）
+                                val rotated = recPlaylists.let { l ->
+                                    if (l.isEmpty()) l else { val o = recTick % l.size; l.drop(o) + l.take(o) }
+                                }
+                                GuessRow(playlists = rotated, onOpenSongList = onOpenSongList)
+                            }
+                            // QA 回归：热门歌单无独立列表页，「更多」为假入口 → 移除（诚实降级）
+                            Section(title = "热门歌单") { SearchPlaylistWall(playlists = recPlaylists, onOpenSongList = onOpenSongList) }
+                        }
+                    )
+                } else {
+                Spacer(Modifier.height(52.dp))
+                SearchBox(
+                    onClick = { searching = true; autoVoice = false },
+                    onMic = { searching = true; autoVoice = true }
+                )
+                Section(
+                    title = "搜索历史", more = "清空",
+                    onMore = {
+                        SearchHistoryManager(ctx).clearHistory()
+                        history = emptyList()
+                    }
+                ) { HistoryChips(history = history, onPick = { pendingQuery = it; searching = true; autoVoice = false }) }
+                Section(title = "热搜榜") { HotList(charts = hotCharts, onOpenSongList = onOpenSongList) }
+                Section(title = "猜你想听", more = "换一批", onMore = { recTick++ }) {
+                    // 轮转展示，模拟「换一批」（数据源同一批推荐歌单）
+                    val rotated = recPlaylists.let { l ->
+                        if (l.isEmpty()) l else { val o = recTick % l.size; l.drop(o) + l.take(o) }
+                    }
+                    GuessRow(playlists = rotated, onOpenSongList = onOpenSongList)
+                }
+                // QA 回归：热门歌单无独立列表页，「更多」为假入口 → 移除（诚实降级）
+                Section(title = "热门歌单") { SearchPlaylistWall(playlists = recPlaylists, onOpenSongList = onOpenSongList) }
+                }
+            }
+            } // FreezeShimmerWhileScrolling
+        }
+    }
+}
+
+@Composable
+private fun SearchBox(
+    onClick: () -> Unit = {},
+    onMic: () -> Unit = {}
+) {
+    GlassCard(modifier = Modifier.fillMaxWidth(), onClick = onClick) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 13.dp, vertical = 11.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(9.dp)
+        ) {
+            GlyphCanvas(
+                glyph = Glyph.SEARCH,
+                tint = GlassTokens.Brand,
+                modifier = Modifier.size(18.dp),
+                strokeWidth = 2f
+            )
+            Text(
+                text = "搜歌、歌手、专辑…",
+                modifier = Modifier.weight(1f),
+                fontSize = 13.5.sp,
+                color = GlassTokens.Ink3
+            )
+            GlyphCanvas(
+                glyph = Glyph.MIC,
+                tint = GlassTokens.Brand,
+                modifier = Modifier.size(17.dp).pressClick { onMic() },
+                strokeWidth = 2f
+            )
+        }
+    }
+}
+
+/**
+ * 搜索覆盖层：顶部返回 + 输入框（auto-focus 弹键盘，实时/回车搜索）+ 麦克风语音识别。
+ * 结果复用玻璃列表行，点击即播（playSongsAndOpenPlayer）。
+ */
+@Composable
+private fun SearchOverlay(
+    autoVoice: Boolean = false,
+    // QA 回归：点搜索历史 chip 带入初始关键词（非空时自动触发 350ms 防抖搜索）
+    initialQuery: String = "",
+    onBack: () -> Unit = {}
+) {
+    var query by remember { mutableStateOf(initialQuery) }
+    var results by remember { mutableStateOf<List<Song>>(emptyList()) }
+    var listening by remember { mutableStateOf(false) }
+    val ctx = LocalContext.current
+    val focusRequester = remember { FocusRequester() }
+    val kb = LocalSoftwareKeyboardController.current
+
+    // 语音识别（用完必须 destroy，防泄漏）
+    val recognizer = remember { android.speech.SpeechRecognizer.createSpeechRecognizer(ctx.applicationContext) }
+    DisposableEffect(Unit) { onDispose { runCatching { recognizer.destroy() } } }
+
+    // 纯识别：权限已在 requestVoice 确认，只做监听 + start
+    fun startRecognizing() {
+        listening = true
+        recognizer.setRecognitionListener(object : android.speech.RecognitionListener {
+            override fun onResults(bundle: Bundle) {
+                listening = false
+                val text = bundle.getStringArrayList(android.speech.SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull()
+                if (!text.isNullOrBlank()) query = text
+            }
+            override fun onError(e: Int) { listening = false }
+            override fun onBeginningOfSpeech() {}
+            override fun onBufferReceived(buffer: ByteArray?) {}
+            override fun onEndOfSpeech() {}
+            override fun onRmsChanged(rms: Float) {}
+            override fun onPartialResults(partialResults: Bundle?) {}
+            override fun onEvent(eventType: Int, params: Bundle?) {}
+            override fun onReadyForSpeech(params: Bundle?) {}
+        })
+        runCatching {
+            recognizer.startListening(
+                android.content.Intent(android.speech.RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+                    putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE_MODEL, android.speech.RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+                    putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE, java.util.Locale.getDefault())
+                }
+            )
+        }
+    }
+
+    val micPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (granted) startRecognizing()
+    }
+
+    // 语音入口：先查麦克风硬件，再走权限，最后 startRecognizing
+    fun requestVoice() {
+        val act = ctx as? android.app.Activity ?: return
+        if (androidx.core.content.ContextCompat.checkSelfPermission(ctx, android.Manifest.permission.RECORD_AUDIO) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+            micPermission.launch(android.Manifest.permission.RECORD_AUDIO)
+            return
+        }
+        if (act.packageManager.hasSystemFeature(android.content.pm.PackageManager.FEATURE_MICROPHONE).not()) {
+            android.widget.Toast.makeText(act, "设备无麦克风", android.widget.Toast.LENGTH_SHORT).show()
+            return
+        }
+        startRecognizing()
+    }
+
+    LaunchedEffect(Unit) {
+        focusRequester.requestFocus(); kb?.show()
+        if (autoVoice) requestVoice()
+    }
+
+    // 实时搜索（350ms 防抖）
+    LaunchedEffect(query) {
+        val q = query.trim()
+        if (q.isBlank()) { results = emptyList(); return@LaunchedEffect }
+        delay(350)
+        if (q != query.trim()) return@LaunchedEffect
+        val r = (ctx.applicationContext as MelodyFlowApp).repository.search(q)
+        results = (r as? ApiResult.Success)?.data ?: emptyList()
+    }
+
+    Box(modifier = Modifier.fillMaxSize()) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .verticalScroll(rememberPageScrollState())
+                .padding(horizontal = 16.dp)
+        ) {
+            Spacer(Modifier.height(8.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                GlyphCanvas(glyph = Glyph.BACK, tint = GlassTokens.Ink, modifier = Modifier.size(22.dp).pressClick { onBack() }, strokeWidth = 2f)
+                BasicTextField(
+                    value = query,
+                    onValueChange = { query = it },
+                    modifier = Modifier.weight(1f).padding(horizontal = 10.dp).focusRequester(focusRequester),
+                    textStyle = androidx.compose.ui.text.TextStyle(fontSize = 15.sp, color = GlassTokens.Ink, fontWeight = FontWeight.W700, fontFamily = GlassGlobalFont.currentFamily()), // V26 全局字体
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                    keyboardActions = KeyboardActions(onSearch = { }),
+                    decorationBox = { inner ->
+                        Box {
+                            if (query.isEmpty()) Text("搜索歌曲 / 歌手 / 专辑", fontSize = 14.sp, color = GlassTokens.Ink3)
+                            inner()
+                        }
+                    }
+                )
+                GlyphCanvas(glyph = Glyph.MIC, tint = if (listening) GlassTokens.Brand else GlassTokens.Brand, modifier = Modifier.size(18.dp).pressClick { requestVoice() }, strokeWidth = 2f)
+            }
+            Spacer(Modifier.height(12.dp))
+            // 结果列表
+            if (results.isEmpty()) {
+                Box(Modifier.fillMaxWidth().padding(vertical = 30.dp), contentAlignment = Alignment.Center) {
+                    Text(if (query.isBlank()) "输入关键词开始搜索" else if (listening) "正在聆听…" else "无结果", fontSize = 12.sp, color = GlassTokens.Ink3)
+                }
+            } else {
+                // ponytail: 修复 Bug2——点一首即把整份搜索结果设为队列（setPendingPlaylist 整表），
+                // 当前播放列表与展示的搜索结果一致；原先只传 listOf(song) 导致队列只有 1 首、与展示不匹配。
+                results.forEachIndexed { idx, song ->
+                    ResultRow(song = song, onPlay = { playSongsAndOpenPlayer(ctx, results, idx) })
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ResultRow(song: Song, onPlay: () -> Unit) {
+    Row(
+        modifier = Modifier.fillMaxWidth().pressClick(onPlay).padding(vertical = 9.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        NetCover(
+            url = song.getCoverUrl().ifBlank { null },
+            colors = coverColors(0),
+            modifier = Modifier.size(48.dp),
+            cornerShape = RoundedCornerShape(8.dp)
+        )
+        Spacer(Modifier.width(11.dp))
+        Column(Modifier.weight(1f)) {
+            Text(song.name, fontSize = 14.sp, fontWeight = FontWeight.W600, color = GlassTokens.Ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Spacer(Modifier.height(2.dp))
+            Text(song.artist.ifBlank { song.album }, fontSize = 11.5.sp, color = GlassTokens.Ink3, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+    }
+}
+
+@Composable
+private fun HistoryChips(history: List<String>, onPick: (String) -> Unit = {}) {
+    if (history.isEmpty()) {
+        // 空态：暂无搜索历史
+        Text(text = "暂无搜索历史", fontSize = 11.5.sp, color = GlassTokens.Ink3)
+        return
+    }
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(9.dp)
+    ) {
+        history.take(6).forEach { label ->
+            Box(
+                modifier = Modifier
+                    .pressClick { onPick(label) }
+                    .background(Color.White.copy(alpha = 0.38f), RoundedCornerShape(16.dp))
+                    .padding(horizontal = 12.dp, vertical = 6.dp)
+            ) {
+                Text(text = label, fontSize = 11.sp, fontWeight = FontWeight.W600, color = GlassTokens.Ink)
+            }
+        }
+    }
+}
+
+@Composable
+private fun HotList(charts: List<Chart>, onOpenSongList: (Chart) -> Unit) {
+    if (charts.isEmpty()) {
+        GlassCard(modifier = Modifier.fillMaxWidth()) {
+            Box(Modifier.fillMaxWidth().padding(vertical = 20.dp), contentAlignment = Alignment.Center) {
+                Text("热搜加载中", fontSize = 11.sp, color = GlassTokens.Ink3)
+            }
+        }
+        return
+    }
+    GlassCard(modifier = Modifier.fillMaxWidth()) {
+        Column {
+            charts.forEachIndexed { index, chart ->
+                HotRow(
+                    no = (index + 1).toString(),
+                    title = chart.name,
+                    artist = chartSub(chart),
+                    tag = if (index == 0) "热" else if (index == 1) "新" else "",
+                    isTop = index < 3,
+                    isLast = index == charts.lastIndex,
+                    onClick = { onOpenSongList(chart) }
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun HotRow(
+    no: String,
+    title: String,
+    artist: String,
+    tag: String,
+    isTop: Boolean,
+    isLast: Boolean,
+    onClick: () -> Unit
+) {
+    Column {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null
+                ) { onClick() }
+                .padding(horizontal = 13.dp, vertical = 11.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = no,
+                modifier = Modifier.width(18.dp),
+                fontSize = 14.sp,
+                fontWeight = FontWeight.W800,
+                color = if (isTop) GlassTokens.Brand else GlassTokens.Ink3,
+                textAlign = androidx.compose.ui.text.style.TextAlign.Center
+            )
+            Spacer(Modifier.width(10.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = title,
+                    fontSize = 13.5.sp,
+                    fontWeight = FontWeight.W700,
+                    color = GlassTokens.Ink
+                )
+                Text(
+                    text = artist,
+                    fontSize = 10.5.sp,
+                    color = GlassTokens.InkSub
+                )
+            }
+            if (tag.isNotEmpty()) {
+                Box(
+                    modifier = Modifier
+                        .background(GlassTokens.Brand.copy(alpha = 0.16f), RoundedCornerShape(6.dp))
+                        .padding(horizontal = 6.dp, vertical = 2.dp)
+                ) {
+                    Text(text = tag, fontSize = 9.sp, fontWeight = FontWeight.W800, color = GlassTokens.Brand)
+                }
+            }
+        }
+        if (!isLast) {
+            Spacer(
+                Modifier
+                    .fillMaxWidth()
+                    .height(1.dp)
+                    .background(Color(0xFF7A63C4).copy(alpha = 0.09f))
+            )
+        }
+    }
+}
+
+@Composable
+private fun GuessRow(playlists: List<Chart>, onOpenSongList: (Chart) -> Unit) {
+    val shown = playlists.take(3)
+    if (shown.isEmpty()) {
+        // 空态：暂无推荐
+        Box(Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
+            Text("推荐加载中", fontSize = 11.sp, color = GlassTokens.Ink3)
+        }
+        return
+    }
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(11.dp)
+    ) {
+        shown.forEachIndexed { i, chart ->
+            val colors = coverColors(i)
+            GuessCard(
+                title = chart.name,
+                count = "推荐歌单",
+                colors = colors,
+                modifier = Modifier.weight(1f),
+                onClick = { onOpenSongList(chart) },
+                cover = {
+                    ChartCover(
+                        chart = chart,
+                        colors = colors,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .aspectRatio(1f),
+                        corner = 14.dp
+                    )
+                }
+            )
+        }
+    }
+}
+
+@Composable
+private fun GuessCard(
+    title: String,
+    count: String,
+    colors: List<Color>,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit,
+    cover: (@Composable () -> Unit)? = null
+) {
+    // ponytail: 搜索页 2×2 网格重复卡，用轻量版降低滚动 GPU 负载（PERF-01）
+    GlassCardLight(
+        modifier = modifier,
+        onClick = onClick
+    ) {
+        Column(Modifier.padding(8.dp)) {
+            if (cover != null) {
+                cover()
+            } else {
+                GradientCover(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .aspectRatio(1f),
+                    corner = 14.dp,
+                    colors = colors
+                )
+            }
+            Spacer(Modifier.height(7.dp))
+            Text(
+                text = title,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.W700,
+                color = GlassTokens.Ink,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Spacer(Modifier.height(1.dp))
+            Text(text = count, fontSize = 9.5.sp, color = GlassTokens.InkSub)
+        }
+    }
+}
+
+@Composable
+private fun SearchPlaylistWall(
+    playlists: List<Chart>,
+    onOpenSongList: (Chart) -> Unit = {}
+) {
+    val shown = playlists.take(4)
+    Column(verticalArrangement = Arrangement.spacedBy(11.dp)) {
+        for (row in 0 until 2) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(11.dp)
+            ) {
+                for (col in 0 until 2) {
+                    val idx = row * 2 + col
+                    if (idx < shown.size) {
+                        val chart = shown[idx]
+                        val colors = coverColors(idx)
+                        PlaylistCard(
+                            title = chart.name,
+                            count = "推荐歌单",
+                            modifier = Modifier.weight(1f),
+                            onClick = { onOpenSongList(chart) },
+                            cover = {
+                                ChartCover(
+                                    chart = chart,
+                                    colors = colors,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .aspectRatio(1f),
+                                    corner = 14.dp
+                                )
+                            }
+                        )
+                    } else {
+                        Spacer(Modifier.weight(1f))
+                    }
+                }
+            }
+        }
+    }
+}

@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- F-05 片-2: 播放页上栏按钮/频谱统一玻璃圆角。36dp 按钮 → 半径18dp全圆；34dp 频谱高度 → 半径18dp 形成胶囊。 -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android">
+    <solid android:color="@color/glass_background_heavy" />
+    <stroke
+        android:width="0.5dp"
+        android:color="@color/glass_border" />
+    <corners android:radius="18dp" />
+</shape>
