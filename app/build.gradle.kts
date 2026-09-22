@@ -116,8 +116,11 @@ android {
         //     镜面扫光 / 软阴影 / 扫光相位。另外新增 32MB 封面位图 LRU —— 条目滚出视口后
         //     原先会连同已解码位图一起丢弃，滚回来必须重新 Glide 解码，表现为"松手后封面
         //     一张张才淡入"；缓存后滚出滚回零解码直接出图。
-        versionCode = 31033
-        versionName = "2.0.19"
+        //   31034：V30 性能大改 + 背景固定化——删除全部旧音乐驱动动画，MfDynamicBackground 静态化并
+        //     disabled，滚动期冻结看穿取样，首页滚动 50th 17ms / Janky ~11%，≤20ms 达成；
+        //     全局默认背景固定为蓝夜钢琴壁纸，去启动闪烁、去强制模糊、横竖屏 centerCrop 适配。
+        versionCode = 31034
+        versionName = "2.0.20"
 
         // ponytail: 一起听歌异地模式 Supabase Realtime 配置（开发者填一次，终端用户开箱即用）
         // 创建步骤：https://supabase.com/ → 新建项目 → Settings → API → 复制 URL 和 anon key 填下方
