@@ -7,7 +7,7 @@ import java.util.concurrent.CopyOnWriteArrayList
 /**
  * 应用级实时 PCM 总线：
  * - [ExoPlayerEngine] 侧（音频线程）通过 [post] 投递解码后的 PCM 16-bit 块；
- * - 前台可视化 (PcmWaveformView) 通过 [listener] 订阅，接收后喂给波形引擎。
+ * - 前台可视化（如 CoverRingView）通过 [listener] 订阅，接收后驱动封面环等轻量绘制。
  *
  * 一律投递到主线程，保证波形引擎/绘制只在主线程被访问，避免解码线程与 onDraw 竞态。
  * 无订阅者时静默丢弃（后台时零分配开销）。
@@ -19,7 +19,7 @@ import java.util.concurrent.CopyOnWriteArrayList
  */
 object PcmSource {
 
-    /** 前台可视化订阅者（通常为当前 PcmWaveformView 的 feedPcmData）——特权插槽，最先回调 */
+    /** 前台可视化订阅者（如 CoverRingView 的 feedPcmData）——特权插槽，最先回调 */
     @Volatile
     var listener: ((ShortArray) -> Unit)? = null
 

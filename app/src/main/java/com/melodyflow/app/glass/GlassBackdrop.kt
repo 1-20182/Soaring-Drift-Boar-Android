@@ -267,7 +267,7 @@ object GlassBackdrop {
         return out
     }
 
-    private const val VIBRANT_BLUR_PX = 3f
+    private const val VIBRANT_BLUR_PX = 0f
     private const val VIBRANT_SCRIM_ALPHA = 0.06f
 
     private fun centerCrop(src: Bitmap, targetW: Int, targetH: Int): Bitmap {
@@ -297,6 +297,8 @@ object GlassBackdrop {
      * 且视觉上与全尺寸模糊几乎无差（模糊本来就抹掉了高频）。
      */
     fun blur(src: Bitmap, radiusPx: Float): Bitmap {
+        // 0px 表示"不要模糊"，直接返回原图；避免用户把强度滑到最低时仍有 1px 强制模糊。
+        if (radiusPx <= 0f) return src
         val r = radiusPx.coerceAtLeast(1f)
         val downscale = when {
             r >= 24f -> 0.20f

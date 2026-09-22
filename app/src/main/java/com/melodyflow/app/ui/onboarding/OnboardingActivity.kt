@@ -19,7 +19,7 @@ import com.melodyflow.app.ui.QqLoginActivity
  * 接在 SplashActivity 之后作为首启闸门；完成后进入玻璃新首页 GlassHomeActivity。
  *
  * 视觉/动效对齐 design-glass 原型与 ONBOARDING-IMPLEMENTATION.md：
- *  - 粉金渐变根 + 6 柔光球体浮动（ObjectAnimator 循环）
+ *  - 蓝夜壁纸根 + 6 柔光球体浮动（ObjectAnimator 循环）
  *  - 步间转场（alpha + translateY，弹性），子元素错峰入场
  *  - 尊重系统「移除动画 / 减弱动态」(OnboardingPrefs.isReducedMotion)
  */

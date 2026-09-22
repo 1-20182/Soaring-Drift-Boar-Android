@@ -1,13 +1,24 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- 首次启动引导根布局：粉金渐变根 + 6 柔光球 + 4 步容器(include) + 顶部进度点 -->
+<!-- 首次启动引导根布局：蓝夜壁纸根 + 6 柔光球 + 4 步容器(include) + 顶部进度点 -->
 <androidx.constraintlayout.widget.ConstraintLayout
     xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:id="@+id/root"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="@drawable/bg_app_gradient"
     android:fitsSystemWindows="true">
+
+    <!-- 蓝夜壁纸铺满，centerCrop 同时适配横竖屏 -->
+    <ImageView
+        android:id="@+id/onboardingBg"
+        android:layout_width="0dp"
+        android:layout_height="0dp"
+        android:scaleType="centerCrop"
+        android:src="@drawable/bg_default_night"
+        app:layout_constraintTop_toTopOf="parent"
+        app:layout_constraintBottom_toBottomOf="parent"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintEnd_toEndOf="parent" />
 
     <!-- 柔光球体容器（z 最底，浮动动画在 Activity 中驱动） -->
     <FrameLayout

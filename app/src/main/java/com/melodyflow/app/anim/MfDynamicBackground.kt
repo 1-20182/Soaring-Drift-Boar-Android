@@ -5,25 +5,19 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.withFrameNanos
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import com.bumptech.glide.Glide
-import com.melodyflow.app.audio.MusicVisualizerEngine
 import com.melodyflow.app.glass.GlassTokens
-import com.melodyflow.app.ui.view.lga.LgaMotion
 import com.melodyflow.app.util.CoverPalette
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import kotlin.math.cos
-import kotlin.math.sin
 
 /**
  * MfCoverPaletteCache —— 封面主色三级缓存（URL → [主色, 副色, 强调色]）。
@@ -78,27 +72,18 @@ object MfCoverPaletteCache {
 }
 
 /**
- * MfDynamicBackground —— 动态渐变背景系统（Phase 8）。
+ * MfDynamicBackground —— **静态**封面色渐变背景（2026-09-22 性能大改）。
  *
- * 三层合成，全部由**封面主色**与**实时音乐能量**驱动：
- *  1. **流动基色**：主色 → 透明 → 强调色的斜向渐变，起止点沿缓慢 Lissajous 轨迹游走（"渐变流动"）；
- *  2. **三个能量光斑**：径向渐变圆，位置各自相位漂移，半径随 energy 扩张（"呼吸扩散"）；
- *     三个光斑分别由 bass / mid / treble 调制亮度——低频沉、高频亮，形成频谱层次（"轻微光晕"）。
+ * 历史：Phase 8 版本是「60fps withFrameNanos 帧循环 + 3 个能量光斑漂移 + 实时音乐能量调制」，
+ * 属逐帧连续动画，是首页玻璃壳卡顿的主要来源之一。本次改为**完全静态**：
  *
- * ## 性能设计（关键）
- * 帧驱动只做一件事：把 `frameMs` 这个 Compose state 写新值。而 `frameMs` 与
- * [MusicVisualizerEngine] 的 `raw*` 字段**都只在 Canvas 的绘制 lambda 里读取**——
- * Compose 会把这类 state 读取登记为「绘制相位依赖」，于是每帧只**失效绘制（draw）**，
- * **完全不触发重组（recomposition）**。这与 `mfBreath` 的做法同源，是官方推荐模式。
+ *  - **无任何逐帧循环**：移除 `withFrameNanos` 时钟与 `frameMs` state；
+ *  - **不读 `MusicVisualizerEngine.raw*`**：不再随音乐能量呼吸/扩张；
+ *  - **绘制只发生在换封面时**：`colors` 是普通 `mutableStateOf`，仅 `coverUrl` 变化触发重组重绘，
+ *    平时零绘制开销、零重组；
+ *  - 仅一张**固定起止点的斜向三色线性渐变 + 一枚固定柔光斑**，色调取自封面主色（无封面回落品牌色）。
  *
- * 另有两点克制：
- *  - `raw*` 是 `@Volatile` 而非 snapshot state，读它本身不会引起任何失效——真正驱动帧的是
- *    `withFrameNanos` 时钟，因此**没有 PCM 数据时依然是一帧一次**、不会漏帧或空转；
- *  - 整体不透明度上限 [MfMotion.BG_MAX_ALPHA] 仅 0.34，且随 energy 缩放：暂停后 energy 衰减到 0，
- *    整层几乎不可见——**不播放时视觉上等同于不存在**，原背景（粉金渐变 + 锐利细节）原样可见，
- *    玻璃依旧有可折射的内容。
- *
- * 尊重系统「减弱动效」：此时不启动帧循环，只渲染一张静止的渐变。
+ * 视觉上仍保留"液态玻璃背后有柔和色彩衬底"的观感，但不再消耗任何帧时间预算。
  *
  * @param coverUrl 当前歌曲封面 URL（null = 用兜底品牌色）
  * @param enabled false 时完全不渲染（不占绘制开销）
@@ -114,47 +99,26 @@ fun MfDynamicBackground(
     if (!enabled) return
 
     val ctx = LocalContext.current
-    val loopOn = remember(ctx) { !LgaMotion.loopMotionOff(ctx) }
-
     var colors by remember { mutableStateOf<IntArray?>(null) }
     LaunchedEffect(coverUrl, enabled) {
         colors = if (coverUrl.isNullOrBlank()) null
         else MfCoverPaletteCache.load(ctx.applicationContext, coverUrl)
     }
 
-    // 帧时钟：仅用于推进"绘制相位"。值在绘制 lambda 内被读取 → 只失效绘制。
-    val frameMs = remember { mutableLongStateOf(0L) }
-    if (loopOn) {
-        LaunchedEffect(Unit) {
-            while (true) {
-                withFrameNanos { frameMs.value = it / 1_000_000L }
-            }
-        }
-    }
-
     val c1 = colors?.getOrNull(0)?.let { Color(it) } ?: GlassTokens.Brand
     val c2 = colors?.getOrNull(1)?.let { Color(it) } ?: GlassTokens.Brand2
     val c3 = colors?.getOrNull(2)?.let { Color(it) } ?: GlassTokens.Brand
 
+    // 静态不透明度：取上限的一半作为常驻柔彩，不随播放/能量变化。
+    val layer = (MfMotion.BG_MAX_ALPHA * intensity * 0.6f).coerceIn(0f, 1f)
+
+    // 整层为纯静态绘制：draw lambda 内不读任何 state / 不读 raw*，仅换封面重组时重绘一次。
     Canvas(modifier) {
         val w = size.width
         val h = size.height
         if (w < 2f || h < 2f) return@Canvas
 
-        val t = frameMs.value                       // ← 绘制相位读取#1（时钟）
-        val energy = MusicVisualizerEngine.rawEnergy  // ← 绘制相位读取#2（瞬时能量，非 state）
-        val bass = MusicVisualizerEngine.rawBass
-        val mid = MusicVisualizerEngine.rawMid
-        val treble = MusicVisualizerEngine.rawTreble
-
-        // 整层不透明度：静音时近乎透明（BG_IDLE_FLOOR 兜底），播放时随能量浮出
-        val layer = MfMotion.BG_MAX_ALPHA * intensity *
-            (MfMotion.BG_IDLE_FLOOR + (1f - MfMotion.BG_IDLE_FLOOR) * energy.coerceIn(0f, 1f))
-        if (layer <= 0.012f) return@Canvas
-
-        val phase = t * MfMotion.BG_FLOW_SPEED
-
-        // ---------- ① 流动基色：斜向三色渐变，起止点缓慢游走 ----------
+        // 斜向三色渐变（固定起止点，无 Lissajous 游走）
         drawRect(
             brush = Brush.linearGradient(
                 colors = listOf(
@@ -162,46 +126,13 @@ fun MfDynamicBackground(
                     Color.Transparent,
                     c3.copy(alpha = layer * 0.45f)
                 ),
-                start = Offset(
-                    x = w * (0.05f + 0.18f * sin(phase)),
-                    y = h * (0.0f + 0.10f * cos(phase * 0.7f))
-                ),
-                end = Offset(
-                    x = w * (0.95f - 0.18f * cos(phase * 0.9f)),
-                    y = h * (1.0f - 0.10f * sin(phase * 1.1f))
-                )
+                start = Offset(x = w * 0.05f, y = 0f),
+                end = Offset(x = w * 0.95f, y = h)
             )
         )
-
-        // ---------- ② 三个能量光斑：位置漂移 + 半径随能量扩张 ----------
-        val baseR = minOf(w, h) * 0.55f
-        val breath = 1f + bass * MfMotion.BG_BREATH
-        val breathe = 1f + energy * MfMotion.BG_BREATH
-
-        // 低频大斑（沉、慢）
-        blob(
-            color = c1,
-            cx = w * (0.28f + 0.18f * sin(phase)),
-            cy = h * (0.30f + 0.12f * cos(phase * 1.3f)),
-            radius = baseR * breath,
-            alpha = layer * MfMotion.BG_BLOB_ALPHA * (0.55f + 0.45f * bass)
-        )
-        // 中频中斑
-        blob(
-            color = c2,
-            cx = w * (0.74f + 0.16f * cos(phase * 0.8f)),
-            cy = h * (0.42f + 0.14f * sin(phase * 1.1f)),
-            radius = baseR * 0.82f * breathe,
-            alpha = layer * MfMotion.BG_BLOB_ALPHA * (0.45f + 0.45f * mid)
-        )
-        // 高频小斑（亮、飘）
-        blob(
-            color = c3,
-            cx = w * (0.50f + 0.22f * sin(phase * 0.6f)),
-            cy = h * (0.78f + 0.10f * cos(phase * 0.9f)),
-            radius = baseR * 0.62f * breathe,
-            alpha = layer * MfMotion.BG_BLOB_ALPHA * (0.35f + 0.55f * treble)
-        )
+        // 单枚静态柔光（固定中心 / 半径 / alpha，无呼吸、无漂移）
+        val r = minOf(w, h) * 0.55f
+        blob(c2, w * 0.5f, h * 0.45f, r, layer * MfMotion.BG_BLOB_ALPHA * 0.6f)
     }
 }
 

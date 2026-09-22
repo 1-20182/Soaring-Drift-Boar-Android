@@ -238,6 +238,15 @@ private fun GlassSurface(
     // 保留「看穿 + 顶高光 + 描边 + 圆角」这套玻璃骨架——滚动时整屏不再退化成白板。
     val isScrolling by rememberUpdatedState(LocalGlassShimmerFrozen.current)
     val simplified by rememberUpdatedState(LocalGlassShimmerFrozen.current)
+    // V30 性能：滚动期冻结"看穿"取样。lastPos 始终廉价记录真实坐标（不触发重组），
+    // origin 仅在静止期更新；滚动期 origin 不写 → 不触发整卡重组，配合下方
+    // BackdropSample(simplified) 跳过 drawImage，把滚动期"重组 + 裁剪取样"双开销砍掉。
+    // 非 State 容器：始终记录真实坐标，但写入不触发重组（普通数组元素不可被快照观察）。
+    val lastPos = remember { arrayOf(IntOffset.Zero) }
+    LaunchedEffect(simplified) {
+        // 滚动停止(simplified=false)时，用最后记录的坐标一次性恢复看穿，避免停止后背景错位。
+        if (!simplified) origin = lastPos[0]
+    }
     val shape = remember(radius) { RoundedCornerShape(radius) }
     // 饱和 + 提亮合成一个矩阵（原型：saturate(--g-sat) brightness(--g-bright)）
     val satFilter = remember(saturation, brightness) {
@@ -264,13 +273,13 @@ private fun GlassSurface(
             // 等价于 CSS backdrop-filter 的视口对齐取样。
             // V28 性能优化：滚动期间按 6px 阈值节流，避免每帧重组+重绘。
             .onGloballyPositioned { c ->
-                // V29 修复：滚动期**必须**继续更新 origin。
-                // 原 V28c 在此跳过坐标查询，前提是"滚动期不画背景取样、只画白片"，所以位置无所谓；
-                // 现在滚动期恢复了"看穿"，若坐标不更新，卡片会带着冻结的旧背景跟着平移，
-                // 观感是"玻璃里的背景像贴纸一样粘在卡上"——比省下的这点开销糟糕得多。
+                // V30：lastPos 始终记录真实坐标（廉价、不触发重组）。
+                // origin 仅在静止期更新：滚动期跳过 → 不触发整卡重组，配合
+                // BackdropSample(simplified) 跳过 drawImage，消除滚动期每帧重组+取样双开销。
                 val p = c.localToWindow(Offset.Zero)
                 val new = IntOffset(p.x.roundToInt(), p.y.roundToInt())
-                origin = new
+                lastPos[0] = new
+                if (!simplified) origin = new
             }
             .then(
                 if (onClick != null) Modifier.clickable(
@@ -330,6 +339,15 @@ private fun GlassSurfaceLight(
     // 同完整卡：滚动中只降载修饰层，不牺牲玻璃骨架与圆角。
     val isScrolling by rememberUpdatedState(LocalGlassShimmerFrozen.current)
     val simplified by rememberUpdatedState(LocalGlassShimmerFrozen.current)
+    // V30 性能：滚动期冻结"看穿"取样。lastPos 始终廉价记录真实坐标（不触发重组），
+    // origin 仅在静止期更新；滚动期 origin 不写 → 不触发整卡重组，配合下方
+    // BackdropSample(simplified) 跳过 drawImage，把滚动期"重组 + 裁剪取样"双开销砍掉。
+    // 非 State 容器：始终记录真实坐标，但写入不触发重组（普通数组元素不可被快照观察）。
+    val lastPos = remember { arrayOf(IntOffset.Zero) }
+    LaunchedEffect(simplified) {
+        // 滚动停止(simplified=false)时，用最后记录的坐标一次性恢复看穿，避免停止后背景错位。
+        if (!simplified) origin = lastPos[0]
+    }
     val shape = remember(radius) { RoundedCornerShape(radius) }
     val satFilter = remember(saturation, brightness) {
         ColorFilter.colorMatrix(glassColorMatrix(saturation, brightness))
@@ -348,13 +366,13 @@ private fun GlassSurfaceLight(
     Box(
         modifier = modifier
             .onGloballyPositioned { c ->
-                // V29 修复：滚动期**必须**继续更新 origin。
-                // 原 V28c 在此跳过坐标查询，前提是"滚动期不画背景取样、只画白片"，所以位置无所谓；
-                // 现在滚动期恢复了"看穿"，若坐标不更新，卡片会带着冻结的旧背景跟着平移，
-                // 观感是"玻璃里的背景像贴纸一样粘在卡上"——比省下的这点开销糟糕得多。
+                // V30：lastPos 始终记录真实坐标（廉价、不触发重组）。
+                // origin 仅在静止期更新：滚动期跳过 → 不触发整卡重组，配合
+                // BackdropSample(simplified) 跳过 drawImage，消除滚动期每帧重组+取样双开销。
                 val p = c.localToWindow(Offset.Zero)
                 val new = IntOffset(p.x.roundToInt(), p.y.roundToInt())
-                origin = new
+                lastPos[0] = new
+                if (!simplified) origin = new
             }
             .then(
                 if (onClick != null) Modifier.clickable(
@@ -411,15 +429,18 @@ private fun BoxScope.BackdropSampleLite(
         val h = size.height
         val dw = w.toInt().coerceAtLeast(1)
         val dh = h.toInt().coerceAtLeast(1)
-        val sx = origin.x.coerceIn(0, (bmp.width - dw).coerceAtLeast(0))
-        val sy = origin.y.coerceIn(0, (bmp.height - dh).coerceAtLeast(0))
-        drawImage(
-            image = bmp,
-            srcOffset = IntOffset(sx, sy),
-            srcSize = IntSize(dw, dh),
-            dstSize = IntSize(dw, dh),
-            colorFilter = satFilter
-        )
+        // V30 性能：滚动简化模式跳过看穿取样（同 BackdropSample），仅留 tint，停滚后还原。
+        if (!simplified) {
+            val sx = origin.x.coerceIn(0, (bmp.width - dw).coerceAtLeast(0))
+            val sy = origin.y.coerceIn(0, (bmp.height - dh).coerceAtLeast(0))
+            drawImage(
+                image = bmp,
+                srcOffset = IntOffset(sx, sy),
+                srcSize = IntSize(dw, dh),
+                dstSize = IntSize(dw, dh),
+                colorFilter = satFilter
+            )
+        }
         // tint：保证文字可读，给出玻璃体色
         drawRoundRect(
             brush = Brush.linearGradient(
@@ -469,14 +490,18 @@ private fun BoxScope.BackdropSample(
         val srcW = dw.coerceAtMost((bmp.width - sx).coerceAtLeast(1))
         val srcH = dh.coerceAtMost((bmp.height - sy).coerceAtLeast(1))
 
-        // ① 中心区域：锐利看穿 —— 液态玻璃"透"的本质，不是毛玻璃
-        drawImage(
-            image = bmp,
-            srcOffset = IntOffset(sx, sy),
-            srcSize = IntSize(srcW, srcH),
-            dstSize = IntSize(dw, dh),
-            colorFilter = satFilter
-        )
+        // V30 性能：滚动简化模式下跳过整张"看穿"取样（裁剪 + 色彩矩阵滤镜的逐帧 blit），
+        // 仅保留 tint 渐变，卡片仍是玻璃质感；静止后 origin 恢复，看穿随之还原。
+        if (!simplified) {
+            // ① 中心区域：锐利看穿 —— 液态玻璃"透"的本质，不是毛玻璃
+            drawImage(
+                image = bmp,
+                srcOffset = IntOffset(sx, sy),
+                srcSize = IntSize(srcW, srcH),
+                dstSize = IntSize(dw, dh),
+                colorFilter = satFilter
+            )
+        }
 
         // ② 边缘折射环带：把边缘一圈的背景"放大采样"，模拟厚玻璃边缘的透镜位移。
         // 真实液态玻璃的招牌，就是这条"边缘把背景往外推、放大"的折射线。

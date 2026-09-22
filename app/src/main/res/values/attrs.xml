@@ -1,30 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- PcmWaveformView：主景音频波浪（取代旧 FFT 柱形图）。
-         数据源为 ExoPlayer 解码后的真实 PCM，频谱计算走 TarsosDSP。 -->
-    <declare-styleable name="PcmWaveformView">
-        <attr name="waveColor" format="color" />
-        <attr name="waveAlpha" format="float" />
-        <attr name="waveStrokeWidth" format="dimension" />
-        <attr name="waveAmplitude" format="float" />
-        <!-- 竖向对比拉伸：位移围绕中点 0.5 做对比度扩展（gain>1 → 波峰上抬冲顶、波谷下沉归零，竖向拉高峰谷距离），1..3，默认 1.5 -->
-        <attr name="waveVerticalStretch" format="float" />
-        <!-- 半高上限：全屏场景用它把波浪压到得体高度，0/缺省表示不限 -->
-        <attr name="waveMaxAmplitude" format="dimension" />
-        <!-- 中线下方再画一条镜像淡影 -->
-        <attr name="waveMirror" format="boolean" />
-        <!-- 波浪下方填充淡淡渐变 -->
-        <attr name="waveFill" format="boolean" />
-        <attr name="waveFillAlpha" format="float" />
-        <!-- 两端余弦淡出，避免硬切边 -->
-        <attr name="waveEdgeFade" format="boolean" />
-        <!-- 横向渐变副色（主色→副色）；不设置则退回主色+轻微提亮 -->
-        <attr name="waveColor2" format="color" />
-        <!-- 线条发光辉光（对标 Wallpaper Engine 发光波形） -->
-        <attr name="waveGlow" format="boolean" />
-        <!-- 辉光半径 -->
-        <attr name="waveGlowRadius" format="dimension" />
-    </declare-styleable>
+    <!-- 2026-09-22 性能大改：PcmWaveformView declare-styleable 已删除（View 已删，待重做） -->
 
     <declare-styleable name="HomeDiscView">
         <attr name="discSize" format="dimension" />

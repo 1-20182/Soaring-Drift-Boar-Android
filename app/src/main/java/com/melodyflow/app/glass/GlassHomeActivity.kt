@@ -410,9 +410,13 @@ class GlassHomeActivity : FragmentActivity() {
                     //  · 底图仍是 Haze 的唯一取样源（.ktGlassSource 只标记它），玻璃折射的锐利细节不受影响；
                     //  · 本层不透明度上限仅 0.34 且随 energy 缩放，暂停后 energy 衰减到 0 → 近乎不可见，
                     //    即"不播放时视觉上等同于不存在"，不会污染既定的粉金渐变观感。
+                    // 2026-09-22 性能大改：MfDynamicBackground 先整体 enabled=false。
+                    // 静态化后仍有全屏渐变 + 单光斑的每帧重绘开销，滚动时拖慢玻璃壳；
+                    // 关闭后以底图蓝夜壁纸 + 视频背景为唯一底色，待后续找到更轻量实现再开。
                     MfDynamicBackground(
                         coverUrl = currentSong?.getCoverUrl(),
-                        modifier = Modifier.fillMaxSize()
+                        modifier = Modifier.fillMaxSize(),
+                        enabled = false
                     )
 
             val tabSelected: (Int) -> Unit = {

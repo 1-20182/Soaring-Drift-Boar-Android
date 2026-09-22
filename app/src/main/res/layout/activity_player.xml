@@ -203,7 +203,7 @@
         android:visibility="gone"
         app:lrcPadding="10dp"
         app:layout_constraintTop_toBottomOf="@id/coverRingView"
-        app:layout_constraintBottom_toTopOf="@id/playerSpectrum"
+        app:layout_constraintBottom_toTopOf="@id/bottomBar"
         app:layout_constraintEnd_toEndOf="parent"
         app:layout_constraintStart_toStartOf="parent" />
 
@@ -224,52 +224,27 @@
         android:textSize="@dimen/text_md"
         android:visibility="gone"
         app:layout_constraintTop_toBottomOf="@id/coverRingView"
-        app:layout_constraintBottom_toTopOf="@id/playerSpectrum"
-        app:layout_constraintEnd_toEndOf="parent"
-        app:layout_constraintStart_toStartOf="parent" />
-
-    <!-- ================= 实时波形（橘色，凹陷凹轨内） ================= -->
-    <com.melodyflow.app.ui.view.PcmWaveformView
-        android:id="@+id/playerSpectrum"
-        android:layout_width="0dp"
-        android:layout_height="34dp"
-        android:layout_marginHorizontal="56dp"
-        android:layout_marginBottom="12dp"
-        android:background="@drawable/bg_neu_concave"
-        app:waveEdgeFade="true"
-        app:waveGlow="true"
-        app:waveGlowRadius="9dp"
-        app:waveStrokeWidth="4.5dp"
-        app:layout_constraintBottom_toTopOf="@id/particleProgressView"
-        app:layout_constraintEnd_toEndOf="parent"
-        app:layout_constraintStart_toStartOf="parent" />
-
-    <!-- 凹陷进度凹槽 -->
-    <com.melodyflow.app.ui.view.ParticleProgressView
-        android:id="@+id/particleProgressView"
-        android:layout_width="0dp"
-        android:layout_height="5dp"
-        android:layout_marginStart="20dp"
-        android:layout_marginEnd="72dp"
-        android:layout_marginBottom="12dp"
-        android:background="@drawable/bg_neu_concave"
         app:layout_constraintBottom_toTopOf="@id/bottomBar"
-        app:layout_constraintEnd_toStartOf="@id/tvControlTime"
+        app:layout_constraintEnd_toEndOf="parent"
         app:layout_constraintStart_toStartOf="parent" />
+
+    <!-- 2026-09-22 性能大改：PcmWaveformView / ParticleProgressView 已删除（旧音乐驱动动画，待重做） -->
 
     <SeekBar
         android:id="@+id/seekBarProgress"
         android:layout_width="0dp"
         android:layout_height="36dp"
+        android:layout_marginStart="20dp"
+        android:layout_marginEnd="72dp"
+        android:layout_marginBottom="12dp"
         android:progressDrawable="@null"
         android:thumb="@null"
         android:splitTrack="false"
         android:paddingStart="0dp"
         android:paddingEnd="0dp"
-        app:layout_constraintTop_toTopOf="@id/particleProgressView"
-        app:layout_constraintBottom_toBottomOf="@id/particleProgressView"
-        app:layout_constraintStart_toStartOf="@id/particleProgressView"
-        app:layout_constraintEnd_toEndOf="@id/particleProgressView" />
+        app:layout_constraintBottom_toTopOf="@id/bottomBar"
+        app:layout_constraintEnd_toStartOf="@id/tvControlTime"
+        app:layout_constraintStart_toStartOf="parent" />
 
     <TextView
         android:id="@+id/tvControlTime"

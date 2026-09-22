@@ -10,7 +10,7 @@ import androidx.appcompat.app.AppCompatActivity
 /**
  * v13 欢迎开屏（用户要求：开屏问候与首页打招呼文案**同池同时段联动**）。
  *
- *  - 极光渐变底（bg_app_gradient，浅色红线）
+ *  - 蓝夜壁纸底（bg_default_night，centerCrop 适配横竖屏）
  *  - 居中品牌 + 时段问候（与 HomeFragmentV3 同一 16 条 C1 文案池、同一时段算法——
  *    同一分钟内启动，开屏与首页问候必然一致）
  *  - 版本更新公告（Changelog.SPLASH_ANNOUNCEMENT_*，按日期窗口显示）
@@ -84,6 +84,15 @@ class SplashActivity : AppCompatActivity() {
         val root = android.widget.FrameLayout(this).apply {
             background = getDrawable(R.drawable.bg_app_gradient)
         }
+        // 铺满真实蓝夜壁纸，centerCrop 同时适配横竖屏
+        val bg = android.widget.ImageView(this).apply {
+            scaleType = android.widget.ImageView.ScaleType.CENTER_CROP
+            setImageResource(R.drawable.bg_default_night)
+        }
+        root.addView(bg, android.widget.FrameLayout.LayoutParams(
+            android.widget.FrameLayout.LayoutParams.MATCH_PARENT,
+            android.widget.FrameLayout.LayoutParams.MATCH_PARENT
+        ))
         val column = android.widget.LinearLayout(this).apply {
             orientation = android.widget.LinearLayout.VERTICAL
             gravity = android.view.Gravity.CENTER
