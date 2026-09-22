@@ -2,6 +2,7 @@ package com.melodyflow.app.glass
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -14,6 +15,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -44,12 +46,20 @@ import androidx.compose.ui.unit.sp
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import android.os.Bundle
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import com.melodyflow.app.MelodyFlowApp
 import com.melodyflow.app.data.ApiResult
+import com.melodyflow.app.data.MusicRepository
 import com.melodyflow.app.model.Chart
+import com.melodyflow.app.model.MusicSource
 import com.melodyflow.app.model.Song
 import com.melodyflow.app.util.SearchHistoryManager
+import com.melodyflow.app.util.SourceMarker
 
 /**
  * v19 搜索页（Compose 落地·批次 2）
@@ -210,6 +220,8 @@ private fun SearchOverlay(
     var query by remember { mutableStateOf(initialQuery) }
     var results by remember { mutableStateOf<List<Song>>(emptyList()) }
     var listening by remember { mutableStateOf(false) }
+    // 音源选择：null = 聚合全部，否则为 MusicSource.server（网易/QQ/酷我/酷狗/咪咕/B站）
+    var selectedSource by remember { mutableStateOf<String?>(null) }
     val ctx = LocalContext.current
     val focusRequester = remember { FocusRequester() }
     val kb = LocalSoftwareKeyboardController.current
@@ -269,20 +281,25 @@ private fun SearchOverlay(
         if (autoVoice) requestVoice()
     }
 
-    // 实时搜索（350ms 防抖）
-    LaunchedEffect(query) {
+    // 实时搜索（350ms 防抖）：聚合全部 或 指定单源；有结果即写回搜索历史
+    LaunchedEffect(query, selectedSource) {
         val q = query.trim()
         if (q.isBlank()) { results = emptyList(); return@LaunchedEffect }
         delay(350)
         if (q != query.trim()) return@LaunchedEffect
-        val r = (ctx.applicationContext as MelodyFlowApp).repository.search(q)
-        results = (r as? ApiResult.Success)?.data ?: emptyList()
+        val repo = (ctx.applicationContext as MelodyFlowApp).repository
+        results = if (selectedSource == null) aggregateSearch(repo, q)
+                  else singleSearch(repo, q, selectedSource!!)
+        if (results.isNotEmpty()) SearchHistoryManager(ctx).addQuery(q)
     }
 
     Box(modifier = Modifier.fillMaxSize()) {
         Column(
             modifier = Modifier
                 .fillMaxSize()
+                // ponytail: 搜索覆盖层根缺状态栏内边距（全屏 enableEdgeToEdge 下搜索框/返回键与状态栏重合，
+                // 编辑关键词困难）。V24 其它页统一用 statusBarsPadding，这里补齐。
+                .statusBarsPadding()
                 .verticalScroll(rememberPageScrollState())
                 .padding(horizontal = 16.dp)
         ) {
@@ -305,6 +322,33 @@ private fun SearchOverlay(
                     }
                 )
                 GlyphCanvas(glyph = Glyph.MIC, tint = if (listening) GlassTokens.Brand else GlassTokens.Brand, modifier = Modifier.size(18.dp).pressClick { requestVoice() }, strokeWidth = 2f)
+            }
+            // 音源选择：聚合全部（默认）或指定单源；聚合结果带彩色简称标记
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(7.dp)
+            ) {
+                SOURCE_OPTIONS.forEach { (server, label) ->
+                    val selected = selectedSource == server
+                    Box(
+                        modifier = Modifier
+                            .pressClick { selectedSource = server }
+                            .background(
+                                if (selected) GlassTokens.Brand else Color.White.copy(alpha = 0.38f),
+                                RoundedCornerShape(14.dp)
+                            )
+                            .padding(horizontal = 10.dp, vertical = 4.dp)
+                    ) {
+                        Text(
+                            text = label,
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.W700,
+                            color = if (selected) Color.White else GlassTokens.Ink
+                        )
+                    }
+                }
             }
             Spacer(Modifier.height(12.dp))
             // 结果列表
@@ -341,7 +385,93 @@ private fun ResultRow(song: Song, onPlay: () -> Unit) {
             Spacer(Modifier.height(2.dp))
             Text(song.artist.ifBlank { song.album }, fontSize = 11.5.sp, color = GlassTokens.Ink3, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
+        SourceBadge(source = song.source)
     }
+}
+
+/** 彩色源标记：按 SourceMarker 取简称+颜色，未知源渲染为空（不占位）。 */
+@Composable
+private fun SourceBadge(source: String?) {
+    val label = SourceMarker.name(source) ?: return
+    val color = SourceMarker.color(source) ?: return
+    Box(
+        modifier = Modifier
+            .background(Color(color), RoundedCornerShape(5.dp))
+            .padding(horizontal = 5.dp, vertical = 2.dp)
+    ) {
+        Text(label, fontSize = 9.sp, fontWeight = FontWeight.W800, color = Color.White)
+    }
+}
+
+// 聚合搜索覆盖的 6 个常态源（与 SEALED/UNSEALED 解封语义一致）
+private val ACROSS_SOURCES = listOf(
+    MusicSource.NETEASE, MusicSource.QQ, MusicSource.KUGOU,
+    MusicSource.KUWO, MusicSource.MIGU, MusicSource.BILI
+)
+
+// 音源选择 chips：(server, 标签)。null = 聚合全部。
+private val SOURCE_OPTIONS: List<Pair<String?, String>> = listOf(
+    null to "聚合全部",
+    "netease" to "网易云",
+    "tencent" to "QQ",
+    "kuwo" to "酷我",
+    "kugou" to "酷狗",
+    "migu" to "咪咕",
+    "bilibili" to "B站"
+)
+
+private suspend fun singleSearch(repo: MusicRepository, q: String, server: String): List<Song> =
+    withContext(Dispatchers.IO) {
+        val src = MusicSource.entries.firstOrNull { it.server == server } ?: return@withContext emptyList()
+        try {
+            (repo.search(q, src) as? ApiResult.Success)?.data ?: emptyList()
+        } catch (e: Exception) {
+            emptyList()
+        }
+    }
+
+/** 聚合 6 源：并行搜索 → 原唱优先排序 → 按(歌名+歌手)去重。每源 6s 超时兜底，避免单源拖垮整体。 */
+private suspend fun aggregateSearch(repo: MusicRepository, q: String): List<Song> {
+    val normQ = srcNorm(q)
+    val merged = coroutineScope {
+        ACROSS_SOURCES.map { src ->
+            async(Dispatchers.IO) {
+                try {
+                    withTimeoutOrNull(6000) { repo.search(q, src) }
+                        ?.let { (it as? ApiResult.Success)?.data } ?: emptyList()
+                } catch (e: Exception) {
+                    emptyList()
+                }
+            }
+        }.map { it.await() }.flatten()
+    }
+    val seen = HashSet<String>()
+    val ranked = merged
+        .sortedWith(compareByDescending<Song> { srcScore(it, normQ) })
+        .filter { seen.add(srcDedupKey(it)) }
+    // ponytail: 聚合最多可并 6 源×30 ≈ 上百行。结果列表是瀑布 Column 非 Lazy，逐行全量组合 +
+    // 每行一个封面解码（信号量限 4 并）会卡顿 + 大量封面超时占位。按原唱优先排序后只取前 40，
+    // 兼顾可用性与渲染/内存开销。上限为升级路径（换 LazyColumn 后可放开）。
+    return if (ranked.size <= 40) ranked else ranked.take(40)
+}
+
+private fun srcNorm(s: String): String {
+    var r = s.lowercase().trim()
+    r = r.replace(Regex("""[\(\（\[\【].*?[\)\）\]\】]"""), "")
+    r = r.replace(Regex("[\\s\\-_·,，.!?！？'\"”’]"), "")
+    return r
+}
+
+private fun srcDedupKey(s: Song): String = srcNorm(s.name) + "|" + srcNorm(s.artist)
+
+/** 原唱优先启发式：歌名精确命中 +100；含翻唱/现场/伴奏等降权。 */
+private fun srcScore(s: Song, normQ: String): Int {
+    var sc = 0
+    if (srcNorm(s.name) == normQ) sc += 100
+    val text = (s.name + " " + s.artist + " " + s.album).lowercase()
+    if (Regex("翻唱|cover|现场|live|伴奏|karaoke|remix|混音|钢琴版").containsMatchIn(text)) sc -= 40
+    if (s.artist.contains('/') || s.artist.contains('&')) sc -= 5
+    return sc
 }
 
 @Composable

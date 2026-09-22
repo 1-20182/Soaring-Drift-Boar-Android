@@ -6,8 +6,11 @@
         <attr name="lga_blurRadius" format="dimension" />
         <!-- 圆角 dp，对应 lga_radius 各级 -->
         <attr name="lga_radius" format="dimension" />
+        <!-- 强玻璃（白 .32→.16），v13 重建新增 -->
+        <attr name="lga_strong" format="boolean" />
         <!-- 顶部内高光边开关（lga_elev_glass_inset） -->
         <attr name="lga_highlight" format="boolean" />
+        <attr name="lga_fillAlpha" format="float" />
     </declare-styleable>
 
     <declare-styleable name="LgaToggleView">

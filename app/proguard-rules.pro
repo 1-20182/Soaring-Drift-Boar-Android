@@ -14,6 +14,12 @@
 }
 
 # ============================================================
+# ACRCloud SDK — keep JNI classes/methods (R8 会剥离被 so 反射调用的类)
+# ============================================================
+-keep class com.acrcloud.rec.** { *; }
+-dontwarn com.acrcloud.rec.**
+
+# ============================================================
 # Retrofit — keep interface methods and response wrappers
 # ============================================================
 -keep,allowobfuscation interface * extends retrofit2.Call

@@ -8,6 +8,10 @@
     <!--   - 系统栏 / 窗口背景跟随 ?attr/colorSurface                  -->
     <!-- ============================================================ -->
     <style name="Theme.MelodyFlow" parent="Theme.Material3.DayNight.NoActionBar">
+        <!-- v13：滑块/开关/复选等激活色统一品牌紫（SwitchMaterial/Slider 走 colorControlActivated） -->
+        <item name="colorControlActivated">@color/lga_brand_primary</item>
+        <!-- SwitchMaterial 未选中 thumb（默认取 colorOnSurface 深色→黑球，旧 UI 残留根因） -->
+        <item name="colorSwitchThumbNormal">#E8E2F0</item>
         <!-- Primary -->
         <item name="colorPrimary">@color/md_theme_primary</item>
         <item name="colorOnPrimary">@color/md_theme_onPrimary</item>
@@ -42,8 +46,8 @@
         <item name="colorOutline">@color/md_theme_outline</item>
         <item name="colorOutlineVariant">@color/md_theme_outlineVariant</item>
 
-        <!-- 系统栏透明 + 深色窗口背景（Mineradio 沉浸式） -->
-        <item name="android:windowBackground">@color/md_theme_surface</item>
+        <!-- 系统栏透明 + 粉金三停渐变窗口背景（设计稿 app-bg，绝不允许纯白根布局） -->
+        <item name="android:windowBackground">@drawable/bg_app_gradient</item>
         <item name="android:statusBarColor">@android:color/transparent</item>
         <item name="android:navigationBarColor">@android:color/transparent</item>
         <item name="android:windowLayoutInDisplayCutoutMode" tools:targetApi="o_mr1">shortEdges</item>
@@ -75,14 +79,16 @@
         <item name="android:windowFullscreen">false</item>
         <item name="android:windowTranslucentStatus">false</item>
         <item name="android:windowTranslucentNavigation">false</item>
+        <!-- 播放器兜底暗底 #0C0A14（视频背景未就绪时不露纯白根） -->
+        <item name="android:windowBackground">@color/mf_player_fallback</item>
         <item name="android:statusBarColor">@android:color/transparent</item>
         <item name="android:navigationBarColor">@android:color/transparent</item>
     </style>
 
-    <!-- Splash 专用主题：windowBackground 与 MainActivity 一致，避免深→浅突变闪烁（光敏安全） -->
+    <!-- Splash 专用主题：windowBackground 与 MainActivity 一致（粉金渐变），避免深→浅突变闪烁（光敏安全） -->
     <style name="Theme.MelodyFlow.Splash" parent="Theme.MelodyFlow.NoActionBar">
         <item name="android:windowIsTranslucent">false</item>
-        <item name="android:windowBackground">@color/md_theme_surface</item>
+        <item name="android:windowBackground">@drawable/bg_app_gradient</item>
         <item name="android:windowDisablePreview">true</item>
     </style>
 

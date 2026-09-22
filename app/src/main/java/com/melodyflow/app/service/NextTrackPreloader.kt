@@ -37,11 +37,11 @@ class NextTrackPreloader(context: Context) {
     companion object {
         private const val TAG = "NextTrackPreloader"
 
-        /** 剩余时长小于该阈值即开始预取（毫秒）。取 60s 给弱网留足下载窗口。 */
-        const val TRIGGER_REMAINING_MS = 60_000L
+        /** 剩余时长小于该阈值即开始预取（毫秒）。取 90s 更早铺下一首，给弱网留足下载窗口。 */
+        const val TRIGGER_REMAINING_MS = 90_000L
 
-        /** 或者播放进度超过该比例即开始预取，兼顾短曲（<2 分钟）。 */
-        const val TRIGGER_PROGRESS_RATIO = 0.45f
+        /** 或者播放进度超过该比例即开始预取，兼顾短曲（<2 分钟）。25% 进度即铺，比旧 45% 更早。 */
+        const val TRIGGER_PROGRESS_RATIO = 0.25f
 
         /** 预取文件保留个数上限（LRU）。 */
         private const val MAX_ENTRIES = 4
@@ -102,7 +102,7 @@ class NextTrackPreloader(context: Context) {
 
     /**
      * 是否到达预取时机。position/duration 单位毫秒。
-     * 满足「剩余 < 60s」或「进度 > 45%」任一即可，短曲也能提前铺好。
+     * 满足「剩余 < 90s」或「进度 > 25%」任一即可，短曲也能提前铺好。
      */
     fun shouldTrigger(positionMs: Int, durationMs: Int): Boolean {
         if (durationMs <= 0) return false
@@ -315,14 +315,25 @@ class NextTrackPreloader(context: Context) {
             val files = dir.listFiles { f -> f.isFile && f.name.endsWith(".mp3") }
                 ?.sortedByDescending { it.lastModified() } ?: return
             var bytes = 0L
+            val kept = HashSet<String>()
             files.forEachIndexed { index, f ->
-                bytes += f.length()
+                val id = f.nameWithoutExtension
                 if (index >= MAX_ENTRIES || bytes > MAX_BYTES) {
-                    val id = f.nameWithoutExtension
                     readyFiles.remove(id)
+                    // ponytail: 连带清掉该曲封面/歌词预取产物，避免磁盘与 map 随会话无限累积
+                    runCatching { File(dir, "${id}_cover.jpg").delete() }
+                    runCatching { File(dir, "$id.lrc").delete() }
                     f.delete()
+                } else {
+                    kept.add(id)
+                    bytes += f.length()
                 }
             }
+            // 同步裁掉不再保留曲目的预取数据（readyUrls/readyCovers/readyLyrics 未被消费，仅占内存）
+            readyUrls.keys.retainAll(kept)
+            readyCovers.keys.retainAll(kept)
+            readyLyrics.keys.retainAll(kept)
+            acceptedMinBytes.keys.retainAll(kept)
         }
     }
 

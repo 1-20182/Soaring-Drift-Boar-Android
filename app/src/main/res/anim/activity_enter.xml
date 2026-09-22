@@ -1,7 +1,4 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- V20: Activity 进入（打开新页）——淡入 + 轻微上移。 -->
-<set xmlns:android="http://schemas.android.com/apk/res/android"
-    android:interpolator="@android:interpolator/decelerate_quad">
-    <alpha android:fromAlpha="0" android:toAlpha="1" android:duration="280" />
-    <translate android:fromYDelta="4%" android:toYDelta="0" android:duration="280" />
-</set>
+<!-- SCAFFOLD PLACEHOLDER - 真实 window 动画由专人重建前端时还原 -->
+<alpha xmlns:android="http://schemas.android.com/apk/res/android"
+    android:fromAlpha="1.0" android:toAlpha="1.0" android:duration="0" />

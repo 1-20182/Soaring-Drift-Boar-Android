@@ -27,49 +27,87 @@ object BackgroundManager {
     /** ponytail: 热更换标记——设为 true 后，所有 Activity 在 onResume 时检测到并刷新背景 */
     @Volatile
     var pendingUpdate = false
+    /**
+     * 当前选中的官方背景预设 id（如 pinkgold / peach …）；为空时用主题默认粉金渐变。
+     * 设计稿 03-TOKENS §4：SharedPreferences 存 preset id（非完整渐变串），键名统一为 mf-bg。
+     */
+    private const val KEY_BG_PRESET = "mf-bg"
+    /** 兼容旧版 2 色 / 3 色自定义渐变存储 */
     private const val KEY_GRADIENT_START = "gradient_start"
+    private const val KEY_GRADIENT_MID = "gradient_mid"
     private const val KEY_GRADIENT_END = "gradient_end"
     private const val BG_FILENAME = "custom_background.jpg"
 
-    fun applyToActivity(activity: Activity) {
-        // PlayerActivity 排除 — 它有自己的 GalaxySurfaceView 背景系统
-        if (activity is com.melodyflow.app.ui.PlayerActivity) return
+    /** 官方背景预设（设计稿 03-TOKENS §4）：三停 180deg 竖向渐变，低饱和 pastel */
+    data class BgPreset(val id: String, val name: String, val start: Int, val mid: Int, val end: Int)
 
+    val BG_PRESETS: List<BgPreset> = listOf(
+        BgPreset("pinkgold", "粉金极光", 0xFFffe2b0.toInt(), 0xFFd4b3ff.toInt(), 0xFFb6ecff.toInt()),
+        BgPreset("peach",    "蜜桃", 0xFFFFE0C2.toInt(), 0xFFFBC9C2.toInt(), 0xFFF3CFE0.toInt()),
+        BgPreset("mist",     "晨雾", 0xFFD6E4F0.toInt(), 0xFFE8DDF0.toInt(), 0xFFF0E6E8.toInt()),
+        BgPreset("mint",     "薄荷", 0xFFD5F0E0.toInt(), 0xFFCDEAF0.toInt(), 0xFFE0EAF0.toInt()),
+        BgPreset("twilight", "暮光", 0xFFC9C2F0.toInt(), 0xFFD8C2E8.toInt(), 0xFFE8D2DE.toInt()),
+        BgPreset("amber",    "琥珀", 0xFFF5E0A8.toInt(), 0xFFF0D2B0.toInt(), 0xFFE9CBD8.toInt()),
+        BgPreset("rose",     "雾粉", 0xFFF0D8DE.toInt(), 0xFFECD8E8.toInt(), 0xFFE4DCEE.toInt()),
+        BgPreset("cloud",    "云白", 0xFFFFFFFF.toInt(), 0xFFFBFAFC.toInt(), 0xFFF2F1F6.toInt())
+    )
+    const val DEFAULT_PRESET_ID = "pinkgold"
+    fun getPreset(id: String): BgPreset = BG_PRESETS.firstOrNull { it.id == id } ?: BG_PRESETS[0]
+
+    /** ponytail: 当前预设的不透明三停渐变。二级页宿主用它盖住一级界面，圆形扩散进入时环外吃到同款渐变，
+     *  杜绝「二级界面和一级界面混在一起」。与 SecondaryFragment 根的渐变一致，转场无缝。 */
+    fun opaquePreset(ctx: Context): GradientDrawable {
+        val prefs = ctx.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        val id = prefs.getString(KEY_BG_PRESET, null) ?: DEFAULT_PRESET_ID
+        val p = getPreset(id)
+        return GradientDrawable(
+            GradientDrawable.Orientation.TOP_BOTTOM,
+            intArrayOf(p.start, p.mid, p.end)
+        )
+    }
+
+    fun applyToActivity(activity: Activity) {
         val content = activity.findViewById<ViewGroup>(android.R.id.content) ?: return
         val prefs = activity.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-        val gradientStart = prefs.getInt(KEY_GRADIENT_START, 0)
-        val gradientEnd = prefs.getInt(KEY_GRADIENT_END, 0)
         val bgFile = File(activity.filesDir, BG_FILENAME)
-
-        val hasCustomBg = bgFile.exists() || (gradientStart != 0 && gradientEnd != 0)
+        val presetId = prefs.getString(KEY_BG_PRESET, null)
+        val hasPreset = presetId != null
+        val hasLegacy = prefs.getInt(KEY_GRADIENT_START, 0) != 0 && prefs.getInt(KEY_GRADIENT_END, 0) != 0
         val isDark = isNightMode(activity)
 
-        if (hasCustomBg) {
-            // ponytail: 清除 Window 背景（theme 的 windowBackground 通常是白色/浅色不透明）
+        // 默认态（无预设/无自定义）：不覆盖 content，让主题 windowBackground（粉金三停渐变）透出
+        val isDefault = !bgFile.exists() && !hasPreset && !hasLegacy
+        if (!isDefault) {
+            // 自定义/预设背景：清空 Window 背景避免与内容层叠加
             activity.window.setBackgroundDrawable(null)
-            // 系统导航栏变透明——沉浸式体验
             if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.LOLLIPOP) {
                 activity.window.navigationBarColor = android.graphics.Color.TRANSPARENT
             }
-            // 清除 content 第一层子 View（inflate 出的根布局）的背景
-            if (content.childCount > 0) {
-                val rootChild = content.getChildAt(0)
-                rootChild.background = null
-                clearIntermediateBackgrounds(rootChild, isDark)
+        }
+
+        when {
+            bgFile.exists() -> applyImageBackground(activity, content, bgFile)
+            hasPreset -> {
+                val p = getPreset(presetId!!)
+                applyGradientBackground(activity, content, p.start, p.mid, p.end)
+            }
+            hasLegacy -> {
+                val s = prefs.getInt(KEY_GRADIENT_START, 0)
+                val m = prefs.getInt(KEY_GRADIENT_MID, s)
+                val e = prefs.getInt(KEY_GRADIENT_END, 0)
+                applyGradientBackground(activity, content, s, m, e)
+            }
+            else -> {
+                // 默认：content 透明，露出主题粉金渐变
+                content.background = null
             }
         }
 
-        if (bgFile.exists()) {
-            applyImageBackground(activity, content, bgFile)
-        } else if (gradientStart != 0 && gradientEnd != 0) {
-            applyGradientBackground(activity, content, gradientStart, gradientEnd)
-        }
-
         // ponytail: 延迟执行——onCreate 时 Fragment/ViewPager 子 View 尚未创建，
-        // 必须等 post 回调里再跑一次清除 + 文字对比度
+        // 必须等 post 回调里再跑一次清除（保证渐变不被父布局不透明背景挡住）+ 文字对比度
         // 只在 post 中执行一次，避免同步+异步双重调用导致文字闪烁
         content.post {
-            if (hasCustomBg && content.childCount > 0) {
+            if (content.childCount > 0) {
                 clearIntermediateBackgrounds(content.getChildAt(0), isDark)
             }
             applyContrastToAllTexts(content)
@@ -89,8 +127,18 @@ object BackgroundManager {
      * 半透明色底比直接在花哨背景上写文字对比度高得多。
      */
     private fun clearIntermediateBackgrounds(view: View, isDark: Boolean) {
+        // ⑥ 关键修复：二级页宿主（R.id.secondaryHost）及其整棵子树（SecondaryFragment 视图）
+        // 背景由「宿主 opaquePreset + 根 applyTo」显式注入不透明渐变，绝不能参与「中间容器清背景」逻辑，
+        // 否则二级页会变透明、透出一级界面（「二级混一级」重叠）。直接跳过该子树，保留其不透明背景。
+        if (view.id == com.melodyflow.app.R.id.secondaryHost) return
         // 非容器直接跳过（TextView、ImageView 等叶子节点）
         if (view !is ViewGroup) return
+
+        // LGA 玻璃可视面守卫（2026-09 三 Tab 壳重构）：圆角渐变/玻璃卡是刻意绘制的表面，
+        // 不得当「中间容器」清底；触摸涟漪容器同理。其余容器维持原清底行为。
+        when (view.background) {
+            is android.graphics.drawable.GradientDrawable, is android.graphics.drawable.RippleDrawable -> return
+        }
 
         // ---- 特殊处理的视觉组件 ----
 
@@ -114,13 +162,9 @@ object BackgroundManager {
             return
         }
 
-        // BottomNavigationView → 半透明毛玻璃
+        // BottomNavigationView → 保留 XML 里 bg_bottom_nav_pill 的圆角玻璃浮条。
+        // ponytail: 之前直接 setBackgroundColor 平铺成方块色，覆盖了 30dp 圆角 —— 这是底部标签栏尖角的根因。
         if (view is com.google.android.material.bottomnavigation.BottomNavigationView) {
-            val glassColor = if (isDark) 0xCC0E0E18.toInt() else 0xCCF3EDF7.toInt()
-            view.setBackgroundColor(glassColor)
-            for (i in 0 until view.childCount) {
-                clearIntermediateBackgrounds(view.getChildAt(i), isDark)
-            }
             return
         }
 
@@ -221,11 +265,12 @@ object BackgroundManager {
         }.start()
     }
 
-    private fun applyGradientBackground(activity: Activity, content: ViewGroup, start: Int, end: Int) {
+    private fun applyGradientBackground(activity: Activity, content: ViewGroup, start: Int, mid: Int, end: Int) {
         val isDark = isNightMode(activity)
+        // 设计稿 03-TOKENS §4：三停 180deg 竖向渐变（TOP_BOTTOM = 180deg）
         val gradient = GradientDrawable(
-            GradientDrawable.Orientation.LEFT_RIGHT,
-            intArrayOf(start, end)
+            GradientDrawable.Orientation.TOP_BOTTOM,
+            intArrayOf(start, mid, end)
         )
         if (isDark) {
             val overlay = GradientDrawable(
@@ -269,14 +314,14 @@ object BackgroundManager {
 
     /** 重新应用文字对比色 + 清除遮挡（供 onResume 等场景调用，Fragment 切换后新 View 可能有背景） */
     fun reapplyTextContrast(activity: Activity) {
-        if (activity is com.melodyflow.app.ui.PlayerActivity) return
         val content = activity.findViewById<ViewGroup>(android.R.id.content) ?: return
         val prefs = activity.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
         val hasCustomBg = File(activity.filesDir, BG_FILENAME).exists() ||
+                prefs.getString(KEY_BG_PRESET, null) != null ||
                 (prefs.getInt(KEY_GRADIENT_START, 0) != 0 && prefs.getInt(KEY_GRADIENT_END, 0) != 0)
         val isDark = isNightMode(activity)
         content.post {
-            if (hasCustomBg && content.childCount > 0) {
+            if (content.childCount > 0) {
                 clearIntermediateBackgrounds(content.getChildAt(0), isDark)
             }
             applyContrastToAllTexts(content)
@@ -288,6 +333,62 @@ object BackgroundManager {
         if (pendingUpdate) {
             pendingUpdate = false
             applyToActivity(activity)
+        }
+    }
+
+    /**
+     * ponytail/kou：把三停渐变预设直接画到任意 View（如二级页 Fragment 根），
+     * 使其「透明吃 --app-bg」。供 SecondaryFragment 根布局使用，监听 BACKGROUND_CHANGED 后重绘。
+     * 不走 Activity content 路径，不影响主 Activity 背景。
+     */
+    @JvmOverloads
+    fun applyTo(rootView: View, presetId: String? = null) {
+        val ctx = rootView.context ?: return
+        val prefs = ctx.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        val id = presetId ?: prefs.getString(KEY_BG_PRESET, null) ?: DEFAULT_PRESET_ID
+        val p = getPreset(id)
+        val isDark = isNightMode(ctx as Activity)
+        val gradient = GradientDrawable(
+            GradientDrawable.Orientation.TOP_BOTTOM,
+            intArrayOf(p.start, p.mid, p.end)
+        )
+        if (isDark) {
+            val overlay = GradientDrawable(
+                GradientDrawable.Orientation.TOP_BOTTOM,
+                intArrayOf(0x66000000.toInt(), 0x66000000.toInt())
+            )
+            rootView.background = android.graphics.drawable.LayerDrawable(
+                arrayOf(gradient, overlay)
+            )
+        } else {
+            rootView.background = gradient
+        }
+        applyContrastToAllTexts(rootView)
+    }
+
+    // ---- 官方背景预设持久化（设计稿 03-TOKENS §4：存 preset id，非完整渐变串） ----
+
+    /** 选中并持久化一个官方预设（热更换由调用方置 pendingUpdate + applyToActivity 完成） */
+    fun setPreset(context: Context, id: String) {
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit().apply {
+            putString(KEY_BG_PRESET, id)
+            remove(KEY_GRADIENT_START); remove(KEY_GRADIENT_MID); remove(KEY_GRADIENT_END)
+            apply()
+        }
+    }
+
+    /** 当前预设 id（无选择时回退默认粉金） */
+    fun getPresetId(context: Context): String {
+        val p = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .getString(KEY_BG_PRESET, null)
+        return p ?: DEFAULT_PRESET_ID
+    }
+
+    /** 清除预设，恢复主题默认粉金渐变 */
+    fun clearPreset(context: Context) {
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit().apply {
+            remove(KEY_BG_PRESET); remove(KEY_GRADIENT_START); remove(KEY_GRADIENT_MID); remove(KEY_GRADIENT_END)
+            apply()
         }
     }
 
@@ -390,15 +491,19 @@ object BackgroundManager {
         return when (bg) {
             is android.graphics.drawable.ColorDrawable -> bg.color
             is android.graphics.drawable.GradientDrawable -> {
-                val colors = bg.colors ?: return null
-                if (colors.isNotEmpty()) colors[0] else null
+                // ponytail: getColors() 为 API24+，Android 6/5 上调用即 NoSuchMethodError；低版本回退 null（走默认色）
+                if (Build.VERSION.SDK_INT < Build.VERSION_CODES.N) null
+                else {
+                    val colors = bg.colors ?: return null
+                    if (colors.isNotEmpty()) colors[0] else null
+                }
             }
             is android.graphics.drawable.LayerDrawable -> {
                 if (bg.numberOfLayers > 0) {
                     val base = bg.getDrawable(0)
                     when (base) {
                         is android.graphics.drawable.ColorDrawable -> base.color
-                        is android.graphics.drawable.GradientDrawable -> base.colors?.firstOrNull()
+                        is android.graphics.drawable.GradientDrawable -> if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) base.colors?.firstOrNull() else null
                         else -> null
                     }
                 } else null

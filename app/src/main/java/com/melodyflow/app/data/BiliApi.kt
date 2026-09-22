@@ -24,6 +24,8 @@ object BiliApi {
         builder
             .header("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0 Safari/537.36")
             .header("Referer", "https://www.bilibili.com/")
+            .header("Accept", "application/json, text/javascript, */*; q=0.01")
+            .header("Accept-Language", "zh-CN,zh;q=0.9")
 
     /** 搜索视频（当作音乐条目）。返回 Song 列表，id=bvid、source=bilibili。 */
     suspend fun search(client: OkHttpClient, keyword: String, limit: Int = 30): List<Song> {

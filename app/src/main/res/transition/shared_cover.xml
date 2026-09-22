@@ -1,8 +1,3 @@
 <?xml version="1.0" encoding="utf-8"?>
-<transitionSet xmlns:android="http://schemas.android.com/apk/res/android"
-    android:transitionOrdering="together"
-    android:duration="350">
-    <changeBounds android:interpolator="@android:interpolator/decelerate_quad" />
-    <changeClipBounds />
-    <changeImageTransform android:interpolator="@android:interpolator/decelerate_quad" />
-</transitionSet>
+<!-- SCAFFOLD PLACEHOLDER - 真实 shared element 转场由专人重建前端时还原 -->
+<transitionSet xmlns:android="http://schemas.android.com/apk/res/android" />

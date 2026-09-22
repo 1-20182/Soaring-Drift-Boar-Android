@@ -1,9 +1,0 @@
-<?xml version="1.0" encoding="utf-8"?>
-<!--
-  列表/网格 layoutAnimation：单项 240ms + 错峰 40ms。
-  animationOrder=normal 保证自上而下依次进入。
--->
-<layoutAnimation xmlns:android="http://schemas.android.com/apk/res/android"
-    android:animation="@anim/lga_item_enter"
-    android:animationOrder="normal"
-    android:delay="17%" />

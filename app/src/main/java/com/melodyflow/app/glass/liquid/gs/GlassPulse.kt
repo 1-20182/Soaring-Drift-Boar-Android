@@ -3,11 +3,12 @@ package com.melodyflow.app.glass.liquid.gs
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.withFrameNanos
+import com.melodyflow.app.musicintelligence.rememberMusicFeature
+import kotlinx.coroutines.delay
 import kotlin.math.PI
 import kotlin.math.min
 import kotlin.math.sin
@@ -56,9 +57,18 @@ object GlassClock {
 fun ProvideGlassClock(enabled: Boolean = true, content: @Composable () -> Unit) {
     LaunchedEffect(enabled) {
         if (!enabled) return@LaunchedEffect
+        // 慢呼吸节流间隔：无音乐时 ~10fps（每分钟 600 次状态写→60fps 的 1/6），
+        // 避免"空转"在无音乐/后台时也 60fps 写 snapshot、连累读 pulse/now 的玻璃层逐帧重绘。
+        // 有音乐时仍走 withFrameNanos 跟屏 60fps，保住能量节奏（慢正弦周期 ~秒级，10fps 无感）。
+        val idleIntervalMs = 100L
         while (true) {
-            val ms = withFrameNanos { it / 1_000_000L }
             val e = GlassClock.musicEnergy
+            val ms: Long = if (e > 0f) {
+                withFrameNanos { it / 1_000_000L }
+            } else {
+                delay(idleIntervalMs)
+                System.currentTimeMillis()
+            }
             val idleBreath = sin(ms / GlassSystem.IdleBreathMs * 2.0 * PI).toFloat()
             val pulse = if (e > 0f) {
                 val energy = min(1f, e)
@@ -75,7 +85,7 @@ fun ProvideGlassClock(enabled: Boolean = true, content: @Composable () -> Unit) 
 
 /**
  * 把一次性音乐能量馈入 [GlassClock.musicEnergy]。
- * 例：`FeedGlassMusic(collectAsState { MusicVisualizerEngine.energy }.value)`。
+ * 例：`FeedGlassMusic(rememberMusicFeature().energy)`。
  * 能量 ≈0（未播放）时自动回落到慢呼吸模式。
  */
 @Composable
@@ -87,14 +97,13 @@ fun FeedGlassMusic(energy: Float) {
 
 /**
  * 玻璃呼吸总开关：包住 App 根节点一次。
- * 内部即 [ProvideGlassClock] + [FeedGlassMusic]（音乐能量取自 [com.melodyflow.app.audio.MusicVisualizerEngine]）。
+ * 内部即 [ProvideGlassClock] + [FeedGlassMusic]（音乐能量取自 [com.melodyflow.app.musicintelligence.MusicFeature]）。
  * 无音乐时自动回落到慢呼吸模式。[GlassClock] 为全局状态，套哪层都生效。
  */
 @Composable
 fun ProvideLiquidGlass(content: @Composable () -> Unit) {
     ProvideGlassClock {
-        val energy = com.melodyflow.app.audio.MusicVisualizerEngine.energy.collectAsState().value
-        FeedGlassMusic(energy)
+        FeedGlassMusic(rememberMusicFeature().energy)
         content()
     }
 }

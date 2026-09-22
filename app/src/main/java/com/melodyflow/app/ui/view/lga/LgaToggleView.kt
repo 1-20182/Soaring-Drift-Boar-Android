@@ -72,10 +72,13 @@ class LgaToggleView @JvmOverloads constructor(
     private var downY = 0f
 
     init {
-        context.obtainStyledAttributes(attrs, R.styleable.LgaToggleView).use { a ->
+        val ta = context.obtainStyledAttributes(attrs, R.styleable.LgaToggleView)
+        try {
             // 初始化阶段直写后备字段：跳过动画与通知
-            checkedState = a.getBoolean(R.styleable.LgaToggleView_lga_checked, false)
+            checkedState = ta.getBoolean(R.styleable.LgaToggleView_lga_checked, false)
             progress = if (checkedState) 1f else 0f
+        } finally {
+            ta.recycle() // ponytail: 不用 .use{}（TypedArray 的 AutoCloseable 是 API31+），手动 recycle 兼容所有版本
         }
         isClickable = true
         isFocusable = true

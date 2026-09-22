@@ -11,11 +11,13 @@ import android.graphics.Bitmap
  */
 interface PlayerBackground {
     fun setPlaying(playing: Boolean)
-    fun setBeatLevel(level: Float)
     fun setProgress(ratio: Float)
     fun setTint(primary: Int, secondary: Int)
     fun setCoverBitmap(bmp: Bitmap?)
     fun setCoverBitmapClear(bmp: Bitmap?)
     fun setDiscScale(scale: Float)
     fun applyPreset(preset: VisualPreset)
+
+    /** 节拍强度（FFT 驱动，可选能力——默认空实现，兼容 HEAD 侧背景实现） */
+    fun setBeatLevel(level: Float) {}
 }

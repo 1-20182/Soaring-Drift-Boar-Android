@@ -116,4 +116,14 @@ class LibraryRepository(private val db: MusicDatabase) {
             // 唯一索引冲突（已存在）或并发写入时忽略单条失败，不中断批量同步
         }
     }
+
+    /** 多端同步：按 id 合并收藏（REPLACE 覆盖同名） */
+    suspend fun upsertFavoritesFromSync(items: List<FavoriteEntity>) {
+        items.forEach { favoriteDao.insert(it) }
+    }
+
+    /** 多端同步：按 id 合并历史（冲突忽略，保留本机播放统计） */
+    suspend fun upsertHistoryFromSync(items: List<HistoryEntity>) {
+        items.forEach { insertHistoryDirect(it) }
+    }
 }

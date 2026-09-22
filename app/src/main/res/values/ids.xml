@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SCAFFOLD PLACEHOLDER ids —— 二级页宿主 id，供 BackgroundManager 守卫编译；前端重建时由真实布局接管 -->
+<resources>
+    <item type="id" name="secondaryHost" />
+</resources>

@@ -4,6 +4,7 @@ import android.app.ActivityManager
 import android.content.Context
 import android.os.Build
 import android.provider.Settings
+import android.util.Log
 import androidx.core.content.getSystemService
 
 /**
@@ -32,6 +33,8 @@ enum class GlassTier(
 }
 
 object DeviceCapability {
+
+    private const val TAG = "DeviceCapability"
 
     // ================= 可调阈值（集中在此,避免散落在业务里）=================
 
@@ -85,26 +88,52 @@ object DeviceCapability {
      * minSdk 保持不变即可 —— 低端机走 [GlassTier.FLAT] 分支,不需要任何系统 API。
      */
     fun detect(context: Context): GlassTier {
-        // ① 无障碍优先: 「降低透明度 / 提高对比度」一旦开启,直接给不透明背景。
-        //    这不是优化,是合规: WCAG 要求玻璃上的文字对比度在去除背景干扰后仍达 AA。
-        if (isReduceTransparencyEnabled(context) || isHighContrastEnabled(context)) {
-            return GlassTier.FLAT
+        // 手动/客服兜底钩子:设置 → 外观 或 adb 显式写入 tier_override 时优先。
+        // 默认 null → 完全等价未写之前。这也是玻璃档位"可随时调整"的兑现入口。
+        readTierOverride(context)?.let { override ->
+            Log.i(TAG, "tier: override -> $override")
+            return override
         }
+        return detectAuto(context).also { t ->
+            Log.i(
+                TAG,
+                "tier: auto -> ${t.name} (api=${Build.VERSION.SDK_INT}, " +
+                    "memClass=${context.getSystemService<ActivityManager>()?.memoryClass}MB, " +
+                    "lowRam=${context.getSystemService<ActivityManager>()?.isLowRamDevice})"
+            )
+        }
+    }
 
+    /**
+     * 自动检测主体。伽档处理逻辑见 [detect] 的注释;与性能无关的可观测日志已外置。
+     */
+    private fun detectAuto(context: Context): GlassTier {
         val am = context.getSystemService<ActivityManager>()
+        return when {
+            // ① 无障碍优先: 「降低透明度 / 提高对比度」一旦开启,直接给不透明背景。
+            isReduceTransparencyEnabled(context) || isHighContrastEnabled(context) -> GlassTier.FLAT
 
-        // ② 系统声明的低内存设备（Android Go 等）,连离屏缓冲都可能 OOM。
-        if (am != null && isLowRamDevice(am)) return GlassTier.FLAT
+            // ② 系统声明的低内存设备（Android Go 等）,连离屏缓冲都可能 OOM。
+            am != null && isLowRamDevice(am) -> GlassTier.FLAT
 
-        // ③ 系统版本不足以支持 RenderEffect → 零 GPU 开销的平面分支。
-        //    此处为性能降级分支,原因:设备不支持 RenderEffect。
-        if (Build.VERSION.SDK_INT < RENDER_EFFECT_MIN_API) return GlassTier.FLAT
+            // ③ 系统版本不足以支持 RenderEffect → 零 GPU 开销的平面分支。
+            Build.VERSION.SDK_INT < RENDER_EFFECT_MIN_API -> GlassTier.FLAT
 
-        // ④ API 够,但内存吃紧 → 磨砂降级:同一条 RenderEffect 路径,只收紧模糊半径。
-        val totalRam = totalRamBytes(am)
-        val memoryClassMb = am?.memoryClass ?: HIGH_END_MEM_CLASS_MB
-        val roomy = totalRam >= HIGH_END_RAM_BYTES && memoryClassMb >= HIGH_END_MEM_CLASS_MB
-        return if (roomy) GlassTier.FULL else GlassTier.FROSTED
+            // ④ API 够,但内存吃紧 → 磨砂降级:同一条 RenderEffect 路径,只收紧模糊半径。
+            else -> {
+                val totalRam = totalRamBytes(am)
+                val memoryClassMb = am?.memoryClass ?: HIGH_END_MEM_CLASS_MB
+                val roomy = totalRam >= HIGH_END_RAM_BYTES && memoryClassMb >= HIGH_END_MEM_CLASS_MB
+                if (roomy) GlassTier.FULL else GlassTier.FROSTED
+            }
+        }
+    }
+
+    /** 读取设置/测试写入的档位覆写;未写或值非法返回 null(走自动检测)。 */
+    private fun readTierOverride(context: Context): GlassTier? {
+        val name = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .getString(KEY_TIER_OVERRIDE, null) ?: return null
+        return runCatching { GlassTier.valueOf(name) }.getOrNull()
     }
 
     // ================= 版本感知的检测记录 =================
@@ -112,6 +141,7 @@ object DeviceCapability {
     const val PREFS = "mf_glass_capability"
     private const val KEY_VERSION = "detected_version"
     private const val KEY_TIER = "tier"
+    private const val KEY_TIER_OVERRIDE = "tier_override"
 
     /**
      * 新装 / 版本更新后返回 true —— 用于「自动弹出并引导用户检测（可跳过）」。

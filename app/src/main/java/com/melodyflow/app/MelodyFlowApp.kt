@@ -12,7 +12,10 @@ import com.melodyflow.app.data.CacheManager
 import com.melodyflow.app.data.MusicRepository
 import com.melodyflow.app.data.NeteaseAuthManager
 import com.melodyflow.app.data.QqAuthManager
+import com.melodyflow.app.glass.GlassBackdropCache
+import com.melodyflow.app.glass.liquid.DeviceCapability
 import com.melodyflow.app.model.UnplayableSongsHolder
+import com.melodyflow.app.util.FontManager
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -40,15 +43,53 @@ class MelodyFlowApp : Application() {
     override fun onCreate() {
         super.onCreate()
         instance = this
-        // ponytail: 强制浅色模式，取消深色模式预设
+        // v19 玻璃体系冷启动优化：后台预热官方背景三件套，glass 首页首帧即可透明。
+        // SplashActivity 展示期间即可完成，避免首帧白色 fallback 卡片闪烁。
+        GlassBackdropCache.preload(this, appScope)
+        // ponytail: 液态玻璃设备能力分级——**必须在 Compose 树挂载之前**算好。
+        // 延迟到 Composable 里再判断会让子节点先按高端路径进入合成、随后降级，
+        // 白白多一次离屏图层的分配与回收。这里算一次，进程内只读缓存。
+        DeviceCapability.init(this)
+        // 主线程：仅保留轻量且 UI 强依赖的初始化，绝不阻塞首帧
+        // 全局字体注入（设置 → 外观 → 字体）：工厂 + 视图树遍历双保险，覆盖所有 Activity/Fragment/列表项
+        FontManager.init(this)
+        // ⑥ 强制本进程动画时长缩放=1，绕过系统「移除动画」(ANIMATOR_DURATION_SCALE=0)。
+        // 根因：Android 框架层会按全局缩放系数把所有 ValueAnimator/ObjectAnimator 的时长乘到 0，
+        // 导致系统动画缩放=0 的设备上 LGA 转场/入场/按压全部瞬发、肉眼不可见。
+        // 仅当 App 内「减少动效」开关关闭时才强制，尊重用户无障碍选择（开关开启则不强制）。
+        // setDurationScale 在公开 SDK 中不可见（隐藏 API），用反射调用；失败则降级为不强制。
+        // 原「减少动效」开关闸门在 ui.view.lga.LgaMotion（前端重建已移除）。
+        // 空白壳阶段：尊重系统「移除动画」(ANIMATOR_DURATION_SCALE=0) 开关，否则强制本进程动画时长缩放=1；
+        // v13 前端重建后由 LgaMotion 恢复 App 内「减少动效」开关判断。
+        val animScale = try {
+            android.provider.Settings.Global.getFloat(
+                contentResolver, android.provider.Settings.Global.ANIMATOR_DURATION_SCALE, 1f
+            )
+        } catch (_: Exception) { 1f }
+        if (animScale != 0f) forceAnimatorDurationScaleOne()
+        // 强制浅色红线（用户拍板 2026-09-03：不启用暗色玻璃变体，MODE_NIGHT_NO 恒成立）。
         AppCompatDelegate.setDefaultNightMode(AppCompatDelegate.MODE_NIGHT_NO)
-        Log.i(TAG, "MelodyFlow 初始化开始")
+        // v13 品牌色红线：禁用 Material You 动态取色——壁纸色会顶掉 colorPrimary（滑块/开关
+        // 变壁纸藏蓝，违背品牌紫 #6C4AB6 定稿）。品牌色必须全站稳定。
+        // DynamicColors.applyToActivitiesIfAvailable(this)
+        // Install crash handler as last resort
+        installCrashHandler()
+        Log.i(TAG, "MelodyFlow 主线程初始化完成，重活转入 IO 异步")
+
+        // PERF: 冷启动优化——DB 预热 / 三端鉴权 / 设备ID / 不可播放清理 / 插件注册 / 缓存校验 / 特殊日期
+        // 全部 IO 安全（SharedPreferences / 磁盘 / 网络），下沉到 appScope(Dispatchers.IO)，
+        // 不阻塞 Splash→MainActivity 首帧。SupervisorJob 隔离子任务异常，单点失败不拖垮其余。
+        appScope.launch { initHeavyWork() }
+    }
+
+    /**
+     * PERF: 冷启动重活集合。从主线程移出，避免首帧被 DB 打开 / 鉴权 / 插件注册同步阻塞。
+     * 这些初始化与首屏渲染无强同步依赖（SplashActivity 直接 launchMain，不等待），
+     * 后台完成即生效；UI 首次访问 repository 时若已预热则零成本，否则 lazy 兜底。
+     */
+    private fun initHeavyWork() {
         Log.i(TAG, "版本: ${BuildConfig.VERSION_NAME ?: "unknown"}")
-
-        // Enable Material You dynamic colors on Android 12+
-        DynamicColors.applyToActivitiesIfAvailable(this)
-
-        // Initialize repository (triggers lazy init)
+        // Initialize repository (triggers lazy init) —— 放在 IO 预热 DB 打开
         try {
             repository
             Log.i(TAG, "MusicRepository 初始化完成")
@@ -57,7 +98,7 @@ class MelodyFlowApp : Application() {
             // ponytail: 不再 re-throw，让应用继续启动（后续按需重试 lazy init）
         }
 
-        // Initialize NetEase auth manager
+        // Initialize NetEase / QQ / KuGou auth managers + provider
         NeteaseAuthManager.init(this)
         QqAuthManager.init(this)
         com.melodyflow.app.data.KuGouApi.init(this)
@@ -76,10 +117,40 @@ class MelodyFlowApp : Application() {
         UnplayableSongsHolder.init(this)
         Log.i(TAG, "UnplayableSongsHolder 初始化完成，所有不可播放记录已清除")
 
-        // Install crash handler as last resort
-        installCrashHandler()
+        // 插件化：注册内置音源插件（只增不改，走 PluginRegistry）
+        com.melodyflow.app.plugin.PluginManager.init(this)
 
-        Log.i(TAG, "MelodyFlow 初始化完成")
+        // ponytail: 启动时异步校验缓存一致性——清扫 ghost entry + 孤立文件
+        appScope.launch { cacheManager.verifyCacheConsistency() }
+
+        // ponytail: 特殊日期管理器初始化（生日/纪念日祝福系统）
+        com.melodyflow.app.data.SpecialDateManager.init(this)
+
+        Log.i(TAG, "MelodyFlow 异步初始化完成")
+    }
+
+    /** 强制本进程动画时长缩放=1，绕过系统「移除动画」(ANIMATOR_DURATION_SCALE=0)。
+     *  setDurationScale 是隐藏 API，用反射调用；同时尝试 getMethod/getDeclaredMethod 两种取法，
+     *  并回读 getDurationScale 确认生效。失败时降级为不强制（系统若开了移除动画则该设备无动画）。 */
+    private fun forceAnimatorDurationScaleOne() {
+        try {
+            val clazz = android.animation.ValueAnimator::class.java
+            val m = try {
+                clazz.getDeclaredMethod("setDurationScale", Float::class.javaPrimitiveType)
+            } catch (_: NoSuchMethodException) {
+                clazz.getMethod("setDurationScale", Float::class.javaPrimitiveType)
+            }
+            m.isAccessible = true
+            m.invoke(null, 1f)
+            val cur = try {
+                val gm = clazz.getDeclaredMethod("getDurationScale")
+                gm.isAccessible = true
+                gm.invoke(null) as? Float
+            } catch (_: Exception) { null }
+            Log.i(TAG, "已强制本进程动画时长缩放=1（当前生效值=${cur}）")
+        } catch (e: Exception) {
+            Log.w(TAG, "强制动画时长缩放失败（隐藏 API 限制?）: ${e.message}")
+        }
     }
 
     /**
@@ -102,30 +173,18 @@ class MelodyFlowApp : Application() {
         Thread.setDefaultUncaughtExceptionHandler { thread, throwable ->
             Log.e(TAG, "未捕获异常 [${thread.name}]", throwable)
 
-            // ponytail: 区分主线程和子线程异常——主线程异常只需 finish 当前 Activity，
-            // 不再杀进程重启；子线程异常尽量吞掉让应用继续运行。
+            // ponytail: 主线程异常绝不能吞掉——异常发生时主线程 Looper/LooperMessage 状态可能已坏
+            //（如 Canvas too large 会破坏绘制栈），只 finish 不调 defaultHandler 会让主线程"逃逸"到
+            // destroy-JavaVM 时死锁，进程僵尸化。正确做法：Toast 提示后必须把异常交给 defaultHandler，
+            // 让系统干净退出并重启进程，避免僵尸 ANR。子线程异常则尽量吞掉让应用继续运行。
             if (thread == Looper.getMainLooper().thread) {
-                // 主线程异常：尝试 finish 栈顶 Activity 而非杀进程
                 val appRef = WeakReference(this)
-                Handler(Looper.getMainLooper()).post {
-                    val app = appRef.get()
-                    if (app != null) {
-                        try {
-                            // 尝试获取当前前台 Activity 并 finish
-                            val activity = currentActivity?.get()
-                            if (activity != null && !activity.isFinishing) {
-                                Toast.makeText(app, "程序发生异常，已自动恢复", Toast.LENGTH_SHORT).show()
-                                activity.finish()
-                            } else {
-                                Toast.makeText(app, "程序发生异常，即将重启", Toast.LENGTH_LONG).show()
-                                // 没有可用的 Activity，回退到默认处理（杀进程重启）
-                                defaultHandler?.uncaughtException(thread, throwable)
-                            }
-                        } catch (e: Exception) {
-                            // Ignore
-                        }
-                    }
+                try {
+                    Toast.makeText(appRef.get(), "程序发生异常，即将重启", Toast.LENGTH_SHORT).show()
+                } catch (e: Exception) {
+                    // Ignore——Toast 失败不影响崩溃重启
                 }
+                defaultHandler?.uncaughtException(thread, throwable)
             } else {
                 // 子线程异常：记录日志，不杀进程（子线程异常通常不影响 UI）
                 Log.w(TAG, "子线程异常已吞掉，应用继续运行", throwable)

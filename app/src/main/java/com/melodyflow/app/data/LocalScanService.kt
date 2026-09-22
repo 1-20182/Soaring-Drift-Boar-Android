@@ -44,8 +44,8 @@ class LocalScanService private constructor(context: Context) {
         // Downloads directory
         Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)?.let { dirs.add(it) }
 
-        // 悠音流 cache directory
-        File(Environment.getExternalStorageDirectory(), "悠音流/cache/music").let { dirs.add(it) }
+        // 悠音流根目录：缓存/下载等统一存放处，纳入默认扫描
+        File(Environment.getExternalStorageDirectory(), "悠音流").let { dirs.add(it) }
 
         return dirs.filter { it.exists() && it.isDirectory }
     }
@@ -112,6 +112,7 @@ class LocalScanService private constructor(context: Context) {
             val projection = arrayOf(
                 MediaStore.Audio.Media._ID,
                 MediaStore.Audio.Media.TITLE,
+                MediaStore.Audio.Media.DISPLAY_NAME,
                 MediaStore.Audio.Media.ARTIST,
                 MediaStore.Audio.Media.ALBUM,
                 MediaStore.Audio.Media.DURATION,
@@ -125,6 +126,7 @@ class LocalScanService private constructor(context: Context) {
             appContext.contentResolver.query(collection, projection, selection, null, null)?.use { c ->
                 val idCol = c.getColumnIndexOrThrow(MediaStore.Audio.Media._ID)
                 val titleCol = c.getColumnIndexOrThrow(MediaStore.Audio.Media.TITLE)
+                val displayNameCol = c.getColumnIndex(MediaStore.Audio.Media.DISPLAY_NAME)
                 val artistCol = c.getColumnIndexOrThrow(MediaStore.Audio.Media.ARTIST)
                 val albumCol = c.getColumnIndexOrThrow(MediaStore.Audio.Media.ALBUM)
                 val durCol = c.getColumnIndexOrThrow(MediaStore.Audio.Media.DURATION)
@@ -133,10 +135,16 @@ class LocalScanService private constructor(context: Context) {
                 while (c.moveToNext()) {
                     val uri = ContentUris.withAppendedId(collection, c.getLong(idCol)).toString()
                     allPaths.add(uri)
+                    // ponytail: 部分文件无 TITLE 元数据（返回 null），此时退回 DISPLAY_NAME（文件名），
+                    // 而非旧逻辑的 uri 数字 ID——那会让"乐库只有数字"（BUG-14）。
+                    // 显示名也空时才用全文件路径取末段。
+                    val title = c.getString(titleCol)
+                        ?: displayNameCol.takeIf { it >= 0 }?.let { c.getString(it) }
+                        ?: uri.substringAfterLast('/')
                     rows.add(
                         LocalSongEntity(
                             filePath = uri,
-                            title = c.getString(titleCol) ?: uri.substringAfterLast('/'),
+                            title = title,
                             artist = c.getString(artistCol) ?: "未知艺术家",
                             album = c.getString(albumCol) ?: "未知专辑",
                             duration = c.getLong(durCol),

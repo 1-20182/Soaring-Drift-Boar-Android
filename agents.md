@@ -2,6 +2,31 @@
 
 本文件记录悠音流音乐播放器开发中需要长期记忆的细枝末节规则，供后续开发参考。
 
+## 青听逆向多音源直连接入（2026-09-21，阶段1：酷我/咪咕/B站）
+
+> 参照：`D:\cankao\qingmusic_extract\README.md` + `REVERSE_ENGINEERING.md`（青听 v1.3.9 逆向）。
+> 原则：重直连不碰青听私有聚合后端（qt.haitangw.net，违反本项目「不依赖外部私有服务器」硬约束）。
+
+### 各源连通性实测结论（设备A 120332d0, curl 真实验证, 2026-09-21）
+| 源 | 搜索 | 播放 | 歌词 | 现状 |
+|----|------|------|------|------|
+| 酷我 kw | `search.kuwo.cn/r.s?client=kt` code 200（已验证 3536 命中）| `antiserver.kuwo.cn/anti.s?type=convert_url&rid=&format=mp3&response=url` → CDN `kw-bj.kuwo.cn/*.mp3`（`audio/mpeg` 200 可播）| `wapi.kuwo.cn/openapi/v1/www/lyric/getlyric?musicId=` 返回 `data.lrclist[]`（time秒+lineLyric）| **已接通** KuWoApi.kt |
+| 咪咕 mg | `jadeite.migu.cn/music_search/v3/search/searchAll` + MD5 签名 → `code:"000000"` 真实咪咕结果（contentId/copyrightId/lyricUrl）| **无公开直连接口**（青听也走聚合后端下发）；qijieya meting `server=migu` 已失效（url 空/search 退化网易云）| `lyricUrl` 字段直接指向 LRC 文本（`tyqk.migu.cn/...`）| **搜索/歌词直连已通** MiguApi.kt；播放走 getOtherSource 跨源网易云 |
+| B站 bili | `api.bilibili.com/x/web-interface/search/type`（**必须带** UA+Referer+`Accept`+`Accept-Language`+`Origin` 全套头才返回 code:0，缺任一回风控 HTML）| `x/player/playurl?fnval=16&bvid=&cid=` DASH 取最高 bandwidth audio 轨（需先 view 取 cid）| 无歌词接口（B站视频无歌词，走通用跨源）| **已修 header** BiliApi.kt |
+| 网易云 wy | meting(qijieya) 直连 | meting url 聚合 | Meting 主链 + 网易官方 + LRCLIB | 已通 |
+| 酷狗 kg | `songsearch.kugou.com/song_search_v2`（无签名，code 0）| gateway.kugou.com/v5/url（签名盐 OIlwieks28dk2k092lksi2UIkp + getSongUrl key=MD5(hash+URL_KEY_SECRET+appid+mid+0)）| lyrics.kugou.com 两步（search→download base64）| 已通 KuGouApi.kt |
+
+### 关键实现/常量（逆向文档§7 速查表）
+- **咪咕签名**：`SECRET = "6cdc72a439cef99a3418d2a78aa28c73yyapp2d16148780a1dcc7408e06336b98cfd50963" + "B7AA0D21511ED807EE5846EC87D20"(deviceId尾20)`，`sign = MD5(keyword未编码 + SECRET + timestamp_ms)`，header 必带 `uiVersion=A_music_3.6.1`/`deviceId=963B7AA0D21511ED807EE5846EC87D20`/`timestamp`/`sign`/`channel=0146921`。成功码 `code=="000000"`；结果在 `songResultData.resultList[]`（**嵌套数组**，取含 copyrightId 元素）；`SigerName` 兜底 `singerList[].name`；封面 `albumImgs.P4/P3/P2`；`lyricUrl` 即 LRC 文本地址。
+- **咪咕解析**：单测 `MiguApiParseTest`（含 code!=000000 拒收、无 copyrightId 跳过、singerName 兜底）。
+- **B站 WBI**：web 搜索**不需要** WBI 签名，只需完整浏览器头（UA/Referer/Accept/Accept-Language/Origin）即可 code:0。nav 接口可拿 wbi_img key（未登录也有）但当前搜索未必需。
+- **酷我 MUSICRID** 常带 `MUSIC_` 前缀（如 `MUSIC_228908`），antiserver 需纯数字 → parseSearchResult 已剥离前缀作 id。DURATION 为秒。搜索字段 `abslist[]`/SONGNAME/ARTIST/DURATION/MUSICRID。
+- **酷我音质**：KuWoApi.Quality（STANDARD mp3 128k / LOSSLESS flac）；getPlayUrl 默认 mp3（flac 老设备兼容风险）。
+
+### 阶段1待补（进入阶段2/3前确认）
+- 咪咕播放地址直连缺失：因无公开接口，咪咕曲**能搜能看歌词，点播时跨源到网易云同名曲**。连通性页应如实标注。
+- 音质切换（阶段2）：当前 getSongUrl 无音质参数维度；真正支持多音质切换的可信源 = 酷我(standard/lossless)。需服务层+API 层+播放器横竖屏按钮全链路。
+
 ## Liquid Glass 主界面重构 · 回归审计记录（2026-08-18）
 
 > 设计稿唯一真源：`design-glass/prototypes/prototype-v3.html` / `tokens.css` / `DESIGN-TOKENS.md` / `SPEC/00-05`
@@ -72,6 +97,14 @@
 
 OkHttp interceptor 优先请求 qijieya，失败/返回 error JSON 时自动遍历其余源并更新 `activeMetingBaseUrl`。`getSongUrl()` 用 `activeMetingBaseUrl` 构造 URL，因此网易云与 QQ 解析均默认走 qijieya；QQ VIP 歌曲在直连与 `server=tencent` 均失败后返回 null，由 `MusicService` 触发跨源回退，跨源到网易云时复用 qijieya `server=netease` 解析（支持 VIP）。
 
+### 歌词获取链（2026-09-21 青听逆向接入）
+`MusicRepository.getLyrics()` 按当前源分派原生歌词优先（比 meting/LRCLIB 更准）：
+- **kuwo**：`KuWoApi.getLyric(client, id)` → `wapi.kuwo.cn/.../getlyric?musicId=<纯数字rid>&httpsStatus=1`（返回 `data.lrclist[]`）。注意 Song.id 是去皮后的纯数字 rid；带 `MUSIC_` 前缀会报「参数错误」。
+- **kugou**：`KuGouApi.getLyric(client, hash)` → 签名 krc 接口 `m3ws.kugou.com/api/v1/krc/get_lyrics`，`MD5(key+params+key)`，key=`NVPh5oo715z5DIWAeQlhMDsWXXQV4hwt`，`data.lrc` 即纯文本时间轴 LRC（无需 KRC 解密）。**勿用 `lyrics.kugou.com/v1/search` 两步链——设备侧实测返回空体**。
+- **migu**：`Song.lrc` 存的是 lyricUrl（LRC 文本地址），getLyrics 顶部识别 `existingLrc` 以 http 开头即下载。
+- **bili**：无官方歌词接口，落 meting/LRCLIB 兜底。
+- 版式兜底顺序不变：原生 → meting → 网易云官方 → LRCLIB → QQ 官方。
+
 ### 死曲（无法播放）自动跳过规则（2026-08-21，最小改动）
 
 > 死曲 = 音源有搜索/条目但拿不到可播 URL，或 URL 无法播放。我们不预先知道哪首是死曲，靠日常使用实测触发。
@@ -87,15 +120,16 @@ OkHttp interceptor 优先请求 qijieya，失败/返回 error JSON 时自动遍�
 
 **测试**：日常使用中遇死曲应自动切下一首，整单全死后提示并复位、不卡死。改动必须保持最小，不重复在每根音源加跳过逻辑。
 
-### 多镜像并发解析（2026-08-21，type=url）
+### 镜像解析：按优先级串行（2026-08-30 修订；原「多镜像并发解析」2026-08-21）
 
-> 背景：20 个候选音源实测仅 meting(qijieya/injahow) 可解析成可播 URL；TuneHub/kxzjoker 域名整体查无此名（下线）、nxvav 401 密钥未知、BugPk 慢且网易版权受限、kit9 只给外链弱流。故**不加新音源**，改**同音源多镜像并发**。
+> 背景：20 个候选音源实测仅 meting(qijieya/injahow) 可解析成可播 URL；TuneHub/kxzjoker 域名整体查无此名（下线）、nxvav 401 密钥未知、BugPk 慢且网易版权受限、kit9 只给外链弱流。故**不加新音源**，改**同音源多镜像**。
 
 `MusicRepository.raceMetingUrl(path)`：
-- 同一 meting `type=url` 请求**同时并发发往 baseUrlPriority 全部镜像**，`CompletableDeferred` 取**最先返回 200/206 + audio Content-Type** 的镜像并写回 `activeMetingBaseUrl`。
-- 放弃 OkHttp application interceptor（它在构建期拿不到 client，无法并发）。网易云 + QQ 的 meting 回退路径都已改走此并发函数；search/pic/lrc 仍走 interceptor 串行 fallback（非播放关键路径，不动）。
-- 收益：播放等待 = 最快镜像；单镜像抽风/返回坏 URL 不拖垮整体；死曲更少（只认音频，403/HTML 判败触发跨源）。
-- 天花板：每镜像一次 Range0-0 探测 GET（不下载正文）；`verifyMetingUrlFormat` 自检仍可用。
+- **2026-08-30 起由「并发竞速」改为「按优先级串行」**：实测 `api.injahow.cn` / `meting.jinghuashang.cn` 对 VIP 网易云歌曲返回 ~481KB 试听片段，并发时「快而坏」的镜像抢先胜出 → 播 30 秒试听 / 跳歌。现按 `baseUrlPriority` 顺序**逐一探测**，首个返回 200/206 + audio Content-Type 且**非试听大小**的镜像即胜出并写回 `activeMetingBaseUrl`。
+- 探针读 `Content-Range` / `Content-Length`，`< TRIAL_CLIP_MAX_BYTES`(900KB) 判为 VIP 试听片段 → 拒收并继续试下一个镜像；全部镜像均为试听则返回 null，交由 `MusicService` 跨源找完整版。
+- 探针用独立短超时 client（connect 5s / read 8s），镜像不可达时快速落空，避免起播被 30s readTimeout 卡住。
+- 放弃 OkHttp application interceptor（构建期拿不到 client）。网易云 + QQ 的 meting 回退路径都走此函数；search/pic/lrc 仍走 interceptor 串行 fallback（非播放关键路径，不动）。
+- 天花板：串行意味着最坏情况要等前面的镜像各自超时（5+8s）。实测首源 qijieya 通常直接命中，起播等待不增反稳。
 
 ## 氛围空间/频谱 实现备忘（2026-08-29）
 
@@ -111,12 +145,26 @@ OkHttp interceptor 优先请求 qijieya，失败/返回 error JSON 时自动遍�
 - 新写全屏自绘 View 时必须真机验证上屏，不要只在模拟器/logcat 确认。
 - 应用内截图 View.draw() 拿不到 RenderThread 合成内容（存出纯色空图）——**用 PixelCopy.request(window, ...)**（注意 compileSdk 无 Activity 重载，用 Window 重载）。
 
-## 测试设备
+## 测试设备（双设备分工，2026-09-02 起明确）
 
-- 设备 ID：`120332d0`（2026-08-28 起；旧设备 85d56ea6 已不在位）
-- 型号：`24117RK2CC`（Redmi/小米，1200×1920）
-- 用 `adb -s 120332d0` 指定设备执行命令
-- 注意：该机 MIUI 上 `adb shell am start` **无法启动 exported=false 的组件**（debug 构建也不行），rom 对 shell 启动未导出组件做了硬化
+项目有两台真机，**用途不同，严禁混用**：
+
+### 设备 A — AI 自动化测试设备（给我用的）
+- 设备 ID：`120332d0`
+- 型号：`24117RK2CC`（Redmi/小米，1200×1920，MiuiPad）
+- 用途：**AI 代理做自动化 ADB 验证**（uiautomator dump 解析 bounds、启动/导航、logcat 崩溃检查、帧差/梯度采样等）。所有"机器自测"都跑在这台。
+- 命令：一律 `adb -s 120332d0 …`
+- 注意：该机 MIUI 上 `adb shell am start` **无法启动 exported=false 的组件**（debug 构建也不行），rom 对 shell 启动未导出组件做了硬化；导航必须走首页 tile bounds 点按，勿靠 `am start` 直拉内部 Activity。
+
+### 设备 B — 人类程序员测试设备（给人用的）
+- 设备 ID：`85d56ea6`
+- 型号：`24117RK2CC`（Redmi/小米，1440×3200，zorn）
+- 用途：**人类程序员真机验收 / 人工点测**（人眼复核观感、交互、对比度、动效手感）。AI 不应把这里当主验证机；如需在这台上装包交付给人，装完仅做"能启动、无崩溃"的底线确认即可。
+- 命令：一律 `adb -s 85d56ea6 …`
+
+### 分工铁律
+- 构建/安装测试包时，**先确认目标设备机内 versionCode**，新包必须 > 已装（`adb -s <ID> shell dumpsys package com.melodyflow.app | grep versionCode` 比对），避免 INSTALL_FAILED_VERSION_DOWNGRADE。
+- 设备 A 是 AI 验证的事实来源；设备 B 只承载人类的人工验收，不替代 A 的自动化结论。
 
 ## 播放链路试听修复与审计（2026-08-28/29）
 
@@ -309,6 +357,13 @@ ffmpeg -i input.mp4 -vf "scale=960:540:flags=lanczos" -r 24 -c:v libx264 -profil
 - **保留**的有用脚本：`detect-arch-violation.py`（架构违规检测）、`verify-config.py`（配置验证）
 - 推送前检查：`git ls-files | Select-String -Pattern "screenshot|ui\.xml|screen\.png"` 应返回空
 
+### 仓库清理纪律（2026-09-22 修订，最高效力）
+- **删除尺度**：死了 **≥3 个版本** 的实现全部删除；判死依据 = 当前发布版本线（内部 2.0.x / 对外 1.9.x）下，Manifest 与活代码均不再引用。
+- **回滚能力**：仓库保留 **3~5 个版本** 回滚即可。git 已有 18 个 tag（v0.1.0~v3.9.0）覆盖历史；**当前工作树（teardown+rebuild）须干净提交并打 tag** 形成可回滚基线，外部归档 `D:\melodyflow-android-archive-20260903` 降级为二级保险。
+- **删除前核验（缺一不可）**：① 引用核验（被 `deliverables/`·`content-strategy/` 引用的图删了会破图）；② 覆盖核验（CRC32 逐文件）。核验不过 → 先打包 zip 到**仓库外**再删。
+- **免删清单**：`.relbuild-171/`、`releases/`、`.workbuddy/` 及用户历次选择保留的资产目录；但用户每轮可明确点名删除其中项（如 2026-09-22 删 `OVERVIEW_*.md` 等）。
+- **源码死代码判定**：空包（0 文件）、全仓 0 引用的副本/旧实现可直接删；被活代码引用的包（如 `piano`/`recognizer`/`musicintelligence`/`listentogether`/`sync`/`recommend`）一律保留。删除动作以 `CLEANUP_LOG.md` 为权威记录。
+
 ### PowerShell 命令注意事项
 - PowerShell **不支持** heredoc（`<<'EOF'`），多行 commit message 用多个 `-m` 参数
 - PowerShell **无** `tail` 命令，用 `Select-Object -Last N` 替代
@@ -411,3 +466,44 @@ ffmpeg -i input.mp4 -vf "scale=960:540:flags=lanczos" -r 24 -c:v libx264 -profil
 ### 游戏功能
 - 音乐游戏/休闲小游戏功能**已完全移除**，用户明确表示不再做任何游戏类功能
 - 后续需求聚焦于音乐播放核心功能优化
+
+## LGA 三 Tab 壳重构（2026-09-03，v1.8.0-next，已上真机 30945）
+
+> 对齐真源：`design-glass/prototypes/prototype-v13-glass.html` + `design-glass/GLASS-3TAB-SPEC.md`。用户已拍板：C1 emoji 字形转 SVG（文案池保留）、增加暗色玻璃变体。
+
+- **壳层**：`activity_main.xml` = DrawerLayout；左玻璃侧栏 `LgaProfilePanel`（ui/view/lga/）承载个人主页（双平台登录态 + 歌单/收藏/关注真实计数 + 7 菜单）；左上角 46dp 圆形玻璃汉堡键 `btnHamburger`；二级页时汉堡随 `setPrimaryChromeVisible` 隐藏。BottomNavigationView 已替换为自绘 `LgaGlassTabBar`（滑动亮玻璃指示 + `LgaMotion.tabIcon` 微弹 + `pulseSoft` idle pulse），MainActivity 字段 `tabBar`。
+- **主页**：问候 hero = SVG 晨光/月亮 + `stripEmoji()`（码点遍历，正则代理对区间会吞全角标点，勿用）；今日推荐 `LgaFanCarousel`（3.6s 自动轮播 + 指示点，API 与 LgaFanView 同名兼容）；电台封面 -22/0/22° 扇形（renderStackedCovers）。
+- **资料库**：`fragment_library.xml` 重写为单列 10 行（无「艺术家」项）；副标题接真实计数（收藏/歌单/本地/缓存）。
+- **暗色玻璃**：`values-night/`（tokens_aurora/colors_night/bg_app_gradient）+ 外观页「玻璃主题」浅/暗胶囊切换（`SecondaryFragment.buildGlassThemeAdapter`）；pref `melodyflow_settings#glass_dark_mode`，MelodyFlowApp 启动时决定 night mode（默认浅色）。`BackgroundManager.clearIntermediateBackgrounds` 已加守卫：背景是 GradientDrawable/RippleDrawable 的容器视为可视玻璃面，不清底。
+- **已知坑（本轮踩过）**：① 自绘 FrameLayout 里 track+dots 直接 addView 会叠放——用纵向 LinearLayout+weight；② 宽 0 时填充的 MATCH_PARENT 子项 measure 成 0 后不会自愈——`LgaFanCarousel.syncSlideWidths()` 显式落宽 + onLayout 矫正；③ Java 正则字符类相邻代理对折叠成 U+10FFFF，吞全角标点——stripEmoji 用码点遍历。
+- **2026-09-03 第二轮（30946）已完成**：快捷入口 3×2 宫格化（LgaQuickTile 系列 style）、SongListActivity「播放全部」玻璃胶囊（btnPlayAll，整表入队起播）、热搜榜榜位数字品牌紫、`layout-sw600dp/activity_main.xml` 常驻图标 Rail（railAvatar 唤出完整侧栏 + 歌单/收藏/设置直达，汉堡键在该布局 GONE，MainActivity rail* null-safe 接线）。
+- **性能修复**：MainActivity onPause 暂停 MiniPlayer 进度轮询(500ms)与封面旋转（onResume 按播放态恢复）；renderStackedCovers 重渲染前清容器（此前 onResume 反复叠加封面 ImageView）；LgaAuroraBackgroundView GONE 时跳过无效重绘。
+- **遗留**：w720dp（无 Expanded 设备可验，暂缓）、Carousel 单可视张方案（已重写为叠放+淡入，规避平移 measure 踩空）。
+
+## 网盘补全 + 关于页 + LGA 审计修复（2026-09-03 第三轮，30947）
+
+- **网盘（CloudDriveActivity/WebDAV）补全**：①添加源对话框加「快速接入」预设 chips（坚果云/InfiniCLOUD/Alist/Nextcloud，点选自动填地址）；②保存后自动 PROPFIND Depth=0 连接测试并 Toast 结果（`WebDavClient.test`）；③目录浏览页「播放全部」玻璃胶囊（当前目录全部音频按浏览顺序入队，歌手填源名）；④源长按弹「编辑/删除」（编辑预填原值）；⑤`WebDavClient.resolveHref` 修复——绝对路径 href（`/dav/sub/`）此前会丢 scheme://host 致 404（单测抓出的真实 bug），单测见 `WebDavParseTest`（XML 解析/Base64 依赖 android stub，JVM 单测不覆盖，靠真机）。
+- **关于页**：新增 `AboutActivity`（仅 6 项：版本号/更新日志/检查更新/Bug 反馈/明细/新手引导，全部复用 InfoDialogActivity、UpdateChecker、CreditsActivity、OnboardingPrefs）；侧栏「关于」与设置页按钮统一指向它；已注册 Manifest。
+- **LGA 审计 P0/P1/P2 批量修复**（对照 `LGA_AUDIT_REPORT.md`）：sleep_timer/cross_match/listen_together/heatmap/lyric_card 五个全屏 Activity 根背景转透明（露粉金渐变）；`dialog_player_more.xml`（播放器更多浮窗）根透明+内卡 `mf_glass_bg`+滑块品牌紫；全库 Kotlin/XML `mf_accent`→`lga_brand_primary_bright`、`mf_champagne`→`lga_brand_primary`、金色曲线/淡紫/`#1A1A2E` 等违规 hex → 紫家族；`LxPluginManagerDialog` MONOSPACE→DEFAULT（LyricStyleManager 的等宽是合法字体功能，保留）；新增 `lga_brand_primary_bright_soft`(#1F8B6FE8) 补 `mf_accent_soft` 误伤。小部件/Onboarding 插画/art_gradient 按审计排除清单不处理。
+
+
+## 构建高频坑：dexBuilderDebug AccessDeniedException（2026-09-13 记录）
+- 症状：Kotlin 源码改动后 assembleDebug 间歇性失败于 `:app:dexBuilderDebug`（DexWorkAction / Failed to process ... kotlin-classes\debug），日志无具体文件。已复发 3+ 次。
+- 根因：Windows 文件锁残留（前次构建的 dex 归档被杀软/索引服务/上次异常退出的 gradle daemon 占用）。
+- 修复（固定动作）：`Remove-Item -Recurse -Force app\build\intermediates\dex\debug\project_dex_archive` 后重跑 assembleDebug，无需 clean。
+
+
+## Glass Music 2.0 架构重构 · 强制约束（2026-09-22 用户拍板，最高效力）
+
+> 真源：`docs/GlassMusic2_Rebuild_Spec.md`（V2.0）。本约束与既有「最小化改动」红线冲突时，**以用户本次明确选择为准**：本轮 Glass Music 2.0 重构采用「严格整体重建、删旧实现」路线，且下面第 4 条已按用户要求**原文照写**为强制规则。
+
+1. **本任务定性为 Architecture Refactor，不是 Incremental Update**。目标是一个统一、干净、可维护、可扩展的 Glass Music 2.0，最终态禁止任何 V1/V2 并存残留。
+2. **核心原则**：旧实现与新设计冲突 → **直接删除旧实现**。不兼容、不保留、不保守修改。禁止在旧系统基础上继续叠加代码。
+3. **执行顺序不得跳步**：Phase 1 审计 → Phase 2 清理 → Phase 3 设计系统 → Phase 4 动画系统 → Phase 5 页面重构 → Phase 6 性能优化 → Phase 7 残留检查。
+4. **残留检查（每个合入批次必做）**：全局搜索 `Old` / `Legacy` / `V1` / `Deprecated` / `TestTheme` / `Unused`；搜索 `animateDpAsState` / `animateFloatAsState`；确认不存在 `OldScreen` / `HomeScreenV1` / `PlayerScreenOld`。命中即清理。
+5. **设计系统唯一真源** `ui/designsystem/`（Color/Radius/Typography/Spacing/Elevation/Motion/Glass）；**动画系统唯一真源** `ui/motion/`（MotionSpec/MotionTokens/MotionExtensions/MotionComponents）；**Glass 组件唯一真源** `ui/glass/`（GlassSurface/GlassSearchBar/GlassPlayer/GlassDialog）。禁止页面内散写硬编码 `12.dp`/随机色/裸 `tween()`/`spring()`。
+6. **性能硬约束**：首页 60FPS+（高端 120FPS）、冷启动 <800ms、首页内存 <300MB、全页 Blur 组件 ≤2；禁止大列表内 `Modifier.blur()` 与逐项动画/逐项 Blur。歌曲列表用 `items(list, key={it.id})`。
+7. **状态分层**：Composable 禁止直接调用 Repository，必须 Composable → ViewModel → UseCase → Repository。
+8. 执行与提交时，任何涉及新增/删除/修改的批次都必须输出：①删除文件列表 ②新增文件列表 ③修改文件列表 ④架构树 ⑤残留检查结果。
+
+> 注（工程安全边界，不因此推翻上述约束的效力）：数据层（MusicRepository/DB/MediaPlayer 播放链路/跨源解析）与规范无关，不因「裸删」误伤；旧 UI 应在对应新页面落地替换后才删除，最终态满足验收标准「无遗留/无重复/Legacy 全清」。

@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <declare-styleable name="VinylLoadingView">
+        <!-- 是否不确定进度（true=黑胶旋转加载，false=静止唱片+进度弧） -->
+        <attr name="vlv_indeterminate" format="boolean" />
+        <!-- 主色（唱片底盘/高光弧/进度弧） -->
+        <attr name="vlv_color" format="color" />
+    </declare-styleable>
+</resources>

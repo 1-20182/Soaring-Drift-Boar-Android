@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 暗色玻璃变体：核心表面与文字色覆写（外观页「玻璃主题」开关） -->
+<resources>
+    <color name="md_theme_background">#171226</color>
+    <color name="md_theme_surface">#171226</color>
+    <color name="surface">#171226</color>
+    <color name="md_theme_surfaceVariant">#2A2440</color>
+    <color name="md_theme_surfaceContainer">#221D33</color>
+    <color name="md_theme_surfaceContainerHigh">#2A2440</color>
+    <color name="md_theme_surfaceContainerHighest">#332B4E</color>
+
+    <color name="mf_text_primary">#F0ECFA</color>
+    <color name="mf_text_secondary">#B8B1D0</color>
+    <color name="mf_text_tertiary">#9A93B5</color>
+    <color name="mf_text">#F0ECFA</color>
+    <color name="mf_text_2">#B8B1D0</color>
+    <color name="mf_text_3">#8E87AB</color>
+</resources>

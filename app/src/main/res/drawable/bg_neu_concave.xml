@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 新拟物凹陷凹槽：顶淡紫 + 底白（顶深底亮 = 内陷），供进度条/波形凹轨用 -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android"
+    android:shape="rectangle">
+    <gradient
+        android:angle="270"
+        android:startColor="#DDD4F0"
+        android:endColor="#FCF9FF" />
+    <corners android:radius="12dp" />
+</shape>

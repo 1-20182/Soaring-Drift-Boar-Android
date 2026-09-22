@@ -5,6 +5,45 @@
 格式基于 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.0.0/)，
 并且本项目遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [1.7.1] - 2026-09-01 · 开发者生日特别更新
+
+> versionName 1.7.1 ｜ versionCode 30923 ｜ 基线 1.7.0 (30922)
+> 本版聚焦：彻底解决「只能听 30 秒试听」、转场动画手感重做、重名/云同步校验、安全收敛。
+> 注：本版**不含**下个版本的「氛围空间视频背景 / 自动 BPM 分析 / 首页此刻心情小卡」等新功能（那些属 v1.8.0-next，未合入本包）。
+
+### Fixed
+- **30 秒试听 / 无法获取链接彻底修复（P0）**：三层拦截 —— ① `getSongUrl` 网易云分支解析 `freeTrialInfo` 拒收试听 URL，改走 Meting（qijieya 可解析 VIP 完整曲）；② `raceMetingUrl` 探针顺带读 Content-Range/Length，`<900KB` 判试听拒收；③ `MusicService.onPrepared` 时长兜底（实际音频 `<90s` 且已知应 `≥150s` → 跨源找完整版一次，`trialFallbackTriedFor` 防循环，再失败跳歌）。实测 QQ VIP《晴天》完整播放 04:39、网易云 asmr 曲完整播放 03:38，均超 30s 无截断。
+- **播放状态机审计 10 项修复**：onError 非瞬时跨源补 `playbackVersion/currentSong` 守卫；缓存 `<90s` 判残加 `duration` 上下文（防「删缓存→重下→再删」死循环）；脱机模式补 `notifySongChanged`；`markSongFailed` 幂等计数；跨源匹配不到同名曲不再静默取搜索第一条（防播错歌）；`pendingSeekOnPrepare`/`retryCountForCurrentSong` 切歌复位；`resetSkipGuard` 清 `trialFallbackTriedFor`；探针 Call 取消进 finally。
+- **横屏播放 NPE（CQ-2）**：`btnComments` 对齐 `btnLyrics` 模式（`ImageButton? = null` + `?.setOnClickListener`），连续横竖屏旋转 ≥5 次无崩溃、视频背景全画面、进度不归零。
+
+### Changed
+- **转场动画手感重做**：Circular Reveal 全局进出过渡（资料库→播放器签名级效果）、Onboarding 重写、HomeDiscView 黑胶转盘运动（`TurntableMotion`）。
+- **镜像解析改为按优先级串行（`raceMetingUrl`）**：原「多镜像并发竞速」会让「快而坏」的镜像抢先胜出 —— 实测 `api.injahow.cn` / `meting.jinghuashang.cn` 对 VIP 网易云歌曲返回 ~481KB 试听片段，导致播 30 秒试听 / 跳歌。现改为按 `baseUrlPriority` 逐一探测、**只采纳完整音频**（探针读到 `<900KB` 判为试听片段，拒收并落到下一个镜像），命中即写回 `activeMetingBaseUrl`。弱网下首源（qijieya）通常直接命中，起播等待不增反稳。
+
+### Removed
+- **⚠️ 功能调整：一起听歌与云端备份暂停**：由于近期无人使用「一起听歌」和「云端备份」功能，其后端（Supabase）项目已被删除下线，两项功能的支持暂时暂停。若未来有人再次需要相关功能，将视情况恢复。暂停期间所存储的数据将依照《个人信息保护法》等相关法规安全删除。（对应 QA 用例 TP-01 / TP-02）
+
+### Security
+- keystore 密码移出 git 跟踪，改 `local.properties` 读取（遗留：git 历史仍含密码，公开推送前必须轮换 keystore 密码）。
+- `CloudRestoreSenderActivity` `exported=false` + 注释脱敏（代价：MIUI 上 shell 无法启动该组件，云恢复走应用内对话框）。
+- 日志不再打印 QQ uin / cookie 键名，降级为 `hasCookie`/`hasUin` 布尔。
+- `FollowArtistActivity` 无 filter 却 `exported` → 改为 `exported=false`。
+
+## [1.7.0] - 2026-08-28
+
+> versionName 1.7.0 ｜ versionCode 30922
+> 本版聚焦：落雪插件 v2 沙箱重写、启动性能、代码质量审计、死曲跳歌。
+
+### Added
+- **落雪插件（LX-Music）v2 事件式沙箱重写**：补全 `globalThis.lx`（`EVENT_NAMES`/`EventNames` 别名、`lx.on`/`lx.send`/`lx.request` Promise 化走原生 OkHttp）、`env`/`utils`/`currentScriptInfo`；`getMusicUrl`/`search` 增加 v2 处理器回退（`__lxHandlers`）；`{list}/{data}` 取行走集 + 求值后触发 `inited`；全局 `Buffer` 加 `__isBuf`/`isBuffer`，`__pluginId` 注入。修复六音/虎某等 v2 插件因沙箱未注入 `lx` 而崩溃（`cannot convert to object`）。
+
+### Changed
+- **性能优化（P0 Round 1）**：`MelodyFlowApp.onCreate` 启动重活下沉 `Dispatchers.IO`（冷启动 2849ms → 2652ms，-6.9%）；`SpectrumWidgetProvider.widgetScope` 由文件级永久 Scope 改为绑组件生命周期（`onEnabled` 重建、`onDisabled` 取消），消除后台协程泄漏。
+
+### Fixed
+- **代码质量审计（CQ-1~28）**：统一存储闸门 `CacheManager.ensureWritable()`（写前 `mkdirs()` 判成功 + API<30 真校验）；`MusicService.onDestroy` 释放 `MediaSessionCompat`；竞速早退首胜后 `calls.forEach{it.cancel()}`；OkHttp `execute()` 全改 `.use{}` 闭合（含 302 分支）；`albumArtCache` 无界→有界 LRU（上限 8）；`VolumeFader.isFading` 加 `@Volatile`；`DownloadManagerActivity`/`StorageManagerActivity` 自建 Scope `onDestroy` 取消；Room 迁移空 catch 补 `Log.e`；识曲多源 `async` 并发+截断；`PlayerViewModel.checkFavorite` 无限 `collect`→`first()`；`MiniPlayerHelper` 8 处 `miniPlayer!!`→`?:return`；`pluginsDir()` 裸 `context!!`→可读 `IllegalStateException`；删除 `verifyMetingUrlFormat()` 死方法、`PlaylistAdapter_restored.kt` 遗留文件；缓存日志 URL 脱敏（`substringBefore('?')`）。
+- **死曲自动跳下一首 + 防死循环闸门**：`markSongFailed` 失败直接 `playNext()`；整张歌单全失败 `resetPlayback()` 提示，绝不死循环。
+
 ## [3.9.0] - 2026-08-01
 
 ### Fixed

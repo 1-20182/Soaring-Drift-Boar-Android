@@ -79,6 +79,12 @@ class LyricFontDialog(
         }
         updateSelection(chipContainer, selectedKey)
 
+        // V26 全局字体：BottomSheetDialog 用独立 inflater，Activity 工厂不覆盖——
+        // show 后对自身视图树补一遍全局字体（标题/预览外的静态文本也跟随设置）。
+        window?.decorView?.post {
+            com.melodyflow.app.util.FontManager.applyToView(window!!.decorView)
+        }
+
         super.show()
     }
 

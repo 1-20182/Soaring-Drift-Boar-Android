@@ -23,11 +23,12 @@ object CrossSourceMatcher {
         val results = mutableListOf<Song>()
 
         val sources = when (song.source?.lowercase()) {
-            "netease" -> listOf(MusicSource.QQ, MusicSource.KUGOU, MusicSource.MIGU)
-            "tencent", "qq" -> listOf(MusicSource.NETEASE, MusicSource.KUGOU, MusicSource.MIGU)
-            "kugou" -> listOf(MusicSource.NETEASE, MusicSource.QQ, MusicSource.MIGU)
-            "migu" -> listOf(MusicSource.NETEASE, MusicSource.QQ, MusicSource.KUGOU)
-            else -> listOf(MusicSource.NETEASE, MusicSource.QQ, MusicSource.KUGOU, MusicSource.MIGU)
+            "netease" -> listOf(MusicSource.QQ, MusicSource.KUGOU, MusicSource.MIGU, MusicSource.KUWO)
+            "tencent", "qq" -> listOf(MusicSource.NETEASE, MusicSource.KUGOU, MusicSource.MIGU, MusicSource.KUWO)
+            "kugou" -> listOf(MusicSource.NETEASE, MusicSource.QQ, MusicSource.MIGU, MusicSource.KUWO)
+            "migu" -> listOf(MusicSource.NETEASE, MusicSource.QQ, MusicSource.KUGOU, MusicSource.KUWO)
+            "kuwo" -> listOf(MusicSource.NETEASE, MusicSource.QQ, MusicSource.KUGOU, MusicSource.MIGU)
+            else -> listOf(MusicSource.NETEASE, MusicSource.QQ, MusicSource.KUGOU, MusicSource.MIGU, MusicSource.KUWO)
         }
 
         coroutineScope {

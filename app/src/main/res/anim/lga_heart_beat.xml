@@ -1,7 +1,0 @@
-<?xml version="1.0" encoding="utf-8"?>
-<!-- 原型 .heartBeat：已喜欢常驻心跳，scale 1→1.22 过冲后回落，1500ms spring-bouncy（L4） -->
-<scale xmlns:android="http://schemas.android.com/apk/res/android"
-    android:fromXScale="1" android:toXScale="1.22" android:fromYScale="1" android:toYScale="1.22"
-    android:pivotX="50%" android:pivotY="50%" android:duration="1500"
-    android:interpolator="@interpolator/lga_ease_spring_bouncy"
-    android:repeatCount="infinite" android:repeatMode="reverse" />

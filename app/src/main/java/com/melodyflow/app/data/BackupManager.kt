@@ -96,7 +96,7 @@ class BackupManager private constructor(context: Context) {
             }
         }
 
-        val BACKUP_DIR = File(Environment.getExternalStorageDirectory(), "悠音流/backup")
+        val BACKUP_DIR = File(Environment.getExternalStorageDirectory(), "悠音流/悠音流备份")
         const val BACKUP_PREFIX = "melodyflow_backup_"
         const val AUTO_BACKUP_FILE = "melodyflow_auto_backup.json"
     }

@@ -107,24 +107,6 @@ fun Modifier.gsLiquid(
             m.placeX = p.x
             m.placeY = p.y
         }
-        .pointerInput(m) {
-            // 触摸跟手：点按即时落位 + 拖动连续跟随（液态反光跟随手指）。取局部尺寸用 w/h 规避 PressGestureScope 缺 size。
-            val w = size.width.toFloat().coerceAtLeast(1f)
-            val h = size.height.toFloat().coerceAtLeast(1f)
-            detectTapGestures(onPress = { o ->
-                m.specTargetX = (o.x / w).coerceIn(0f, 1f)
-                m.specTargetY = (o.y / h).coerceIn(0f, 1f)
-            })
-        }
-        .pointerInput(m) {
-            val w = size.width.toFloat().coerceAtLeast(1f)
-            val h = size.height.toFloat().coerceAtLeast(1f)
-            detectDragGestures { change, _ ->
-                change.consume()
-                m.specTargetX = (change.position.x / w).coerceIn(0f, 1f)
-                m.specTargetY = (change.position.y / h).coerceIn(0f, 1f)
-            }
-        }
         .drawBehind {
             // 指数平滑（跟手软跟随）
             m.rX += (m.specTargetX - m.rX) * 0.18f

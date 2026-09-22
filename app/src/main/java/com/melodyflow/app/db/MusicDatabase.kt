@@ -341,9 +341,9 @@ abstract class MusicDatabase : RoomDatabase() {
                     MIGRATION_13_14, MIGRATION_14_15, MIGRATION_15_16,
                     MIGRATION_16_17
                 )
-                    // ponytail: L2 — 仅远古版本(1-4)允许破坏式迁移清库；v5+ 已有完整迁移链。
-                    // 未来若漏写迁移路径，将抛 IllegalStateException 而非静默清库，便于测试期发现。
-                    .fallbackToDestructiveMigrationFrom(1, 2, 3, 4)
+                    // ponytail: L2 — 不启用破坏式迁移兜底。v5→17 迁移链已完整，
+                    // 所有合法升级走迁移保留数据；未知版本缺口会让 Room 抛 IllegalStateException
+                    // 而非静默清库(收藏/歌单消失)，便于测试期发现，比静默删数据安全。
                     .build().also { INSTANCE = it }
             }
         }

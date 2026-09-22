@@ -11,13 +11,12 @@ import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
 import com.melodyflow.app.R
 import com.melodyflow.app.databinding.ActivityOnboardingBinding
-import com.melodyflow.app.ui.MainActivity
 import com.melodyflow.app.ui.NeteaseLoginActivity
 import com.melodyflow.app.ui.QqLoginActivity
 
 /**
  * 首次启动 / 版本更新 4 步引导：欢迎 → 条款 → 个性化 → 登录/跳过。
- * 接在 SplashActivity 之后作为首启闸门；完成后启动 MainActivity。
+ * 接在 SplashActivity 之后作为首启闸门；完成后进入玻璃新首页 GlassHomeActivity。
  *
  * 视觉/动效对齐 design-glass 原型与 ONBOARDING-IMPLEMENTATION.md：
  *  - 粉金渐变根 + 6 柔光球体浮动（ObjectAnimator 循环）
@@ -100,7 +99,8 @@ class OnboardingActivity : AppCompatActivity() {
             "· 在设置 → 账号 里清除登录状态；\n" +
             "· 在设置里清除缓存、注销账号、清空本地数据，一次清光。\n\n" +
             "你的数据你做主，我们只在你设备上为你打工。",
-        com.melodyflow.app.Changelog.V1_7_1
+        // ponytail(2026-09-12): 更新日志 tab 单一真源 = Changelog.LATEST_RELEASE，禁止引用历史版本常量
+        com.melodyflow.app.Changelog.LATEST_RELEASE
     )
 
     // ponytail: 更新用户跳过服务条款/隐私政策，直接展示更新日志
@@ -450,7 +450,69 @@ class OnboardingActivity : AppCompatActivity() {
     private fun finishOnboarding() {
         val nick = binding.incProfile.profileNick.text?.toString()?.trim()
         OnboardingPrefs.markCompleted(this, nick, selectedGender)
-        val i = Intent(this, MainActivity::class.java)
+        // ponytail(2026-09-12)：完成引导后集中申请基础权限（通知 + 音频库），再进主壳
+        requestEssentialPermissionsThenEnter()
+    }
+
+    /**
+     * 首启集中权限申请（用户反馈：初次启动什么权限都不弹）。
+     * 只申请两类「基础设施」权限：通知（Android 13+ 播放器常驻通知/歌词悬浮通知必需，
+     * 此前从未申请）与音频库读取（本地扫描/下载/缓存）。录音与悬浮窗属敏感权限，
+     * 保持功能点用时申请。无论用户允许与否都进主壳，绝不阻塞启动。
+     */
+    private val permLauncher = registerForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.RequestMultiplePermissions()
+    ) { requestAllFilesAccessThenEnter() }
+
+    /**
+     * ponytail(2026-09-13)：Android 11+ 补「所有文件访问」(MANAGE_EXTERNAL_STORAGE) 引导。
+     * 缓存（悠音流/cache）与备份（悠音流/悠音流备份）都落在外置公共目录，
+     * 无此权限时 CacheManager 写盘全部静默失败 → 缓存占用恒 0、备份文件写不出
+     * （用户反馈「缓存显示不是真实的」的根因）。此权限只能跳系统设置页授予，
+     * 弹说明框后跳转，用户取消也不阻塞进主壳。
+     */
+    private val allFilesLauncher = registerForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult()
+    ) { enterMain() }
+
+    private fun requestAllFilesAccessThenEnter() {
+        if (android.os.Build.VERSION.SDK_INT >= 30 &&
+            !android.os.Environment.isExternalStorageManager()) {
+            androidx.appcompat.app.AlertDialog.Builder(this)
+                .setTitle("开启文件访问")
+                .setMessage("缓存歌曲、封面歌词与本地备份都保存在设备的「悠音流」文件夹，需要「所有文件访问」权限。\n\n下一页请点击开关允许，然后返回。")
+                .setPositiveButton("去开启") { _, _ ->
+                    val i = Intent(android.provider.Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION)
+                    i.data = android.net.Uri.parse("package:$packageName")
+                    runCatching { allFilesLauncher.launch(i) }
+                        .onFailure { enterMain() }  // 个别 ROM 无此页面时直接进主壳
+                }
+                .setNegativeButton("暂不") { _, _ -> enterMain() }
+                .setOnCancelListener { enterMain() }
+                .show()
+        } else {
+            enterMain()
+        }
+    }
+
+    private fun requestEssentialPermissionsThenEnter() {
+        val needed = mutableListOf<String>()
+        if (android.os.Build.VERSION.SDK_INT >= 33) {
+            needed.add(android.Manifest.permission.POST_NOTIFICATIONS)
+            needed.add(android.Manifest.permission.READ_MEDIA_AUDIO)
+        } else {
+            needed.add(android.Manifest.permission.READ_EXTERNAL_STORAGE)
+        }
+        val toAsk = needed.filter {
+            androidx.core.content.ContextCompat.checkSelfPermission(this, it) !=
+                android.content.pm.PackageManager.PERMISSION_GRANTED
+        }
+        if (toAsk.isEmpty()) enterMain() else permLauncher.launch(toAsk.toTypedArray())
+    }
+
+    private fun enterMain() {
+        // V25：玻璃新 UI 定稿后，引导完成进 GlassHomeActivity（原 MainActivity 老壳已非主入口）
+        val i = Intent(this, com.melodyflow.app.glass.GlassHomeActivity::class.java)
         i.flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK
         startActivity(i)
         finish()

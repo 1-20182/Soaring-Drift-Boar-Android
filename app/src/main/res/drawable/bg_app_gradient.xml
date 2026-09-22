@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 蓝夜底（对齐默认蓝夜壁纸 bg_default_night）：深靛夜空 → 中蓝云层 → 青水面。
+     所有以 Theme.MelodyFlow 为主题的二级页 windowBackground 自动获得，透明卡透出即为「透明玻璃」。 -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
+    <gradient
+        android:angle="270"
+        android:startColor="#24307F"
+        android:centerColor="#3D54C8"
+        android:endColor="#7FA0E8" />
+</shape>

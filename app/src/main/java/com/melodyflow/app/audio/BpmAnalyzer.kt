@@ -6,8 +6,9 @@ import kotlin.math.ln
  * FEAT-B 端侧 BPM 节奏引擎 · 离线节奏检测（纯 Kotlin，零依赖可单测）。
  *
  * ponytail(2026-08-29 提前部署)：PRD 见 deliverables/prd/FEAT-B-BPM-Engine.md。
- * 与 [com.melodyflow.app.util.BeatAnalyzer]（播放中 Visualizer 实时频谱）分工：
+ * 与播放中的实时可视化（[com.melodyflow.app.ui.view.PcmWaveEngine]，走解码 PCM + TarsosDSP）分工：
  * 本类做**整曲离线分析**（MediaExtractor 抽 PCM 后调用），结果落 local_songs.bpm。
+ * （原 com.melodyflow.app.util.BeatAnalyzer 基于 Android Visualizer，已随柱形图一并删除。）
  *
  * 算法（经典能量包络 + 自相关，无 ML 依赖）：
  * 1. 分帧 RMS 能量（帧长 32ms / 步长 8ms）；

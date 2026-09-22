@@ -165,3 +165,24 @@ test2.png
 .cw_skill/
 _tmp_media/
 releases/
+
+# ---------- 根级一次性临时产物 ----------
+# 约定：根目录下以 _ 开头的文件/目录一律视为跑测/AI 遗留的一次性产物，不提交。
+# 2026-09-20 清理时曾一次性删掉 152 个此类散件 + _trash_oldui/ + _verify/。
+/_build*
+/_qa*
+/_pycheck*
+/_sys_probe*
+/_verify/
+/_trash_*/
+/_*.png
+/_*.xml
+/_*.txt
+/_*.json
+
+# 同类的"不以下划线前缀"根级残留（UI dump / 构建日志 / 临时脚本），同样不提交
+/build_log*
+/build_err.log
+/build_result.txt
+/*.xml
+/parse_ui*.py

@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 下一步·禁用态：on-brand 浅紫（品牌紫 32% 视觉），圆角 30dp -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android"
+    android:shape="rectangle">
+    <solid android:color="#D8D0EE" />
+    <corners android:radius="30dp" />
+</shape>

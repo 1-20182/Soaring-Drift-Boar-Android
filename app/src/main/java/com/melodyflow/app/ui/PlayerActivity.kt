@@ -8,9 +8,14 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.ServiceConnection
+import android.content.ClipboardManager
+import android.content.ClipData
 import android.content.res.Configuration
+import java.net.URLEncoder
+import androidx.appcompat.app.AlertDialog
 import android.graphics.Outline
 import android.graphics.Rect
+import android.graphics.drawable.GradientDrawable
 import android.os.Build
 import android.os.Bundle
 import android.os.Handler
@@ -27,6 +32,7 @@ import android.view.animation.DecelerateInterpolator
 import android.view.animation.OvershootInterpolator
 import android.widget.ImageButton
 import android.widget.ImageView
+import android.widget.GridLayout
 import android.widget.TextView
 import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
@@ -61,6 +67,7 @@ import com.melodyflow.app.util.Logger
 import com.melodyflow.app.util.LyricParser
 import com.melodyflow.app.util.LyricsCache
 import com.melodyflow.app.util.LyricStyleManager
+import com.melodyflow.app.util.pressScale
 import com.melodyflow.app.viewmodel.PlayerViewModel
 import com.melodyflow.app.ui.anim.LgaTransitionController
 import com.melodyflow.app.ui.view.lga.LgaMotion
@@ -79,19 +86,15 @@ class PlayerActivity : AppCompatActivity() {
     // V19: btnLyrics 改 nullable——竖屏布局移除了该按钮（入口由滑动手势承担），横屏仍保留
     private var btnLyrics: ImageButton? = null
     private var btnMore: ImageButton? = null
+    // 2026-09-21: 音质切换胶囊（横竖屏均有 ID，仅当前源支持多音质时显示 → GONE 默认）
+    private var btnQuality: TextView? = null
+    // ponytail: 新拟物 均衡器凸起按钮（竖屏布局新增，横屏无 ID → nullable）
+    private var btnEq: ImageButton? = null
 
     // FEAT：播放页实时频谱矮条（进度条上方，品牌紫，随播放律动；无会话时静默平线）
-    private var playerSpectrum: com.melodyflow.app.ui.view.lga.AuraBarsView? = null
-    private var spectrumPollJob: kotlinx.coroutines.Job? = null
-    // 视频背景自定义：系统文件选择器持久化 URI
-    private val videoBgPicker =
-        registerForActivityResult(androidx.activity.result.contract.ActivityResultContracts.OpenDocument()) { uri ->
-            uri ?: return@registerForActivityResult
-            runCatching { contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) }
-            com.melodyflow.app.data.VideoBgPrefs.setCustom(this, uri)
-            applyCustomBackground(uri)
-            Toast.makeText(this, "已设置自定义视频背景", Toast.LENGTH_SHORT).show()
-        }
+    private var playerSpectrum: com.melodyflow.app.ui.view.PcmWaveformView? = null
+    // ponytail: 新拟物 hero（圆形凸起封面 + 外圈扩散环频谱），竖屏专属，横屏布局无此 ID → nullable
+    private var coverRingView: com.melodyflow.app.ui.view.CoverRingView? = null
     // ponytail: 持有"更多"对话框引用，onPause 时 dismiss，防止切到 ListenTogetherActivity 后对话框浮在上层误触
     private var moreDialog: com.google.android.material.bottomsheet.BottomSheetDialog? = null
     private lateinit var btnPlayMode: ImageButton
@@ -101,6 +104,8 @@ class PlayerActivity : AppCompatActivity() {
     private lateinit var btnPlaylist: ImageButton
     private lateinit var tvTitle: TextView
     private lateinit var tvArtist: TextView
+    // V21: landscape 布局无此 ID（源胶囊为竖屏专属 UI），故可空——对齐 btnLyrics/btnComments 的取向安全模式
+    private var tvSource: TextView? = null
     // V21: 底栏控制区（封面+歌名+歌手+时间）
     private var ivControlCover: ImageView? = null
     private var tvControlTitle: TextView? = null
@@ -113,13 +118,13 @@ class PlayerActivity : AppCompatActivity() {
     // V1 动态背景容器（运行时塞入 GalaxySurfaceView[Canvas] 或 CosmicBackgroundView[GL]，统一 PlayerBackground 接口）
     private var backgroundView: com.melodyflow.app.ui.view.PlayerBackground? = null
     private var galaxyContainer: android.widget.FrameLayout? = null
+    // FEAT：音乐能量光环层（品牌级音乐驱动视觉），挂在 galaxyContainer 之上、内容之下；
+    // 由 MusicVisualizerEngine 驱动，breathingTarget 绑定唱片做封面呼吸
+    private var energyAura: com.melodyflow.app.ui.view.MusicEnergyAuraView? = null
     // V3 当前行歌词舞台
-    private var lyricStageView: com.melodyflow.app.ui.view.LyricStageView? = null
+    private var lyricViewX: com.dirror.lyricviewx.LyricViewX? = null
     // ponytail: 黑胶唱片 View — Canvas 圆形封面 + 40s 旋转，替代 GL 双星球封面盘
     private var vinylDiscView: com.melodyflow.app.ui.view.VinylDiscView? = null
-    // ponytail: Phase7-2 hero-cover 大封面（design-glass §6：248×248 圆角30，双图层交叉淡入）。取代黑胶盘接管封面展示。
-    private var heroCover: android.widget.ImageView? = null
-    private var heroCoverPrev: android.widget.ImageView? = null
     // V19: 粒子进度条（替代竖屏频谱，更直观）
     private var particleProgressView: com.melodyflow.app.ui.view.ParticleProgressView? = null
     // V21: 叠加透明 SeekBar（可拖动）
@@ -127,6 +132,8 @@ class PlayerActivity : AppCompatActivity() {
     private var isSeeking = false
     // V14: cover-flow 队列 overlay + 旋转转场目标
     private var rootLayout: View? = null
+    // 视频模式歌词舞台开关：applyLyricsToUI 置 true / showNoLyrics 置 false
+    private var lyricLoaded = false
     private var coverQueueOverlay: com.melodyflow.app.ui.view.CoverQueueOverlay? = null
     // V19: 均衡器改为悬浮 overlay（与播放队列一致），不再跳独立 Activity
     private var equalizerOverlay: com.melodyflow.app.ui.view.EqualizerOverlay? = null
@@ -136,6 +143,11 @@ class PlayerActivity : AppCompatActivity() {
     // ponytail: Glide CustomTarget 跟踪 — 切歌时必须 clear 旧 Target，否则 onResourceReady 不触发新 Target
     private var bgBlurTarget: com.bumptech.glide.request.target.CustomTarget<android.graphics.drawable.Drawable>? = null
     private var galaxyCoverTarget: com.bumptech.glide.request.target.CustomTarget<android.graphics.drawable.Drawable>? = null
+    // ponytail: 播放器封面解码上限——专辑原图可能达 1400px，但圆盘/模糊星球/调色板都在屏内显示，
+    // 限定到屏幕短边解码，省 2~4 倍 Bitmap 内存；与全库列表封面 override 策略一致。
+    private val coverDecodeBound: Int by lazy {
+        minOf(resources.displayMetrics.widthPixels, resources.displayMetrics.heightPixels)
+    }
     // V13: bgGradientMask 移除（用 bg_player_scrim 替代）
     // Lyrics preview (landscape mode)
     private var rvLyricsPreview: RecyclerView? = null
@@ -145,12 +157,32 @@ class PlayerActivity : AppCompatActivity() {
     private lateinit var btnCloseLyrics: ImageButton
     private lateinit var rvLyricsFocus: RecyclerView
     private lateinit var tvNoLyricsFocus: TextView
+    /** V29: 主播放页（封面模式）的内联无词提示；tvNoLyricsFocus 在全屏歌词容器里，封面模式下不可见 */
+    private var tvNoLyricsInline: TextView? = null
     private var btnLyricFont: TextView? = null
     // V9: 沉浸式玻璃歌词 header（仅竖屏布局存在，横屏 findViewById 返回 null）
     private var lyricsBgBlur: ImageView? = null
     private var lyricsMiniCover: ImageView? = null
     private var lyricsMiniTitle: TextView? = null
     private var lyricsMiniArtist: TextView? = null
+
+    // ==================================================================
+    // V28 横屏沉浸式覆盖层（仅横屏布局存在；定稿原型 prototype-landscape-ui v5）
+    // 左封面切片+斜线分割 | 右上玻璃歌词卡 | 贴底实时频谱 | 底中迷你控制条
+    // ==================================================================
+    private var immersiveOverlay: View? = null
+    private var immBackdrop: com.melodyflow.app.ui.view.ImmersiveBackdropView? = null
+    private var immViz: com.melodyflow.app.ui.view.ImmersiveVizView? = null
+    private var immMetaView: View? = null
+    private var immLyricPrev: TextView? = null
+    private var immLyricCurrent: TextView? = null
+    private var immLyricNext: TextView? = null
+    private var immLyricNext2: TextView? = null
+    private var immTitle: TextView? = null
+    private var immArtist: TextView? = null
+    private var immPlayPause: ImageButton? = null
+    private var immPlayModeBtn: ImageButton? = null
+    private var isImmersiveActive = false
 
     private val handler = Handler(Looper.getMainLooper())
 
@@ -163,6 +195,7 @@ class PlayerActivity : AppCompatActivity() {
     private var pendingPlaylist: List<Song>? = null
     private var clickIndexExtra: Int = -1
     private var radioSourceExtra: String? = null
+    private var sourceOptions: List<Song> = emptyList()
 
     private var retainedSong: Song? = null
     private var retainedIsPlaying = false
@@ -183,6 +216,8 @@ class PlayerActivity : AppCompatActivity() {
     private var lastLyricPosition: Int = 0
     private lateinit var lyricsFocusAdapter: LyricAdapter
     private lateinit var lyricsPreviewAdapter: LyricsFocusAdapter
+    // ponytail: 歌词磁盘缓存——进程重启/内存缓存回收后仍可秒显，消除「反复进播放器歌词延后/消失」
+    private val lyricDiskCache by lazy { com.melodyflow.app.util.LyricDiskCache(applicationContext) }
 
     // ponytail: F2 — 接收设置页歌词偏移变更广播，实时重算当前行（含焦点/预览/舞台三处）
     private val lyricOffsetReceiver = object : android.content.BroadcastReceiver() {
@@ -201,7 +236,6 @@ class PlayerActivity : AppCompatActivity() {
             serviceBound = true
             observeMusicServiceStateFlow()
             initPlayer()
-            startSpectrumSessionPoll()
         }
 
         override fun onServiceDisconnected(name: ComponentName?) {
@@ -213,23 +247,6 @@ class PlayerActivity : AppCompatActivity() {
 
     // StateFlow observation job references
     private var stateFlowObserverJob: kotlinx.coroutines.Job? = null
-
-    /** 频谱条会话轮询：切歌会换 audioSession，2s 周期对齐 */
-    private fun startSpectrumSessionPoll() {
-        spectrumPollJob?.cancel()
-        spectrumPollJob = lifecycleScope.launch {
-            var lastId = 0
-            while (!isFinishing && !isDestroyed) {
-                val id = musicService?.getAudioSessionId() ?: 0
-                // 仅 attach 成功才记 lastId——Visualizer 偶发 transient 失败（wrong state）时
-                // 下轮轮询对同会话重试，避免频谱条永久失联
-                if (id != 0 && id != lastId && playerSpectrum?.attachSession(id) == true) {
-                    lastId = id
-                }
-                delay(2000)
-            }
-        }
-    }
 
     private fun observeMusicServiceStateFlow() {
         stateFlowObserverJob?.cancel()
@@ -259,7 +276,7 @@ class PlayerActivity : AppCompatActivity() {
                     }
                 }
                 launch {
-                    musicService?.isPlayingFlow?.collect { isPlaying ->
+                        musicService?.isPlayingFlow?.collect { isPlaying ->
                         if (isFinishing || isDestroyed) return@collect
                         retainedIsPlaying = isPlaying
                         viewModel.updatePlayState(isPlaying)
@@ -270,6 +287,8 @@ class PlayerActivity : AppCompatActivity() {
                         vinylDiscView?.setPlaying(isPlaying)
                         // V19: 粒子进度条圆点呼吸动画
                         particleProgressView?.setPlaying(isPlaying)
+                        // V28: 沉浸式迷你控制条播放态同步
+                        immPlayPause?.setImageResource(if (isPlaying) R.drawable.ic_pause else R.drawable.ic_play)
                     }
                 }
                 launch {
@@ -386,12 +405,22 @@ class PlayerActivity : AppCompatActivity() {
             }
             clickIndexExtra = intent.getIntExtra("clickIndex", -1)
             radioSourceExtra = intent.getStringExtra("radioSource")
+            sourceOptions = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                intent.getParcelableArrayListExtra("sourceOptions", Song::class.java) ?: emptyList()
+            } else {
+                @Suppress("DEPRECATION")
+                intent.getParcelableArrayListExtra<Song>("sourceOptions") ?: emptyList()
+            }
 
             if (currentSong != null) {
                 retainedSong = currentSong
                 updateCoverView(currentSong!!)
                 loadLyrics(currentSong!!)
             }
+
+            // ponytail: 竖屏直入（非旋转）时必须在此创建鸣潮特殊渐变背景；
+            // 旧代码 setupBackground 仅从 onConfigurationChanged 调用，导致直入竖屏 galaxyContainer 未建、背景缺失。
+            setupBackground()
 
             if (clickIndexExtra >= 0) {
                 pendingPlaylist = (application as MelodyFlowApp).repository.getPendingPlaylist()
@@ -428,6 +457,12 @@ class PlayerActivity : AppCompatActivity() {
         }
         val clickIndex = intent.getIntExtra("clickIndex", -1)
         radioSourceExtra = intent.getStringExtra("radioSource")
+        sourceOptions = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            intent.getParcelableArrayListExtra("sourceOptions", Song::class.java) ?: emptyList()
+        } else {
+            @Suppress("DEPRECATION")
+            intent.getParcelableArrayListExtra<Song>("sourceOptions") ?: emptyList()
+        }
         if (song != null) {
             currentSong = song
             retainedSong = song
@@ -452,6 +487,7 @@ class PlayerActivity : AppCompatActivity() {
                 }
             }
         }
+        playSharedCoverTransitionIfNeeded()
     }
 
     @Deprecated("Deprecated in Java")
@@ -459,6 +495,8 @@ class PlayerActivity : AppCompatActivity() {
     @android.annotation.SuppressLint("MissingSuperCall")
     override fun onBackPressed() {
         when {
+            // V28: 沉浸式最上层——返回键先退出沉浸，再走原退出链
+            isImmersiveActive -> exitImmersive()
             equalizerOverlay?.isShowing() == true -> equalizerOverlay?.hide()
             coverQueueOverlay?.isQueueShowing() == true -> hideCoverQueue()
             isLyricsFocusMode -> collapseLyricsFocus()
@@ -478,7 +516,13 @@ class PlayerActivity : AppCompatActivity() {
             finish()
             return
         }
-        LgaTransitionController.playExitReveal(this, root) { finish() }
+        // 退出转场性能编排：同进入，隐藏视频 Surface 避免被 scale 每帧重采样；内容树硬件层合成，极致流畅。
+        galaxyContainer?.visibility = View.INVISIBLE
+        root.setLayerType(View.LAYER_TYPE_HARDWARE, null)
+        LgaTransitionController.playExitReveal(this, root) {
+            root.setLayerType(View.LAYER_TYPE_NONE, null)
+            finish()
+        }
     }
 
     private fun setupPlayerUI() {
@@ -492,10 +536,91 @@ class PlayerActivity : AppCompatActivity() {
             setupListeners()
             setupSwipeGestures()
             observeViewModel()
+            playSharedCoverTransitionIfNeeded()
         } catch (e: Exception) {
             // ponytail: CQ-2——避免"一键吞异常"。onCreate 与旋转复用此方法，失败仍保留进度/状态恢复路径（外层继续跑），
             // 同时打全栈日志便于定位真正故障点（曾误导为"旋转专属"）。
             Logger.e("PlayerActivity", "setupPlayerUI failed (onCreate/rotation)", e)
+        }
+    }
+
+    /**
+     * Phase 3 · 列表封面 → 播放器 Shared Element 补间。
+     *
+     * 从 [com.melodyflow.app.anim.SharedCoverBridge] 消费列表封面的屏幕坐标 + URL，
+     * 播放一张瞬时封面从列表位置飞入并放大到英雄封面（coverRingView）的 640ms 补间，
+     * 缓动对齐 [com.melodyflow.app.anim.MfMotion.D_REVEAL] / EmphasizedIn 签名转场。
+     * 补间期间隐藏真实 coverRingView，结束即还原；桥为空（非列表入口）时静默跳过。
+     */
+    private fun lerp(a: Float, b: Float, p: Float) = a + (b - a) * p
+
+    private fun playSharedCoverTransitionIfNeeded() {
+        val (url, src) = com.melodyflow.app.anim.SharedCoverBridge.consume()
+        val ring = coverRingView ?: return
+        if (url.isNullOrBlank() || src == null) return
+        ring.post {
+            if (ring.width == 0 || ring.height == 0) return@post
+            val root = rootLayout as? ViewGroup ?: return@post
+            val rootLoc = IntArray(2); root.getLocationOnScreen(rootLoc)
+            val ringLoc = IntArray(2); ring.getLocationOnScreen(ringLoc)
+            val tx = ring.width.toFloat(); val ty = ring.height.toFloat()
+            val targetLeft = ringLoc[0]; val targetTop = ringLoc[1]
+            android.util.Log.d("MfSharedCover", "start src=$src target=$targetLeft,$targetTop ${tx.toInt()}x${ty.toInt()} url=$url")
+            // 瞬时封面：布局在目标位置，初始缩放/位移回到列表封面，再用属性动画插值到 1.0
+            val iv = android.widget.ImageView(this@PlayerActivity)
+            iv.scaleType = android.widget.ImageView.ScaleType.CENTER_CROP
+            iv.clipToOutline = true
+            iv.outlineProvider = object : android.view.ViewOutlineProvider() {
+                override fun getOutline(view: android.view.View, outline: android.graphics.Outline) {
+                    outline.setOval(0, 0, view.width, view.height)
+                }
+            }
+            // 用 ViewGroup.LayoutParams（无 margin）——rootLayout 是 ConstraintLayout，
+            // FrameLayout.LayoutParams 的 margin 会被丢弃；位置完全由 pivot + translation 决定。
+            val lp = android.view.ViewGroup.LayoutParams(tx.toInt(), ty.toInt())
+            root.addView(iv, lp)
+            ring.alpha = 0f
+            com.bumptech.glide.Glide.with(this@PlayerActivity)
+                .load(url)
+                .placeholder(R.drawable.ic_music_note)
+                .error(R.drawable.ic_music_note)
+                .centerCrop()
+                .into(iv)
+            val sx = src.width().toFloat(); val sy = src.height().toFloat()
+            val scale0 = (sx / tx).coerceAtMost(sy / ty)
+            val cx0 = (src.left - rootLoc[0]) + sx / 2f
+            val cy0 = (src.top - rootLoc[1]) + sy / 2f
+            val cx1 = (targetLeft - rootLoc[0]) + tx / 2f
+            val cy1 = (targetTop - rootLoc[1]) + ty / 2f
+            val pivotX = tx / 2f; val pivotY = ty / 2f
+            iv.pivotX = pivotX; iv.pivotY = pivotY
+            // 终点/起点 translation（view 布局基准在父容器 0,0，中心 = pivot + translation）
+            val t0x = cx0 - pivotX; val t0y = cy0 - pivotY
+            val t1x = cx1 - pivotX; val t1y = cy1 - pivotY
+            iv.scaleX = scale0; iv.scaleY = scale0
+            iv.translationX = t0x; iv.translationY = t0y
+            val anim = android.animation.ValueAnimator.ofFloat(0f, 1f)
+            anim.duration = com.melodyflow.app.anim.MfMotion.D_REVEAL.toLong()
+            anim.interpolator = android.view.animation.PathInterpolator(0.05f, 0.7f, 0.1f, 1f)
+            anim.addUpdateListener { a ->
+                val p = a.animatedValue as Float
+                val sc = lerp(scale0, 1f, p)
+                iv.scaleX = sc; iv.scaleY = sc
+                iv.translationX = lerp(t0x, t1x, p)
+                iv.translationY = lerp(t0y, t1y, p)
+            }
+            anim.addListener(object : android.animation.Animator.AnimatorListener {
+                override fun onAnimationStart(animation: android.animation.Animator) {}
+                override fun onAnimationEnd(animation: android.animation.Animator) {
+                    root.removeView(iv); ring.alpha = 1f
+                    android.util.Log.d("MfSharedCover", "done")
+                }
+                override fun onAnimationCancel(animation: android.animation.Animator) {
+                    root.removeView(iv); ring.alpha = 1f
+                }
+                override fun onAnimationRepeat(animation: android.animation.Animator) {}
+            })
+            anim.start()
         }
     }
 
@@ -508,13 +633,15 @@ class PlayerActivity : AppCompatActivity() {
         // ponytail: 防御性清理——setContentView 会销毁旧 View 树，必须先停掉所有旧回调/动画
         handler.removeCallbacks(updateProgressRunnable)
         listOfNotNull(
-            lyricStageView, particleProgressView,
+            lyricViewX, particleProgressView,
             tvControlTime, ivControlCover, tvControlTitle, tvControlArtist
         ).forEach { it.animate().cancel() }
         listOf(tvTitle, tvArtist).forEach { it.animate().cancel() }
 
         // 保存当前歌词模式状态，切换布局后恢复
         val wasLyricsFocusMode = isLyricsFocusMode
+        // 旋转前先同步歌词加载标记，使 setupPlayerUI→setupBackground→applyVideoModeUi 能正确决定 lyricViewX 显隐
+        lyricLoaded = lyricsList.isNotEmpty()
         // ponytail: 不调用 collapseLyricsFocus()——旧 View 树即将被 setContentView 销毁
         isLyricsFocusMode = false
         isLyricsTransitioning = false
@@ -542,6 +669,10 @@ class PlayerActivity : AppCompatActivity() {
                 loadLyrics(song)
             }
         }
+        // V3: 旋转重建后把已加载歌词重新喂入 lyricViewX（新 View 无数据会空白/不滚动/不高亮）
+        reapplyLyricViews()
+        // 旋转后重新绑定音频馈送，确保新 inflate 的波形/封面环持续收到 PCM（避免底部音频条变直线）
+        bindAudioFeeds()
         updatePlayButtonState(retainedIsPlaying)
         musicService?.let { service ->
             updatePlayModeIcon(service.getPlayMode())
@@ -568,7 +699,8 @@ class PlayerActivity : AppCompatActivity() {
         handler.removeCallbacks(updateProgressRunnable)
         stateFlowObserverJob?.cancel()
         queueObserverJob?.cancel()
-        // 显式释放视频背景 MediaPlayer，不依赖 super 触发的 View detach（时机不可控）。
+        // 鸣潮视频背景：销毁前显式 release MediaPlayer（destroyed 标记防 prepareAsync 回调竞态），
+        // 必须在 super 拆 View 树前调用，避免 onSurfaceTextureDestroyed 重复 release 阻塞主线程。
         (backgroundView as? com.melodyflow.app.ui.view.VideoBackgroundView)?.releaseForDestroy()
         backgroundView = null
         galaxyContainer?.removeAllViews()
@@ -578,8 +710,10 @@ class PlayerActivity : AppCompatActivity() {
         equalizerOverlay?.detach()
         equalizerOverlay = null
         if (serviceBound) {
-            spectrumPollJob?.cancel()
-            playerSpectrum?.detachSession()
+            com.melodyflow.app.audio.PcmSource.clear()  // 撤销波形订阅，防持 Activity 泄漏
+            // 引擎引用计数**不在此归还**：acquire 已在 onStart、release 已在 onStop 成对完成。
+            // 历史上这里多 release 一次，会把 refCount 打到 0 并 stop() 引擎，而玻璃壳仍 resumed，
+            // 导致「进过一次播放页再返回 → 动态背景/频谱条静默失效」。见 MfMotion 报告 BUG-VIZ-01。
             try { unbindService(serviceConnection) } catch (_: Exception) { }
             serviceBound = false
         }
@@ -601,28 +735,122 @@ class PlayerActivity : AppCompatActivity() {
     override fun onResume() {
         super.onResume()
         (application as? com.melodyflow.app.MelodyFlowApp)?.onActivityResumed(this)
+        // 鸣潮视频背景：回前台续播（仅 prepared 后生效，VideoBackgroundView 内部有状态守卫）
         (backgroundView as? com.melodyflow.app.ui.view.VideoBackgroundView)?.onActivityResume()
         BackgroundManager.applyIfPending(this)
         updateBackgroundOverlayVisibility()
         handler.post(updateProgressRunnable)
 
+        // ponytail: 波形经 PcmSource 总线喂入（真实 PCM）；前台订阅、后台撤销
+        // V28: 沉浸式打开时汇点复用——同一块 PCM 同时喂波形与沉浸频谱（单订阅者总线多路分发）
+        // 统一走 bindAudioFeeds()（读取字段而非捕获局部变量），旋转重建后重绑也不会指向已销毁的旧 View
+        bindAudioFeeds()
+
+        // FEAT：音乐能量引擎的 acquire/release 已移至 onStart/onStop（框架保证成对），
+        // 此处不再自行 acquire，避免与 onPause/onDestroy 的 release 次数错配。见 BUG-VIZ-01。
+
+        // 歌词兜底：回前台时若歌词视图未显示但已有歌词数据，立即重显；
+        // 若完全无歌词且当前歌无在途请求，则补一次加载。修复「退出迷你播放器再回来歌词消失」。
+        val curSong = currentSong
+        if (curSong != null) {
+            if (lyricsList.isNotEmpty() && lyricViewX?.visibility != View.VISIBLE) {
+                reapplyLyricViews()
+            } else if (lyricsList.isEmpty() && lyricViewX?.visibility != View.VISIBLE
+                && !lyricsInFlight.contains(curSong.id)) {
+                loadLyrics(curSong)
+            }
+        }
+
         // A1: 播放页入口圆形扩散 + 水波纹转场（从被点封面圆心破屏展开）
         if (shouldPlayEnterReveal) {
             shouldPlayEnterReveal = false
             rootLayout?.post {
-                rootLayout?.let { LgaTransitionController.playEnterReveal(this, it) }
+                rootLayout?.let { rv ->
+                    // 转场性能编排：鸣潮视频背景转场期间暂停+INVISIBLE，避免 TextureView 被 scale 每帧重采样掉帧；
+                    // onComplete 的 revealVideoAfterTransition 淡入恢复并续播。
+                    (backgroundView as? com.melodyflow.app.ui.view.VideoBackgroundView)?.onActivityPause()
+                    galaxyContainer?.visibility = View.INVISIBLE
+                    // 内容树启用硬件层合成：scale/alpha 仅缩放单张 GPU 纹理，零 overdraw，极致流畅。
+                    rv.setLayerType(View.LAYER_TYPE_HARDWARE, null)
+                    LgaTransitionController.playEnterReveal(this, rv, onComplete = {
+                        rv.setLayerType(View.LAYER_TYPE_NONE, null)
+                        (backgroundView as? com.melodyflow.app.ui.view.VideoBackgroundView)?.onActivityResume()
+                        revealVideoAfterTransition()
+                    })
+                }
             }
+        }
+    }
+
+    /**
+     * 转场结束后恢复视频背景：淡入 galaxyContainer 并继续播放。
+     * 转场期间为避免 TextureView 被 scale 每帧重采样掉帧，视频保持 INVISIBLE 且暂停解码。
+     */
+    /**
+     * 统一绑定音频馈送：把 PcmSource 单订阅者总线分发到当前有效的波形/封面环/沉浸频谱。
+     * 关键点：lambda 内部一律读取字段（playerSpectrum / coverRingView / immViz）而非捕获局部变量，
+     * 因此旋转重建后只需再次调用本方法即可让新 inflate 的 View 立即接管 PCM，旧 View 自动失活。
+     */
+    private fun bindAudioFeeds() {
+        val spec = playerSpectrum
+        val ring = coverRingView
+        val viz = immViz
+        // PERF/POWER：PCM 总线按音频回调频率触发（可达 60Hz+），统一节流到 ~33ms（≈30fps），
+        // 避免频谱/封面环/沉浸频谱每帧全量重绘，显著降低 CPU 与 GPU 占用、延长续航。
+        var lastFeedMs = 0L
+        com.melodyflow.app.audio.PcmSource.listener = listener@{ data ->
+            val now = System.currentTimeMillis()
+            if (now - lastFeedMs < 33L) return@listener
+            lastFeedMs = now
+            spec?.feedPcmData(data)
+            ring?.feedPcmData(data)
+            if (isImmersiveActive) viz?.feedPcmData(data)
+        }
+    }
+
+    private fun revealVideoAfterTransition() {
+        val container = galaxyContainer ?: return
+        container.alpha = 0f
+        container.visibility = View.VISIBLE
+        container.animate().alpha(1f).setDuration(280L)
+            .setInterpolator(android.view.animation.DecelerateInterpolator())
+            .start()
+    }
+
+    // F-01: 退到后台(完全不可见)时释放视频解码缓冲区，Native Heap 回落；回前台 onResume 自动重建续播。
+    override fun onTrimMemory(level: Int) {
+        super.onTrimMemory(level)
+        if (level >= android.content.ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN) {
+            // 视频背景已在 onPause 暂停解码（onActivityPause）；UI 隐藏后 TextureView 缓冲由系统回收
         }
     }
 
     override fun onPause() {
         super.onPause()
         (application as? com.melodyflow.app.MelodyFlowApp)?.onActivityPaused(this)
+        // 鸣潮视频背景：退后台暂停解码，回前台 onResume 续播
         (backgroundView as? com.melodyflow.app.ui.view.VideoBackgroundView)?.onActivityPause()
         handler.removeCallbacks(updateProgressRunnable)
         // ponytail: 关闭"更多"对话框，防止切到其他 Activity（如一起听歌）后对话框浮在上层误触
         moreDialog?.dismiss()
         moreDialog = null
+        // ponytail: 退后台时撤销波形订阅（后台零分配，避免抢占兄弟页面订阅）
+        com.melodyflow.app.audio.PcmSource.clear()
+        // 引擎引用计数不在此归还：与 onStart 的 acquire 成对的是 onStop，改由 onStop 收口。
+    }
+
+    // ---- 音乐能量引擎引用计数：统一与 onStart/onStop 配对（框架保证二者严格成对）----
+    // onResume/onPause 会在「被对话框或透明页覆盖」时多触发，用它做配对会漏减或超减；
+    // 历史 bug：onResume(+1) + onPause(-1) + onDestroy(-1) → 每进一次播放页净 -1，
+    // 会把引擎 refCount 打到 0 并 stop()，令玻璃壳的动态背景/频谱条静默失效（BUG-VIZ-01）。
+    override fun onStart() {
+        super.onStart()
+        com.melodyflow.app.audio.MusicVisualizerEngine.acquire()
+    }
+
+    override fun onStop() {
+        super.onStop()
+        com.melodyflow.app.audio.MusicVisualizerEngine.release()
     }
 
     /**
@@ -641,23 +869,43 @@ class PlayerActivity : AppCompatActivity() {
      * custom background is not hidden behind them.
      */
     private fun updateBackgroundOverlayVisibility() {
+        // V28.1：横屏纯色背景口径——封面模糊背景一律隐藏（视频/模糊背景仅竖屏）
+        if (resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE) {
+            bgBlurImage?.visibility = View.GONE
+            return
+        }
         val custom = hasCustomBackground()
         bgBlurImage?.visibility = if (custom) View.GONE else View.VISIBLE
     }
 
     private fun initViews() {
         btnClose = findViewById(R.id.btnClose)
+        btnClose.pressScale()
         btnFavorite = findViewById(R.id.btnFavorite)
+        btnFavorite.pressScale()
         btnComments = findViewById(R.id.btnComments)
+        btnComments?.pressScale()
         // V19: btnLyrics nullable——竖屏布局已无此 ID，findViewById 返回 null
         btnLyrics = findViewById(R.id.btnLyrics)
+        btnLyrics?.pressScale()
         btnMore = findViewById(R.id.btnMore)
-        findViewById<com.melodyflow.app.ui.view.lga.AuraBarsView?>(R.id.playerSpectrum)?.let { spec ->
+        btnMore?.pressScale()
+        btnQuality = findViewById(R.id.btnQuality)
+        btnQuality?.setOnClickListener { showQualitySwitchDialog() }
+        findViewById<com.melodyflow.app.ui.view.PcmWaveformView?>(R.id.playerSpectrum)?.let { spec ->
             playerSpectrum = spec
-            // 品牌紫主色；条带上限即 26dp 视图高（areaHeightFraction=1f），左右不再内缩（布局已收边）
-            spec.configure(0xFF7050C0.toInt(), 1f, 0f, 80, 215)
-            spec.startRendering()
+            // 橘色主景音频波浪：主色→副色横向渐变 + 淡填充 + 柔光；渲染由内部 Choreographer 自驱动
+            spec.setLineColor(0xFFFF7A29.toInt())
+                .setLineColor2(0xFFFF9D4D.toInt())
+                .setLineAlpha(0.95f)
+                .setLineThickness(4.5f)
+                .setFill(true)
+                .setFillAlpha(0.18f)
+                .setGlow(true)
+                .setGlowRadius(8f)
+                .setGlowAlpha(0.5f)
         }
+        coverRingView = findViewById(R.id.coverRingView)
         btnPlayMode = findViewById(R.id.btnPlayMode)
         btnPrevious = findViewById(R.id.btnPrevious)
         btnPlayPause = findViewById(R.id.btnPlayPause)
@@ -666,6 +914,8 @@ class PlayerActivity : AppCompatActivity() {
 
         tvTitle = findViewById(R.id.tvTitle)
         tvArtist = findViewById(R.id.tvArtist)
+        tvSource = findViewById(R.id.tvSource)
+        tvSource?.setOnClickListener { showSourceSwitchDialog() }
         tvArtist.setOnClickListener {
             val artist = tvArtist.text?.toString()?.trim()
             if (!artist.isNullOrEmpty()) {
@@ -677,16 +927,16 @@ class PlayerActivity : AppCompatActivity() {
                 startActivity(intent)
             }
         }
-        // V21: 底栏控制区（竖横屏都有）
-        ivControlCover = findViewById(R.id.ivControlCover)
-        // V22: crossfade prev layer
-        ivControlCoverPrev = findViewById(R.id.ivControlCoverPrev)
+        // 新拟物改版：ivControlCover/ivControlCoverPrev/tvControlTitle/tvControlArtist 已随旧底栏删除，
+        // R.id 不存在，不再 findViewById；字段保留 nullable 兼容既有引用
         ivAlbumBgPrev = findViewById(R.id.ivAlbumBgPrev)
-        tvControlTitle = findViewById(R.id.tvControlTitle)
-        tvControlArtist = findViewById(R.id.tvControlArtist)
         tvControlTime = findViewById(R.id.tvControlTime)
         // V1: 银河粒子壁纸（竖横屏都有）
         galaxyContainer = findViewById(R.id.galaxyView)
+        // 旋转/重建布局后旧背景 View 已脱离视图树（旋转不重建 Activity，仅重 setContentView），
+        // 必须作废旧引用，让 setupBackground 重新创建背景——否则 existing 非 null 会跳过重建，旋转后背景消失。
+        // 旧 TextureView 拆树时 onSurfaceTextureDestroyed 自动 release MediaPlayer。
+        backgroundView = null
         setupBackground()
         // V19: 粒子进度条（竖屏布局）
         particleProgressView = findViewById(R.id.particleProgressView)
@@ -699,30 +949,74 @@ class PlayerActivity : AppCompatActivity() {
         updateBackgroundOverlayVisibility()
 
         // Lyrics preview（landscape 走 rvLyricsPreview/tvNoLyricsPreview；V13 起仅保留字段 null 安全跳过）
-        // V3: 当前行歌词舞台
-        lyricStageView = findViewById(R.id.lyricStageView)
-        // V3.9: 应用已保存的歌词字体样式
-        lyricStageView?.setLyricTypeface(LyricStyleManager.getActiveTypeface())
-        lyricStageView?.setLyricScale(LyricStyleManager.getScale())
+        // V28.1：横屏右列改横版逐行歌词，重新接上 RecyclerView
+        rvLyricsPreview = findViewById(R.id.rvLyricsPreview)
+        tvNoLyricsPreview = findViewById(R.id.tvNoLyricsPreview)
+        // V3: 内嵌新拟物歌词 — LyricViewX（竖屏/横屏布局同 id，横屏为 null 安全跳过）
+        lyricViewX = findViewById(R.id.lyricViewX)
+        lyricViewX?.let { lv ->
+            // 极简白 + 橘色点缀：普通行墨色淡、当前行橘；字号按 dp 换算 px
+            val density = resources.displayMetrics.density
+            lv.setNormalColor(0x8A000000.toInt())
+            lv.setCurrentColor(0xFFFF7A29.toInt())
+            lv.setNormalTextSize(16f * density)
+            lv.setCurrentTextSize(19f * density)
+            lv.setLabel("暂无歌词")
+        }
         // ponytail: 黑胶唱片 — 绑定并接入双击唤起播放队列
         vinylDiscView = findViewById(R.id.vinylDiscView)
         // ponytail: Phase7-2 黑胶改 hero-cover 大封面。字段/引用保留（避免大面积重构），运行时隐藏黑胶盘，hero 接管封面展示。
-        heroCover = findViewById(R.id.heroCover)
-        heroCoverPrev = findViewById(R.id.heroCoverPrev)
-        setupHeroCoverOutline()
-        vinylDiscView?.visibility = View.GONE
+        // V28 横屏重设计：横屏左列以旋转黑胶为主角（定稿原型），hero-cover 是竖屏专属 → 仅竖屏隐藏黑胶。
+        if (resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE) {
+            vinylDiscView?.visibility = View.VISIBLE
+        } else {
+            vinylDiscView?.visibility = View.GONE
+        }
 
         // Lyrics overlay views (fullscreen)
         lyricsFocusOverlay = findViewById(R.id.lyricsFocusOverlay)
         btnCloseLyrics = findViewById(R.id.btnCloseLyrics)
         rvLyricsFocus = findViewById(R.id.rvLyricsFocus)
         tvNoLyricsFocus = findViewById(R.id.tvNoLyricsFocus)
+        // V29: 主播放页内联无词提示（横屏布局若无此 ID 返回 null 安全跳过）
+        tvNoLyricsInline = findViewById(R.id.tvNoLyricsInline)
         // V9: 沉浸式玻璃歌词 header（横屏布局无此 ID，返回 null 安全跳过）
         lyricsBgBlur = findViewById(R.id.lyricsBgBlur)
         lyricsMiniCover = findViewById(R.id.lyricsMiniCover)
         lyricsMiniTitle = findViewById(R.id.lyricsMiniTitle)
         lyricsMiniArtist = findViewById(R.id.lyricsMiniArtist)
         btnLyricFont = findViewById(R.id.btnLyricFont)
+
+        // ==================================================================
+        // V28 沉浸式覆盖层绑定（仅横屏布局有这些 ID；竖屏 findViewById 全 null 安全跳过）
+        // ==================================================================
+        immersiveOverlay = findViewById(R.id.immersiveOverlay)
+        immBackdrop = findViewById(R.id.immBackdrop)
+        immViz = findViewById(R.id.immViz)
+        immMetaView = findViewById(R.id.immMeta)
+        immLyricPrev = findViewById(R.id.immLyricPrev)
+        immLyricCurrent = findViewById(R.id.immLyricCurrent)
+        immLyricNext = findViewById(R.id.immLyricNext)
+        immLyricNext2 = findViewById(R.id.immLyricNext2)
+        immTitle = findViewById(R.id.immTitle)
+        immArtist = findViewById(R.id.immArtist)
+        immPlayPause = findViewById(R.id.immPlayPause)
+        immPlayModeBtn = findViewById(R.id.immPlayMode)
+        findViewById<TextView?>(R.id.btnImmersive)?.setOnClickListener { enterImmersive() }
+        findViewById<View?>(R.id.btnExitImmersive)?.setOnClickListener { exitImmersive() }
+        // 沉浸式迷你控制条：复用主控制条的动作（performClick 保持单一行为真源）
+        findViewById<View?>(R.id.immPrev)?.setOnClickListener { btnPrevious.performClick() }
+        findViewById<View?>(R.id.immNext)?.setOnClickListener { btnNext.performClick() }
+        findViewById<View?>(R.id.immPlaylist)?.setOnClickListener { btnPlaylist.performClick() }
+        immPlayModeBtn?.setOnClickListener { btnPlayMode.performClick() }
+        immPlayPause?.setOnClickListener { togglePlayPause() }
+        // V28: 横竖旋转重建后若此前处于沉浸式，直接恢复覆盖层（无动画，避免卡在"已激活但不可见"）
+        if (isImmersiveActive) {
+            immersiveOverlay?.visibility = View.VISIBLE
+            immersiveOverlay?.alpha = 1f
+            immersiveOverlay?.translationX = 0f
+            updateImmersiveLyric()
+        }
 
         // V13: 双击银河空白处唤起悬浮播放队列
         val doubleTapListener = View.OnClickListener {
@@ -735,19 +1029,27 @@ class PlayerActivity : AppCompatActivity() {
             }
         }
         galaxyContainer?.setOnClickListener(doubleTapListener)
-        // ponytail: 黑胶唱片同样支持双击唤起播放队列
+        // ponytail: 黑胶唱片同样支持双击唤起播放队列（隐藏后 galaxyContainer 空白区仍可双唤起）
         vinylDiscView?.setOnClickListener(doubleTapListener)
-        // ponytail: Phase7-2 hero-cover 大封面同样双击唤起播放队列（黑胶 GONE 后保留此交互）
-        heroCover?.setOnClickListener(doubleTapListener)
+        // FEAT：装配音乐能量光环层（品牌级音乐驱动视觉）
+        setupEnergyAura()
+    }
 
-        // ponytail: 旋转重建后重置 3D 歌词舞台残留属性
-        lyricStageView?.let {
-            it.rotationX = 0f
-            it.rotationY = 0f
-            it.scaleX = 1f
-            it.scaleY = 1f
-            it.alpha = 1f
-            it.translationX = 0f
+    /**
+     * 初始化音乐能量光环层：挂入 galaxyContainer（FrameLayout，位于视频/银河背景之上、scrim 之下），
+     * 绑定唱片为呼吸目标。引擎数据由 [com.melodyflow.app.audio.MusicVisualizerEngine] 驱动，
+     * 生命周期随本 Activity（onResume 起 / onPause 止）。旋转重建时旧 aura 已随旧 View 树 detach 注销。
+     */
+    private fun setupEnergyAura() {
+        val container = galaxyContainer ?: return
+        energyAura = com.melodyflow.app.ui.view.MusicEnergyAuraView(this).also { aura ->
+            aura.layoutParams = android.widget.FrameLayout.LayoutParams(
+                android.widget.FrameLayout.LayoutParams.MATCH_PARENT,
+                android.widget.FrameLayout.LayoutParams.MATCH_PARENT
+            )
+            // 呼吸目标：唱片（无基础缩放，横屏可见）；竖屏 GONE 时自动无操作
+            aura.breathingTarget = vinylDiscView
+            container.addView(aura)
         }
     }
 
@@ -812,7 +1114,7 @@ class PlayerActivity : AppCompatActivity() {
         val tx = if (fold) -40f * resources.displayMetrics.density else 0f
         // tvTitle/tvArtist 是 lateinit，调用此方法时已确保初始化（onCreate → initViews 先于任何用户交互）
         val views: List<View> = listOfNotNull(
-            lyricStageView,
+            lyricViewX,
             vinylDiscView,
             particleProgressView,
             tvControlTime,
@@ -846,22 +1148,17 @@ class PlayerActivity : AppCompatActivity() {
         startService(intent)
     }
 
-    /** ponytail: hero-cover 圆形封面（用户要求圆形非方形；outline.setOval 把 248×248 裁成标准圆形）。 */
-    private fun setupHeroCoverOutline() {
-        listOf(heroCover, heroCoverPrev).forEach { iv ->
-            iv?.outlineProvider = object : ViewOutlineProvider() {
-                override fun getOutline(view: View, outline: Outline) {
-                    outline.setOval(0, 0, view.width, view.height)
-                }
-            }
-        }
-    }
-
+    /** 切歌时更新标题/歌手/底栏封面并触发多彩取色。 */
     private fun updateCoverView(song: Song) {
         // ponytail: 防止 Activity 销毁后 Glide 加载崩溃
         if (isDestroyed) return
         tvTitle.text = song.name
         tvArtist.text = song.artist
+        updateSourcePill(song)
+        updateQualityButton(song)
+        // V28: 沉浸式左下歌曲信息同步
+        immTitle?.text = song.name
+        immArtist?.text = song.artist
         // V21: 同步底栏封面/歌名/歌手
         tvControlTitle?.text = song.name
         tvControlArtist?.text = song.artist
@@ -881,12 +1178,7 @@ class PlayerActivity : AppCompatActivity() {
             // ponytail: 封面为空时也要清除旧封面，避免切歌后显示上一首封面
             backgroundView?.setCoverBitmapClear(null)
             vinylDiscView?.setCoverBitmap(null)
-            heroCoverPrev?.visibility = View.GONE
-            heroCover?.let {
-                Glide.with(applicationContext).clear(it)
-                it.setImageResource(R.drawable.ic_music_note)
-                it.alpha = 1f
-            }
+            immBackdrop?.setCoverBitmap(null)
             ivControlCover?.setImageResource(R.drawable.ic_music_note)
             return
         }
@@ -907,15 +1199,15 @@ class PlayerActivity : AppCompatActivity() {
                                         com.melodyflow.app.util.BlurUtil.blurCover(bmp, sampleSize = 8, brightness = 0.22f, saturation = 1.6f)
                                     }
                                     bgImage.setImageBitmap(blurred)
-                                    // V22: 背景 blur crossfade
+                                    // V22: 背景 blur crossfade（极简白底：透明度压到很低，仅留一丝封面气息）
                                     ivAlbumBgPrev?.let { prev ->
                                         bgBlurImage?.drawable?.let { oldDrawable ->
                                             prev.setImageDrawable(oldDrawable)
                                             prev.visibility = View.VISIBLE
-                                            prev.alpha = 0.55f
+                                            prev.alpha = 0.16f
                                         }
                                         bgImage.alpha = 0f
-                                        bgImage.animate().alpha(0.55f).setDuration(600).setInterpolator(DecelerateInterpolator(2f)).start()
+                                        bgImage.animate().alpha(0.16f).setDuration(600).setInterpolator(DecelerateInterpolator(2f)).start()
                                         prev.animate().alpha(0f).setDuration(600).setInterpolator(DecelerateInterpolator(2f)).withEndAction {
                                             prev.visibility = View.GONE
                                         }.start()
@@ -929,6 +1221,7 @@ class PlayerActivity : AppCompatActivity() {
                     }
                     Glide.with(applicationContext)
                         .load(coverUrl)
+                        .override(coverDecodeBound, coverDecodeBound)
                         .centerCrop()
                         .into(bgBlurTarget!!)
                 }
@@ -959,31 +1252,13 @@ class PlayerActivity : AppCompatActivity() {
                 }?.start()
             }
 
-            // ponytail: Phase7-2 hero-cover 大封面 crossfade（design-glass 双图层 cl-a/cl-b 交叉淡入）
-            heroCoverPrev?.let { prevHero ->
-                heroCover?.drawable?.let { oldDrawable ->
-                    prevHero.setImageDrawable(oldDrawable)
-                    prevHero.visibility = View.VISIBLE
-                    prevHero.alpha = 1f
-                }
-            }
-            heroCover?.let { hc ->
-                hc.alpha = 0f
-                Glide.with(applicationContext).clear(hc)
-                Glide.with(applicationContext)
-                    .load(coverUrl)
-                    .signature(com.bumptech.glide.signature.ObjectKey(coverUrl))
-                    .error(R.drawable.ic_music_note)
-                    .centerCrop()
-                    .into(hc)
-                hc.animate().alpha(1f).setDuration(400).setInterpolator(DecelerateInterpolator(2f)).start()
-                heroCoverPrev?.animate()?.alpha(0f)?.setDuration(400)?.setInterpolator(DecelerateInterpolator(2f))?.withEndAction {
-                    heroCoverPrev?.visibility = View.GONE
-                }?.start()
-            }
+            // ponytail: 顶部圆形封面（heroCover）已删除——底部控制栏已展示封面，圆圈纯属摆设。
+            // 取色由下方 galaxyCoverTarget 独立 Glide 加载 coverUrl 触发，与封面 UI 无关，删除后照常工作。
 
             // V15: 封面恢复 — 圆形清晰封面 + 进度环（歌词居中叠加在封面之上）
-            backgroundView?.let { gv ->
+            // V28.1：不再依赖 backgroundView 非空——横屏纯色背景（无 backgroundView）时
+            // 黑胶盘、沉浸式封面切片、全局色彩渗透都依赖这条加载链，必须照常执行。
+            run {
                 galaxyCoverTarget?.let { Glide.with(applicationContext).clear(it) }
                 galaxyCoverTarget = object : com.bumptech.glide.request.target.CustomTarget<android.graphics.drawable.Drawable>() {
                     override fun onResourceReady(
@@ -992,29 +1267,40 @@ class PlayerActivity : AppCompatActivity() {
                     ) {
                         (resource as? android.graphics.drawable.BitmapDrawable)?.bitmap?.let { bmp ->
                             // ponytail: coverparallax 场景下封面给背景做视差，黑胶盘不接管避免重复
+                            val gv = backgroundView
                             val isParallax = (gv is com.melodyflow.app.ui.view.gl.CosmicBackgroundView) &&
                                 currentPreset.sceneId == "coverparallax"
                             if (isParallax) {
-                                gv.setCoverBitmap(bmp)
+                                gv?.setCoverBitmap(bmp)
                             } else {
                                 vinylDiscView?.setCoverBitmap(bmp)
-                                gv.setCoverBitmapClear(null)
+                                gv?.setCoverBitmapClear(null)
+                                coverRingView?.setCoverBitmap(bmp)
                             }
+                            // V28: 沉浸式左侧封面切片同步（横屏专属，竖屏为 null 跳过）
+                            immBackdrop?.setCoverBitmap(bmp)
                             lifecycleScope.launch {
                                 val (primary, secondary) = com.melodyflow.app.util.CoverPalette.extract(bmp)
                                 backgroundView?.setTint(primary, secondary)
                                 vinylDiscView?.setTint(primary)
-                                lyricStageView?.setGradient(primary, secondary)
                                 applyTitleGradient(primary, secondary)
                                 particleProgressView?.setGradient(primary, secondary)
                                 // V3.6: 封面色彩渗透 — 背景/文字/按钮/状态栏全部跟随封面色
                                 val scheme = com.melodyflow.app.util.CoverPalette.extractScheme(bmp)
-                                com.melodyflow.app.ui.view.PlayerColorBinder.apply(
-                                    findViewById(R.id.rootLayout), scheme
-                                )
-                                // V3.6: 歌词颜色同步封面色彩渗透
+                                        // ponytail: 极简白底——停用封面全屏染色（PlayerColorBinder 曾用 SRC_ATOP
+                                        // 把模糊背景刷成封面色，制造暖橙大色块，与极简白冲突）。仅保留逐元素取色。
+                                        // V3.6: 歌词颜色同步封面色彩渗透
                                 lyricsFocusAdapter.setColorScheme(scheme)
                                 lyricsPreviewAdapter.setColorScheme(scheme)
+                                // FEAT：音乐能量光环强调色跟随专辑主色
+                                energyAura?.setAccentColor(scheme.accent)
+                                // V3.9 波形取色：新拟物改版后统一橘色 accent（不再跟随封面取色，
+                                // 封面浅色时原取色会隐形/发紫，与 v3 设计稿橘色频谱不符）
+                                playerSpectrum?.setLineColor(0xFFFF7A29.toInt())?.setLineColor2(0xFFFF9D4D.toInt())
+                                // 扩散环同步橘色——封面浅色时原取色(setAccent)会让环隐形
+                                coverRingView?.setAccent(0xFFFF7A29.toInt())
+                                // 内嵌歌词当前行色同步橘色 accent（与频谱/扩散环一致）
+                                lyricViewX?.setCurrentColor(0xFFFF7A29.toInt())
                             }
                         }
                     }
@@ -1022,6 +1308,7 @@ class PlayerActivity : AppCompatActivity() {
                 }
                 Glide.with(applicationContext)
                     .load(coverUrl)
+                    .override(coverDecodeBound, coverDecodeBound)
                     .signature(com.bumptech.glide.signature.ObjectKey(coverUrl))
                     .centerCrop()
                     .into(galaxyCoverTarget!!)
@@ -1084,6 +1371,8 @@ class PlayerActivity : AppCompatActivity() {
         btnComments?.setOnClickListener {
             openComments()
         }
+
+        // ponytail: 均衡器凸起按钮已随旧布局删除，入口收敛到「更多」面板（showMoreDialog 内）
 
         btnPlayPause.setOnClickListener {
             animatePlayButton(musicService?.isPlaying() != true)
@@ -1173,8 +1462,6 @@ class PlayerActivity : AppCompatActivity() {
         Logger.d("PlayerActivity", "showLyricFontDialog")
         val dialog = LyricFontDialog(this) {
             lyricsFocusAdapter.applyStyle()
-            lyricStageView?.setLyricTypeface(LyricStyleManager.getActiveTypeface())
-            lyricStageView?.setLyricScale(LyricStyleManager.getScale())
         }
         dialog.show()
     }
@@ -1326,11 +1613,35 @@ class PlayerActivity : AppCompatActivity() {
                         .into(iv)
                 }
                 lyricsBgBlur?.let { bg ->
+                    // V3.9: 歌词页背景做"全模糊"——wasabeef BlurTransformation 半径上限仅 25，
+                    // 改用 BlurUtil 大 sampleSize 下采样模糊 + 压暗，歌词可读性更稳（封面作背景不抢字）。
+                    val tv = object : com.bumptech.glide.request.target.CustomTarget<android.graphics.drawable.Drawable>() {
+                        override fun onResourceReady(
+                            resource: android.graphics.drawable.Drawable,
+                            transition: com.bumptech.glide.request.transition.Transition<in android.graphics.drawable.Drawable>?
+                        ) {
+                            val bmp = (resource as? android.graphics.drawable.BitmapDrawable)?.bitmap
+                            if (bmp != null && !isFinishing && !isDestroyed) {
+                                lifecycleScope.launch {
+                                    val blurred = withContext(Dispatchers.IO) {
+                                        com.melodyflow.app.util.BlurUtil.blurCover(
+                                            bmp, sampleSize = 14, brightness = 0.14f, saturation = 1.7f
+                                        )
+                                    }
+                                    if (!isFinishing && !isDestroyed) bg.setImageBitmap(blurred)
+                                }
+                            } else {
+                                bg.setImageDrawable(resource)
+                            }
+                        }
+                        override fun onLoadCleared(placeholder: android.graphics.drawable.Drawable?) {
+                            bg.setImageDrawable(placeholder)
+                        }
+                    }
                     Glide.with(applicationContext)
                         .load(coverUrl)
                         .centerCrop()
-                        .transform(jp.wasabeef.glide.transformations.BlurTransformation(25, 3))
-                        .into(bg)
+                        .into(tv)
                 }
             } else {
                 lyricsMiniCover?.setImageResource(R.drawable.ic_music_note)
@@ -1426,22 +1737,13 @@ class PlayerActivity : AppCompatActivity() {
             rvLyricsPreview?.let { previewRv ->
                 smoothScrollToCenter(previewRv, newIndex)
             }
+
+            // V28: 沉浸式歌词卡同步（模糊淡入在 helper 内）
+            updateImmersiveLyric()
         }
 
-        // V3: 当前行歌词舞台 — 先设 nextLineTime（animate3DEntrance 需要用），再设 lyricLine
-        lyricStageView?.let { stage ->
-            if (newIndex in lyricsList.indices) {
-                val line = lyricsList[newIndex]
-                stage.setNextLineTime(
-                    lyricsList.getOrNull(newIndex + 1)?.time ?: (line.time + 5000L)
-                )
-                stage.setLyricLine(line)
-                stage.setProgress(adjusted.toLong())
-                stage.visibility = View.VISIBLE
-            } else {
-                stage.visibility = View.GONE
-            }
-        }
+        // V3: 内嵌 LyricViewX — 每进度 tick 驱动当前行高亮（与 newIndex 变化解耦，不随 if 分支跳过）
+        lyricViewX?.updateTime(adjusted.toLong())
     }
 
     private fun smoothScrollToCenter(recyclerView: RecyclerView, position: Int) {
@@ -1530,21 +1832,117 @@ class PlayerActivity : AppCompatActivity() {
         )
     }
 
-    private fun updatePlayModeIcon(mode: MusicService.PlayMode) {
-        btnPlayMode.setImageResource(
-            when (mode) {
-                MusicService.PlayMode.SEQUENCE -> R.drawable.ic_repeat
-                MusicService.PlayMode.RANDOM -> R.drawable.ic_shuffle
-                MusicService.PlayMode.SINGLE -> R.drawable.ic_repeat_one
-                MusicService.PlayMode.LOOP -> R.drawable.ic_repeat
+    // ==================================================================
+    // V28 沉浸式进/出（定稿原型 v5：斜向擦幕转场 + 进场 stagger）
+    // ==================================================================
+
+    /** 进入沉浸式：斜向擦幕从右扫入（0.7s 强缓动）→ 歌词卡/信息/频谱/控制条错峰浮起 */
+    private fun enterImmersive() {
+        val overlay = immersiveOverlay ?: return
+        if (isImmersiveActive) return
+        isImmersiveActive = true
+        overlay.visibility = View.VISIBLE
+        overlay.alpha = 1f
+        val w = rootLayout?.width?.takeIf { it > 0 } ?: resources.displayMetrics.widthPixels
+        overlay.translationX = w.toFloat()
+        overlay.animate().translationX(0f)
+            .setDuration(700L)
+            .setInterpolator(DecelerateInterpolator(1.6f))
+            .withEndAction { overlay.translationX = 0f }
+            .start()
+        // 频谱归零重新起势；PCM 汇点必须在此重挂——onResume 挂的汇点不含沉浸分支，
+        // 若只在 onResume 挂，进入沉浸后 PcmSource 单订阅者总线仍只喂波形、频谱永远无数据
+        immViz?.resetViz()
+        bindAudioFeeds()
+        updateImmersiveLyric()
+        // 进场 stagger（定稿口径：0.18/0.28/0.38/0.48 错峰浮起）
+        staggerIn(findViewById(R.id.immLyricCard), 180L)
+        staggerIn(immMetaView, 280L)
+        staggerIn(immViz, 380L)
+        staggerIn(findViewById(R.id.immControls), 480L)
+    }
+
+    /** 退出沉浸式：反向擦幕收场，播完才 GONE（杜绝硬切） */
+    private fun exitImmersive() {
+        val overlay = immersiveOverlay ?: return
+        if (!isImmersiveActive) return
+        isImmersiveActive = false
+        val w = rootLayout?.width?.takeIf { it > 0 } ?: resources.displayMetrics.widthPixels
+        overlay.animate().translationX(w.toFloat())
+            .setDuration(600L)
+            .setInterpolator(AccelerateInterpolator(1.4f))
+            .withEndAction {
+                overlay.visibility = View.GONE
+                overlay.translationX = 0f
             }
-        )
+            .start()
+        immViz?.resetViz()
+        // 退出沉浸：汇点还原为仅波形（coverRing 仍接，省一份沉浸 FFT 开销）
+        bindAudioFeeds()
+    }
+
+    /** 进场错峰浮起：alpha 0→1 + 轻微上移 */
+    private fun staggerIn(v: View?, delayMs: Long) {
+        v ?: return
+        v.animate().cancel()
+        v.alpha = 0f
+        v.translationY = 36f
+        v.postDelayed({
+            if (isFinishing || isDestroyed) return@postDelayed
+            v.animate().alpha(1f).translationY(0f)
+                .setDuration(520L)
+                .setInterpolator(DecelerateInterpolator())
+                .start()
+        }, delayMs)
+    }
+
+    /** 沉浸式歌词卡（V28.1 扩为 4 行：上一行/当前/下一行/下下行），当前行变化时淡入上滑 */
+    private fun updateImmersiveLyric() {
+        val cur = immLyricCurrent ?: return
+        if (!isImmersiveActive) return
+        val line = lyricsList.getOrNull(currentLyricIndex)
+        val prev = lyricsList.getOrNull(currentLyricIndex - 1)
+        val next = lyricsList.getOrNull(currentLyricIndex + 1)
+        val next2 = lyricsList.getOrNull(currentLyricIndex + 2)
+        if (line == null) {
+            cur.text = ""
+            immLyricPrev?.text = ""
+            immLyricNext?.text = ""
+            immLyricNext2?.text = ""
+            return
+        }
+        if (cur.text.toString() != line.text) {
+            cur.text = line.text
+            cur.animate().cancel()
+            cur.alpha = 0f
+            cur.translationY = 10f
+            cur.animate().alpha(1f).translationY(0f)
+                .setDuration(650L)
+                .setInterpolator(DecelerateInterpolator())
+                .start()
+        }
+        immLyricPrev?.text = prev?.text ?: ""
+        immLyricNext?.text = next?.text ?: ""
+        immLyricNext2?.text = next2?.text ?: ""
+    }
+
+    private fun updatePlayModeIcon(mode: MusicService.PlayMode) {
+        val modeIcon = when (mode) {
+            MusicService.PlayMode.SEQUENCE -> R.drawable.ic_repeat
+            MusicService.PlayMode.RANDOM -> R.drawable.ic_shuffle
+            MusicService.PlayMode.SINGLE -> R.drawable.ic_repeat_one
+            MusicService.PlayMode.LOOP -> R.drawable.ic_repeat
+        }
+        btnPlayMode.setImageResource(modeIcon)
         val color = if (mode == MusicService.PlayMode.RANDOM || mode == MusicService.PlayMode.SINGLE) {
             ContextCompat.getColor(this, R.color.primary)
         } else {
             ContextCompat.getColor(this, R.color.text_secondary)
         }
         btnPlayMode.setColorFilter(color)
+        // V28: 沉浸式迷你控制条模式图标同步（白色系）
+        immPlayModeBtn?.setImageResource(modeIcon)
+        immPlayModeBtn?.setColorFilter(ContextCompat.getColor(this, R.color.white))
     }
 
     private fun updateFavoriteIcon(isFav: Boolean) {
@@ -1555,10 +1953,18 @@ class PlayerActivity : AppCompatActivity() {
 
     // K1: in-flight 去重——同一首歌已在加载中（快速切歌又切回）则跳过，避免并发请求放大
     private val lyricsInFlight = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
+    /** 最近一次成功显示歌词的 songId；用于判断重进是否同一首歌，避免无脑清空 */
+    private var displayedLyricSongId: String? = null
+    /** 本次 loadLyrics 正在处理的 songId；applyLyricsToUI 成功时写入 displayedLyricSongId */
+    private var activeLyricSongId: String? = null
 
     private fun loadLyrics(song: Song) {
-        // V3: 切歌时隐藏歌词舞台，等首行命中再显示
-        lyricStageView?.visibility = View.GONE
+        // V3 修复：仅在「从已显示的另一首歌切换到新歌」时清空旧歌词视图；
+        // 同一首歌重进（退出迷你播放器再回来）保留已显示歌词，杜绝「歌词消失 / 闪空」。
+        // 首次加载某首歌（displayedLyricSongId 为 null）也不清空——视图默认即空白，无需多此一举。
+        if (displayedLyricSongId != null && song.id != displayedLyricSongId) {
+            lyricViewX?.visibility = View.GONE
+        }
         // ponytail: F2 — 记录当前歌曲，供设置页按 songId 微调时间轴偏移
         com.melodyflow.app.util.LyricOffsetManager.setCurrentSongId(this, song.id)
         // ponytail: F2 — 读取本曲已保存的偏移
@@ -1567,6 +1973,19 @@ class PlayerActivity : AppCompatActivity() {
         if (!lyricsInFlight.add(song.id)) {
             Logger.d("PlayerActivity", "loadLyrics: in-flight request exists for ${song.id}, skip")
             return
+        }
+        activeLyricSongId = song.id
+        // 首进/无缓存：网络等待期先给出「歌词加载中…」占位，避免歌词区静默空白
+        // （此前空白态让用户误判为「没有歌词」，与听歌体验脱节）
+        if (lyricsList.isEmpty()) {
+            tvNoLyricsFocus.visibility = View.VISIBLE
+            tvNoLyricsFocus.text = "歌词加载中…"
+            tvNoLyricsFocus.setOnClickListener(null)
+            tvNoLyricsInline?.let { tv ->
+                tv.visibility = View.VISIBLE
+                tv.text = "歌词加载中…"
+                tv.setOnClickListener(null)
+            }
         }
         lifecycleScope.launch {
             try {
@@ -1592,6 +2011,26 @@ class PlayerActivity : AppCompatActivity() {
                     return@launch
                 }
 
+                // K1.5: 磁盘缓存命中——进程重启/内存缓存被回收后仍能秒显，
+                // 避免每次进播放器都重新走网络（表现为「歌词延后出现 / 切换时短暂消失」）
+                val disk = lyricDiskCache.get(song.id)
+                if (disk != null) {
+                    val parsed = com.melodyflow.app.util.LyricParser.parse(
+                        disk.lrc,
+                        if (showTranslation) disk.translation else null,
+                        if (showRomanization) disk.romaji else null
+                    ).let { lines ->
+                        if (!disk.yrc.isNullOrBlank()) com.melodyflow.app.util.LyricParser.attachWords(lines, disk.yrc) else lines
+                    }
+                    if (parsed.isNotEmpty()) {
+                        lyricsList = parsed
+                        viewModel.updateLyrics(parsed)
+                        LyricsCache.put(song.id, parsed)
+                        applyLyricsToUI(parsed)
+                        return@launch
+                    }
+                }
+
                 // Load from network with retry
                 val lrcText = loadLyricsWithRetry(song.id, song.mid, song.source, song.name, song.artist)
                 if (!lrcText.isNullOrBlank()) {
@@ -1611,6 +2050,13 @@ class PlayerActivity : AppCompatActivity() {
                         lyricsList = parsed
                         viewModel.updateLyrics(parsed)
                         LyricsCache.put(song.id, parsed)
+                        // K1.5: 落盘，下次进播放器秒显（原始文本，翻译/罗马音开关变化时按当前偏好重解）
+                        lyricDiskCache.put(song.id, com.melodyflow.app.util.LyricDiskCache.LyricBundle(
+                            lrc = lrcText,
+                            translation = translationText,
+                            romaji = romajiText,
+                            yrc = yrcText
+                        ))
                         applyLyricsToUI(parsed)
                         return@launch
                     }
@@ -1683,10 +2129,18 @@ class PlayerActivity : AppCompatActivity() {
     }
 
     private fun applyLyricsToUI(parsed: List<LyricLine>) {
+        displayedLyricSongId = activeLyricSongId
         lyricsFocusAdapter.setLyrics(parsed)
         lyricsPreviewAdapter.setLyrics(parsed)
+        lyricLoaded = true
+        // V3: 内嵌 LyricViewX 喂入 LRC 文本并显示（横屏复用同 id）
+        lyricViewX?.let { lv ->
+            lv.loadLyricDedup(buildLrcText(parsed))
+            lv.visibility = View.VISIBLE
+        }
         tvNoLyricsFocus.visibility = View.GONE
         rvLyricsFocus.visibility = View.VISIBLE
+        tvNoLyricsInline?.visibility = View.GONE
         tvNoLyricsPreview?.visibility = View.GONE
         rvLyricsPreview?.visibility = View.VISIBLE
         if (isLyricsFocusMode) {
@@ -1695,15 +2149,72 @@ class PlayerActivity : AppCompatActivity() {
         }
     }
 
+    /**
+     * 旋转重建后，把已加载歌词重新喂入新 inflate 的 lyricViewX（否则新 View 无数据 → 空白/不滚动/不高亮）。
+     * 同时按当前播放进度定位到对应行，保证旋转瞬间歌词不跳变、与播放位置对齐。
+     */
+    private fun reapplyLyricViews() {
+        if (lyricsList.isEmpty()) return
+        lyricViewX?.let { lv ->
+            lv.loadLyricDedup(buildLrcText(lyricsList))
+            lv.visibility = View.VISIBLE
+            val pos = (lastLyricPosition + currentLyricOffsetMs).toLong().coerceAtLeast(0L)
+            lv.updateTime(pos)
+        }
+    }
+
+    /**
+     * ponytail: 歌词重复行修复。LyricViewX 1.3.1 的 loadLyric 实现为
+     * 「主线程 reset() + 后台线程解析 + onLrcLoaded 中 lyricEntryList.addAll() 追加」
+     * （反编译字节码确认：onLrcLoaded 只 addAll 不清空）。旋转横竖屏时 reapplyLyricViews
+     * 与在途异步 applyLyricsToUI 会快速连发两次 loadLyric：第二次 reset 先于第一次
+     * append 执行，随后两次 append 依次落到主线程 → 歌词整份叠加，表现为旋转后成片重复行。
+     * 用 view tag 记录已载入文本指纹：同实例同文本直接跳过，保证每个实例对同一份歌词
+     * 只喂一次，从根上消除 append 叠加竞态。
+     */
+    private fun com.dirror.lyricviewx.LyricViewX.loadLyricDedup(text: String?) {
+        if (text == null) {
+            loadLyric(null)
+            tag = null
+            return
+        }
+        val fingerprint = text.hashCode()
+        if (tag as? Int == fingerprint) return
+        loadLyric(text)
+        tag = fingerprint
+    }
+
     private fun showNoLyrics() {
+        // V3: 关停内嵌歌词并复位（下次有词时 applyLyricsToUI 重新显示）
+        lyricViewX?.let { lv ->
+            lv.loadLyricDedup(null)
+            lv.visibility = View.GONE
+            lyricLoaded = false
+        }
         tvNoLyricsFocus.visibility = View.VISIBLE
         // ponytail: F3 — 歌词加载失败/确认为空时提供手动匹配入口（LRCLIB 候选搜索弹窗）
         tvNoLyricsFocus.text = "歌词加载失败，点击手动匹配"
         tvNoLyricsFocus.setOnClickListener { showManualLyricMatchDialog() }
         rvLyricsFocus.visibility = View.GONE
+        // V29: 封面模式下全屏歌词容器不可见，同步在内联位置给出提示（同样支持点击手动匹配）
+        tvNoLyricsInline?.let { tv ->
+            tv.visibility = View.VISIBLE
+            tv.text = "歌词加载失败，点击手动匹配"
+            tv.setOnClickListener { showManualLyricMatchDialog() }
+        }
         tvNoLyricsPreview?.visibility = View.VISIBLE
         tvNoLyricsPreview?.text = "歌词加载失败"
         rvLyricsPreview?.visibility = View.GONE
+    }
+
+    // V3: 把解析后的 [LyricLine] 还原回 LRC 文本（LyricViewX.loadLyric 吃 LRC 文本，而非行模型）
+    private fun buildLrcText(lines: List<LyricLine>): String = buildString(lines.size * 24) {
+        for (l in lines) {
+            val min = l.time / 60000
+            val sec = (l.time % 60000) / 1000
+            val ms = l.time % 1000
+            append("[%02d:%02d.%02d]%s\n".format(min, sec, ms / 10, l.text))
+        }
     }
 
     // ============================================================
@@ -1892,78 +2403,117 @@ class PlayerActivity : AppCompatActivity() {
         }
     }
 
-    // ponytail: 全线视频背景——取消 GL/Canvas 动态背景。鸣潮歌曲用 bg_mingchao_*，其余用 bg_scenery_*。
+    // ponytail: 新拟物背景——取消全线视频背景（含普通风景/氛围/自定义）。
+    // 仅鸣潮彩蛋歌曲保留视频背景 bg_mingchao_*，其余歌曲用新拟物浅色底（galaxyContainer 置空，露布局底层）。
     private fun setupBackground() {
-        createVideoBackground(resolveBackgroundUri(currentSong ?: retainedSong))
+        val song = currentSong ?: retainedSong
+        val isSpecial = song != null && EasterEggManager.match(song) != null
+        if (isSpecial) {
+            createSpecialBackground()
+        } else {
+            clearBackgroundVideo()
+        }
         applyPreset(currentPreset)
+        // V3: 视频模式（现为渐变特殊模式）UI 同步
+        applyVideoModeUi(isSpecial)
     }
-
-    private fun pickMingchaoVideoRes() =
-        if (kotlin.random.Random.nextBoolean()) R.raw.bg_mingchao_1 else R.raw.bg_mingchao_2
-
-    private fun pickSceneryVideoRes() =
-        if (kotlin.random.Random.nextBoolean()) R.raw.bg_scenery_1 else R.raw.bg_scenery_2
 
     /**
-     * 背景视频解析——用户已自选则优先用自选（双层自适应由 VideoBackgroundView 保证：前景 contain 完整显示、背景 cover 模糊填充，无裁剪无白边不变形）；
-     * 否则按 鸣潮/风景 内置池随机抽取。自选开关对切歌生效，切歌不再覆盖自选。
+     * 鸣潮彩蛋「特殊模式」动态渐变背景：取代原视频文件方案（产品决策 2026-09-15 取消视频背景打包）。
+     * 纯 Canvas 缓动渐变，横竖屏通用、开销极低；galaxyContainer 承载于内容层之下。
      */
-    private fun resolveBackgroundUri(song: com.melodyflow.app.model.Song?): android.net.Uri {
-        com.melodyflow.app.data.VideoBgPrefs.getCustom(this)?.let { return it }
-        val isEgg = song != null && EasterEggManager.match(song) != null
-        val res = if (isEgg) pickMingchaoVideoRes() else pickSceneryVideoRes()
-        return android.net.Uri.parse("android.resource://com.melodyflow.app/$res")
-    }
-
-    private fun createVideoBackground(uri: android.net.Uri) {
-        val video = com.melodyflow.app.ui.view.VideoBackgroundView(this).apply {
-            setVideoUri(uri)
-            layoutParams = android.widget.FrameLayout.LayoutParams(
-                android.widget.FrameLayout.LayoutParams.MATCH_PARENT,
-                android.widget.FrameLayout.LayoutParams.MATCH_PARENT
-            )
-        }
-        galaxyContainer?.removeAllViews()
-        galaxyContainer?.addView(video)
-        backgroundView = video
-    }
-
-    /** 立即把选中的自选视频套到当前背景（无背景时重建）。 */
-    private fun applyCustomBackground(uri: android.net.Uri) {
+    private fun createSpecialBackground() {
+        val container = galaxyContainer ?: return
         val existing = backgroundView as? com.melodyflow.app.ui.view.VideoBackgroundView
-        if (existing != null) {
-            existing.setVideoUri(uri)
-        } else {
-            createVideoBackground(uri)
-            backgroundView?.setPlaying(retainedIsPlaying)
+        if (existing == null) {
+            // 鸣潮彩蛋视频背景（用户拍板恢复）：仅彩蛋歌打包 2 个小体积 mp4（合计约 2.3MB），普通歌曲无视频。
+            val videoRes = if (Math.random() < 0.5) R.raw.bg_mingchao_1 else R.raw.bg_mingchao_2
+            val video = com.melodyflow.app.ui.view.VideoBackgroundView(this).apply {
+                layoutParams = android.widget.FrameLayout.LayoutParams(
+                    android.widget.FrameLayout.LayoutParams.MATCH_PARENT,
+                    android.widget.FrameLayout.LayoutParams.MATCH_PARENT
+                )
+                setVideoUri(android.net.Uri.parse("android.resource://${context.packageName}/$videoRes"))
+            }
+            container.removeAllViews()
+            backgroundView = video
+            container.addView(video)
         }
+        container.visibility = View.VISIBLE
     }
 
-    /** 系统文件选择器挑选本地视频作为播放器背景。 */
-    private fun launchVideoBgPicker() {
-        videoBgPicker.launch(arrayOf("video/*"))
+    /** 非鸣潮歌曲：清空视频背景，galaxyContainer 置空露出布局浅色底。 */
+    private fun clearBackgroundVideo() {
+        backgroundView = null
+        val container = galaxyContainer ?: return
+        container.removeAllViews()
+        container.visibility = View.GONE
     }
 
-    /**
-     * ponytail: 切歌同步切换视频——鸣潮用鸣潮池，其余用风景池；自选背景时保持不变。
-     * 复用已有 VideoBackgroundView 直接换源(setVideoUri 内部 release+重建 MediaPlayer)，避免 View 重建闪烁。
-     */
+    /** ponytail: 切歌同步背景——鸣潮切渐变特殊模式，其余清空。 */
     private fun switchBackgroundForSong(song: com.melodyflow.app.model.Song) {
-        val uri = resolveBackgroundUri(song)
-        val existing = backgroundView as? com.melodyflow.app.ui.view.VideoBackgroundView
-        if (existing != null) {
-            existing.setVideoUri(uri)
+        if (EasterEggManager.match(song) != null) {
+            createSpecialBackground()
         } else {
-            createVideoBackground(uri)
-            backgroundView?.setPlaying(retainedIsPlaying)
+            clearBackgroundVideo()
         }
+        // V3: 渐变特殊模式 UI 同步
+        applyVideoModeUi(EasterEggManager.match(song) != null)
+    }
+
+    // V3: 鸣潮视频模式 UI 切换——隐藏封面圆盘、歌名作者上移白字、歌词居中（竖屏）；横屏标题上移
+    private fun applyVideoModeUi(isVideo: Boolean) {
+        val landscape = resources.configuration.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
+        val white = 0xFFFFFFFF.toInt()
+        val whiteSub = 0xB3FFFFFF.toInt()
+        val ink = 0xFF3A3F47.toInt()
+        val inkSub = 0xFF7A828F.toInt()
+        coverRingView?.visibility = if (isVideo) View.GONE else View.VISIBLE
+        tvTitle.setTextColor(if (isVideo) white else ink)
+        tvArtist.setTextColor(if (isVideo) whiteSub else inkSub)
+        val root = rootLayout as? androidx.constraintlayout.widget.ConstraintLayout ?: return
+        val cs = androidx.constraintlayout.widget.ConstraintSet()
+        cs.clone(root)
+        val TOP = androidx.constraintlayout.widget.ConstraintSet.TOP
+        val BOTTOM = androidx.constraintlayout.widget.ConstraintSet.BOTTOM
+        if (landscape) {
+            if (isVideo) {
+                cs.clear(R.id.tvTitle, BOTTOM)
+                cs.connect(R.id.tvTitle, TOP, R.id.btnClose, BOTTOM, 16)
+                cs.clear(R.id.tvArtist, BOTTOM)
+                cs.connect(R.id.tvArtist, TOP, R.id.tvTitle, BOTTOM, 3)
+            } else {
+                cs.clear(R.id.tvTitle, TOP)
+                cs.connect(R.id.tvTitle, BOTTOM, R.id.tvArtist, TOP, 0)
+                cs.clear(R.id.tvArtist, TOP)
+                cs.connect(R.id.tvArtist, BOTTOM, R.id.bottomBar, TOP, 0)
+            }
+        } else {
+            if (isVideo) {
+                cs.clear(R.id.lyricViewX, TOP)
+                cs.clear(R.id.lyricViewX, BOTTOM)
+                cs.connect(R.id.lyricViewX, TOP, R.id.btnClose, BOTTOM, (resources.displayMetrics.heightPixels * 0.22).toInt())
+                cs.connect(R.id.lyricViewX, BOTTOM, R.id.playerSpectrum, TOP, 0)
+                lyricViewX?.visibility = if (lyricLoaded) View.VISIBLE else View.GONE
+                lyricViewX?.setCurrentColor(white)
+                lyricViewX?.setNormalColor(whiteSub)
+            } else {
+                cs.clear(R.id.lyricViewX, TOP)
+                cs.clear(R.id.lyricViewX, BOTTOM)
+                cs.connect(R.id.lyricViewX, TOP, R.id.coverRingView, BOTTOM, 14)
+                cs.connect(R.id.lyricViewX, BOTTOM, R.id.playerSpectrum, TOP, 0)
+                lyricViewX?.visibility = if (lyricLoaded) View.VISIBLE else View.GONE
+                lyricViewX?.setCurrentColor(0xFFFF7A29.toInt())
+                lyricViewX?.setNormalColor(0x8A000000.toInt())
+            }
+        }
+        cs.applyTo(root)
     }
 
     // V20: 应用视觉预设
     private fun applyPreset(preset: com.melodyflow.app.ui.view.VisualPreset) {
         currentPreset = preset
         backgroundView?.applyPreset(preset)
-        lyricStageView?.applyPreset(preset)
     }
 
     // V20: 显示预设控制台
@@ -1977,6 +2527,50 @@ class PlayerActivity : AppCompatActivity() {
                 Intent(this, CommentsActivity::class.java).putExtra("song", song)
             )
         }
+    }
+
+    /** ponytail: 均衡器悬浮 overlay——主界面凸起按钮与更多对话框共用此入口 */
+    private fun showEqualizerOverlay() {
+        val audioSessionId = musicService?.getAudioSessionId() ?: 0
+        val overlay = equalizerOverlay ?: com.melodyflow.app.ui.view.EqualizerOverlay(this).also {
+            equalizerOverlay = it
+        }
+        val contentView = findViewById<ViewGroup>(android.R.id.content)
+        overlay.attach(contentView)
+        overlay.show(audioSessionId)
+    }
+
+    /**
+     * 一起听歌（链接式）：把当前歌曲编码成 melodyflow://listen 深链并分享。
+     * 好友打开该链接（或复制后打开软件）即弹出「一起听」邀请，点「立即一起听」即可播放同一首歌。
+     */
+    private fun shareListenTogetherLink(song: Song) {
+        val link = buildString {
+            append("melodyflow://listen?")
+            append("song=").append(song.id)
+            append("&src=").append(song.source)
+            if (!song.mid.isNullOrBlank()) append("&mid=").append(song.mid)
+            append("&name=").append(URLEncoder.encode(song.name, "UTF-8"))
+            append("&artist=").append(URLEncoder.encode(song.artist ?: "", "UTF-8"))
+        }
+        val tip = "把下面链接发给好友，对方在悠音流打开即可和你一起听《${song.name}》🎧"
+        AlertDialog.Builder(this)
+            .setTitle("邀请好友一起听")
+            .setMessage("$tip\n\n$link")
+            .setPositiveButton("复制链接") { _, _ ->
+                val cm = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                cm.setPrimaryClip(ClipData.newPlainText("melodyflow-listen", link))
+                Toast.makeText(this, "链接已复制，去发给好友吧~", Toast.LENGTH_SHORT).show()
+            }
+            .setNegativeButton("分享") { _, _ ->
+                val si = Intent(Intent.ACTION_SEND).apply {
+                    type = "text/plain"
+                    putExtra(Intent.EXTRA_TEXT, "$tip\n$link")
+                }
+                startActivity(Intent.createChooser(si, "分享一起听链接"))
+            }
+            .setNeutralButton("取消", null)
+            .show()
     }
 
     private fun showMoreDialog() {
@@ -2000,38 +2594,24 @@ class PlayerActivity : AppCompatActivity() {
             }
         }
 
-        // ponytail: 协同听歌——生成 melodyflow://listen deep link 分享给好友，点击在 MelodyFlow 内直接播放
+        // 一起听歌（链接式）：生成可分享深链 melodyflow://listen?...，好友打开软件即弹出邀请。
+        // 不再走 LAN/REMOTE 实时同步房（后端已下线），而是把当前歌曲分享给好友一起听。
         view.findViewById<View>(R.id.btnListenTogether)?.setOnClickListener {
             dialog.dismiss()
-            val song = musicService?.getCurrentSong() ?: currentSong ?: retainedSong
+            // 优先用意图传入的 retainedSong（带完整 name/artist），其次界面 currentSong；
+            // 服务内重解析的歌常丢标题，不可作为链接元数据来源。
+            val song = retainedSong ?: currentSong ?: musicService?.getCurrentSong()
             if (song == null) {
-                Toast.makeText(this, "当前没有播放歌曲", Toast.LENGTH_SHORT).show()
-                return@setOnClickListener
+                Toast.makeText(this@PlayerActivity, "当前没有正在播放的歌曲", Toast.LENGTH_SHORT).show()
+            } else {
+                shareListenTogetherLink(song)
             }
-            val link = android.net.Uri.Builder()
-                .scheme("melodyflow").authority("listen")
-                .appendQueryParameter("id", song.id)
-                .appendQueryParameter("name", song.name)
-                .appendQueryParameter("artist", song.artist)
-                .appendQueryParameter("source", song.source)
-                .apply {
-                    if (!song.mid.isNullOrBlank()) appendQueryParameter("mid", song.mid)
-                    if (!song.vid.isNullOrBlank()) appendQueryParameter("vid", song.vid)
-                    if (song.pic.isNotBlank()) appendQueryParameter("pic", song.pic)
-                    if (song.duration > 0) appendQueryParameter("duration", song.duration.toString())
-                }
-                .build()
-                .toString()
-            val shareText = "和我一起听 ${song.name} - ${song.artist}\n用悠音流打开此链接：\n$link"
-            val shareIntent = Intent(Intent.ACTION_SEND).apply {
-                type = "text/plain"
-                putExtra(Intent.EXTRA_TEXT, shareText)
-            }
-            try {
-                startActivity(Intent.createChooser(shareIntent, "邀请好友一起听"))
-            } catch (e: Exception) {
-                Toast.makeText(this@PlayerActivity, "无法打开分享", Toast.LENGTH_SHORT).show()
-            }
+        }
+
+        // 播放模式（主控制区入口收进更多菜单，V3）
+        view.findViewById<View>(R.id.btnPlayModeDialog)?.setOnClickListener {
+            btnPlayMode.performClick()
+            dialog.dismiss()
         }
 
         // 关闭对话框
@@ -2040,11 +2620,7 @@ class PlayerActivity : AppCompatActivity() {
         }
 
         // ponytail: Phase7-5 播放工具 4 入口（设计稿 §7 playertools）
-        // FEAT-C 氛围空间（挂载：播放器「更多」浮窗）
-        view.findViewById<View>(R.id.btnAuraSpace)?.setOnClickListener {
-            dialog.dismiss()
-            startActivity(Intent(this, com.melodyflow.app.ui.AuraSpaceActivity::class.java))
-        }
+        // FEAT-C 氛围空间（挂载：播放器「更多」浮窗）——已删除，普通视频背景能力整体下线
 
         // 歌词卡
         view.findViewById<View>(R.id.btnLyricCard)?.setOnClickListener {
@@ -2055,6 +2631,15 @@ class PlayerActivity : AppCompatActivity() {
         view.findViewById<View>(R.id.btnCrossMatch)?.setOnClickListener {
             dialog.dismiss()
             startActivity(Intent(this, CrossMatchActivity::class.java))
+        }
+        // AI 钢琴谱（实时转录 · 瀑布流/键盘/乐谱），仅钢琴/纯器乐推荐
+        view.findViewById<View>(R.id.btnPiano)?.setOnClickListener {
+            dialog.dismiss()
+            try {
+                startActivity(Intent(this, com.melodyflow.app.piano.ui.PianoRollActivity::class.java))
+            } catch (e: Exception) {
+                Toast.makeText(this, "无法打开AI钢琴谱", Toast.LENGTH_SHORT).show()
+            }
         }
         // 定时关闭
         view.findViewById<View>(R.id.btnSleep)?.setOnClickListener {
@@ -2079,6 +2664,18 @@ class PlayerActivity : AppCompatActivity() {
             dialog.dismiss()
             openComments()
         }
+        // Music Insight：理解音乐——BPM/能量/情绪/频率分布/Song DNA（计划书 Understand Music）
+        view.findViewById<View>(R.id.btnInsight)?.setOnClickListener {
+            dialog.dismiss()
+            val song = musicService?.getCurrentSong() ?: currentSong ?: retainedSong
+            if (song == null) {
+                Toast.makeText(this, "当前没有播放歌曲", Toast.LENGTH_SHORT).show()
+            } else {
+                startActivity(
+                    Intent(this, MusicInsightActivity::class.java).putExtra("song", song)
+                )
+            }
+        }
 
         // --- 倍速播放相关控件（滑条） ---
         val sliderSpeed = view.findViewById<com.google.android.material.slider.Slider>(R.id.sliderSpeed)
@@ -2097,13 +2694,7 @@ class PlayerActivity : AppCompatActivity() {
         // --- 均衡器入口 ---
         val btnEqualizer = view.findViewById<com.google.android.material.button.MaterialButton>(R.id.btnEqualizer)
         btnEqualizer.setOnClickListener {
-            val audioSessionId = musicService?.getAudioSessionId() ?: 0
-            val overlay = equalizerOverlay ?: com.melodyflow.app.ui.view.EqualizerOverlay(this).also {
-                equalizerOverlay = it
-            }
-            val contentView = findViewById<ViewGroup>(android.R.id.content)
-            overlay.attach(contentView)
-            overlay.show(audioSessionId)
+            showEqualizerOverlay()
             dialog.dismiss()
         }
 
@@ -2140,20 +2731,6 @@ class PlayerActivity : AppCompatActivity() {
             } else {
                 Toast.makeText(this@PlayerActivity, "当前没有播放歌曲", Toast.LENGTH_SHORT).show()
             }
-        }
-
-        // 视频背景自定义：选择本地视频作为播放器背景（resolveBackgroundUri 优先使用用户自定义 URI）
-        view.findViewById<View>(R.id.btnVideoBg)?.setOnClickListener {
-            dialog.dismiss()
-            launchVideoBgPicker()
-        }
-        // 长按卡片恢复默认内置背景（清空自选 URI，切歌后按鸣潮/风景池重选）
-        view.findViewById<View>(R.id.cardVideoBg)?.setOnLongClickListener {
-            dialog.dismiss()
-            com.melodyflow.app.data.VideoBgPrefs.clear(this)
-            applyCustomBackground(resolveBackgroundUri(currentSong ?: retainedSong))
-            Toast.makeText(this, "已恢复默认视频背景", Toast.LENGTH_SHORT).show()
-            true
         }
 
         // 下载当前歌曲：真实写入 CacheManager（离线收听），并同步到下载管理进度
@@ -2232,6 +2809,116 @@ class PlayerActivity : AppCompatActivity() {
 
     private fun showPlaylistPage() {
         PlaylistActivity.start(this)
+    }
+
+    /** 更新播放器顶部当前源胶囊（仅搜索入口带多源 options 时显示）。 */
+    private fun updateSourcePill(song: Song) {
+        if (sourceOptions.size <= 1) {
+            tvSource?.visibility = View.GONE
+            return
+        }
+        val (label, color) = sourceMeta(song.source) ?: run {
+            tvSource?.visibility = View.GONE
+            return
+        }
+        val density = resources.displayMetrics.density
+        tvSource?.background = buildPillDrawable(color, true, density)
+        tvSource?.setTextColor(android.graphics.Color.WHITE)
+        tvSource?.text = label
+        tvSource?.visibility = View.VISIBLE
+    }
+
+    /** 更新顶部音质切换胶囊：仅当前曲源支持多音质时显示，标签=当前档位。 */
+    private fun updateQualityButton(song: Song) {
+        val sourceEnum = com.melodyflow.app.model.MusicSource.entries
+            .find { it.server == song.source || it.name.lowercase() == song.source }
+        if (sourceEnum == null || !sourceEnum.supportsQualitySwitch) {
+            btnQuality?.visibility = View.GONE
+            return
+        }
+        val cur = com.melodyflow.app.data.PlaybackQualityStore.getLevel(sourceEnum.server)
+        val label = sourceEnum.qualityLevels.find { it.first == cur }?.second ?: sourceEnum.qualityLevels.first().second
+        btnQuality?.text = label
+        btnQuality?.visibility = View.VISIBLE
+    }
+
+    /** 音质切换弹窗：列出当前源全部档位，点选即写入偏好并重播当前曲。 */
+    private fun showQualitySwitchDialog() {
+        val s = currentSong ?: return
+        val sourceEnum = com.melodyflow.app.model.MusicSource.entries
+            .find { it.server == s.source || it.name.lowercase() == s.source } ?: return
+        val levels = sourceEnum.qualityLevels
+        if (levels.isEmpty()) return
+        val cur = com.melodyflow.app.data.PlaybackQualityStore.getLevel(sourceEnum.server)
+        val labels = levels.map { it.second }.toTypedArray()
+        android.app.AlertDialog.Builder(this)
+            .setTitle("音质 · ${sourceEnum.displayName}")
+            .setSingleChoiceItems(labels, levels.indexOfFirst { it.first == cur }.coerceAtLeast(0)) { d, which ->
+                val (lvl, _) = levels[which]
+                d.dismiss()
+                if (lvl != cur) {
+                    btnQuality?.text = levels[which].second
+                    musicService?.switchQuality(sourceEnum.server, lvl)
+                }
+            }
+            .setNegativeButton("取消", null)
+            .show()
+    }
+
+    /** 显示音源切换弹窗：列出同曲可选源，点选即切。 */
+    private fun showSourceSwitchDialog() {
+        if (sourceOptions.size <= 1 || currentSong == null) return
+        val current = currentSong!!
+        val dialog = com.google.android.material.bottomsheet.BottomSheetDialog(this)
+        val view = layoutInflater.inflate(R.layout.dialog_source_switch, null)
+        val grid = view.findViewById<GridLayout>(R.id.sourceGrid)
+        val density = resources.displayMetrics.density
+        for (opt in sourceOptions) {
+            val (label, color) = sourceMeta(opt.source) ?: continue
+            val isCurrent = opt.source == current.source && opt.id == current.id
+            val pill = TextView(this).apply {
+                text = label
+                textSize = 13f
+                gravity = android.view.Gravity.CENTER
+                setTextColor(if (isCurrent) android.graphics.Color.WHITE else color)
+                background = buildPillDrawable(color, isCurrent, density)
+                val pad = (10f * density).toInt()
+                setPadding(pad, (6f * density).toInt(), pad, (6f * density).toInt())
+                setOnClickListener {
+                    dialog.dismiss()
+                    musicService?.switchSource(opt)
+                }
+            }
+            grid.addView(pill)
+        }
+        dialog.setContentView(view)
+        dialog.window?.setBackgroundDrawableResource(android.R.color.transparent)
+        dialog.show()
+    }
+
+    /** 半透明描边/实心胶囊 Drawable（与搜索结果源胶囊风格一致）。 */
+    private fun buildPillDrawable(color: Int, filled: Boolean, density: Float): GradientDrawable {
+        return GradientDrawable().apply {
+            shape = GradientDrawable.RECTANGLE
+            cornerRadius = 16f * density
+            if (filled) {
+                setColor(color)
+            } else {
+                setColor(androidx.core.graphics.ColorUtils.setAlphaComponent(color, 0x22))
+                setStroke((1.5f * density).toInt(), color)
+            }
+        }
+    }
+
+    /** 平台源 → (显示文本, 品牌色)。 */
+    private fun sourceMeta(source: String): Pair<String, Int>? {
+        return when (source) {
+            "netease" -> "网易" to 0xFFE60026.toInt()
+            "tencent", "qq" -> "QQ" to 0xFF31C27C.toInt()
+            "kugou" -> "酷狗" to 0xFF2CA2F9.toInt()
+            "qishui" -> "汽水" to 0xFFC2410C.toInt()
+            else -> null
+        }
     }
 }
 

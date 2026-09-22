@@ -223,8 +223,8 @@
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="@dimen/lga_sp_3"
-                    android:columnCount="3"
-                    android:rowCount="2">
+                    app:columnCount="3"
+                    app:rowCount="2">
 
                     <!-- 分享 -->
                     <LinearLayout

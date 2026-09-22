@@ -106,7 +106,7 @@ class MusicAstrologyActivity : AppCompatActivity() {
     private fun buildRootLayout(): View {
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setBackgroundColor(Color.parseColor("#0A0612"))
+            setBackgroundColor(Color.TRANSPARENT)
         }
         root.addView(buildTopBar())
         scrollContainer = LinearLayout(this).apply {
@@ -121,7 +121,7 @@ class MusicAstrologyActivity : AppCompatActivity() {
     private fun buildTopBar(): View {
         val bar = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setBackgroundColor(Color.parseColor("#1A0F2E"))
+            setBackgroundColor(0x59FFFFFF.toInt())
             setPadding(dp(20), dp(8), dp(20), dp(12))
         }
         topBarId = View.generateViewId()
@@ -263,7 +263,7 @@ class MusicAstrologyActivity : AppCompatActivity() {
         infoCol.addView(TextView(this).apply {
             text = "${data.ascendantZodiac.displayName} · ${data.ascendantZodiac.trait}"
             textSize = 15f
-            setTextColor(Color.parseColor("#F5F0E8"))
+            setTextColor(Color.parseColor("#241A3E"))
             typeface = Typeface.DEFAULT_BOLD
             setPadding(0, dp(2), 0, 0)
         })
@@ -345,7 +345,7 @@ class MusicAstrologyActivity : AppCompatActivity() {
         cell.addView(TextView(this).apply {
             text = zodiac.displayName
             textSize = 13f
-            setTextColor(Color.parseColor("#F5F0E8"))
+            setTextColor(Color.parseColor("#241A3E"))
             typeface = Typeface.DEFAULT_BOLD
         })
         cell.addView(TextView(this).apply {
@@ -509,7 +509,7 @@ class MusicAstrologyActivity : AppCompatActivity() {
             headRow.addView(TextView(this).apply {
                 text = "第${house.index}宫 · ${house.zodiacName} · ${house.houseName}"
                 textSize = 12.5f
-                setTextColor(Color.parseColor("#F5F0E8"))
+                setTextColor(Color.parseColor("#241A3E"))
                 typeface = Typeface.DEFAULT_BOLD
                 layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
             })

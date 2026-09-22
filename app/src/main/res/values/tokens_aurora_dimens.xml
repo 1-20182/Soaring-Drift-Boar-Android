@@ -5,12 +5,13 @@
 -->
 <resources>
 
-    <!-- ============ §3 圆角阶梯 ============ -->
-    <dimen name="lga_radius_sm">8dp</dimen>
-    <dimen name="lga_radius_md">12dp</dimen>
-    <dimen name="lga_radius_lg">16dp</dimen>
-    <dimen name="lga_radius_xl">24dp</dimen>
-    <dimen name="lga_radius_sheet">28dp</dimen>
+    <!-- ============ §3 圆角阶梯（对齐 design-glass tokens.css radius 令牌） ============ -->
+    <dimen name="lga_radius_xs">8dp</dimen>
+    <dimen name="lga_radius_sm">12dp</dimen>
+    <dimen name="lga_radius_md">16dp</dimen>
+    <dimen name="lga_radius_lg">22dp</dimen>
+    <dimen name="lga_radius_xl">30dp</dimen>
+    <dimen name="lga_radius_sheet">34dp</dimen>
     <dimen name="lga_radius_full">999dp</dimen>
 
     <!-- ============ §5 间距栅格（4pt base） ============ -->
@@ -32,8 +33,8 @@
     <dimen name="lga_row_h_single">64dp</dimen>
     <dimen name="lga_row_h_double">72dp</dimen>
     <dimen name="lga_tabbar_h">64dp</dimen>
-    <dimen name="lga_mini_player_h">60dp</dimen>
-    <dimen name="lga_mini_player_gap">8dp</dimen>
+    <dimen name="lga_mini_player_h">62dp</dimen>
+    <dimen name="lga_mini_player_gap">10dp</dimen>
     <dimen name="lga_orb_size">72dp</dimen>
     <dimen name="lga_grid_gutter">12dp</dimen>
     <dimen name="lga_hairline">1dp</dimen>
@@ -44,9 +45,9 @@
     <dimen name="lga_elev_3">16dp</dimen>
     <dimen name="lga_elev_4">32dp</dimen>
 
-    <!-- ============ §2 Type Scale ============ -->
-    <dimen name="lga_text_display">34sp</dimen>
-    <dimen name="lga_text_title">22sp</dimen>
+    <!-- ============ §2 Type Scale（对齐 design-glass DESIGN-TOKENS §6.3） ============ -->
+    <dimen name="lga_text_display">26sp</dimen>
+    <dimen name="lga_text_title">20sp</dimen>
     <dimen name="lga_text_subtitle">17sp</dimen>
     <dimen name="lga_text_body">15sp</dimen>
     <dimen name="lga_text_body_sm">14sp</dimen>
@@ -68,6 +69,13 @@
     <integer name="lga_dur_loop_sheen">12000</integer>
     <integer name="lga_dur_loop_float">3000</integer>
     <integer name="lga_dur_loop_vinyl">12000</integer>
+    <!-- 玻璃专属动效（DESIGN-TOKENS §8.3）：出现 240ms decelerate / 消失 160ms accelerate /
+         深浅态切换 400ms emphasized / 模糊渐入 400ms standard / 高光扫过 1200ms linear -->
+    <integer name="lga_dur_glass_in">240</integer>
+    <integer name="lga_dur_glass_out">160</integer>
+    <integer name="lga_dur_theme_switch">400</integer>
+    <integer name="lga_dur_blur_in">400</integer>
+    <integer name="lga_dur_sheen">1200</integer>
     <!-- 错峰：列表 40ms / 大卡 60ms，累计硬上限 320ms -->
     <integer name="lga_stagger_step">40</integer>
     <integer name="lga_stagger_step_card">60</integer>
@@ -78,7 +86,15 @@
     <item name="lga_press_scale_card" format="float" type="dimen">0.96</item>
     <item name="lga_press_scale_icon" format="float" type="dimen">0.92</item>
 
-    <!-- ============ §1/§4 模糊档 + 屏幕圆角（映射 DESIGN.md lga_blur-* / lga_radius_screen） ============ -->
+    <!-- ============ §1/§4 模糊档 + 屏幕圆角（对齐 DESIGN-TOKENS §2 五档 blur） ============ -->
+    <!-- 实时档（≤24dp）：ultrathin=8 / thin=16 / regular=24 -->
+    <dimen name="lga_blur_ultrathin">8dp</dimen>
+    <dimen name="lga_blur_thin">16dp</dimen>
+    <dimen name="lga_blur_regular">24dp</dimen>
+    <!-- 非实时档（>24dp）：thick=32 / chrome=40（快照+一次模糊+缓存） -->
+    <dimen name="lga_blur_thick">32dp</dimen>
+    <dimen name="lga_blur_chrome">40dp</dimen>
+    <!-- 兼容旧名 -->
     <dimen name="lga_blur_xs">8dp</dimen>
     <dimen name="lga_blur_sm">12dp</dimen>
     <dimen name="lga_blur_md">24dp</dimen>

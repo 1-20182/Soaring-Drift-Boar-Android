@@ -76,11 +76,13 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import com.melodyflow.app.anim.MfMotion
-import com.melodyflow.app.audio.MusicVisualizerEngine
+import com.melodyflow.app.musicintelligence.MusicIntelligenceEngine
 import com.melodyflow.app.ui.view.lga.LgaMotion
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.fragment.app.FragmentActivity
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
 import com.bumptech.glide.Glide
 import com.melodyflow.app.MelodyFlowApp
 import com.melodyflow.app.data.ApiResult
@@ -125,64 +127,20 @@ fun GlassHomeScreen(
 ) {
     Box(modifier = modifier.fillMaxSize()) {
 
-        // 首页真实数据（并行拉取，各自 try-catch + 空态兜底，任一失败不阻塞其他区块）
-        var charts by remember { mutableStateOf<List<Chart>>(emptyList()) }
-        var wall by remember { mutableStateOf<List<Chart>>(emptyList()) }
-        var recent by remember { mutableStateOf<List<HistoryEntity>>(emptyList()) }
-        var dailySongs by remember { mutableStateOf<List<Song>>(emptyList()) }
-        // ponytail: "换一批"重载触发器（ini 0，递增一次就重拉一批）
+        // Glass Music 2.0 状态层：数据全部走 ViewModel，Composable 不再直接碰 Repository。
+        val vm: GlassHomeViewModel = viewModel()
+        val charts by vm.charts.collectAsStateWithLifecycle()
+        val wall by vm.wall.collectAsStateWithLifecycle()
+        val recent by vm.recent.collectAsStateWithLifecycle()
+        val dailySongs by vm.dailySongs.collectAsStateWithLifecycle()
+        // ponytail: "换一批"重载触发器（ini 0，递增一次就重拉一批）；电台批由 RadioRow 内部消费
         var wallTick by remember { mutableIntStateOf(0) }
         var radioTick by remember { mutableIntStateOf(0) }
-        // V24 彩蛋：eggActive = 已确认进入的模式；eggAsk = 待询问的检测模式（以最新播放为准）
-        var eggActive by remember { mutableStateOf(EggModeManager.EggMode.NONE) }
-        var eggAsk by remember { mutableStateOf<EggModeManager.EggMode?>(null) }
         val ctx = LocalContext.current
-        val loadWall: suspend () -> Unit = {
-            val repo = (ctx.applicationContext as MelodyFlowApp).repository
-            wall = runCatching {
-                val pls = (repo.getRecommendPlaylists() as? ApiResult.Success<List<Chart>>)?.data ?: emptyList()
-                if (pls.isNotEmpty()) pls else repo.getCharts()
-            }.getOrDefault(emptyList()).take(6)
-        }
-        LaunchedEffect(Unit) {
-            // 冷启动输入保护：首批数据延后 300ms 起跑，避免并发网络 + 重组在首帧
-            // 就饿死输入通道触发 input ANR（主线程抓栈为 idle 即印证非持锁）。
-            delay(300)
-            val repo = (ctx.applicationContext as MelodyFlowApp).repository
-            coroutineScope {
-                launch {
-                    charts = runCatching { repo.getCharts() }.getOrDefault(emptyList()).take(4)
-                    android.util.Log.i("CoverDiag", "CHARTS n=${charts.size} firstCover=" + charts.firstOrNull()?.let { it.picUrl?.ifBlank { "<blank>" } })
-                }
-                launch {
-                    recent = runCatching { repo.getHistoryOnce() }.getOrDefault(emptyList()).take(8)
-                    android.util.Log.i("CoverDiag", "RECENT n=${recent.size} firstCover=" + recent.firstOrNull()?.let { it.pic.ifBlank { "<blank>" } })
-                }
-                launch {
-                    dailySongs = runCatching {
-                        DailyRecommendCoordinator(ctx).fetchDaily(target = 8)
-                    }.getOrDefault(emptyList())
-                    android.util.Log.i("CoverDiag", "DAILY n=${dailySongs.size} firstCover=" + dailySongs.firstOrNull()?.let { it.pic.ifBlank { "<blank>" } })
-                }
-            }
-        }
-        LaunchedEffect(wallTick) {
-            loadWall()
-        }
-        // V24 彩蛋：recent 就绪后检测（倒序取首个命中 = 最新播放为准），检测到未激活的模式则弹询问
-        LaunchedEffect(recent) {
-            if (recent.isEmpty()) return@LaunchedEffect
-            eggActive = EggModeManager.getActive(ctx)
-            val detected = runCatching {
-                EggModeManager.detectFromHistory(recent.map { it.name to it.artist })
-            }.getOrDefault(EggModeManager.EggMode.NONE)
-            if (detected != EggModeManager.EggMode.NONE) {
-                EggModeManager.setDetected(ctx, detected)
-                if (detected != eggActive && !EggModeManager.hasAsked(ctx, detected)) {
-                    eggAsk = detected
-                }
-            }
-        }
+        // V24 彩蛋：eggActive/eggAsk 的检测与读写全在 ViewModel，UI 只读状态 + 派发动作
+        val eggActive = vm.eggActive
+        val eggAsk = vm.eggAsk
+        LaunchedEffect(wallTick) { vm.reloadWall() }
 
         // V28 性能优化：竖屏改用 LazyColumn 只合成可见项，Column 一次性全量合成是 70% jank 主因。
         // 横屏保持原 TwoPane Column 避免同步双列滚动复杂度。
@@ -201,40 +159,37 @@ fun GlassHomeScreen(
                         .padding(top = 88.dp, bottom = 120.dp)
                 ) {
                     LandscapeTwoPane(left = {
-                            // V24 彩蛋：eggMode != NONE 时占位色块替换为表情包，点击可呼出管理弹层
-                            HeroCard(eggMode = eggActive, onEggClick = {
+                            HomeHeaderSection(eggMode = eggActive, onEggClick = {
                                 val detected = EggModeManager.getDetected(ctx)
                                 if (detected != EggModeManager.EggMode.NONE && detected != eggActive) {
-                                    eggAsk = detected
+                                    vm.askEgg(detected)
                                 } else if (eggActive != EggModeManager.EggMode.NONE) {
-                                    eggAsk = eggActive // 已激活 → 弹层变退出管理
+                                    vm.askEgg(eggActive) // 已激活 → 弹层变退出管理
                                 }
                             })
-                            Section("今日推荐", "轮播") {
-                                TodayCard(songs = dailySongs, onPlay = { songs, i -> playSongsAndOpenPlayer(ctx, songs, i) })
-                            }
+                            HomeRecommendationSection(dailySongs = dailySongs, onPlay = { songs, i -> playSongsAndOpenPlayer(ctx, songs, i) })
                             // QA 回归：排行榜无独立列表页，「更多」为假入口 → 移除（诚实降级）
                             Section("排行榜") { RankCard(charts = charts, onOpen = onOpenSongList) }
-                            Section("快捷入口") { QuickGrid() }
                         },
                         right = {
-                            // 命名红线：不点名具体平台，用"私人 / 漫游"这种中性且覆盖面更广的说法
-                            Section("电台漫游", "换一批", onMore = { radioTick++ }) { RadioRow(onOpenRadio = { onOpenSub("radio") }, onOpenPrivateRadio = { onOpenSub("radio_private") }, reloadTick = radioTick) }
+                            HomeContinuePlayingSection(history = recent, onPlay = { h ->
+                                playSongsAndOpenPlayer(ctx,
+                                    listOf(
+                                        com.melodyflow.app.model.Song(
+                                            id = h.id, name = h.name, artist = h.artist, album = h.album,
+                                            pic = h.pic, url = h.url, source = h.source, vid = h.vid, mid = h.mid
+                                        )
+                                    ),
+                                    0
+                                )
+                            })
+                            HomeRadioSection(
+                                reloadTick = radioTick,
+                                onMore = { radioTick++ },
+                                onOpenRadio = { onOpenSub("radio") },
+                                onOpenPrivateRadio = { onOpenSub("radio_private") }
+                            )
                             Section("歌单墙", "换一批", onMore = { wallTick++ }) { PlaylistWall(playlists = wall, onOpenSongList = onOpenSongList) }
-                            Section("最近播放", "全部") {
-                                RecentCard(history = recent, onPlay = { h ->
-                                    playSongsAndOpenPlayer(
-                                        ctx,
-                                        listOf(
-                                            com.melodyflow.app.model.Song(
-                                                id = h.id, name = h.name, artist = h.artist, album = h.album,
-                                                pic = h.pic, url = h.url, source = h.source, vid = h.vid, mid = h.mid
-                                            )
-                                        ),
-                                        0
-                                    )
-                                })
-                            }
                         }
                     )
                 }
@@ -249,47 +204,44 @@ fun GlassHomeScreen(
                     // 顶部让位 88dp 给汉堡键，不再自绘状态栏。
                     contentPadding = PaddingValues(start = 16.dp, top = 88.dp, end = 16.dp, bottom = 120.dp)
                 ) {
-                    item {
-                        // V24 彩蛋：eggMode != NONE 时占位色块替换为表情包，点击可呼出管理弹层
-                        HeroCard(eggMode = eggActive, onEggClick = {
+                    // Glass Music 2.0 六段骨架（规范 §七）：Header / Continue / Recommendation / Radio / Discover / MiniPlayerSpacer
+                    // MiniPlayerSpacer = 底部 contentPadding 120dp 已提供，无需显式 item。
+                    item(key = "header") {
+                        HomeHeaderSection(eggMode = eggActive, onEggClick = {
                             val detected = EggModeManager.getDetected(ctx)
                             if (detected != EggModeManager.EggMode.NONE && detected != eggActive) {
-                                eggAsk = detected
+                                vm.askEgg(detected)
                             } else if (eggActive != EggModeManager.EggMode.NONE) {
-                                eggAsk = eggActive // 已激活 → 弹层变退出管理
+                                vm.askEgg(eggActive) // 已激活 → 弹层变退出管理
                             }
                         })
                     }
-                    item {
-                        // 命名红线：不点名具体平台，用"私人 / 漫游"这种中性且覆盖面更广的说法
-                        Section("电台漫游", "换一批", onMore = { radioTick++ }) { RadioRow(onOpenRadio = { onOpenSub("radio") }, onOpenPrivateRadio = { onOpenSub("radio_private") }, reloadTick = radioTick) }
+                    item(key = "continue") {
+                        HomeContinuePlayingSection(history = recent, onPlay = { h ->
+                            playSongsAndOpenPlayer(ctx,
+                                listOf(
+                                    com.melodyflow.app.model.Song(
+                                        id = h.id, name = h.name, artist = h.artist, album = h.album,
+                                        pic = h.pic, url = h.url, source = h.source, vid = h.vid, mid = h.mid
+                                    )
+                                ),
+                                0
+                            )
+                        })
                     }
-                    item {
-                        Section("今日推荐", "轮播") {
-                            TodayCard(songs = dailySongs, onPlay = { songs, i -> playSongsAndOpenPlayer(ctx, songs, i) })
-                        }
+                    item(key = "recommend") {
+                        HomeRecommendationSection(dailySongs = dailySongs, onPlay = { songs, i -> playSongsAndOpenPlayer(ctx, songs, i) })
                     }
-                    item { Section("快捷入口") { QuickGrid() } }
-                    // QA 回归：排行榜无独立列表页，「更多」为假入口 → 移除（诚实降级）
-                    item { Section("排行榜") { RankCard(charts = charts, onOpen = onOpenSongList) } }
-                    item {
-                        Section("歌单墙", "换一批", onMore = { wallTick++ }) { PlaylistWall(playlists = wall, onOpenSongList = onOpenSongList) }
+                    item(key = "radio") {
+                        HomeRadioSection(
+                            reloadTick = radioTick,
+                            onMore = { radioTick++ },
+                            onOpenRadio = { onOpenSub("radio") },
+                            onOpenPrivateRadio = { onOpenSub("radio_private") }
+                        )
                     }
-                    item {
-                        Section("最近播放", "全部") {
-                            RecentCard(history = recent, onPlay = { h ->
-                                playSongsAndOpenPlayer(
-                                    ctx,
-                                    listOf(
-                                        com.melodyflow.app.model.Song(
-                                            id = h.id, name = h.name, artist = h.artist, album = h.album,
-                                            pic = h.pic, url = h.url, source = h.source, vid = h.vid, mid = h.mid
-                                        )
-                                    ),
-                                    0
-                                )
-                            })
-                        }
+                    item(key = "discover") {
+                        HomeDiscoverSection(charts = charts, wall = wall, onOpenSongList = onOpenSongList, onMoreWall = { wallTick++ })
                     }
                 }
             }
@@ -311,26 +263,78 @@ fun GlassHomeScreen(
             EggModeOverlay(
                 mode = mode,
                 alreadyActive = eggActive == mode,
-                onEnter = {
-                    EggModeManager.setActive(ctx, mode)
-                    EggModeManager.markAsked(ctx, mode)
-                    EggModeManager.applyLauncherIcon(ctx, mode)
-                    eggActive = mode
-                    eggAsk = null
-                },
-                onExit = {
-                    EggModeManager.exitMode(ctx)
-                    eggActive = EggModeManager.EggMode.NONE
-                    eggAsk = null
-                },
-                onDismiss = {
-                    EggModeManager.markAsked(ctx, mode)
-                    eggAsk = null
-                }
+                onEnter = { vm.onEggEnter(mode) },
+                onExit = { vm.onEggExit() },
+                onDismiss = { vm.onEggDismiss(mode) }
             )
         }
 
         }
+}
+
+// ================================================================
+// Glass Music 2.0 六段骨架（规范 §七）：Header/Continue/Recommend/Radio/Discover/MiniPlayerSpacer
+// 各段内里复用既有内容块，仅重组结构与命名；MiniPlayerSpacer 由底部 contentPadding 承担。
+// ================================================================
+
+@Composable
+private fun HomeHeaderSection(
+    eggMode: EggModeManager.EggMode,
+    onEggClick: () -> Unit
+) {
+    Column {
+        HeroCard(eggMode = eggMode, onEggClick = onEggClick)
+        Section("快捷入口") { QuickGrid() }
+    }
+}
+
+@Composable
+private fun HomeContinuePlayingSection(
+    history: List<HistoryEntity>,
+    onPlay: (HistoryEntity) -> Unit
+) {
+    Section("继续播放", "全部") {
+        RecentCard(history = history, onPlay = onPlay)
+    }
+}
+
+@Composable
+private fun HomeRecommendationSection(
+    dailySongs: List<Song>,
+    onPlay: (List<Song>, Int) -> Unit
+) {
+    Section("今日推荐", "轮播") {
+        TodayCard(songs = dailySongs, onPlay = onPlay)
+    }
+}
+
+@Composable
+private fun HomeRadioSection(
+    reloadTick: Int,
+    onMore: () -> Unit,
+    onOpenRadio: () -> Unit,
+    onOpenPrivateRadio: () -> Unit
+) {
+    // 命名红线：不点名具体平台，用"私人 / 漫游"这种中性且覆盖面更广的说法
+    Section("电台漫游", "换一批", onMore = onMore) {
+        RadioRow(onOpenRadio = onOpenRadio, onOpenPrivateRadio = onOpenPrivateRadio, reloadTick = reloadTick)
+    }
+}
+
+@Composable
+private fun HomeDiscoverSection(
+    charts: List<Chart>,
+    wall: List<Chart>,
+    onOpenSongList: (Chart) -> Unit,
+    onMoreWall: () -> Unit,
+    includeRank: Boolean = true,
+    includeWall: Boolean = true
+) {
+    Column {
+        // QA 回归：排行榜无独立列表页，「更多」为假入口 → 移除（诚实降级）
+        if (includeRank) Section("排行榜") { RankCard(charts = charts, onOpen = onOpenSongList) }
+        if (includeWall) Section("歌单墙", "换一批", onMore = onMoreWall) { PlaylistWall(playlists = wall, onOpenSongList = onOpenSongList) }
+    }
 }
 
 // 自绘状态栏已全部移除：整条沉浸式，顶部不再显示时间 / 电量 / WiFi。
@@ -1497,11 +1501,11 @@ internal fun MiniPlayerBar(
  * 播放中频谱条（Phase 6：**真实 FFT 驱动**）。
  *
  * 旧实现是 `InfiniteTransition` 的**假摆动**——三根按固定相位起伏，与正在播放的音乐毫无关系。
- * 现改为读取 [MusicVisualizerEngine] 的实时频带能量（bass / mid / treble → 左中右三根），
+ * 现改为读取 [com.melodyflow.app.musicintelligence.MusicFeature] 的实时频带能量（bass / mid / treble → 左中右三根），
  * 数据来自 ExoPlayer 解码后的真实 PCM，无需 RECORD_AUDIO，也不受 MIUI 音频 offload 旁路影响。
  *
  * 性能与踩坑规避：
- *  - `raw*` 只在 Canvas 的**绘制 lambda** 内读取 → 每帧只失效绘制，**零重组**；
+ *  - [MusicFeature] 只在 Canvas 的**绘制 lambda** 内读取 → 每帧只失效绘制，**零重组**；
  *  - 帧时钟 `withFrameNanos` **只在播放时创建**——暂停后即停驱动，窗口可以正常 idle
  *    （守住 BUG-02：播放中窗口永不 idle 会让 `uiautomator dump` 报 `could not get idle state`）；
  *  - 尊重系统「减弱动效」：此时退化为静止短条，不建任何帧循环。
@@ -1543,9 +1547,10 @@ internal fun EqualizerBars(isPlaying: Boolean = true) {
         fun h(v: Float): Float =
             if (live) idleH + span * (v * MfMotion.EQ_BAR_GAIN).coerceIn(0f, 1f) else idleH
 
-        val h0 = h(MusicVisualizerEngine.rawBass)
-        val h1 = h(MusicVisualizerEngine.rawMid)
-        val h2 = h(MusicVisualizerEngine.rawTreble)
+        val f = MusicIntelligenceEngine.feature.value
+        val h0 = h(f.bass)
+        val h1 = h(f.mid)
+        val h2 = h(f.treble)
 
         drawRoundRect(
             color = if (live) onA else off,

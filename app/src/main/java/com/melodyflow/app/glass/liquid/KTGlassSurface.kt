@@ -228,7 +228,7 @@ private fun Modifier.glassPressable(onClick: (() -> Unit)?): Modifier {
         .clickable(
             interactionSource = interaction,
             indication = null
-        ) { onClick() }
+        ) { android.util.Log.d("KGSDBG", "KTGlassSurface clickable onClick FIRED"); onClick() }
 }
 
 /**

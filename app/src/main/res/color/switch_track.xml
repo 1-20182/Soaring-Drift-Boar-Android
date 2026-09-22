@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- v13 开关 track：选中淡紫 / 未选中淡紫灰 -->
+<selector xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:color="#C7A98BD6" android:state_checked="true" />
+    <item android:color="#E0D9E6" />
+</selector>

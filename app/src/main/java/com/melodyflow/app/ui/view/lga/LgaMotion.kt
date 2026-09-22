@@ -72,6 +72,17 @@ object LgaMotion {
 
     fun linear(ctx: Context): Interpolator = LinearInterpolator()
 
+    /** 线性插值器单例（极光漂移等无限循环用，免每次加载） */
+    val LINEAR = LinearInterpolator()
+
+    /** App 内「减少动效」开关写入（设置页调用；与 [reducedMotion] 同一 prefs/键） */
+    fun setReduceMotion(ctx: Context, on: Boolean) {
+        try {
+            ctx.getSharedPreferences("settings", Context.MODE_PRIVATE)
+                .edit().putBoolean("pref_reduced_motion", on).apply()
+        } catch (_: Exception) { }
+    }
+
     // ---------- 无障碍：prefers-reduced-motion ----------
     /**
      * ⑥ 低动效硬闸门（仅 App 内判断）：只响应「我的」页「减少动效」显式开关 pref_reduced_motion。

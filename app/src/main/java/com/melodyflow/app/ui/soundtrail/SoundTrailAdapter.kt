@@ -53,9 +53,9 @@ class SoundTrailAdapter(
     private val wrap = ViewGroup.LayoutParams.WRAP_CONTENT
 
     private val champagne = Color.parseColor("#D4A853")
-    private val muted = Color.parseColor("#B8B3C4")
+    private val muted = Color.parseColor("#6A5F86")
     private val dim = Color.parseColor("#9A95A8")
-    private val white = Color.WHITE
+    private val white = Color.parseColor("#241A3E")
     private val boldMono = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
 
     override fun getItemCount() = SoundTrailData.CARD_COUNT
@@ -78,7 +78,7 @@ class SoundTrailAdapter(
         val radius = dp(24f)
         val darkGlass = GradientDrawable(
             GradientDrawable.Orientation.TL_BR,
-            intArrayOf(0xFF111119.toInt(), 0xFF06060E.toInt())
+            intArrayOf(0xCCFFFFFF.toInt(), 0x99FFFFFF.toInt())
         ).apply { this.cornerRadius = radius }
         val accentTint = GradientDrawable(
             GradientDrawable.Orientation.TOP_BOTTOM,
@@ -87,7 +87,7 @@ class SoundTrailAdapter(
         val border = GradientDrawable().apply {
             shape = GradientDrawable.RECTANGLE
             this.cornerRadius = radius
-            setStroke(dp(1f).toInt(), (accent and 0x00FFFFFF) or 0x22FFFFFF)
+            setStroke(dp(1f).toInt(), 0x666C4AB6.toInt())
         }
         holder.binding.cardRoot.background = LayerDrawable(arrayOf(darkGlass, accentTint, border))
         holder.binding.cardRoot.elevation = dp(12f)

@@ -126,6 +126,14 @@ interface NeteaseApiService {
     @GET("lyric/new")
     suspend fun getLyricNew(@Query("id") id: String): ResponseBody
 
+    // ===== 评论 =====
+    @GET("comment/music")
+    suspend fun getSongComments(
+        @Query("id") id: String,
+        @Query("limit") limit: Int = 50,
+        @Query("offset") offset: Int = 0
+    ): ResponseBody
+
     // ===== 喜欢 =====
     @GET("like")
     suspend fun likeSong(

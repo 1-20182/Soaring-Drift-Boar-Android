@@ -49,6 +49,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
@@ -59,6 +60,7 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.unit.dp
@@ -326,13 +328,13 @@ class GlassHomeActivity : FragmentActivity() {
             var isExpanding by remember { mutableStateOf(false) }
             // Phase 11：overlay 可见性独立于逐帧变化的 expandProgress，避免拖拽期逐帧重组宿主
             var overlayVisible by remember { mutableStateOf(false) }
+            // 打开全屏播放器：展示当前歌，不重建队列（否则丢歌单/回0:00——PLAYER-R2 bug）
             val launchPlayer: () -> Unit = {
                 currentSong?.let { s ->
-                    val intent = Intent(this@GlassHomeActivity, com.melodyflow.app.ui.PlayerActivity::class.java).apply {
+                    startActivity(Intent(this@GlassHomeActivity, com.melodyflow.app.ui.PlayerActivity::class.java).apply {
                         putExtra("song", s)
                         addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP)
-                    }
-                    startActivity(intent)
+                    })
                 }
             }
             DisposableEffect(Unit) {
@@ -359,9 +361,12 @@ class GlassHomeActivity : FragmentActivity() {
 
             // 背景三件套：清晰底图 + 6px 模糊（内容卡取样）+ 40px 模糊（浮层取样）
             // 鲜艳图源预设走 vibrant 路径（customVibrant 非空时），否则走冲淡管线（custom）
+            // 默认（未选自定义图/鲜艳预设时）：使用内置蓝夜壁纸 bg_default_night 的鲜艳源，
+            // 让它自动走 blur + 折射管线而不会被冲淡管线洗白；解码失败回退官方光斑渐变。
+            val defaultNight = rememberDefaultNightBackdrop()
             val backdrop = rememberGlassBackdrop(
-                source = customVibrant ?: custom,
-                vibrant = customVibrant != null,
+                source = customVibrant ?: custom ?: defaultNight,
+                vibrant = customVibrant != null || defaultNight != null,
                 blurPx = bgBlurPx
             )
 
@@ -378,12 +383,12 @@ class GlassHomeActivity : FragmentActivity() {
                     // ponytail: 小播放器点击只「打开」播放页，不重建队列——否则 listOf(当前歌)+clickIndex=0
                     // 会先 setPlaylist([当前歌]) 再 reset 进度，导致丢歌单/回到0:00（PLAYER-R2 bug）。
                     // 只带 song、不带 clickIndex：PlayerActivity 走「展示当前歌」分支，保留服务端队列与进度。
-                    val s = currentSong ?: return@provides
-                    val intent = android.content.Intent(this@GlassHomeActivity, com.melodyflow.app.ui.PlayerActivity::class.java).apply {
-                        putExtra("song", s)
-                        addFlags(android.content.Intent.FLAG_ACTIVITY_SINGLE_TOP)
+                    currentSong?.let { s ->
+                        startActivity(Intent(this@GlassHomeActivity, com.melodyflow.app.ui.PlayerActivity::class.java).apply {
+                            putExtra("song", s)
+                            addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP)
+                        })
                     }
-                    runCatching { startActivity(intent) }
                 }
             ) {
                 Box(Modifier.fillMaxSize()) {
@@ -559,6 +564,16 @@ class GlassHomeActivity : FragmentActivity() {
                         onTabSelected = tabSelected,
                         onBack = { popSub() }
                     )
+                    "connectivity" -> GlassConnectivityScreen(
+                        selectedTab = route.tabIndex,
+                        onTabSelected = tabSelected,
+                        onBack = { popSub() }
+                    )
+                    "performance" -> GlassPerformanceScreen(
+                        selectedTab = route.tabIndex,
+                        onTabSelected = tabSelected,
+                        onBack = { popSub() }
+                    )
                     "bg" -> GlassBgScreen(
                         selectedTab = route.tabIndex,
                         onTabSelected = tabSelected,
@@ -612,7 +627,7 @@ class GlassHomeActivity : FragmentActivity() {
                     selectedTab = route.tabIndex,
                     onTabSelected = tabSelected,
                     onOpenSub = { pushSub(it) },
-                    onOpenDrawer = { drawerOpen = true },
+                    onOpenDrawer = { android.util.Log.d("DrawerDBG", "home onOpenDrawer"); drawerOpen = true },
                     onOpenSongList = { pendingChart = it; inSongList = true }
                 )
                 key == "search" -> GlassSearchScreen(
@@ -709,9 +724,13 @@ class GlassHomeActivity : FragmentActivity() {
                     modifier = Modifier
                         .align(Alignment.CenterEnd)
                         .statusBarsPadding()
-                        .padding(end = 10.dp)
+                        // HandleEndMargin 让把手脱离 MIUI 右缘手势吞点区（贴边 10dp 整键点不开）
+                        .padding(end = LandscapeChrome.HandleEndMargin)
                 ) {
-                    LandscapeDrawerHandle(onClick = { drawerOpen = true })
+                    LandscapeDrawerHandle(onClick = {
+                        android.util.Log.d("DrawerDBG", "landscape handle onClick fired")
+                        drawerOpen = true
+                    })
                 }
             }
 
@@ -744,6 +763,31 @@ class GlassHomeActivity : FragmentActivity() {
                 }
                 }
             }
+        }
+    }
+
+    /**
+     * 默认蓝夜壁纸：内置 bg_default_night，用 inSampleSize 把长边压到 ~1600px 再 ARGB 解码，
+     * 避免全分辨率位图占用过大内存（与相册自定义图 1600px 上限同源）。只解码一次并缓存。
+     */
+    @Composable
+    private fun rememberDefaultNightBackdrop(): android.graphics.Bitmap? {
+        val ctx = LocalContext.current
+        return androidx.compose.runtime.remember {
+            runCatching {
+                val res = ctx.resources
+                val bounds = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                android.graphics.BitmapFactory.decodeResource(res, com.melodyflow.app.R.drawable.bg_default_night, bounds)
+                var sample = 1
+                while (maxOf(bounds.outWidth, bounds.outHeight) / (sample * 2) >= 1600) sample *= 2
+                android.graphics.BitmapFactory.decodeResource(
+                    res, com.melodyflow.app.R.drawable.bg_default_night,
+                    android.graphics.BitmapFactory.Options().apply {
+                        inSampleSize = sample
+                        inPreferredConfig = android.graphics.Bitmap.Config.ARGB_8888
+                    }
+                )
+            }.getOrNull()
         }
     }
 }

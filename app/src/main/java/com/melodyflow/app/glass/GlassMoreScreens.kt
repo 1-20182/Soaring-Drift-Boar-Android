@@ -66,6 +66,7 @@ import org.json.JSONObject
 import com.melodyflow.app.MelodyFlowApp
 import com.melodyflow.app.R
 import com.melodyflow.app.data.ActiveDownload
+import com.melodyflow.app.data.SourceStatus
 import com.melodyflow.app.model.Song
 import com.melodyflow.app.db.CacheEntity
 import com.melodyflow.app.db.HistoryEntity
@@ -1277,6 +1278,90 @@ fun GlassSourcesScreen(
                 )
             }
         }
+    }
+}
+
+// ============================================================
+// 音源连通性（阶段3）
+// ============================================================
+@Composable
+fun GlassConnectivityScreen(
+    selectedTab: Int = 0,
+    onTabSelected: (Int) -> Unit = {},
+    onBack: () -> Unit = {}
+) {
+    val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
+    // 已完成的探测结果（server → 状态）；testingSet 单独记录正在测试中的源（避免 null 哨兵歧义）
+    var statuses by remember { mutableStateOf<Map<String, SourceStatus>>(emptyMap()) }
+    var testing by remember { mutableStateOf(setOf<String>()) }
+    val visible = remember {
+        com.melodyflow.app.model.MusicSource.entries.filter {
+            !it.isSealed || com.melodyflow.app.model.MusicSourceManager.isPluginEnabled(it)
+        }
+    }
+    fun testOne(src: com.melodyflow.app.model.MusicSource) {
+        if (src.server in testing) return // 防重入
+        testing = testing + src.server
+        scope.launch {
+            val st = com.melodyflow.app.data.SourceConnectivityProbe.probe(ctx, src)
+                ?: SourceStatus(src, false, 0, "暂无实现")
+            statuses = statuses + (src.server to st)
+            testing = testing - src.server
+        }
+    }
+    fun testAll(list: List<com.melodyflow.app.model.MusicSource>) {
+        list.forEach { testOne(it) }
+    }
+    PageScaffold(title = "音源连通性", selectedTab = selectedTab, onTabSelected = onTabSelected, onBack = onBack) {
+        Text(
+            "每个音源点击「测试」才发起真实请求（搜索 + 取可播放地址），据此判断能否真正播放",
+            fontSize = 11.sp,
+            color = GlassTokens.InkSub,
+            modifier = Modifier.padding(bottom = 8.dp)
+        )
+        GlassCard(modifier = Modifier.fillMaxWidth()) {
+            Column(modifier = Modifier.padding(vertical = 2.dp)) {
+                visible.forEachIndexed { index, src ->
+                    val isTesting = src.server in testing
+                    val st = statuses[src.server]
+                    val statusColor = when {
+                        isTesting -> GlassTokens.Brand
+                        st == null -> GlassTokens.Ink3          // 未测
+                        st.ok -> Color(0xFF3CA45C)               // 连通（绿）
+                        else -> Color(0xFFE05050)                // 失败（红）
+                    }
+                    val statusText = when {
+                        isTesting -> "测试中…"
+                        st == null -> "未测试"
+                        st.ok -> "连通 · ${st.elapsedMs}ms"
+                        else -> "失败 · ${st.elapsedMs}ms"
+                    }
+                    ListRow(
+                        src.displayName,
+                        when {
+                            isTesting -> "正在搜索并取播放地址…"
+                            st == null -> "点击「测试」发起探测"
+                            else -> st.detail
+                        },
+                        glyph = Glyph.SOURCE,
+                        trailing = {
+                            if (isTesting) {
+                                Text("测试中…", fontSize = 11.sp, fontWeight = FontWeight.W700, color = GlassTokens.Brand)
+                            } else {
+                                PillButton(statusText, ghost = (st?.ok != true)) { testOne(src) }
+                            }
+                        },
+                        tint = statusColor,
+                        trailingText = null,
+                        showDivider = index != visible.lastIndex,
+                        onClick = { testOne(src) }
+                    )
+                }
+            }
+        }
+        Spacer(Modifier.height(10.dp))
+        PillButton("全部测试") { testAll(visible) }
     }
 }
 
@@ -2666,6 +2751,7 @@ fun GlassDrawer(
     )
     // 完全关闭后不再渲染：省一层合成，也避免残留透明层继续拦截主页点击
     if (progress <= 0.001f && !open) return
+    android.util.Log.d("DrawerDBG", "GlassDrawer composes open=$open progress=$progress")
 
     val config = LocalConfiguration.current
     val density = LocalDensity.current
@@ -2736,6 +2822,8 @@ fun GlassDrawer(
                         Triple("歌单", Glyph.LIST, "playlists"),
                         Triple("收藏", Glyph.HEART, "favorites"),
                         Triple("播放历史", Glyph.CLOCK, "history"),
+                        Triple("连通性检测", Glyph.SOURCE, "connectivity"),
+                        Triple("性能测试", Glyph.CHART, "performance"),
                         Triple("背景", Glyph.STAR, "bg"),
                         Triple("设置", Glyph.REPORT, "settings"),
                         Triple("反馈", Glyph.HEART, "feedback"),

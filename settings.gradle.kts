@@ -11,6 +11,8 @@ dependencyResolutionManagement {
     repositories {
         google()
         mavenCentral()
+        // ponytail: 落雪插件运行时——QuickJS Android 引擎只发布在 JitPack（netless-io/seven332）
+        maven { url = uri("https://jitpack.io") }
     }
 }
 

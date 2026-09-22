@@ -172,7 +172,7 @@ class QqLoginActivity : androidx.appcompat.app.AppCompatActivity() {
                         pendingCallbackUrl = status.callbackUrl
                         cookieExchangeDone = false
                         cookieRetryCount = 0  // 新 callbackUrl 重置重试计数
-                        val cookie = QqMusicApi.exchangeForCookie(repository.getOkClient(), status.callbackUrl)
+                        val cookie = QqMusicApi.authorizeQqLogin(repository.getOkClient(), status.callbackUrl)
                         withContext(Dispatchers.Main) {
                             if (cookie != null) {
                                 cookieExchangeDone = true
@@ -395,7 +395,7 @@ class QqLoginActivity : androidx.appcompat.app.AppCompatActivity() {
         val tvTip = findViewById<TextView>(R.id.tvQrTip)
         val tvError = findViewById<TextView>(R.id.tvErrorQr)
         lifecycleScope.launch {
-            val cookie = QqMusicApi.exchangeForCookie(repository.getOkClient(), url)
+            val cookie = QqMusicApi.authorizeQqLogin(repository.getOkClient(), url)
             withContext(Dispatchers.Main) {
                 if (cookie != null) {
                     cookieExchangeDone = true

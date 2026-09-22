@@ -8,8 +8,12 @@
     <string name="nav_home">发现</string>
     <string name="nav_search">搜索</string>
     <string name="nav_library">资料库</string>
+    <!-- LGA 三 Tab 玻璃浮条（GLASS-3TAB-SPEC §1）：主页 / 搜索 / 资料库 -->
+    <string name="lga_tab_home">主页</string>
     <!-- round3：已无菜单引用（删「我的」tab），按 C3 资源保留惯例不删，避免资源清理误伤 -->
     <string name="nav_profile">我的</string>
+    <!-- 里程碑 1：底部导航第 4 个 tab（设置），替代旧「我的」 -->
+    <string name="nav_settings">设置</string>
 
     <string name="home_title">发现音乐</string>
     <string name="charts_title">排行榜</string>
@@ -20,12 +24,35 @@
     <string name="mood_recommend_loading">正在为你挑选此刻的歌…</string>
     <string name="mood_recommend_empty">暂时没找到合适的歌，点「换一批」再试试</string>
 
-    <string name="search_hint">搜索歌曲、歌手...</string>
+    <string name="search_hint">搜歌、歌手、专辑…</string>
     <string name="search_empty">输入关键词开始搜索</string>
     <string name="search_no_result">没有找到相关歌曲哦~ 换个关键词试试吧 (๑•̀ㅂ•́)و✧</string>
 
     <string name="library_favorites">我的收藏</string>
     <string name="library_cached">已缓存歌曲</string>
+
+    <!-- 计划③ 网盘音乐（WebDAV MVP） -->
+    <string name="cloud_drive_title">网盘音乐</string>
+    <!-- LGA 网盘补全（2026-09）：快速接入 / 连接测试 / 目录播放全部 / 源编辑 -->
+    <string name="cloud_drive_quick">快速接入（点选自动填地址）</string>
+    <string name="cloud_drive_play_all">播放全部</string>
+    <string name="cloud_drive_test_ok">连接成功，可以浏览了</string>
+    <string name="cloud_drive_test_fail">连接失败，请检查地址与「应用密码」</string>
+    <string name="cloud_drive_edit">编辑</string>
+    <string name="cloud_drive_add_placeholder">+</string>
+    <string name="cloud_drive_empty">还没有添加网盘，点右上角 ＋ 添加 WebDAV 网盘</string>
+    <string name="cloud_drive_list_empty">该目录为空或无法访问</string>
+    <string name="cloud_drive_folder">文件夹</string>
+    <string name="cloud_drive_add">添加网盘</string>
+    <string name="cloud_drive_save">保存</string>
+    <string name="cloud_drive_cancel">取消</string>
+    <string name="cloud_drive_del">删除</string>
+    <string name="cloud_drive_name_hint">名称（如：我的 NAS）</string>
+    <string name="cloud_drive_url_hint">WebDAV 地址（https://…/dav/）</string>
+    <string name="cloud_drive_user_hint">用户名（公开网盘留空）</string>
+    <string name="cloud_drive_pass_hint">密码（公开网盘留空）</string>
+    <string name="cloud_drive_browse_fail">无法列出目录</string>
+    <string name="cloud_drive_name_url_required">名称和地址必填</string>
     <string name="library_history">播放历史</string>
     <string name="library_settings">设置</string>
     <string name="library_empty_favorites">暂无收藏歌曲</string>
@@ -55,6 +82,7 @@
     <string name="import_text_hint">每行输入一首歌名</string>
     <string name="import_text_placeholder">周杰伦 - 晴天\n七里香\n陈奕迅 - 好久不见</string>
     <string name="import_search">搜索并收藏</string>
+    <string name="import_from_file">从文件导入</string>
     <string name="import_searching">正在搜索 %1$d/%2$d...</string>
     <string name="import_empty">暂无结果</string>
     <string name="import_found">共找到 %d 首歌曲</string>
@@ -96,4 +124,36 @@
     <string name="shortcut_favorites_long">打开我的收藏</string>
     <string name="shortcut_history">播放历史</string>
     <string name="shortcut_history_long">打开播放历史</string>
+
+    <!-- 鸣谢页 -->
+    <string name="credits_libraries">本项目基于以下开源组件构建，谨此致以诚挚谢意：\n\n
+        ├─ AndroidX Core KTX 1.13.1 — Apache 2.0\n
+        ├─ AndroidX AppCompat 1.7.0 — Apache 2.0\n
+        ├─ AndroidX Fragment KTX 1.8.2 — Apache 2.0\n
+        ├─ AndroidX Lifecycle Runtime KTX 2.8.4 — Apache 2.0\n
+        ├─ AndroidX RecyclerView 1.3.2 — Apache 2.0\n
+        ├─ AndroidX ViewPager2 1.1.0 — Apache 2.0\n
+        ├─ AndroidX SwipeRefreshLayout 1.1.0 — Apache 2.0\n
+        ├─ AndroidX GridLayout 1.0.0 — Apache 2.0\n
+        ├─ AndroidX Media 1.7.0 — Apache 2.0\n
+        ├─ AndroidX Security Crypto 1.0.0 — Apache 2.0\n
+        ├─ AndroidX Palette KTX 1.0.0 — Apache 2.0\n
+        ├─ AndroidX Room 2.6.1 — Apache 2.0\n
+        ├─ AndroidX WorkManager 2.9.0 — Apache 2.0\n
+        ├─ AndroidX ProfileInstaller 1.3.1 — Apache 2.0\n
+        ├─ Material Components 1.12.0 — Apache 2.0\n
+        ├─ Kotlin / Coroutines 1.8.1 — Apache 2.0\n
+        ├─ Retrofit 2.11.0 — Apache 2.0\n
+        ├─ OkHttp 4.12.0 — Apache 2.0\n
+        ├─ Gson 2.11.0 — Apache 2.0\n
+        ├─ Glide 4.16.0 — BSD\n
+        ├─ Glide Transformations 4.3.0 — Apache 2.0\n
+        ├─ NanoHTTPD / NanoWSD 2.3.1 — BSD 3-Clause\n
+        ├─ desugar_jdk_libs 2.1.4 — GPL 2.0 + Classpath Exception\n
+        ├─ JUnit 4.13.2 — Eclipse Public License 2.0\n
+        ├─ 落雪音乐（LX Music）— 音源插件架构与规范（借鉴）\n
+        ├─ 齐杰的 Meting API（api.qijieya.cn）— 核心音源解析服务（借鉴）\n
+        └─ Mockito 5.11.0 — MIT</string>
+
+    <string name="credits_license_notice">依据相应开源协议，各组件均保留了其权利人的版权与许可声明。若对你的权益有任何疑问，请与项目方联系。</string>
 </resources>

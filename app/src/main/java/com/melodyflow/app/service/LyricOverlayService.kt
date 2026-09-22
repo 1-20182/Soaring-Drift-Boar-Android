@@ -1,8 +1,10 @@
 package com.melodyflow.app.service
 
 import android.app.Service
+import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.content.ServiceConnection
 import android.graphics.PixelFormat
 import android.graphics.Typeface
 import android.os.Handler
@@ -18,7 +20,6 @@ import com.melodyflow.app.data.MusicRepository
 import com.melodyflow.app.model.LyricLine
 import com.melodyflow.app.model.Song
 import com.melodyflow.app.util.LyricParser
-import com.melodyflow.app.ui.MainActivity
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -30,8 +31,10 @@ import kotlinx.coroutines.withContext
  * G2: 悬浮歌词（桌面歌词）。
  *
  * - 系统级悬浮窗（TYPE_APPLICATION_OVERLAY），可拖动，半透明磨砂背景
- * - 歌词数据独立获取：currentSongFlow/getCurrentPosition 来自 MusicService（经 MainActivity 实例），
- *   歌词文本用 repository.getLyrics 自取并按进度取当前行（500ms tick）
+ * - 歌词数据独立获取：currentSongFlow/getCurrentPosition 来自 MusicService
+ *   （**自身直接 bind MusicService**；旧版曾借道 MainActivity.getLatestInstance()，
+ *    而 MainActivity 老壳已作废、永不启动，该路径恒为 null，属历史遗留缺陷，已一并修正）
+ * - 歌词文本用 repository.getLyrics 自取并按进度取当前行（500ms tick）
  * - v1 只显示文字；封面/多行等增强留后续
  * - 需要 SYSTEM_ALERT_WINDOW 权限（设置页开关引导授权）
  */
@@ -44,6 +47,21 @@ class LyricOverlayService : Service() {
     private var currentSongId: String? = null
     private var lyricsLoaded = false
     private val handler = Handler(Looper.getMainLooper())
+
+    /** 直连的 MusicService（替代已废弃的 MainActivity 静态实例桥） */
+    @Volatile
+    private var musicService: MusicService? = null
+
+    private val serviceConn = object : ServiceConnection {
+        override fun onServiceConnected(name: ComponentName?, binder: IBinder?) {
+            musicService = (binder as? MusicService.LocalBinder)?.getService()
+            loadLyricsForCurrentSong()
+        }
+
+        override fun onServiceDisconnected(name: ComponentName?) {
+            musicService = null
+        }
+    }
 
     private val tickRunnable = object : Runnable {
         override fun run() {
@@ -58,6 +76,10 @@ class LyricOverlayService : Service() {
         super.onCreate()
         windowManager = getSystemService(Context.WINDOW_SERVICE) as WindowManager
         createOverlayView()
+        // 直连 MusicService 取播放态（旧版经 MainActivity 实例，老壳作废后恒 null）
+        runCatching {
+            bindService(Intent(this, MusicService::class.java), serviceConn, Context.BIND_AUTO_CREATE)
+        }
         handler.postDelayed(tickRunnable, TICK_MS)
     }
 
@@ -69,6 +91,8 @@ class LyricOverlayService : Service() {
     override fun onDestroy() {
         handler.removeCallbacks(tickRunnable)
         scope.cancel()
+        runCatching { unbindService(serviceConn) }
+        musicService = null
         overlayView?.let { runCatching { windowManager.removeView(it) } }
         overlayView = null
         super.onDestroy()
@@ -127,7 +151,7 @@ class LyricOverlayService : Service() {
 
     /** 从 MusicService（经 MainActivity 实例）取当前歌曲，加载其歌词 */
     private fun loadLyricsForCurrentSong() {
-        val service = MainActivity.getLatestInstance()?.musicService ?: return
+        val service = musicService ?: return
         val song = service.getCurrentSong() ?: return
         if (song.id == currentSongId) return
         currentSongId = song.id
@@ -145,7 +169,7 @@ class LyricOverlayService : Service() {
     /** 按播放进度更新当前歌词行 */
     private fun updateCurrentLine() {
         if (!lyricsLoaded || lyrics.isEmpty()) return
-        val service = MainActivity.getLatestInstance()?.musicService ?: return
+        val service = musicService ?: return
         val position = service.getCurrentPosition()
         var current: LyricLine? = null
         for (line in lyrics) {

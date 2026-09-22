@@ -45,10 +45,16 @@ import com.melodyflow.app.glass.liquid.KTGlassSurface
 internal object LandscapeChrome {
     /** 内容区左侧避让：Tab 竖栏宽 62 + 边距 10 + 呼吸 12 */
     val ContentStartInset: androidx.compose.ui.unit.Dp = 84.dp
-    /** 内容区右侧避让：右缘抽屉把手（44dp）+ 边距 */
-    val ContentEndInset: androidx.compose.ui.unit.Dp = 68.dp
+    /** 内容区右侧避让：给右缘抽屉把手一段自留列，避免把手压到内容 */
+    val ContentEndInset: androidx.compose.ui.unit.Dp = 124.dp
     /** 抽屉把手直径 */
     val HandleSize: androidx.compose.ui.unit.Dp = 44.dp
+    /**
+     * 把手右缘距屏幕右侧的留白。必须 > MIUI 侧滑返回/手势条吞点区（GestureNav 下
+     * 设备实测右缘 ~100px 点击被系统吃掉，把手贴边 10dp=17px 时整键点不开）。
+     * 72dp×1.75≈126px，稳稳落在手势区之外。
+     */
+    val HandleEndMargin: androidx.compose.ui.unit.Dp = 72.dp
     /** Tab 竖栏宽 */
     val RailWidth: androidx.compose.ui.unit.Dp = 62.dp
 }
