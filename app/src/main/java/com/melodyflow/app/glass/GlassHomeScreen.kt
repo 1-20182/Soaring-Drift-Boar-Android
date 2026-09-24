@@ -1661,18 +1661,30 @@ internal fun TabItem(
         animationSpec = tween(MfMotion.D_FAST),
         label = "tabFg"
     )
-    // 按压反馈：缩放/位移属**弹道**，统一走物理弹簧（图标档，0.90 + 回弹）
-    val scale by animateFloatAsState(
-        targetValue = if (pressed) GlassTokens.TabPressScale else 1f,
+    // 选中态：轻微放大 + 未选中降透明度（MD §NAVIGATION：subtle scale / subtle opacity，calm 不跳）
+    val selScale by animateFloatAsState(
+        targetValue = if (selected) MfMotion.SCALE_TAB_SELECTED else 1f,
+        animationSpec = tween(MfMotion.D_FAST),
+        label = "tabSelScale"
+    )
+    val alpha by animateFloatAsState(
+        targetValue = if (selected) 1f else MfMotion.ALPHA_TAB_IDLE,
+        animationSpec = tween(MfMotion.D_FAST),
+        label = "tabAlpha"
+    )
+    // 按压反馈：缩放/位移属**弹道**，统一走物理弹簧（图标档，0.94 + 回弹）
+    val pressScale by animateFloatAsState(
+        targetValue = if (pressed) MfMotion.SCALE_PRESS_ICON else 1f,
         animationSpec = MfSprings.PressIcon,
         label = "tabPress"
     )
     Column(
         modifier = modifier
             .graphicsLayer {
-                scaleX = scale
-                scaleY = scale
+                scaleX = selScale * pressScale
+                scaleY = selScale * pressScale
                 translationY = if (pressed) 1.5.dp.toPx() else 0f
+                this.alpha = alpha
             }
             .fillMaxSize()
             .clickable(
