@@ -160,7 +160,7 @@ fun GlassSongListScreen(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .height((songs.size * rowHeightDp).dp)
-                                .padding(horizontal = 14.dp, vertical = 6.dp)
+                                .padding(horizontal = GlassTokens.Layout.RowHPad, vertical = 6.dp)
                         ) {
                             items(
                                 count = songs.size,

@@ -341,6 +341,21 @@ object GlassTokens {
     object Layout {
         /** 二级页内容起始（状态栏 + 顶栏 + 呼吸间距） */
         val PageTop: Dp = 104.dp
+        /**
+         * Tab 根页（主页 / 搜索 / 资料库）内容起始。
+         * 它们的顶栏不是浮动层（首块内容本身就是头部：问候语 / 搜索框 / 登录卡），
+         * 因此不按 [PageTop] 让位，只需让开系统状态栏。
+         */
+        val PageTopTab: Dp = 60.dp
+        /**
+         * Tab 根页在**汉堡键可见**时的额外让位（60 + 28 = 88）。
+         * 横屏下抽屉改由右缘把手唤出、汉堡键隐藏（见 `if (!isLandscape())`），故横屏不加此项，
+         * 否则会给一个不存在的按钮留出 28dp 空隙（三个 Tab 根页起始位置随之分裂）。
+         */
+        val HamburgerClearance: Dp = 28.dp
+        /** 左上角悬浮汉堡键距状态栏的内缩（主页 / 资料库共用，勿各写一份） */
+        val HamburgerStart: Dp = 14.dp
+        val HamburgerTop: Dp = 10.dp
         /** 底部留白：给全局 MiniPlayer + 三 Tab 浮层让位 */
         val PageBottom: Dp = 120.dp
         /** 顶栏层距状态栏的内缩 */

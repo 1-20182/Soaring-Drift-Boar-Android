@@ -154,10 +154,13 @@ fun GlassHomeScreen(
                         .fillMaxSize()
                         .verticalScroll(landscapeScroll)
                         // 原型 .page{padding-bottom:120px}：给底部浮层留出空间
-                        .padding(horizontal = 16.dp)
-                        // 顶部让位：只给汉堡键（≈50–88dp）留空间，不再有自绘状态栏；
-                        // 避免问候语顶到最顶端或被汉堡键压住。
-                        .padding(top = 88.dp, bottom = 120.dp)
+                        .padding(horizontal = GlassTokens.Layout.PageHPad)
+                        // 横屏汉堡键隐藏（抽屉改由右缘把手唤出）→ 只按 Tab 根页基础起始让位；
+                        // 原先沿用竖屏「88dp 给汉堡键」的预留，等于给一个不存在的按钮留 28dp 空隙。
+                        .padding(
+                            top = GlassTokens.Layout.PageTopTab,
+                            bottom = GlassTokens.Layout.PageBottom
+                        )
                 ) {
                     LandscapeTwoPane(left = {
                             HomeHeaderSection(eggMode = eggActive, onEggClick = {
@@ -202,8 +205,13 @@ fun GlassHomeScreen(
                     state = homeScroll,
                     modifier = Modifier.fillMaxSize(),
                     // 原型 .page{padding-bottom:120px}：给底部浮层留出空间；
-                    // 顶部让位 88dp 给汉堡键，不再自绘状态栏。
-                    contentPadding = PaddingValues(start = 16.dp, top = 88.dp, end = 16.dp, bottom = 120.dp)
+                    // 顶部让位 = Tab 根页基础起始 + 汉堡键让位（竖屏汉堡键可见），不再自绘状态栏。
+                    contentPadding = PaddingValues(
+                        start = GlassTokens.Layout.PageHPad,
+                        top = GlassTokens.Layout.PageTopTab + GlassTokens.Layout.HamburgerClearance,
+                        end = GlassTokens.Layout.PageHPad,
+                        bottom = GlassTokens.Layout.PageBottom
+                    )
                 ) {
                     // Glass Music 2.0 六段骨架（规范 §七）：Header / Continue / Recommendation / Radio / Discover / MiniPlayerSpacer
                     // MiniPlayerSpacer = 底部 contentPadding 120dp 已提供，无需显式 item。
@@ -254,7 +262,10 @@ fun GlassHomeScreen(
             modifier = Modifier
                 .align(Alignment.TopStart)
                 .statusBarsPadding() // 顶到可见状态栏下方，代替原先硬编码 top=50
-                .padding(start = 14.dp, top = 10.dp)
+                .padding(
+                    start = GlassTokens.Layout.HamburgerStart,
+                    top = GlassTokens.Layout.HamburgerTop
+                )
         ) {
             HamburgerButton(onClick = onOpenDrawer)
         }

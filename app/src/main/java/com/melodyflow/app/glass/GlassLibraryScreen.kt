@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -65,27 +66,30 @@ fun GlassLibraryScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .verticalScroll(rememberPageScrollState())
-                .padding(horizontal = 16.dp)
-                .padding(top = 8.dp, bottom = 120.dp)
+                .padding(horizontal = GlassTokens.Layout.PageHPad)
+                // Tab 根页起始 = 基础 60dp + 汉堡键让位。原先只留 8+52=60dp 且汉堡键用硬编码
+                // top=50，两者叠加会让汉堡键压进首卡约 12dp。横屏汉堡键隐藏 → 不加让位。
+                .padding(
+                    top = GlassTokens.Layout.PageTopTab +
+                        (if (landscape) 0.dp else GlassTokens.Layout.HamburgerClearance),
+                    bottom = GlassTokens.Layout.PageBottom
+                )
         ) {
             if (landscape) {
                 LandscapeTwoPane(
                     left = {
-                        Spacer(Modifier.height(52.dp))
                         LoginCard(onOpenSub = onOpenSub)
                         Section(title = "我的音乐") {
                             LibraryGrid(favCount = favCount, histCount = histCount, onOpenSongList = onOpenSongList, onOpenSub = onOpenSub)
                         }
                     },
                     right = {
-                        Spacer(Modifier.height(52.dp))
                         Section(title = "自建歌库", more = "管理", onMore = { onOpenSub("playlists") }) {
                             CustomPlaylists(onOpenSongList = onOpenSongList, onOpenSub = onOpenSub)
                         }
                     }
                 )
             } else {
-                Spacer(Modifier.height(52.dp))
                 LoginCard(onOpenSub = onOpenSub)
                 Section(title = "我的音乐") {
                     LibraryGrid(favCount = favCount, histCount = histCount, onOpenSongList = onOpenSongList, onOpenSub = onOpenSub)
@@ -100,7 +104,12 @@ fun GlassLibraryScreen(
         if (!isLandscape()) Box(
             modifier = Modifier
                 .align(Alignment.TopStart)
-                .padding(start = 14.dp, top = 50.dp)
+                // 与主页同一套定位：顶到可见状态栏下方。原先硬编码 top=50，状态栏高度一变就错位。
+                .statusBarsPadding()
+                .padding(
+                    start = GlassTokens.Layout.HamburgerStart,
+                    top = GlassTokens.Layout.HamburgerTop
+                )
         ) {
             HamburgerButton(onClick = onOpenDrawer)
         }

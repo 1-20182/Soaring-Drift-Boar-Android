@@ -108,13 +108,17 @@ fun GlassSearchScreen(
                 modifier = Modifier
                     .fillMaxSize()
                     .verticalScroll(searchScroll)
-                    .padding(horizontal = 16.dp)
-                    .padding(top = 8.dp, bottom = 120.dp)
+                    .padding(horizontal = GlassTokens.Layout.PageHPad)
+                    // 搜索页无汉堡键 → 只按 Tab 根页基础起始让位。
+                    // 原先 = 8dp 根内边距 + 每个分支各自手写的 52dp Spacer（三处重复），现收编为单一令牌。
+                    .padding(
+                        top = GlassTokens.Layout.PageTopTab,
+                        bottom = GlassTokens.Layout.PageBottom
+                    )
             ) {
                 if (landscape) {
                     LandscapeTwoPane(
                         left = {
-                            Spacer(Modifier.height(52.dp))
                             SearchBox(
                                 onClick = { searching = true; autoVoice = false },
                                 onMic = { searching = true; autoVoice = true }
@@ -129,7 +133,6 @@ fun GlassSearchScreen(
                             Section(title = "热搜榜") { HotList(charts = hotCharts, onOpenSongList = onOpenSongList) }
                         },
                         right = {
-                            Spacer(Modifier.height(52.dp))
                             Section(title = "猜你想听", more = "换一批", onMore = { recTick++ }) {
                                 // 轮转展示，模拟「换一批」（数据源同一批推荐歌单）
                                 val rotated = recPlaylists.let { l ->
@@ -142,7 +145,6 @@ fun GlassSearchScreen(
                         }
                     )
                 } else {
-                Spacer(Modifier.height(52.dp))
                 SearchBox(
                     onClick = { searching = true; autoVoice = false },
                     onMic = { searching = true; autoVoice = true }
@@ -301,9 +303,10 @@ private fun SearchOverlay(
                 // 编辑关键词困难）。V24 其它页统一用 statusBarsPadding，这里补齐。
                 .statusBarsPadding()
                 .verticalScroll(rememberPageScrollState())
-                .padding(horizontal = 16.dp)
+                .padding(horizontal = GlassTokens.Layout.PageHPad)
         ) {
-            Spacer(Modifier.height(8.dp))
+            // 与统一顶栏层同构：状态栏内缩 + TopBarInset，故搜索结果页头部与二级页顶栏对齐
+            Spacer(Modifier.height(GlassTokens.Layout.TopBarInset))
             Row(verticalAlignment = Alignment.CenterVertically) {
                 GlyphCanvas(glyph = Glyph.BACK, tint = GlassTokens.Ink, modifier = Modifier.size(22.dp).pressClick { onBack() }, strokeWidth = 2f)
                 BasicTextField(

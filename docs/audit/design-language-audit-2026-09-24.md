@@ -13,6 +13,7 @@
 | 照搬层（`glass/operit/`） | 5 文件 | 保 1:1 对 Operit 的保真度，**豁免**，不改 |
 | **老 UI 层**（`ui/`，20 个 Activity） | 20 Activity + 77 个带硬编码色的 XML | ✅ **已统一**（P0-c 收口，见 §8）：View/XML/Kotlin-View 面待收口 **0 处** |
 | **动效层**（5 套平行动效源） | 269 个 Kotlin 文件 | ✅ **已收敛为 1 套**（P0-d 收口，见 §9）：裸插值器/字面量交互时长 **0 处** |
+| **骨架层**（页面内容起始 / 左右内边距 / 顶栏层） | 玻璃层 22 个页面文件 | ✅ **已统一**（P0-a 收口，见 §10）：页面级骨架字面量 **0 处**，Tab 根页起始由一条随方向自适应的公式推出 |
 | 第三套令牌 `LiquidGlassTokens` / `GlassLevel` | 2 文件 | ✅ 形状与色已收编为主令牌别名（唯一真源） |
 | 重复设计系统 `ui/designsystem/` | 6 文件 | ✅ 零引用，已删除 |
 
@@ -263,6 +264,10 @@ python ~/.workbuddy/skills/compose-design-token-unification/scripts/view_xml_aud
 # 动效面（任务 #30 新增脚本；期望「MOTION AUDIT: PASS」，[该管] 0 处）
 python ~/.workbuddy/skills/compose-design-token-unification/scripts/motion_audit.py \
   app/src/main/java --show-loop
+
+# 骨架面（任务 #7 新增脚本；期望「SKELETON AUDIT: PASS」，[该管] 0 处）
+python ~/.workbuddy/skills/compose-design-token-unification/scripts/skeleton_audit.py \
+  app/src/main/java/com/melodyflow/app/glass --show-notes
 ```
 
 ## 9. P0-d 收口：动效系统重建（B 轮 · L1 交互 + L2 导航）
@@ -386,3 +391,100 @@ python ~/.workbuddy/skills/compose-design-token-unification/scripts/motion_audit
    必须把 `sharedElementExitTransition`/`ReturnTransition` 显式置 null，否则两套位移同时改封面。
 6. **审计器的 `duration = N` 规则必须限定"动画器上下文"**：`Song(duration = 0)` 这类**数据字段**会被误报；
    同理 KDoc 里提到 `OvershootInterpolator` 的说明文字必须先剥离块注释再匹配。
+
+---
+
+## 10. P0-a 收口：Top 高频页骨架一致性（任务 #7）
+
+> P0 #1「Unified Design Language」的最后一环：**"若两张截图并排，用户应当立刻认出它们属于同一个产品"**。
+> 令牌面（色/字/圆角）已在 §2/§8 全零；本轮解决的是**骨架面**——内容起始位置与顶栏层是否同源。
+
+### 10.1 病灶：同级 Tab 根页的内容起始分裂成三档
+
+| 页面 | 改前内容起始 | 依据 |
+|---|---|---|
+| 20 个二级页（`GlassMoreScreens` 16 + 收藏/歌单/电台/性能 4） | `Layout.PageTop` = **104dp** | 统一骨架 `PageScaffold` ✅ |
+| 主页 竖屏 | `88.dp` | 让开可见的左上汉堡键 |
+| 主页 横屏 | `88.dp` | ❌ **为已在横屏隐藏的汉堡键留位**（过期预留） |
+| 搜索页 | `8.dp` + `Spacer(52.dp)` = **60dp** | 无汉堡键 |
+| 资料库页 | `8.dp` + `Spacer(52.dp)` = **60dp** | ❌ **有汉堡键却只留 60dp** → 汉堡键压进首卡约 12dp |
+
+两处字面量还同时违反令牌纪律：`horizontal = 16.dp` 手抄、`bottom = 120.dp` 手抄、
+`Spacer(Modifier.height(52.dp))` 在三个分支里各写一遍（页面自写骨架）。
+
+### 10.2 确立的规则（写入 `GlassTokens.Layout`）
+
+Tab 根页的顶栏不是浮动层（首块内容本身就是头部：问候语 / 搜索框 / 登录卡），
+故不按二级页的 `PageTop`(104) 让位，而按**基础起始 + 可选让位**：
+
+```kotlin
+val PageTopTab: Dp = 60.dp            // Tab 根页基础内容起始
+val HamburgerClearance: Dp = 28.dp    // 汉堡键可见时的额外让位（60 + 28 = 88）
+val HamburgerStart: Dp = 14.dp        // 汉堡键定位（主页 / 资料库共用）
+val HamburgerTop: Dp   = 10.dp
+```
+
+于是三个 Tab 根页的起始位置收敛为一条**随方向自适应**的规则：
+
+| 页面 | 竖屏 | 横屏 |
+|---|---|---|
+| 主页 | `PageTopTab + HamburgerClearance` = 88dp（不变） | `PageTopTab` = 60dp（原 88 → 修） |
+| 搜索 | `PageTopTab` = 60dp（不变，无汉堡键） | 60dp（不变） |
+| 资料库 | `PageTopTab + HamburgerClearance` = 88dp（原 60 → 修） | `PageTopTab` = 60dp（不变） |
+
+### 10.3 变更
+
+- `GlassTokens.kt`：`Layout` 新增 `PageTopTab` / `HamburgerClearance` / `HamburgerStart` / `HamburgerTop`。
+- `GlassHomeScreen.kt`：横屏 `top = 88.dp` → `PageTopTab`（并重写过时注释）；
+  竖屏 `contentPadding` 四值全部改令牌；汉堡键定位改令牌。
+- `GlassSearchScreen.kt`：根内边距改令牌；**去掉 3 处各写一遍的 `Spacer(52.dp)`**（收编为单一 `PageTopTab`）；
+  `SearchOverlay` 的 `horizontal = 16.dp` → `PageHPad`，其 `Spacer(8.dp)` → `TopBarInset`（与统一顶栏层同构）。
+- `GlassLibraryScreen.kt`：根内边距改「`PageTopTab` + 竖屏 `HamburgerClearance`」；
+  去掉 3 处 `Spacer(52.dp)`；**汉堡键补 `statusBarsPadding()`**（原先硬编码 `top = 50.dp` 代替 inset，
+  状态栏高度一变就错位；与主页同一套后，`top` 由 50 变成"状态栏 + 10dp"）。
+- `GlassSongListScreen.kt`：`horizontal = 14.dp` → `Layout.RowHPad`。
+- 删除 `GlassHomeScreen` landscape 分支里"只给汉堡键留 88dp"的过时注释。
+
+### 10.4 验收（设备 `120332d0`，density 280 → 1dp = 1.75px）
+
+| 页面 | 项 | 改前 y | 改后 y | Δ | 判定 |
+|---|---|---|---|---|---|
+| 主页 竖屏 | 问候语 / 快捷入口 / 听歌识曲 / 今日推荐 | 184 / 332 / 500 / 721 | 同值 | **0** | ✅ 无回归（88dp 保持） |
+| 主页 横屏 | 上述 8 个区块**全部** | — | — | **−49px = −28dp**（均匀） | ✅ 过期预留消除，与横屏搜索/资料库对齐 60dp |
+| 资料库 竖屏 | 首卡（云村村民…） | ~128 | 177 | +49px | ✅ 汉堡键（y 56..140）与首卡（起 154）让开 14px，重叠消除 |
+| 资料库 横屏 | 首卡 | — | 128 | — | ✅ = 60dp，横向方向不加让位 |
+
+`BUILD SUCCESSFUL in 11s`；`app-debug.apk` 覆盖安装 Success；冷启动进 `GlassHomeActivity` 无 FATAL/InflateException；
+`SKELETON AUDIT: PASS`（[该管] 0）+ `MOTION AUDIT: PASS` 无回归。
+
+### 10.5 顺带发现的**既有缺陷**（非本轮引入，登记待修）
+
+**竖屏三键导航下，底部 Tab 的点击区被系统导航栏覆盖 44px**：
+Tab 项可点区 `y=1797..1881`，系统 `NavigationBar0` 窗口 `y=1837..1920` → 重叠 1837..1881。
+实测点 `y=1857` 会落到导航栏的"主页"键、直接退到桌面；只有点 `y≤1836` 才切 Tab。
+→ 底部 Tab 浮层未避开 `navigationBars` inset（`Layout.PageBottom`=120dp 只解决内容让位，没解决 Tab 自身定位）。
+建议独立任务修（改 Tab 浮层的 bottom inset，而非改 `PageBottom`）。
+
+### 10.6 新增审计面（第四面 · 骨架）
+
+`~/.workbuddy/skills/compose-design-token-unification/scripts/skeleton_audit.py`
+
+抓四类页面级骨架字面量：页面级纵向内边距（`top/bottom ≥ 40dp`）、手工腾顶的
+`Spacer(Modifier.height(≥40.dp))`、页面根 `padding(horizontal = N.dp)`、`align(Alignment.TopCenter)` 自绘顶栏。
+另有一档 `[提醒]`：悬浮汉堡键定位用了字面量 padding 或缺 `statusBarsPadding`。
+内置 `JUDGMENT_EXEMPT_FILES`（浮层/引擎/VM/Service）——**骨架规则只对页面根成立**。
+
+### 10.7 坑（已记入 skill）
+
+1. **"给已隐藏的控件留位"是最隐蔽的骨架漂移**：横屏汉堡键 `if (!isLandscape())` 隐藏了，
+   但内容起始仍沿用竖屏的 88dp → 三页起始分裂，且**没有任何编译/审计信号**。改方向分支时要连回落位一起改。
+2. **同级页面起始位置必须能从一个公式推出来**：`基础 + 可选让位` 比"每页各写一个数"更抗漂移；
+   每页一个数时，改动只会命中其中一两页（本次主页 88 / 搜索 60 / 资料库 60 就是三次独立改动的沉淀）。
+3. **"页面自写腾顶"是骨架泄漏**：`Spacer(Modifier.height(52.dp))` 在 3 个分支各写一遍，
+   等于页面自己实现了骨架——收编为根内边距后，三处变一处、且不再可能只改其中一处。
+4. **`statusBarsPadding()` 被硬编码 top 替代**：`top = 50.dp` 在小状态栏设备上偏高、大状态栏设备上被压住；
+   凡是"顶到状态栏下方"的意图一律用 `statusBarsPadding()`，别再换成数字。
+5. **审计器的"页面根"判定要用上下文窗口**：`padding(horizontal = 14.dp)` 在页面根是违规、
+   在卡片内是正常（本次 `GlassSongListScreen` 的 14dp 实为 `RowHPad`）→ 需限定"同窗口出现 `fillMaxSize`/`verticalScroll`/`LazyColumn`"。
+6. **浮层不属于页面骨架**：`PlayerExpandOverlay` 的 `align(TopCenter)` 与 `bottom = 56.dp` 是正当的，
+   强行套页面令牌反而错 → 审计器按文件级判类豁免，并写明理由。
