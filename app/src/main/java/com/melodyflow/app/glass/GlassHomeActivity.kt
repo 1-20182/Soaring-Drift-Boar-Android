@@ -39,7 +39,10 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -592,6 +595,12 @@ class GlassHomeActivity : FragmentActivity() {
             val recedeShiftPx = remember(density) {
                 with(density) { GlassTokens.DrawerPageShiftPx.dp.toPx() }
             }
+            // #31 修复：enableEdgeToEdge 下内容会铺到系统导航栏底部，而底部浮层没有避让 →
+            // 竖屏三键导航时 Tab 的可点区与导航栏重叠（实测 44px），点 Tab 会落到导航栏的 HOME 键直接退桌面。
+            // 只取 navigationBars 的 **bottom**：横屏导航栏在侧边时它出现在 left/right，
+            // 若用 navigationBarsPadding() 会让浮层被左右挤压，故这里只避让底部。
+            // 这个高度同时加到「页面内容层」与「底部浮层」→ 两者同步上移，内容与浮层的相对让位关系不变。
+            val navBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
             // 页面 key：切换动画由它驱动；页面内容也由它决定，
             // 保证"正在淡出的旧页面"仍然渲染旧内容，而不是瞬间变成新页面。
             val pageKey: String = when {
@@ -650,7 +659,10 @@ class GlassHomeActivity : FragmentActivity() {
                             .fillMaxSize()
                             .padding(
                                 start = if (landscape) LandscapeChrome.ContentStartInset else 0.dp,
-                                end = if (landscape) LandscapeChrome.ContentEndInset else 0.dp
+                                end = if (landscape) LandscapeChrome.ContentEndInset else 0.dp,
+                                // #31：内容层与底部浮层同步让开系统导航栏，
+                                // 保证浮层上移后不会压住页面最后一行内容（各页 PageBottom 语义保持不变）。
+                                bottom = navBottom
                             )
                     ) {
             when {
@@ -807,7 +819,9 @@ class GlassHomeActivity : FragmentActivity() {
             Column(
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
-                    .padding(bottom = if (landscape) 12.dp else 18.dp),
+                    // #31：底部再让开系统导航栏高度（三键 47dp / 手势条更小），
+                    // Tab 的点击区不再被导航栏吃掉（此前点 Tab 会误触系统 HOME 键退出应用）。
+                    .padding(bottom = (if (landscape) 12.dp else 18.dp) + navBottom),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
                 // 当前有歌曲在播时才显示 MiniPlayer

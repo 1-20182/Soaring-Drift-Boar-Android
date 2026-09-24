@@ -488,3 +488,66 @@ Tab 项可点区 `y=1797..1881`，系统 `NavigationBar0` 窗口 `y=1837..1920` 
    在卡片内是正常（本次 `GlassSongListScreen` 的 14dp 实为 `RowHPad`）→ 需限定"同窗口出现 `fillMaxSize`/`verticalScroll`/`LazyColumn`"。
 6. **浮层不属于页面骨架**：`PlayerExpandOverlay` 的 `align(TopCenter)` 与 `bottom = 56.dp` 是正当的，
    强行套页面令牌反而错 → 审计器按文件级判类豁免，并写明理由。
+
+---
+
+## 11. 修 #31：底部 Tab 点击区被系统导航栏覆盖（可用性缺陷）
+
+> 10.5 登记的既有缺陷，本轮修复。
+
+### 11.1 症状
+
+竖屏三键导航下，底部 Tab 与系统导航栏在视觉上叠在一起；**点 Tab 项会落到导航栏的「主页」键，直接退出到桌面** —— 只有点 y ≤ 1836 才能切换 Tab。
+
+### 11.2 根因
+
+`GlassHomeActivity.kt:150` 已 `enableEdgeToEdge()`（内容铺到系统栏下方），
+但底部浮层只有固定的 `padding(bottom = if (landscape) 12.dp else 18.dp)`（原 807-810 行），
+**从未避让 `navigationBars` inset**。`Layout.PageBottom`=120dp 只解决"内容让位"，不解决"浮层自身定位"。
+
+实测（1200×1920 @density 1.75）：系统 `NavigationBar0` 占 `y=1837..1920`（高 83px = 47dp），
+而 Tab 项可点区 `y=1797..1881` → **重叠 44px**。
+
+### 11.3 修法（4 处，集中在 `GlassHomeActivity`）
+
+| # | 位置 | 改动 |
+|---|---|---|
+| 1 | imports | 补 `WindowInsets` / `navigationBars` / `asPaddingValues` |
+| 2 | `GlassThemeRoot` 内（density 声明旁） | 新增 `val navBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()` |
+| 3 | 页面内容层 `Box` | `padding(...)` 加 `bottom = navBottom` |
+| 4 | 底部浮层 `Column` | `padding(bottom = (if (landscape) 12.dp else 18.dp) + navBottom)` |
+
+**为什么取 `asPaddingValues().calculateBottomPadding()` 而不是 `navigationBarsPadding()`**：
+横屏时导航栏在**侧边**，inset 会出现在 `left`/`right`；`navigationBarsPadding()` 会同时吃左右，
+把居中的 MiniPlayer 浮层挤压。只取 `bottom` 则横屏自然为 0，行为不变。
+
+**为什么内容层也要加**：`PageBottom`=120dp 是按"浮层在原位"标定的；
+浮层整体上移 47dp 后，若内容层不动，浮层上沿就会压住列表末行。
+两者加**同一个** `navBottom` → 同步上移，相对让位关系不变（各页 `PageBottom` 语义不用动）。
+
+### 11.4 验收（设备 `120332d0`，竖屏 1200×1920 @density 1.75）
+
+| 项 | 改前 | 改后 | Δ |
+|---|---|---|---|
+| Tab 项可点区 | `y=1797..1881` | **`y=1714..1798`** | **−83px = −47dp**（= 导航栏高度） |
+| 系统导航栏 | `y=1837..1920` | `y=1837..1920` | — |
+| 是否重叠 | ❌ 重叠 1837..1881（44px） | ✅ **分离 39px** | — |
+
+`BUILD SUCCESSFUL in 1m 36s`；覆盖安装 Success；冷启动进 `GlassHomeActivity` 无 FATAL/InflateException；
+截图确认 Tab（主页/搜索/资料库）完整悬浮于三键导航栏上方。
+
+### 11.5 坑
+
+1. **`enableEdgeToEdge()` 之后，凡是"贴底/贴顶"的自绘浮层都必须显式避让 inset**：
+   框架不再自动内缩内容区，`padding(bottom = 18.dp)` 这种固定值在三键导航机上必然被吃掉。
+2. **只取 `bottom`，不要用 `navigationBarsPadding()`**：横屏导航栏在侧边时后者会左右同时内缩，
+   把居中的悬浮条挤窄。`asPaddingValues().calculateBottomPadding()` 是更安全的选择。
+3. **浮层避让 inset 时，内容让位必须同步**：否则浮层上移的量会变成"压住内容"的量。
+   两者加同一变量，比"分别调两个数"抗漂移。
+4. **这类缺陷没有任何编译/审计信号**：`Layout.PageBottom` 看着"已经留了 120dp"，
+   但那是给**内容**留的，不是给**浮层**留的——两者是独立的量，容易被误认为一件事。
+
+### 11.6 顺带登记（未修）
+
+横屏左侧 `LandscapeTabRail` 用的是 `statusBarsPadding()`，若设备横屏时导航栏在**右侧**，
+右缘抽屉把手（`LandscapeDrawerHandle`）与竖轨的底部仍可能被系统栏侵占 —— 本次未复现，登记待观察。
