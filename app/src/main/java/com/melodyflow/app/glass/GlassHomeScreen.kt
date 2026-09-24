@@ -381,7 +381,7 @@ internal fun SubTopBar(
             Spacer(Modifier.width(8.dp))
             Text(
                 text = title,
-                fontSize = 17.sp,
+                fontSize = GlassTokens.Type.Title1.fontSize,
                 fontWeight = FontWeight.W800,
                 color = GlassTokens.Ink,
                 modifier = Modifier.weight(1f)
@@ -424,7 +424,7 @@ internal fun Section(
     ) {
         Text(
             text = title,
-            fontSize = 15.5.sp,
+            fontSize = GlassTokens.Type.Title2.fontSize,
             fontWeight = FontWeight.W800,
             color = GlassTokens.Ink
         )
@@ -434,7 +434,7 @@ internal fun Section(
             val moreMod = if (onMore != null) Modifier.pressClick { onMore() } else Modifier
             Text(
                 text = more,
-                fontSize = 11.5.sp,
+                fontSize = GlassTokens.Type.Label.fontSize,
                 fontWeight = FontWeight.W700,
                 color = GlassTokens.Brand,
                 modifier = moreMod
@@ -480,14 +480,14 @@ internal fun HeroCard(
             } else {
                 GradientOrb(
                     modifier = Modifier.size(52.dp),
-                    colors = listOf(Color(0xFFB9A3FF), Color(0xFFFFC2DC))
+                    colors = listOf(GlassTokens.AvatarFrom, GlassTokens.AvatarTo)
                 )
             }
             Spacer(Modifier.width(13.dp))
             Column {
                 Text(
                     text = "星河低语",
-                    fontSize = 19.sp,
+                    fontSize = GlassTokens.Type.Title1.fontSize,
                     fontWeight = FontWeight.W800,
                     color = GlassTokens.Ink,
                     letterSpacing = 0.3.sp
@@ -496,7 +496,7 @@ internal fun HeroCard(
                     // V24 彩蛋：激活模式后问候语替换为对应词库随机一条（同次会话内稳定）
                     text = if (eggMode == EggModeManager.EggMode.NONE) "傍晚好，给你留了几首慢一点的歌"
                     else remember(eggMode) { EggModeManager.randomQuote(eggMode) },
-                    fontSize = 11.5.sp,
+                    fontSize = GlassTokens.Type.Label.fontSize,
                     color = GlassTokens.InkSub,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis
@@ -547,14 +547,14 @@ internal fun EggModeOverlay(
                 Spacer(Modifier.height(12.dp))
                 Text(
                     text = EggModeManager.askTitle(mode),
-                    fontSize = 15.sp,
+                    fontSize = GlassTokens.Type.Title2.fontSize,
                     fontWeight = FontWeight.W800,
                     color = GlassTokens.Ink
                 )
                 Spacer(Modifier.height(5.dp))
                 Text(
                     text = EggModeManager.askBody(mode),
-                    fontSize = 11.5.sp,
+                    fontSize = GlassTokens.Type.Label.fontSize,
                     color = GlassTokens.InkSub,
                     textAlign = TextAlign.Center
                 )
@@ -704,7 +704,7 @@ private fun PrivateRadioCard(
                 Column(Modifier.weight(1f)) {
                     Text(
                         text = name,
-                        fontSize = 13.sp,
+                        fontSize = GlassTokens.Type.Body.fontSize,
                         fontWeight = FontWeight.W800,
                         color = GlassTokens.Ink,
                         maxLines = 1,
@@ -713,7 +713,7 @@ private fun PrivateRadioCard(
                     Spacer(Modifier.height(2.dp))
                     Text(
                         text = if (fmCount > 0) "共 $fmCount 首 · $desc" else desc,
-                        fontSize = 9.5.sp,
+                        fontSize = GlassTokens.Type.Micro.fontSize,
                         fontWeight = FontWeight.W500,
                         color = if (locked) GlassTokens.Brand else GlassTokens.InkSub
                     )
@@ -879,7 +879,7 @@ internal fun RadioCard(
                 Column(Modifier.weight(1f)) {
                     Text(
                         text = name,
-                        fontSize = 13.sp,
+                        fontSize = GlassTokens.Type.Body.fontSize,
                         fontWeight = FontWeight.W800,
                         color = GlassTokens.Ink,
                         maxLines = 1,
@@ -888,7 +888,7 @@ internal fun RadioCard(
                     Spacer(Modifier.height(2.dp))
                     Text(
                         text = desc,
-                        fontSize = 9.5.sp,
+                        fontSize = GlassTokens.Type.Micro.fontSize,
                         fontWeight = FontWeight.W500,
                         color = if (locked) GlassTokens.Brand else GlassTokens.InkSub
                     )
@@ -922,7 +922,7 @@ internal fun TodayCard(songs: List<Song> = emptyList(), onPlay: ((List<Song>, In
                 Column(Modifier.weight(1f)) {
                     Text(
                         text = if (songs.isNotEmpty()) "为你精选 · ${songs.size} 首" else "今日推荐 · 加载中",
-                        fontSize = 16.sp,
+                        fontSize = GlassTokens.Type.Title2.fontSize,
                         fontWeight = FontWeight.W800,
                         color = GlassTokens.Ink,
                         maxLines = 2,
@@ -931,7 +931,7 @@ internal fun TodayCard(songs: List<Song> = emptyList(), onPlay: ((List<Song>, In
                     Spacer(Modifier.height(3.dp))
                     Text(
                         text = song?.let { "${it.name} · ${it.artist}" } ?: "每日为你生成",
-                        fontSize = 11.5.sp,
+                        fontSize = GlassTokens.Type.Label.fontSize,
                         color = GlassTokens.InkSub,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
@@ -968,23 +968,24 @@ internal fun QuickGrid() {
                 com.melodyflow.app.recognizer.RecognizerFragment().show(host.supportFragmentManager, "recognizer")
             }
             // 每项带真实跳转目标（与旧版首页一致：识曲→BottomSheet，其余→各自 Activity）
+            // 标识色统一取自 GlassTokens.Accent，不再就地写字面量
             val items = listOf(
-                QuickItemSpec("听歌识曲", Glyph.MIC, Color(0xFF7A63C4)) {
+                QuickItemSpec("听歌识曲", Glyph.MIC, GlassTokens.Accent.Recognize) {
                     showRecognizer()
                 },
-                QuickItemSpec("情绪电台", Glyph.SPARK, Color(0xFFE0709A)) {
+                QuickItemSpec("情绪电台", Glyph.SPARK, GlassTokens.Accent.Mood) {
                     runCatching { ctx.startActivity(Intent(ctx, MoodRadioActivity::class.java)) }
                 },
-                QuickItemSpec("音乐星座", Glyph.STAR, Color(0xFF5B9BD5)) {
+                QuickItemSpec("音乐星座", Glyph.STAR, GlassTokens.Accent.Astrology) {
                     runCatching { ctx.startActivity(Intent(ctx, com.melodyflow.app.ui.astrology.MusicAstrologyActivity::class.java)) }
                 },
-                QuickItemSpec("音迹报告", Glyph.REPORT, Color(0xFF3FA9A0)) {
+                QuickItemSpec("音迹报告", Glyph.REPORT, GlassTokens.Accent.SoundTrail) {
                     runCatching { ctx.startActivity(Intent(ctx, SoundTrailActivity::class.java)) }
                 },
-                QuickItemSpec("时光机", Glyph.CLOCK, Color(0xFF9B8CFF)) {
+                QuickItemSpec("时光机", Glyph.CLOCK, GlassTokens.Accent.TimeMachine) {
                     runCatching { ctx.startActivity(Intent(ctx, TimeMachineActivity::class.java)) }
                 },
-                QuickItemSpec("听歌统计", Glyph.CHART, Color(0xFFFF9F5A)) {
+                QuickItemSpec("听歌统计", Glyph.CHART, GlassTokens.Accent.Stats) {
                     runCatching { ctx.startActivity(Intent(ctx, com.melodyflow.app.ui.listeningstats.ListeningStatsActivity::class.java)) }
                 },
             )
@@ -1035,7 +1036,7 @@ internal fun QuickItem(
         GlyphIcon(glyph = glyph, tint = tint, size = 40.dp, corner = 14.dp, iconSize = 22.dp)
         Text(
             text = label,
-            fontSize = 10.5.sp,
+            fontSize = GlassTokens.Type.Micro.fontSize,
             fontWeight = FontWeight.W700,
             color = GlassTokens.Ink,
             textAlign = TextAlign.Center,
@@ -1056,7 +1057,7 @@ internal fun RankCard(charts: List<Chart> = emptyList(), onOpen: (Chart) -> Unit
         if (shown.isEmpty()) {
             // 空态：加载中 / 无数据时占位，避免空白塌陷
             Box(Modifier.fillMaxWidth().padding(vertical = 22.dp), contentAlignment = Alignment.Center) {
-                Text("榜单加载中", fontSize = 11.sp, color = GlassTokens.Ink3)
+                Text("榜单加载中", fontSize = GlassTokens.Type.Caption.fontSize, color = GlassTokens.Ink3)
             }
         } else {
             Column {
@@ -1138,7 +1139,7 @@ internal fun RankRow(
         ) {
             Text(
                 text = no,
-                fontSize = 13.sp,
+                fontSize = GlassTokens.Type.Body.fontSize,
                 fontWeight = FontWeight.W800,
                 color = tint,
                 modifier = Modifier.width(14.dp)
@@ -1153,12 +1154,12 @@ internal fun RankRow(
             Column(Modifier.weight(1f)) {
                 Text(
                     text = title,
-                    fontSize = 13.5.sp,
+                    fontSize = GlassTokens.Type.Title3.fontSize,
                     fontWeight = FontWeight.W700,
                     color = GlassTokens.Ink
                 )
                 Spacer(Modifier.height(2.dp))
-                Text(text = desc, fontSize = 10.5.sp, color = GlassTokens.InkSub)
+                Text(text = desc, fontSize = GlassTokens.Type.Micro.fontSize, color = GlassTokens.InkSub)
             }
             ArrowRight()
         }
@@ -1168,7 +1169,7 @@ internal fun RankRow(
                 Modifier
                     .fillMaxWidth()
                     .height(1.dp)
-                    .background(Color(0xFF7A63C4).copy(alpha = 0.09f))
+                    .background(GlassTokens.Divider)
             )
         }
     }
@@ -1189,7 +1190,7 @@ internal fun PlaylistWall(
         if (shown.isEmpty()) {
             // 空态：加载中 / 无数据时占位，避免空白塌陷
             Box(Modifier.fillMaxWidth().padding(vertical = 22.dp), contentAlignment = Alignment.Center) {
-                Text("歌单加载中", fontSize = 11.sp, color = GlassTokens.Ink3)
+                Text("歌单加载中", fontSize = GlassTokens.Type.Caption.fontSize, color = GlassTokens.Ink3)
             }
             return@GlassCardLight
         }
@@ -1258,13 +1259,13 @@ internal fun PlaylistCard(
                         .fillMaxWidth()
                         .aspectRatio(1f),
                     corner = 14.dp,
-                    colors = listOf(Color(0xFFB9A3FF), Color(0xFFFFC2DC))
+                    colors = listOf(GlassTokens.AvatarFrom, GlassTokens.AvatarTo)
                 )
             }
             Spacer(Modifier.height(6.dp))
             Text(
                 text = title,
-                fontSize = 12.sp,
+                fontSize = GlassTokens.Type.Body.fontSize,
                 fontWeight = FontWeight.W700,
                 color = GlassTokens.Ink,
                 lineHeight = 16.sp,
@@ -1272,7 +1273,7 @@ internal fun PlaylistCard(
                 overflow = TextOverflow.Ellipsis
             )
             Spacer(Modifier.height(2.dp))
-            Text(text = count, fontSize = 10.sp, color = GlassTokens.InkSub, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(text = count, fontSize = GlassTokens.Type.Micro.fontSize, color = GlassTokens.InkSub, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     }
 }
@@ -1289,7 +1290,7 @@ internal fun RecentCard(history: List<HistoryEntity> = emptyList(), onPlay: (His
         if (shown.isEmpty()) {
             // 空态：无播放记录时占位，避免空白塌陷
             Box(Modifier.fillMaxWidth().padding(vertical = 22.dp), contentAlignment = Alignment.Center) {
-                Text("暂无播放记录", fontSize = 11.sp, color = GlassTokens.Ink3)
+                Text("暂无播放记录", fontSize = GlassTokens.Type.Caption.fontSize, color = GlassTokens.Ink3)
             }
             return@GlassCardLight
         }
@@ -1322,7 +1323,7 @@ internal fun RecentRow(entity: HistoryEntity, isLast: Boolean, onPlay: (HistoryE
             Column(Modifier.weight(1f)) {
                 Text(
                     text = entity.name,
-                    fontSize = 13.5.sp,
+                    fontSize = GlassTokens.Type.Title3.fontSize,
                     fontWeight = FontWeight.W700,
                     color = GlassTokens.Ink,
                     maxLines = 1,
@@ -1331,7 +1332,7 @@ internal fun RecentRow(entity: HistoryEntity, isLast: Boolean, onPlay: (HistoryE
                 Spacer(Modifier.height(2.dp))
                 Text(
                     text = entity.artist,
-                    fontSize = 10.5.sp,
+                    fontSize = GlassTokens.Type.Micro.fontSize,
                     color = GlassTokens.InkSub,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
@@ -1339,7 +1340,7 @@ internal fun RecentRow(entity: HistoryEntity, isLast: Boolean, onPlay: (HistoryE
             }
             Text(
                 text = if (entity.playCount > 1) "${entity.playCount} 次" else "最近",
-                fontSize = 11.sp,
+                fontSize = GlassTokens.Type.Caption.fontSize,
                 color = GlassTokens.Ink3
             )
         }
@@ -1348,7 +1349,7 @@ internal fun RecentRow(entity: HistoryEntity, isLast: Boolean, onPlay: (HistoryE
                 Modifier
                     .fillMaxWidth()
                     .height(1.dp)
-                    .background(Color(0xFF7A63C4).copy(alpha = 0.09f))
+                    .background(GlassTokens.Divider)
             )
         }
     }
@@ -1375,7 +1376,7 @@ internal fun SongRow(
             if (index != null) {
                 Text(
                     text = index.toString(),
-                    fontSize = 12.sp,
+                    fontSize = GlassTokens.Type.Body.fontSize,
                     fontWeight = FontWeight.W700,
                     color = GlassTokens.Ink3,
                     textAlign = TextAlign.Center,
@@ -1390,14 +1391,14 @@ internal fun SongRow(
                 GradientCover(
                     modifier = Modifier.size(36.dp),
                     corner = 12.dp,
-                    colors = listOf(Color(0xFFB9A3FF), Color(0xFFFFC2DC))
+                    colors = listOf(GlassTokens.AvatarFrom, GlassTokens.AvatarTo)
                 )
             }
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
                 Text(
                     text = title,
-                    fontSize = 13.5.sp,
+                    fontSize = GlassTokens.Type.Title3.fontSize,
                     fontWeight = FontWeight.W700,
                     color = GlassTokens.Ink,
                     maxLines = 1,
@@ -1406,7 +1407,7 @@ internal fun SongRow(
                 Spacer(Modifier.height(2.dp))
                 Text(
                     text = artist,
-                    fontSize = 10.5.sp,
+                    fontSize = GlassTokens.Type.Micro.fontSize,
                     color = GlassTokens.InkSub,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
@@ -1414,7 +1415,7 @@ internal fun SongRow(
             }
             Text(
                 text = duration,
-                fontSize = 11.sp,
+                fontSize = GlassTokens.Type.Caption.fontSize,
                 color = GlassTokens.Ink3
             )
         }
@@ -1423,7 +1424,7 @@ internal fun SongRow(
                 Modifier
                     .fillMaxWidth()
                     .height(1.dp)
-                    .background(Color(0xFF7A63C4).copy(alpha = 0.09f))
+                    .background(GlassTokens.Divider)
             )
         }
     }
@@ -1462,7 +1463,7 @@ internal fun MiniPlayerBar(
             // 圆形真实封面：有 URL 用 Glide，无则回退纯色
             NetCover(
                 url = song?.getCoverUrl(),
-                colors = listOf(Color(0xFF7A63C4), Color(0xFF9B8CFF)),
+                colors = GlassTokens.BrandGradient,
                 modifier = Modifier.size(42.dp),
                 cornerShape = CircleShape
             )
@@ -1470,7 +1471,7 @@ internal fun MiniPlayerBar(
             Column(Modifier.weight(1f)) {
                 Text(
                     text = song?.name ?: "夜空中最亮的星",
-                    fontSize = 11.5.sp,
+                    fontSize = GlassTokens.Type.Label.fontSize,
                     fontWeight = FontWeight.W800,
                     color = GlassTokens.Ink,
                     maxLines = 1,
@@ -1479,7 +1480,7 @@ internal fun MiniPlayerBar(
                 Spacer(Modifier.height(1.dp))
                 Text(
                     text = song?.artist ?: "逃跑计划",
-                    fontSize = 9.5.sp,
+                    fontSize = GlassTokens.Type.Micro.fontSize,
                     color = GlassTokens.InkSub,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
@@ -1650,7 +1651,7 @@ internal fun TabItem(
             modifier = Modifier.size(17.dp),
             strokeWidth = 2f
         )
-        Text(text = label, fontSize = 9.5.sp, fontWeight = FontWeight.W700, color = fg)
+        Text(text = label, fontSize = GlassTokens.Type.Micro.fontSize, fontWeight = FontWeight.W700, color = fg)
     }
 }
 
@@ -1666,7 +1667,7 @@ internal fun PillChip(text: String) {
             .background(Color.White.copy(alpha = 0.35f), RoundedCornerShape(16.dp))
             .padding(horizontal = 10.dp, vertical = 5.dp)
     ) {
-        Text(text = text, fontSize = 10.5.sp, fontWeight = FontWeight.W600, color = GlassTokens.Ink)
+        Text(text = text, fontSize = GlassTokens.Type.Micro.fontSize, fontWeight = FontWeight.W600, color = GlassTokens.Ink)
     }
 }
 
@@ -1683,7 +1684,7 @@ internal fun PrimaryButton(text: String) {
             ),
         contentAlignment = Alignment.Center
     ) {
-        Text(text = text, fontSize = 12.5.sp, fontWeight = FontWeight.W800, color = Color.White)
+        Text(text = text, fontSize = GlassTokens.Type.Body.fontSize, fontWeight = FontWeight.W800, color = Color.White)
     }
 }
 

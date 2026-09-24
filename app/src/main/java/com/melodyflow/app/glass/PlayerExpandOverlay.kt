@@ -108,7 +108,7 @@ internal fun PlayerExpandOverlay(
         if (song != null) {
             NetCover(
                 url = song.getCoverUrl(),
-                colors = listOf(Color(0xFF7A63C4), Color(0xFF9B8CFF)),
+                colors = GlassTokens.BrandGradient,
                 modifier = Modifier
                     .fillMaxSize()
                     // 背景模糊：Compose 1.6 的 GraphicsLayerScope **没有** blurRadius，
@@ -148,7 +148,7 @@ internal fun PlayerExpandOverlay(
             val radius1 = with(density) { MfMotion.CORNER_FULL_COVER_DP.dp.toPx() }
             NetCover(
                 url = song?.getCoverUrl(),
-                colors = listOf(Color(0xFF7A63C4), Color(0xFF9B8CFF)),
+                colors = GlassTokens.BrandGradient,
                 modifier = Modifier
                     .size(coverDp.dp)
                     .align(Alignment.TopCenter)
@@ -184,7 +184,7 @@ internal fun PlayerExpandOverlay(
         ) {
             Text(
                 song?.name ?: "",
-                fontSize = 16.sp,
+                fontSize = GlassTokens.Type.Title2.fontSize,
                 fontWeight = FontWeight.W800,
                 color = Color.White,
                 maxLines = 1
@@ -192,7 +192,7 @@ internal fun PlayerExpandOverlay(
             Spacer(Modifier.height(3.dp))
             Text(
                 song?.artist ?: "",
-                fontSize = 12.sp,
+                fontSize = GlassTokens.Type.Body.fontSize,
                 color = Color.White.copy(alpha = 0.72f),
                 maxLines = 1
             )

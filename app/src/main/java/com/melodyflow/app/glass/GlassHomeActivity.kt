@@ -71,7 +71,6 @@ import com.melodyflow.app.model.Song
 import com.melodyflow.app.service.MusicService
 import com.melodyflow.app.glass.liquid.GlassCapabilityGate
 import com.melodyflow.app.glass.liquid.LocalKTGlass
-import com.melodyflow.app.glass.liquid.ktGlassSource
 import com.melodyflow.app.glass.liquid.rememberKTGlassEnvironment
 import com.melodyflow.app.glass.liquid.gs.ProvideLiquidGlass
 import com.melodyflow.app.BuildConfig
@@ -158,10 +157,12 @@ class GlassHomeActivity : FragmentActivity() {
         pendingVibrantBackground = null
 
         setContent {
+            // 2026-09-23：跟 Operit 主题体系——初始化主题偏好运行时（背景/配色/状态栏/字体）
+            com.melodyflow.app.glass.operit.ThemePrefsStore.init(applicationContext)
             // V26 全局字体：设置→字体 切换后全 App（玻璃 UI 所有文本）即时生效
             ProvideGlobalFont {
                 ProvideLiquidGlass {
-                    GlassRootContent(injected, injectedVibrant)
+                    GlassThemeRoot(injected, injectedVibrant)
                 }
             }
         }
@@ -261,35 +262,86 @@ class GlassHomeActivity : FragmentActivity() {
             .show()
     }
 
+    /**
+     * 2026-09-23 跟 Operit：主题/背景根。
+     * 承载「背景状态 + 默认壁纸」并交给 [OperitTheme]（其内部把背景放进 layerBackdrop 捕获层，
+     * 内容作为并列兄弟 → 玻璃卡采样真实背景，无递归）。对应 Operit Theme.kt 的根接线。
+     */
     @Composable
-    private fun GlassRootContent(
+    private fun GlassThemeRoot(
         injected: android.graphics.Bitmap?,
         injectedVibrant: android.graphics.Bitmap?
     ) {
-            run {
-            var custom by remember { mutableStateOf(injected) }
-            var customVibrant by remember { mutableStateOf(injectedVibrant) }
-            // BUG-02：背景模糊强度——由「外观」页滑块驱动，经 onBgBlurChanged 更新后重建背景
-            var bgBlurPx by remember { mutableStateOf(getBgBlurPx(this@GlassHomeActivity)) }
-            // ponytail: 外观页/相册选择即时切换背景——通过静态回调把新 Bitmap 贴合到 custom 状态，触发背景重组
-            DisposableEffect(Unit) {
-                onPendingCustomBackgroundChanged = {
-                    // 选渐变/自定义图时清掉鲜艳图源，二者互斥
-                    customVibrant = null
-                    custom = pendingCustomBackground
-                }
-                onPendingVibrantBackgroundChanged = {
-                    // 选图片预设时清掉渐变/自定义图，二者互斥
-                    custom = null
-                    customVibrant = pendingVibrantBackground
-                }
-                onBgBlurChanged = { px -> bgBlurPx = px }
-                onDispose {
-                    onPendingCustomBackgroundChanged = null
-                    onPendingVibrantBackgroundChanged = null
-                    onBgBlurChanged = null
-                }
+        var custom by remember { mutableStateOf(injected) }
+        var customVibrant by remember { mutableStateOf(injectedVibrant) }
+        // BUG-02：背景模糊强度——由「外观」页滑块驱动，经 onBgBlurChanged 更新后重建背景
+        var bgBlurPx by remember { mutableStateOf(getBgBlurPx(this@GlassHomeActivity)) }
+        // ponytail: 外观页/相册选择即时切换背景——通过静态回调把新 Bitmap 贴合到 custom 状态，触发背景重组
+        DisposableEffect(Unit) {
+            onPendingCustomBackgroundChanged = {
+                // 选渐变/自定义图时清掉鲜艳图源，二者互斥
+                customVibrant = null
+                custom = pendingCustomBackground
             }
+            onPendingVibrantBackgroundChanged = {
+                // 选图片预设时清掉渐变/自定义图，二者互斥
+                custom = null
+                customVibrant = pendingVibrantBackground
+            }
+            onBgBlurChanged = { px -> bgBlurPx = px }
+            onDispose {
+                onPendingCustomBackgroundChanged = null
+                onPendingVibrantBackgroundChanged = null
+                onBgBlurChanged = null
+            }
+        }
+        // 背景三件套：清晰底图 + 6px 模糊（内容卡取样）+ 40px 模糊（浮层取样）。
+        // 默认（未选自定义图/鲜艳预设时）：内置蓝夜壁纸鲜艳源，走 blur + 折射管线不被冲淡。
+        val defaultNight = rememberDefaultNightBackdrop()
+        val backdrop = rememberGlassBackdrop(
+            source = customVibrant ?: custom ?: defaultNight,
+            vibrant = customVibrant != null || defaultNight != null,
+            blurPx = bgBlurPx
+        )
+        CompositionLocalProvider(LocalGlassBackdrop provides backdrop) {
+            com.melodyflow.app.glass.operit.OperitTheme(
+                backgroundContent = {
+                    // ① 捕获层 = **预模糊磨砂源**：玻璃卡 drawBackdrop 采样的就是这一层。
+                    //    整屏只做一次 CPU 模糊（GlassBackdrop.blurSmall），GPU 侧零逐卡 blur，
+                    //    这是"同屏 10+ 张磨砂卡仍能守住帧预算"的关键。
+                    backdrop?.blurSmall?.let { bmp ->
+                        Image(
+                            bitmap = bmp.asImageBitmap(),
+                            contentDescription = null,
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier.fillMaxSize()
+                        )
+                    }
+                    MfDynamicBackground(
+                        coverUrl = null,
+                        modifier = Modifier.fillMaxSize(),
+                        enabled = false
+                    )
+                }
+            ) {
+                // ② 内容层最底：**锐利壁纸**（可见）。刻意不进捕获层——
+                //    这样壁纸保持清晰，而玻璃卡采到的是上面那份磨砂源，二者各司其职。
+                backdrop?.base?.let { bmp ->
+                    Image(
+                        bitmap = bmp.asImageBitmap(),
+                        contentDescription = null,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize()
+                    )
+                }
+                GlassRootContent()
+            }
+        }
+    }
+
+    @Composable
+    private fun GlassRootContent() {
+            run {
             var route by remember { mutableStateOf<GlassRoute>(GlassRoute.Home) }
             var inSongList by remember { mutableStateOf(false) }
             var pendingChart by remember { mutableStateOf<Chart?>(null) }
@@ -359,24 +411,15 @@ class GlassHomeActivity : FragmentActivity() {
             // V28 性能优化：同时容纳 ScrollState（旧 verticalScroll 页面）与 LazyListState（LazyColumn 页面）。
             val pageScrollStates = remember { mutableMapOf<String, Any>() }
 
-            // 背景三件套：清晰底图 + 6px 模糊（内容卡取样）+ 40px 模糊（浮层取样）
-            // 鲜艳图源预设走 vibrant 路径（customVibrant 非空时），否则走冲淡管线（custom）
-            // 默认（未选自定义图/鲜艳预设时）：使用内置蓝夜壁纸 bg_default_night 的鲜艳源，
-            // 让它自动走 blur + 折射管线而不会被冲淡管线洗白；解码失败回退官方光斑渐变。
-            val defaultNight = rememberDefaultNightBackdrop()
-            val backdrop = rememberGlassBackdrop(
-                source = customVibrant ?: custom ?: defaultNight,
-                vibrant = customVibrant != null || defaultNight != null,
-                blurPx = bgBlurPx
-            )
+            // 2026-09-23：背景 / 主题 / backdrop 已上移到 [GlassThemeRoot] + [OperitTheme]
+            // （照 Operit Theme.kt：背景层与内容层并列）。此处只保留玻璃环境 + 滚动状态 + 迷你播放器回调。
 
-            // ponytail: 液态玻璃统一环境——设备分级(DeviceCapability) + GPU 预算 + Haze 句柄。
+            // ponytail: 液态玻璃统一环境——设备分级(DeviceCapability) + GPU 预算。
             // 只在 Activity 根、且**进入 Compose 之前**建好,所有浮层(顶栏/底栏/MiniPlayer/FAB)共享一份,
             // 避免每个浮层各自创建 RenderEffect 句柄。
             val liquidGlass = rememberKTGlassEnvironment(this@GlassHomeActivity)
 
             CompositionLocalProvider(
-                LocalGlassBackdrop provides backdrop,
                 LocalKTGlass provides liquidGlass,
                 LocalPageScrollStates provides pageScrollStates,
                 LocalOpenMiniPlayer provides {
@@ -391,33 +434,8 @@ class GlassHomeActivity : FragmentActivity() {
                     }
                 }
             ) {
+                // 内容层：背景由 [OperitTheme] 的 layerBackdrop 层承载（并列兄弟语义），此处仅内容。
                 Box(Modifier.fillMaxSize()) {
-                    // 最底层：清晰背景（含锐利细节层——玻璃折射的"证据"）
-                    backdrop?.base?.let { bmp ->
-                        Image(
-                            bitmap = bmp.asImageBitmap(),
-                            contentDescription = null,
-                            contentScale = ContentScale.Crop,
-                            // ponytail: 标记背景源——Haze 从这里取样。低端机(FLAT)此句自动失效,不做任何捕获。
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .ktGlassSource(liquidGlass)
-                        )
-                    }
-
-                    // Phase 8：音乐驱动的动态渐变背景（封面主色 + 实时频带能量）。
-                    // 位置刻意放在"底图之上、内容之下"：
-                    //  · 底图仍是 Haze 的唯一取样源（.ktGlassSource 只标记它），玻璃折射的锐利细节不受影响；
-                    //  · 本层不透明度上限仅 0.34 且随 energy 缩放，暂停后 energy 衰减到 0 → 近乎不可见，
-                    //    即"不播放时视觉上等同于不存在"，不会污染既定的粉金渐变观感。
-                    // 2026-09-22 性能大改：MfDynamicBackground 先整体 enabled=false。
-                    // 静态化后仍有全屏渐变 + 单光斑的每帧重绘开销，滚动时拖慢玻璃壳；
-                    // 关闭后以底图蓝夜壁纸 + 视频背景为唯一底色，待后续找到更轻量实现再开。
-                    MfDynamicBackground(
-                        coverUrl = currentSong?.getCoverUrl(),
-                        modifier = Modifier.fillMaxSize(),
-                        enabled = false
-                    )
 
             val tabSelected: (Int) -> Unit = {
                 route = when (it) {

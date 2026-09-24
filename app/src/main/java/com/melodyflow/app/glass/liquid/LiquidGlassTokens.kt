@@ -91,7 +91,9 @@ object LiquidGlassTokens {
     val Regular = LiquidGlassSpec(
         blurRadius = 20.dp,
         saturation = 1.18f,
-        tintAlpha = 0.42f,
+        // 2026-09-23：0.42 → 0.26。0.42 的体色把玻璃压成了"白色塑料板"，
+        // 对齐 Operit 的浅色玻璃体色（0.16），在保留可读性的前提下露出磨砂质感。
+        tintAlpha = 0.26f,
         highlightAlpha = 0.70f,
         elevation = 12.dp,
         borderWidth = 1.2.dp,
@@ -102,7 +104,8 @@ object LiquidGlassTokens {
     val Clear = LiquidGlassSpec(
         blurRadius = 24.dp,
         saturation = 1.30f,
-        tintAlpha = 0.26f,
+        // 2026-09-23：0.26 → 0.16，对齐 Operit 浅色玻璃体色
+        tintAlpha = 0.16f,
         highlightAlpha = 0.85f,
         elevation = 10.dp,
         borderWidth = 1.0.dp,
