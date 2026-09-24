@@ -151,7 +151,10 @@ fun GlassSongListScreen(
                 }
             } else {
                 item(key = "songlist") {
-                    GlassCard(modifier = Modifier.fillMaxWidth()) {
+                    // PERF(2026-09-24)：这张卡包住全部歌曲行，节点高度 = 歌曲数 × 60dp，
+                    // 千首级歌单可达成万级 dp。改走 cheap（预模糊位图直采样，零离屏、零 RenderEffect）
+                    // 而非 kyant 图层合成 —— 这是「歌单滑动一卡一卡」的结构性根因修复。
+                    GlassCard(modifier = Modifier.fillMaxWidth(), cheap = true) {
                         // 固定高度歌单卡：内层 LazyColumn 自行虚拟化，外层只组合一个 item
                         LazyColumn(
                             modifier = Modifier
@@ -164,8 +167,13 @@ fun GlassSongListScreen(
                                 key = { songs[it].id + "@" + it }
                             )                             { index ->
                                 val s = songs[index]
-                                // Phase 3：缓存本行封面在屏幕坐标系中的矩形，点击时交给 SharedCoverBridge 做飞入补间
-                                var coverRect by remember { mutableStateOf<Rect?>(null) }
+                                // Phase 3：缓存本行封面在屏幕坐标系中的矩形，点击时交给 SharedCoverBridge 做飞入补间。
+                                // PERF(2026-09-24)：这里**绝不能**用 mutableStateOf —— 滚动时每行位置逐帧变化，
+                                // onGloballyPositioned 每帧回调，写 State 会触发该行重组 + 二次布局；千首列表里
+                                // 横向放大成"滚动一卡一卡"，并伴随每帧一个 Rect 分配（GC 抖动）。
+                                // 改用非 State 单元素数组：写入不触发任何重组，仅在点击时读一次。
+                                // （同一思路见 GlassSurface 里滚动期使用的 lastPos。）
+                                val coverRectHolder = remember { arrayOfNulls<Rect>(1) }
                                 SongRow(
                                     title = s.name,
                                     artist = s.artist,
@@ -173,7 +181,7 @@ fun GlassSongListScreen(
                                     index = index + 1,
                                     isLast = index == songs.lastIndex,
                                     onClick = {
-                                        SharedCoverBridge.set(s.getCoverUrl(), coverRect)
+                                        SharedCoverBridge.set(s.getCoverUrl(), coverRectHolder[0])
                                         playFrom(index)
                                     },
                                     cover = {
@@ -187,9 +195,15 @@ fun GlassSongListScreen(
                                                     val br = c.localToWindow(
                                                         Offset(c.size.width.toFloat(), c.size.height.toFloat())
                                                     )
-                                                    coverRect = Rect(
-                                                        tl.x.toInt(), tl.y.toInt(), br.x.toInt(), br.y.toInt()
-                                                    )
+                                                    // 复用同一 Rect 实例（set 原地改）：滚动期每帧回调也不再分配对象
+                                                    val r = coverRectHolder[0]
+                                                    if (r == null) {
+                                                        coverRectHolder[0] = Rect(
+                                                            tl.x.toInt(), tl.y.toInt(), br.x.toInt(), br.y.toInt()
+                                                        )
+                                                    } else {
+                                                        r.set(tl.x.toInt(), tl.y.toInt(), br.x.toInt(), br.y.toInt())
+                                                    }
                                                 },
                                             cornerShape = RoundedCornerShape(12.dp)
                                         )

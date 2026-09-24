@@ -821,19 +821,37 @@ internal fun NetCover(
     // ParentData 匹配断链会让内容尺寸塌成 0 → 封面/占位全白屏（即本版本"封面全丢"根因）。
     // 用 fillMaxSize() 按 Crossfade 传递的约束填充容器，二者同样填满 88dp 盒子。
     // V28e 性能：滚动简化模式下去掉圆角裁切（改矩形），去除 Skia 圆角 stencil 开销；快滚不可辨，停下恢复圆角。
+    // PERF(2026-09-24)：滚动中**跳过 Crossfade**。列表快速滑动时，每个滚入视口的行都会新发起
+    // 一次封面加载（LRU 32MB ≈ 22 张，长列表基本全落空），随后每行各跑一条淡入动画 ——
+    // 十几条动画同时逐帧重组 + 双层 alpha 合成，正是"滑动一卡一卡"的次要来源。
+    // 滚动中直接出图（或占位块），松手恢复淡入：淡入是修饰层，封面本身照旧绘制。
+    val frozen = LocalGlassShimmerFrozen.current
     Box(modifier = modifier.clip(cornerShape)) {
-        Crossfade(targetState = img, animationSpec = tween(MfMotion.D_CROSSFADE), label = "netCoverFade") { target ->
-            if (target != null) {
+        if (frozen) {
+            if (img != null) {
                 Image(
-                    bitmap = target,
+                    bitmap = img,
                     contentDescription = null,
                     contentScale = ContentScale.Crop,
                     modifier = Modifier.fillMaxSize()
                 )
             } else if (showPlaceholder) {
                 Box(Modifier.fillMaxSize().background(Brush.linearGradient(colors)))
-            } else {
-                Box(Modifier.fillMaxSize())
+            }
+        } else {
+            Crossfade(targetState = img, animationSpec = tween(MfMotion.D_CROSSFADE), label = "netCoverFade") { target ->
+                if (target != null) {
+                    Image(
+                        bitmap = target,
+                        contentDescription = null,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize()
+                    )
+                } else if (showPlaceholder) {
+                    Box(Modifier.fillMaxSize().background(Brush.linearGradient(colors)))
+                } else {
+                    Box(Modifier.fillMaxSize())
+                }
             }
         }
     }

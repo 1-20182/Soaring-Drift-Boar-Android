@@ -28,12 +28,14 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.ColorMatrix
+import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathOperation
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.drawscope.Fill
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -84,6 +86,12 @@ fun GlassCard(
      *  实测静止态 janky 57%、空闲 47fps 空转。视觉收益（0.3 alpha 细描边慢扫）远不抵代价。
      *  需要时传 true 即可恢复；静态边缘高光/描边不受影响。 */
     shimmer: Boolean = false,
+    /**
+     * 大面积容器走廉价绘制路径（零离屏）。典型场景：包住千首歌单的整卡 ——
+     * 其节点高度 = 行数 × 行高，可达成万级 dp，kyant 图层合成在这种尺寸上会逐帧掉帧。
+     * 详见 [FrostedGlass] 的 cheap 说明。
+     */
+    cheap: Boolean = false,
     onClick: (() -> Unit)? = null,
     content: @Composable BoxScope.() -> Unit
 ) {
@@ -99,6 +107,7 @@ fun GlassCard(
         shimmer = shimmer,
         enableLens = true,
         frostBlur = GlassTokens.ContentFrostBlur,
+        cheap = cheap,
         onClick = onClick,
         content = content
     )
@@ -233,13 +242,36 @@ private fun FrostedGlass(
     shimmer: Boolean,
     enableLens: Boolean,
     frostBlur: Dp,
+    /**
+     * 大面积容器专用廉价路径（典型场景：包住千首歌单的巨卡）。
+     *
+     * kyant 的 `drawBackdrop` 会在节点范围内做图层/效果合成；当节点高达数万 dp
+     * （千首列表卡 = 行数 × 60dp）时，每次重绘都可能触发超大离屏分配 —— 这是
+     * 「歌单滑动一卡一卡」的结构性根因。
+     *
+     * 打开本开关后改走「预模糊位图直采样」：从 `GlassBackdrop.blurSmall` 按窗口坐标
+     * `drawImage` 裁一块 + 体色 veil，纯纹理 blit、零离屏、零 RenderEffect。
+     * 根层捕获层里放的本来就是这张模糊图，故两条路径的"看穿"内容同源、观感一致。
+     */
+    cheap: Boolean = false,
     onClick: (() -> Unit)?,
     content: @Composable BoxScope.() -> Unit
 ) {
     // 流光溢彩相位由 GlassEdge 内部管理（且只在绘制期读取，避免整卡重组）。
     val frozen = LocalGlassShimmerFrozen.current
     val backdrop = LocalLiquidGlassBackdrop.current
+    // 廉价路径采样源：根层预生成的 6px 磨砂位图（与 kyant 捕获层是同一张）。
+    // remember 掉 ImageBitmap 包装：巨卡的父级每次重组都会走到这里，不 remember 会反复分配包装对象。
+    val frostBmp = LocalGlassBackdrop.current?.blurSmall
+    val frostSource = remember(frostBmp) { frostBmp?.asImageBitmap() }
+    val useCheap = cheap && frostSource != null
+    // 卡片在窗口中的坐标：非 State 数组 —— 滚动期写入不触发任何重组，只在绘制期读取
+    val winPos = remember { intArrayOf(0, 0) }
+    // 廉价路径的圆角 path：复用同一实例，避免滚动期每帧每卡分配对象
+    val cheapPath = remember { Path() }
     val shape = remember(radius) { RoundedCornerShape(radius) }
+    val density = LocalDensity.current
+    val radiusPx = remember(radius, density) { with(density) { radius.toPx() } }
     // 玻璃体色：磨砂必须有一层真实的乳白体色，否则只是"高清模糊"而不是玻璃。
     val veil = remember(tintAlpha) {
         GlassTokens.TintColor1.copy(alpha = tintAlpha.coerceIn(0f, 0.92f))
@@ -261,10 +293,49 @@ private fun FrostedGlass(
                     indication = null
                 ) { onClick.invoke() } else Modifier
             )
-            // 阴影画在形状外侧，必须在 clip 之前；滚动期**完全跳过**（0.dp 仍会建离屏层）
-            .then(if (frozen) Modifier else Modifier.glassShadow(elevation, shape))
+            // 阴影画在形状外侧，必须在 clip 之前；滚动期与大面积卡**完全跳过**
+            // （0.dp 仍会建离屏层；万级 dp 节点上的软阴影要按全尺寸栅格化，是滚动 GPU 主负载之一）
+            .then(if (frozen || useCheap) Modifier else Modifier.glassShadow(elevation, shape))
+            // 仅廉价路径需要窗口坐标（kyant 路径自行按节点位置采样，无需坐标）
             .then(
-                if (backdrop != null) Modifier.drawBackdrop(
+                if (useCheap) Modifier.onGloballyPositioned { c ->
+                    val p = c.localToWindow(Offset.Zero)
+                    winPos[0] = p.x.roundToInt()
+                    winPos[1] = p.y.roundToInt()
+                } else Modifier
+            )
+            .then(
+                if (useCheap) Modifier.drawWithContent {
+                    // 纯纹理 blit：从根层磨砂位图按窗口坐标取样，零离屏、零 RenderEffect。
+                    val bmp = frostSource
+                    if (bmp == null) {
+                        drawContent()
+                    } else {
+                        // 圆角用 clipPath（Skia path clip，不建图层）自裁 —— 链上后面的 clip 位于
+                        // 本节点内层，管不到这里绘制的内容。path 复用实例，滚动期不分配对象。
+                        cheapPath.rewind()
+                        cheapPath.addRoundRect(
+                            RoundRect(0f, 0f, size.width, size.height, CornerRadius(radiusPx, radiusPx))
+                        )
+                        clipPath(cheapPath) {
+                            // ⚠️ 关键：**绝不能按节点尺寸拉伸位图**。巨型卡（数万 dp）若用
+                            // dstSize = 节点尺寸，会把一张屏幕大小的模糊图拉伸到万级像素，
+                            // 内容彻底错位。正确做法是按窗口坐标 1:1 平移 ——
+                            // 位图原点对应窗口 (0,0)，落在卡片坐标系里的 (0,0) - winPos 处。
+                            drawImage(
+                                image = bmp,
+                                srcOffset = IntOffset.Zero,
+                                srcSize = IntSize(bmp.width, bmp.height),
+                                dstOffset = IntOffset(-winPos[0], -winPos[1]),
+                                dstSize = IntSize(bmp.width, bmp.height),
+                                filterQuality = FilterQuality.Low
+                            )
+                            drawRect(veil)
+                        }
+                        drawContent()
+                    }
+                }
+                else if (backdrop != null) Modifier.drawBackdrop(
                     backdrop = backdrop,
                     shape = { shape },
                     effects = {
@@ -297,396 +368,15 @@ private fun FrostedGlass(
                 else Modifier.background(veil, shape)
             )
             .clip(shape)
-            .then(if (!frozen) Modifier.graphicsLayer { alpha = pressAlpha } else Modifier)
+            // 按压透明度层需要离屏：滚动期与大面积卡都跳过（大卡上等同一次全尺寸 saveLayer）
+            .then(if (!frozen && !useCheap) Modifier.graphicsLayer { alpha = pressAlpha } else Modifier)
     ) {
         // 内高光 + 描边 + 流光溢彩（低成本叠加层；滚动期由 GlassEdge 自行降级）
-        GlassEdge(radius, inset, gloss, borderAlpha, shimmer, frozen)
+        // 大面积卡一并按"冻结"处理：它的周长是万级 dp，折射环带（clipPath + 放大重采样）在
+        // 这种尺寸上纯属浪费 —— 边缘折射对一张铺满屏幕的卡本来也看不出差异。
+        GlassEdge(radius, inset, gloss, borderAlpha, shimmer, frozen || useCheap)
         content()
     }
-}
-
-@Composable
-private fun GlassSurface(
-    modifier: Modifier,
-    blurred: @Composable () -> ImageBitmap?,
-    radius: Dp,
-    tintAlpha: Float,
-    saturation: Float,
-    brightness: Float,
-    refractPx: Float,
-    inset: Float,
-    gloss: Float,
-    elevation: Dp,
-    borderAlpha: Float,
-    /** 流光溢彩：默认关闭，仅聚焦卡/浮层开启，避免列表滚动 GPU 过载 */
-    shimmer: Boolean = false,
-    onClick: (() -> Unit)?,
-    content: @Composable BoxScope.() -> Unit
-) {
-    // 流光溢彩相位：0→1 循环，驱动边缘虹彩旋转 + 镜面扫光。
-    // V27 性能优化：①由每帧无限动画（60fps 全量重绘扫光层）改为 80ms 手动步进
-    // （5.2s 周期内 65 步，慢速扫光视觉无差，重绘频率降 ~4.7 倍）；
-    // ②滚动进行中冻结（LocalGlassShimmerFrozen，由页面滚动容器供给）——
-    // 滚动期间省掉全部 shimmer 卡的重绘，主页滚动 Janky 显著下降。
-    // 列表行（GlassCardLight）永不进入此路径。
-    val shimmerPhase = if (shimmer) {
-        var phase by remember { mutableStateOf(0f) }
-        val frozen = LocalGlassShimmerFrozen.current
-        LaunchedEffect(frozen) {
-            if (frozen) return@LaunchedEffect
-            while (true) {
-                delay(80)
-                phase = (phase + 80f / GlassTokens.ShimmerPeriodMs) % 1f
-            }
-        }
-        phase
-    } else 0f
-
-    val bmp = blurred()
-    var origin by remember { mutableStateOf(IntOffset.Zero) }
-    // 滚动中（LocalGlassShimmerFrozen=true）只跳过最贵的折射环带与流光溢彩等修饰层，
-    // 保留「看穿 + 顶高光 + 描边 + 圆角」这套玻璃骨架——滚动时整屏不再退化成白板。
-    val isScrolling by rememberUpdatedState(LocalGlassShimmerFrozen.current)
-    val simplified by rememberUpdatedState(LocalGlassShimmerFrozen.current)
-    // V30 性能：滚动期冻结"看穿"取样。lastPos 始终廉价记录真实坐标（不触发重组），
-    // origin 仅在静止期更新；滚动期 origin 不写 → 不触发整卡重组，配合下方
-    // BackdropSample(simplified) 跳过 drawImage，把滚动期"重组 + 裁剪取样"双开销砍掉。
-    // 非 State 容器：始终记录真实坐标，但写入不触发重组（普通数组元素不可被快照观察）。
-    val lastPos = remember { arrayOf(IntOffset.Zero) }
-    LaunchedEffect(simplified) {
-        // 滚动停止(simplified=false)时，用最后记录的坐标一次性恢复看穿，避免停止后背景错位。
-        if (!simplified) origin = lastPos[0]
-    }
-    val shape = remember(radius) { RoundedCornerShape(radius) }
-    // 饱和 + 提亮合成一个矩阵（原型：saturate(--g-sat) brightness(--g-bright)）
-    val satFilter = remember(saturation, brightness) {
-        ColorFilter.colorMatrix(glassColorMatrix(saturation, brightness))
-    }
-    val density = LocalDensity.current
-    val radiusPx = remember(radius, density) { with(density) { radius.toPx() } }
-
-    // 按压过渡动画（统一入口：所有 GlassCard / GlassFloat 的可点击反馈都走这里）。
-    // V28 性能优化：滚动掉帧实测由 cards 的 graphicsLayer 缩放叠加导致；
-    // 去掉缩放（保留透明度变化），可显著减少同屏 10+ 张卡的独立合成层开销。
-    // 按压手感仍由 alpha 变化提供"按下去变透"的反馈，视觉上几乎无差。
-    val interaction = remember { MutableInteractionSource() }
-    val pressed by interaction.collectIsPressedAsState()
-    val pressAlpha by animateFloatAsState(
-        targetValue = if (pressed) GlassTokens.PressAlpha else 1f,
-        animationSpec = tween(GlassTokens.PressMs),
-        label = "glassPressAlpha"
-    )
-
-    Box(
-        modifier = modifier
-            // 取本卡在窗口中的坐标：用于从预生成的模糊位图里"裁一块"，
-            // 等价于 CSS backdrop-filter 的视口对齐取样。
-            // V28 性能优化：滚动期间按 6px 阈值节流，避免每帧重组+重绘。
-            .onGloballyPositioned { c ->
-                // V30：lastPos 始终记录真实坐标（廉价、不触发重组）。
-                // origin 仅在静止期更新：滚动期跳过 → 不触发整卡重组，配合
-                // BackdropSample(simplified) 跳过 drawImage，消除滚动期每帧重组+取样双开销。
-                val p = c.localToWindow(Offset.Zero)
-                val new = IntOffset(p.x.roundToInt(), p.y.roundToInt())
-                lastPos[0] = new
-                if (!simplified) origin = new
-            }
-            .then(
-                if (onClick != null) Modifier.clickable(
-                    interactionSource = interaction,
-                    indication = null,
-                ) { onClick.invoke() }
-                else Modifier
-            )
-            // 阴影必须在 clip 之前：阴影画在形状外侧，clip 会把它切掉
-            // V28c 性能：滚动期间去掉软阴影——阴影模糊随卡片每帧位移重栅格化，是滚动 GPU 主负载之一；
-            // 滚动时卡片在动，阴影本就不可辨，去掉无观感损失却能显著降 janky。
-            .glassShadow(if (isScrolling) 0.dp else elevation, shape)
-            // V28c 性能：滚动期把 clip 折进 graphicsLayer（矩形 clip 的硬件层），整卡作为硬件层平移
-            // 而非每帧重录 Canvas/封面；卡面圆角由 Canvas 圆角白片呈现，内容(封面已自圆角)方角裁切不可辨。
-            // 静止期仍用圆角 clip(shape) 保证圆角观感。
-            // V28e 性能：滚动简化模式下去掉圆角裁切（改矩形），去除 Skia 圆角 stencil 开销——
-            // 15 卡+12 封面每帧的圆角 clip 是内容渲染 GPU 主负载之一；快速滚动时矩形不可辨，停下恢复圆角。
-            // V28f 性能：滚动期（simplified）去掉 per-card graphicsLayer 离屏层 + 改矩形 clip——
-            // 圆角 clip 在 Compose 必建硬件层、15 卡叠加是 GPU 合成主负载；矩形 clip 走 clipRect 内联、
-            // 无额外 alpha 离屏层。静止期恢复圆角 + 按压透明度层（pressAlpha 反馈）。
-            // V29 修复：滚动期恢复真实圆角。原 V28e 在滚动时改 `RectangleShape`，
-            // 于是"一滑动所有卡片圆角消失、全变直角方块"，与封面变色的叠加正是用户说的"整屏糊成色块"。
-            // 滚动期只保留 clip 这一层；静止期再叠 graphicsLayer{alpha} 做按压反馈。
-            .then(
-                if (simplified) Modifier.clip(shape)
-                else Modifier.clip(shape).graphicsLayer { alpha = pressAlpha }
-            )
-    ) {
-        // ① 模糊后的背景（玻璃的"看穿"来源）+ 边缘折射
-        BackdropSample(bmp, origin, satFilter, tintAlpha, refractPx, radiusPx, simplified)
-        // ② 内高光 + 色散描边（玻璃厚度感）+ 流光溢彩（相位由 GlassEdge 内部驱动）
-        GlassEdge(radius, inset, gloss, borderAlpha, shimmer, simplified)
-        // ③ 内容
-        content()
-    }
-}
-
-/**
- * 轻量表汇编（供 [GlassCardLight]）：仅 base 取样 + tint + 圆角 + 按压反馈。
- * 与完整 [GlassSurface] 的差异：**无折射环带、无 GlassEdge 四层描边**——这两者是
- * 列表滚动 GPU 卡顿的主因。轻量版视觉仍是"看穿玻璃"，只是少了一层透镜高潮感。
- */
-@Composable
-private fun GlassSurfaceLight(
-    modifier: Modifier,
-    blurred: @Composable () -> ImageBitmap?,
-    radius: Dp,
-    tintAlpha: Float,
-    saturation: Float,
-    brightness: Float,
-    elevation: Dp,
-    onClick: (() -> Unit)?,
-    content: @Composable BoxScope.() -> Unit
-) {
-    val bmp = blurred()
-    var origin by remember { mutableStateOf(IntOffset.Zero) }
-    // 同完整卡：滚动中只降载修饰层，不牺牲玻璃骨架与圆角。
-    val isScrolling by rememberUpdatedState(LocalGlassShimmerFrozen.current)
-    val simplified by rememberUpdatedState(LocalGlassShimmerFrozen.current)
-    // V30 性能：滚动期冻结"看穿"取样。lastPos 始终廉价记录真实坐标（不触发重组），
-    // origin 仅在静止期更新；滚动期 origin 不写 → 不触发整卡重组，配合下方
-    // BackdropSample(simplified) 跳过 drawImage，把滚动期"重组 + 裁剪取样"双开销砍掉。
-    // 非 State 容器：始终记录真实坐标，但写入不触发重组（普通数组元素不可被快照观察）。
-    val lastPos = remember { arrayOf(IntOffset.Zero) }
-    LaunchedEffect(simplified) {
-        // 滚动停止(simplified=false)时，用最后记录的坐标一次性恢复看穿，避免停止后背景错位。
-        if (!simplified) origin = lastPos[0]
-    }
-    val shape = remember(radius) { RoundedCornerShape(radius) }
-    val satFilter = remember(saturation, brightness) {
-        ColorFilter.colorMatrix(glassColorMatrix(saturation, brightness))
-    }
-    val density = LocalDensity.current
-    val radiusPx = remember(radius, density) { with(density) { radius.toPx() } }
-
-    val interaction = remember { MutableInteractionSource() }
-    val pressed by interaction.collectIsPressedAsState()
-    val pressAlpha by animateFloatAsState(
-        targetValue = if (pressed) GlassTokens.PressAlpha else 1f,
-        animationSpec = tween(GlassTokens.PressMs),
-        label = "glassPressLightAlpha"
-    )
-
-    Box(
-        modifier = modifier
-            .onGloballyPositioned { c ->
-                // V30：lastPos 始终记录真实坐标（廉价、不触发重组）。
-                // origin 仅在静止期更新：滚动期跳过 → 不触发整卡重组，配合
-                // BackdropSample(simplified) 跳过 drawImage，消除滚动期每帧重组+取样双开销。
-                val p = c.localToWindow(Offset.Zero)
-                val new = IntOffset(p.x.roundToInt(), p.y.roundToInt())
-                lastPos[0] = new
-                if (!simplified) origin = new
-            }
-            .then(
-                if (onClick != null) Modifier.clickable(
-                    interactionSource = interaction,
-                    indication = null,
-                ) { onClick.invoke() }
-                else Modifier
-            )
-            // V28c 性能：滚动期间去掉软阴影（同完整卡，避免每帧重栅格化模糊）。
-            .glassShadow(if (isScrolling) 0.dp else elevation, shape)
-            // V28e 性能：滚动简化模式下去掉圆角裁切（改矩形），去除 Skia 圆角 stencil 开销——
-            // 15 卡+12 封面每帧的圆角 clip 是内容渲染 GPU 主负载之一；快速滚动时矩形不可辨，停下恢复圆角。
-            // V28f 性能：滚动期（simplified）去掉 per-card graphicsLayer 离屏层 + 改矩形 clip——
-            // 圆角 clip 在 Compose 必建硬件层、15 卡叠加是 GPU 合成主负载；矩形 clip 走 clipRect 内联、
-            // 无额外 alpha 离屏层。静止期恢复圆角 + 按压透明度层（pressAlpha 反馈）。
-            // V29 修复：滚动期恢复真实圆角。原 V28e 在滚动时改 `RectangleShape`，
-            // 于是"一滑动所有卡片圆角消失、全变直角方块"，与封面变色的叠加正是用户说的"整屏糊成色块"。
-            // 滚动期只保留 clip 这一层；静止期再叠 graphicsLayer{alpha} 做按压反馈。
-            .then(
-                if (simplified) Modifier.clip(shape)
-                else Modifier.clip(shape).graphicsLayer { alpha = pressAlpha }
-            )
-    ) {
-        // 仅中心看穿 + tint，无折射环带 / 无 GlassEdge
-        BackdropSampleLite(bmp, origin, satFilter, tintAlpha, radiusPx, simplified)
-        content()
-    }
-}
-
-/** 轻量版：整卡 base 取样 + tint，去掉折射 clipPath 与重描边 */
-@Composable
-private fun BoxScope.BackdropSampleLite(
-    bmp: ImageBitmap?,
-    origin: IntOffset,
-    satFilter: ColorFilter,
-    tintAlpha: Float,
-    radiusPx: Float,
-    /** V28：滚动简化模式——跳过 drawImage，只保留半透明白片 + tint */
-    simplified: Boolean = false
-) {
-    Canvas(modifier = Modifier.matchParentSize()) {
-        if (bmp == null) {
-            drawRoundRect(
-                color = Color.White.copy(alpha = 0.55f),
-                cornerRadius = CornerRadius(radiusPx, radiusPx)
-            )
-            return@Canvas
-        }
-        // V29 修复：滚动期**不再**用"半透明白片"顶替背景取样。
-        // 原 V28 简化路径会把每张玻璃卡变成一块纯白色色块（看穿/描边/圆角同时丢失），
-        // 用户观感 = "一滑动整个界面糊成色块，松手才恢复"。背景取样本身不贵——
-        // 真正贵的是折射环带与流光溢彩，二者已各自按 simplified 在下方跳过，故此处恢复取样。
-        val w = size.width
-        val h = size.height
-        val dw = w.toInt().coerceAtLeast(1)
-        val dh = h.toInt().coerceAtLeast(1)
-        // V30 性能：滚动简化模式跳过看穿取样（同 BackdropSample），仅留 tint，停滚后还原。
-        if (!simplified) {
-            val sx = origin.x.coerceIn(0, (bmp.width - dw).coerceAtLeast(0))
-            val sy = origin.y.coerceIn(0, (bmp.height - dh).coerceAtLeast(0))
-            drawImage(
-                image = bmp,
-                srcOffset = IntOffset(sx, sy),
-                srcSize = IntSize(dw, dh),
-                dstSize = IntSize(dw, dh),
-                colorFilter = satFilter
-            )
-        }
-        // tint：保证文字可读，给出玻璃体色
-        drawRoundRect(
-            brush = Brush.linearGradient(
-                colorStops = arrayOf(
-                    0.00f to GlassTokens.TintColor1.copy(alpha = tintAlpha * GlassTokens.TintStop1 * GlassTokens.TintScale),
-                    0.46f to GlassTokens.TintColor2.copy(alpha = tintAlpha * GlassTokens.TintStop2 * GlassTokens.TintScale),
-                    1.00f to GlassTokens.TintColor3.copy(alpha = tintAlpha * GlassTokens.TintStop3 * GlassTokens.TintScale)
-                ),
-                start = gradientStart(size, GlassTokens.TintAngleDeg),
-                end = gradientEnd(size, GlassTokens.TintAngleDeg)
-            ),
-            cornerRadius = CornerRadius(radiusPx, radiusPx)
-        )
-    }
-}
-
-/** 从预生成的模糊位图中，按本卡在屏幕上的位置裁一块画出来 */
-@Composable
-private fun BoxScope.BackdropSample(
-    bmp: ImageBitmap?,
-    origin: IntOffset,
-    satFilter: ColorFilter,
-    tintAlpha: Float,
-    refractPx: Float,
-    radiusPx: Float,
-    /** V28：滚动简化模式——去掉最重的折射环带（clipPath + 放大采样），只保留中心锐利看穿 + tint */
-    simplified: Boolean = false
-) {
-    Canvas(modifier = Modifier.matchParentSize()) {
-        // 背景尚未就绪（首帧）或生成失败：退化成半透明白片，保证内容始终可读
-        if (bmp == null) {
-            drawRoundRect(
-                color = Color.White.copy(alpha = 0.55f),
-                cornerRadius = CornerRadius(radiusPx, radiusPx)
-            )
-            return@Canvas
-        }
-        // V29 修复：滚动期**不再**用"半透明白片"顶替整张背景采样（同 BackdropSampleLite）。
-        // 恢复中心的锐利看穿 + tint——这是液态玻璃的身份，丢了就只剩一张白卡。
-        // 折射环带（V28e 认为最贵）仍在下方按 simplified 跳过，滚动期的降载由它承担。
-        val w = size.width
-        val h = size.height
-        val dw = w.toInt().coerceAtLeast(1)
-        val dh = h.toInt().coerceAtLeast(1)
-        val sx = origin.x.coerceIn(0, (bmp.width - dw).coerceAtLeast(0))
-        val sy = origin.y.coerceIn(0, (bmp.height - dh).coerceAtLeast(0))
-        val srcW = dw.coerceAtMost((bmp.width - sx).coerceAtLeast(1))
-        val srcH = dh.coerceAtMost((bmp.height - sy).coerceAtLeast(1))
-
-        // V30 性能：滚动简化模式下跳过整张"看穿"取样（裁剪 + 色彩矩阵滤镜的逐帧 blit），
-        // 仅保留 tint 渐变，卡片仍是玻璃质感；静止后 origin 恢复，看穿随之还原。
-        if (!simplified) {
-            // ① 中心区域：锐利看穿 —— 液态玻璃"透"的本质，不是毛玻璃
-            drawImage(
-                image = bmp,
-                srcOffset = IntOffset(sx, sy),
-                srcSize = IntSize(srcW, srcH),
-                dstSize = IntSize(dw, dh),
-                colorFilter = satFilter
-            )
-        }
-
-        // ② 边缘折射环带：把边缘一圈的背景"放大采样"，模拟厚玻璃边缘的透镜位移。
-        // 真实液态玻璃的招牌，就是这条"边缘把背景往外推、放大"的折射线。
-        // V28 性能优化：滚动简化模式跳过折射环带，显著降低 clipPath + 放大采样的 GPU 负载。
-        val band = refractPx.coerceAtMost(minOf(w, h) * 0.25f).coerceAtLeast(2f)
-        if (!simplified && band >= 2f && w > band * 3 && h > band * 3) {
-            val zoom = (1f + (refractPx * 2.4f) / dw).coerceAtMost(1.4f)
-            val zw = (dw * zoom).roundToInt().coerceAtMost(bmp.width)
-            val zh = (dh * zoom).roundToInt().coerceAtMost(bmp.height)
-            val zx = (sx + (dw - zw) / 2f).roundToInt().coerceIn(0, (bmp.width - zw).coerceAtLeast(0))
-            val zy = (sy + (dh - zh) / 2f).roundToInt().coerceIn(0, (bmp.height - zh).coerceAtLeast(0))
-            clipPath(ringPath(size, radiusPx, band)) {
-                drawImage(
-                    image = bmp,
-                    srcOffset = IntOffset(zx, zy),
-                    srcSize = IntSize(zw.coerceAtLeast(1), zh.coerceAtLeast(1)),
-                    dstSize = IntSize(dw, dh),
-                    colorFilter = satFilter
-                )
-                // 折射边缘的极淡亮线，让透镜边界更"湿"、更像液体
-                drawRoundRect(
-                    color = Color.White.copy(alpha = 0.18f),
-                    cornerRadius = CornerRadius(radiusPx, radiusPx)
-                )
-            }
-            // 内壁折射分界线：强调玻璃"有厚度"的错觉（白色压到极淡，仅作若隐若现的折射暗示）
-            val ir = (radiusPx - band).coerceAtLeast(0f)
-            drawRoundRect(
-                brush = Brush.linearGradient(
-                    colors = listOf(
-                        Color.White.copy(alpha = 0.30f),
-                        Color.White.copy(alpha = 0.06f)
-                    ),
-                    start = Offset(0f, 0f),
-                    end = Offset(w * 0.32f, h)
-                ),
-                topLeft = Offset(band, band),
-                size = Size(w - band * 2, h - band * 2),
-                cornerRadius = CornerRadius(ir, ir),
-                style = Stroke(width = 0.8f.dp.toPx())
-            )
-        }
-
-        // ③ 极淡冷青蓝 tint（仅保证文字可读 + 给玻璃一缕体色，中心近乎全透）
-        drawRoundRect(
-            brush = Brush.linearGradient(
-                colorStops = arrayOf(
-                    0.00f to GlassTokens.TintColor1.copy(alpha = tintAlpha * GlassTokens.TintStop1 * GlassTokens.TintScale),
-                    0.46f to GlassTokens.TintColor2.copy(alpha = tintAlpha * GlassTokens.TintStop2 * GlassTokens.TintScale),
-                    1.00f to GlassTokens.TintColor3.copy(alpha = tintAlpha * GlassTokens.TintStop3 * GlassTokens.TintScale)
-                ),
-                start = gradientStart(size, GlassTokens.TintAngleDeg),
-                end = gradientEnd(size, GlassTokens.TintAngleDeg)
-            ),
-            cornerRadius = CornerRadius(radiusPx, radiusPx)
-        )
-    }
-}
-
-/**
- * 沿 [radiusPx] 圆角矩形外沿，取宽度为 [band] 的环带路径（外圆角矩形 减去 内圆角矩形）。
- * 用于只在卡片边缘做折射采样。
- */
-private fun ringPath(size: Size, radiusPx: Float, band: Float): Path {
-    val w = size.width
-    val h = size.height
-    val r = radiusPx.coerceAtMost(minOf(w, h) / 2f)
-    val outer = Path().apply {
-        addRoundRect(RoundRect(0f, 0f, w, h, CornerRadius(r, r)))
-    }
-    val ir = (r - band).coerceAtLeast(0f)
-    val inner = Path().apply {
-        addRoundRect(RoundRect(band, band, (w - band).coerceAtLeast(band), (h - band).coerceAtLeast(band), CornerRadius(ir, ir)))
-    }
-    return Path.combine(PathOperation.Difference, outer, inner)
 }
 
 /**
@@ -899,28 +589,8 @@ private fun Modifier.glassShadow(elevation: Dp, shape: RoundedCornerShape): Modi
     )
 
 /**
- * 饱和 + 亮度合成矩阵（原型：backdrop-filter: saturate(--g-sat) brightness(--g-bright)）。
- * 两个矩阵都无平移项，故可直接在饱和度系数上乘亮度系数，一次 filter 完成。
- */
-private fun glassColorMatrix(s: Float, bright: Float): ColorMatrix {
-    val inv = 1f - s
-    val r = 0.213f * inv * bright
-    val g = 0.715f * inv * bright
-    val b = 0.072f * inv * bright
-    val sat = s * bright
-    return ColorMatrix(
-        floatArrayOf(
-            r + sat, g, b, 0f, 0f,
-            r, g + sat, b, 0f, 0f,
-            r, g, b + sat, 0f, 0f,
-            0f, 0f, 0f, 1f, 0f
-        )
-    )
-}
-
-/**
  * 非玻璃的可点击元素统一按压过渡：列表行、返回按钮、行项图标、更多等。
- * 与 [GlassSurface] 内部按压动画同一套系数（缩小 + 回弹），保证全站手感一致。
+ * 与 [FrostedGlass] 内部按压动画同一套系数（缩小 + 回弹），保证全站手感一致。
  *
  * 用法：把裸 `clickable {}` 换成 `.pressClick {}` 即可获得按压反馈。
  */
