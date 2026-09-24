@@ -3,6 +3,7 @@ package com.melodyflow.app.ui
 import android.content.Intent
 import android.os.Bundle
 import com.melodyflow.app.R
+import com.melodyflow.app.anim.MfPageTransitions
 import com.melodyflow.app.glass.GlassHomeActivity
 import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
@@ -66,7 +67,8 @@ class SplashActivity : AppCompatActivity() {
                 launched = true
                 try {
                     startActivity(android.content.Intent(this, com.melodyflow.app.ui.onboarding.OnboardingActivity::class.java))
-                    overridePendingTransition(android.R.anim.fade_in, android.R.anim.fade_out)
+                    // 开屏 → 引导：同位换壳，只淡不位移（统一转场入口）
+                    MfPageTransitions.fade(this)
                 } catch (e: Exception) {
                     android.widget.Toast.makeText(this, "引导启动失败: ${e.message}", android.widget.Toast.LENGTH_LONG).show()
                     launchMain()
@@ -234,7 +236,8 @@ class SplashActivity : AppCompatActivity() {
             mainIntent.data = original.data
         }
         startActivity(mainIntent)
-        overridePendingTransition(android.R.anim.fade_in, android.R.anim.fade_out)
+        // 开屏 → 玻璃主壳：同位换壳，只淡不位移（统一转场入口）
+        MfPageTransitions.fade(this)
         finish()
     }
 

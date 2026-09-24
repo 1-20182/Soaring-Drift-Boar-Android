@@ -1,4 +1,20 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- SCAFFOLD PLACEHOLDER - 真实 window 动画由专人重建前端时还原 -->
-<alpha xmlns:android="http://schemas.android.com/apk/res/android"
-    android:fromAlpha="1.0" android:toAlpha="1.0" android:duration="0" />
+<!--
+  MelodyFlow 统一导航转场 · 压栈退出（被覆盖的旧页）
+  ============================================================
+  由 activityOpenExitAnimation 引用 —— 旧页向左退让 2% 并轻微压暗，形成「层叠推进」而非硬切。
+  曲线：@interpolator/lga_ease_accelerate（退场用加速曲线，与进入的 decelerate 对称）。
+  时长：240ms。
+  注意：alpha 只压到 0.92 而不是 0 —— 窗口动画是 surface 级，旧页随后会被新页完全盖住；
+  压到 0 会在返回时露出一帧全黑。
+-->
+<set xmlns:android="http://schemas.android.com/apk/res/android"
+    android:duration="240"
+    android:interpolator="@interpolator/lga_ease_accelerate">
+    <alpha
+        android:fromAlpha="1.0"
+        android:toAlpha="0.92" />
+    <translate
+        android:fromXDelta="0%"
+        android:toXDelta="-2%" />
+</set>

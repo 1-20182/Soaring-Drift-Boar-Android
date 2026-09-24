@@ -5,14 +5,15 @@ import android.content.Intent
 import android.graphics.Color
 import android.os.Bundle
 import android.view.View
-import android.view.animation.AccelerateDecelerateInterpolator
 import android.widget.TextView
 import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
 import com.melodyflow.app.R
+import com.melodyflow.app.anim.MfPageTransitions
 import com.melodyflow.app.databinding.ActivityOnboardingBinding
 import com.melodyflow.app.ui.NeteaseLoginActivity
 import com.melodyflow.app.ui.QqLoginActivity
+import com.melodyflow.app.ui.view.lga.LgaMotion
 
 /**
  * 首次启动 / 版本更新 4 步引导：欢迎 → 条款 → 个性化 → 登录/跳过。
@@ -176,7 +177,8 @@ class OnboardingActivity : AppCompatActivity() {
         val out = stepView(currentStep)
         val inv = stepView(target)
         val dir = if (forward) 1 else -1
-        out.animate().alpha(0f).translationY((-50 * dir).toFloat()).setDuration(240)
+        out.animate().alpha(0f).translationY((-50 * dir).toFloat()).setDuration(LgaMotion.DUR_MEDIUM)
+            .setInterpolator(LgaMotion.accelerate(this))
             .withEndAction {
                 out.visibility = View.GONE
                 out.alpha = 1f
@@ -201,8 +203,9 @@ class OnboardingActivity : AppCompatActivity() {
             c.alpha = 0f
             c.translationY = (24 * dir).toFloat()
             c.animate().alpha(1f).translationY(0f)
-                .setStartDelay((i * 55).toLong())
-                .setDuration(320)
+                .setStartDelay(LgaMotion.stagger(i, step = 55L))
+                .setDuration(LgaMotion.DUR_MEDIUM)
+                .setInterpolator(LgaMotion.decelerate(this))
                 .start()
         }
     }
@@ -210,19 +213,17 @@ class OnboardingActivity : AppCompatActivity() {
     /** 欢迎步入场：Logo 缩放弹入 + 常驻轻浮，标题/副标题/按钮依次上浮淡入 */
     private fun animateWelcomeEntrance() {
         if (reducedMotion) return
-        val overshoot = android.view.animation.OvershootInterpolator(1.7f)
-        val bob = AccelerateDecelerateInterpolator()
 
         val logo = binding.incWelcome.welcomeLogoWrap
         logo.alpha = 0f
         logo.scaleX = 0.7f
         logo.scaleY = 0.7f
         logo.animate().alpha(1f).scaleX(1f).scaleY(1f)
-            .setDuration(520).setInterpolator(overshoot).start()
-        // 常驻轻柔浮动（上下起伏，营造呼吸感）
-        logo.animate().translationY(-8f).setDuration(1200).setInterpolator(bob).setStartDelay(750)
+            .setDuration(LgaMotion.DUR_SLOW).setInterpolator(LgaMotion.springBouncy(this)).start()
+        // 常驻轻柔浮动（上下起伏，营造呼吸感）—— L4 循环层，只把节拍与曲线并入统一令牌
+        logo.animate().translationY(-8f).setDuration(LgaMotion.DUR_LOOP_BOB).setInterpolator(LgaMotion.standard(this)).setStartDelay(750)
             .withEndAction {
-                logo.animate().translationY(0f).setDuration(1200).setInterpolator(bob).start()
+                logo.animate().translationY(0f).setDuration(LgaMotion.DUR_LOOP_BOB).setInterpolator(LgaMotion.standard(this)).start()
             }.start()
 
         val elems = listOf(
@@ -236,13 +237,14 @@ class OnboardingActivity : AppCompatActivity() {
             v.translationY = 26f
             v.animate().alpha(1f).translationY(0f)
                 .setStartDelay((220L + i * 90L))
-                .setDuration(380)
-                .setInterpolator(bob)
+                .setDuration(LgaMotion.DUR_SLOW)
+                .setInterpolator(LgaMotion.standard(this))
                 .start()
         }
 
         binding.incWelcome.welcomeVersion.alpha = 0f
-        binding.incWelcome.welcomeVersion.animate().alpha(1f).setStartDelay(700).setDuration(400).start()
+        binding.incWelcome.welcomeVersion.animate().alpha(1f).setStartDelay(700)
+            .setDuration(LgaMotion.DUR_SLOW).setInterpolator(LgaMotion.standard(this)).start()
     }
 
     private fun onEnterStep(step: Int) {
@@ -283,8 +285,9 @@ class OnboardingActivity : AppCompatActivity() {
             if (now - logoTapTime > 1200) logoTapCount = 0
             logoTapTime = now
             logoTapCount++
-            it.animate().rotationBy(8f).setDuration(120).withEndAction {
-                it.animate().rotationBy(-8f).setDuration(120).start()
+            // 连点 nudge：0.08s 微旋（DUR_INSTANT 档，纯触感 < 视觉）
+            it.animate().rotationBy(8f).setDuration(LgaMotion.DUR_INSTANT).withEndAction {
+                it.animate().rotationBy(-8f).setDuration(LgaMotion.DUR_INSTANT).start()
             }.start()
             if (logoTapCount >= 3) {
                 logoTapCount = 0
@@ -350,9 +353,8 @@ class OnboardingActivity : AppCompatActivity() {
             btn.setTextColor(Color.WHITE)
             btn.text = "✓ 下一步 →"
             if (!reducedMotion) {
-                btn.animate().scaleX(1.045f).scaleY(1.045f).setDuration(140)
-                    .withEndAction { btn.animate().scaleX(1f).scaleY(1f).setDuration(160).start() }
-                    .start()
+                // 解锁脉冲：物理弹簧链（峰值 1.045 → 自动回 1.0），连点可中断
+                LgaMotion.punch(btn, peak = 1.045f)
             }
         } else {
             btn.background = getDrawable(R.drawable.ob_btn_next_locked)
@@ -366,7 +368,7 @@ class OnboardingActivity : AppCompatActivity() {
         binding.incProfile.profileDice.setOnClickListener {
             val n = RANDOM_NICKS.random()
             binding.incProfile.profileNick.setText(n)
-            it.animate().rotationBy(360f).setDuration(400).start()
+            it.animate().rotationBy(360f).setDuration(LgaMotion.DUR_SLOW).start()
         }
         // 性别 chip
         val grp = binding.incProfile.profileChips
@@ -422,9 +424,8 @@ class OnboardingActivity : AppCompatActivity() {
         v.background = getDrawable(R.drawable.ob_chip_sel)
         (v as TextView).setTextColor(getColor(R.color.mf_primary))
         if (!reducedMotion) {
-            v.animate().scaleX(1.06f).scaleY(1.06f).setDuration(140)
-                .withEndAction { v.animate().scaleX(1f).scaleY(1f).setDuration(160).start() }
-                .start()
+            // 选中脉冲：物理弹簧链（峰值 1.06 → 自动回 1.0）
+            LgaMotion.punch(v, peak = 1.06f)
         }
         GENDER_FEEDBACK[tag]?.let { Toast.makeText(this, it, Toast.LENGTH_SHORT).show() }
     }
@@ -516,7 +517,8 @@ class OnboardingActivity : AppCompatActivity() {
         i.flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK
         startActivity(i)
         finish()
-        overridePendingTransition(android.R.anim.fade_in, android.R.anim.fade_out)
+        // 引导 → 玻璃主壳：同位换壳，只淡不位移（统一转场入口）
+        MfPageTransitions.fade(this)
     }
 
     // ponytail: 分步向导——返回按步骤回退，全接管无默认返回，故不调 super
@@ -543,7 +545,7 @@ class OnboardingActivity : AppCompatActivity() {
                 duration = dur
                 repeatCount = ObjectAnimator.INFINITE
                 repeatMode = ObjectAnimator.REVERSE
-                interpolator = AccelerateDecelerateInterpolator()
+                interpolator = LgaMotion.standard(this@OnboardingActivity)
                 start()
             }
             orbAnimators.add(a)
@@ -552,7 +554,7 @@ class OnboardingActivity : AppCompatActivity() {
                     duration = dur + 500
                     repeatCount = ObjectAnimator.INFINITE
                     repeatMode = ObjectAnimator.REVERSE
-                    interpolator = AccelerateDecelerateInterpolator()
+                    interpolator = LgaMotion.standard(this@OnboardingActivity)
                     start()
                 }
                 orbAnimators.add(a2)

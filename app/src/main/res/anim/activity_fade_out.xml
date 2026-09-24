@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  MelodyFlow 统一导航转场 · 纯淡出（无位移）—— activity_fade_in 的镜像。
+  由 MfPageTransitions.fade() 统一使用。曲线 @interpolator/lga_ease_accelerate，时长 240ms。
+-->
+<alpha xmlns:android="http://schemas.android.com/apk/res/android"
+    android:duration="240"
+    android:interpolator="@interpolator/lga_ease_accelerate"
+    android:fromAlpha="1.0"
+    android:toAlpha="0.0" />

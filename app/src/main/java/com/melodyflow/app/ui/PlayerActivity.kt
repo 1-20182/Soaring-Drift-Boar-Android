@@ -2,8 +2,6 @@ package com.melodyflow.app.ui
 
 import android.animation.Animator
 import android.animation.AnimatorListenerAdapter
-import android.animation.AnimatorSet
-import android.animation.ObjectAnimator
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
@@ -26,10 +24,6 @@ import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import android.view.ViewOutlineProvider
-import android.view.animation.AccelerateDecelerateInterpolator
-import android.view.animation.AccelerateInterpolator
-import android.view.animation.DecelerateInterpolator
-import android.view.animation.OvershootInterpolator
 import android.widget.ImageButton
 import android.widget.ImageView
 import android.widget.GridLayout
@@ -56,6 +50,10 @@ import com.google.android.material.bottomsheet.BottomSheetDialog
 import com.melodyflow.app.MelodyFlowApp
 import com.melodyflow.app.R
 import com.melodyflow.app.adapter.LyricAdapter
+import com.melodyflow.app.anim.MfMotion
+import com.melodyflow.app.anim.MfPageTransitions
+import com.melodyflow.app.anim.MfSpring
+import com.melodyflow.app.anim.MfSpringFloat
 import com.melodyflow.app.data.DownloadProgressBus
 import com.melodyflow.app.model.LyricLine
 import com.melodyflow.app.model.Song
@@ -67,7 +65,6 @@ import com.melodyflow.app.util.Logger
 import com.melodyflow.app.util.LyricParser
 import com.melodyflow.app.util.LyricsCache
 import com.melodyflow.app.util.LyricStyleManager
-import com.melodyflow.app.util.pressScale
 import com.melodyflow.app.viewmodel.PlayerViewModel
 import com.melodyflow.app.ui.anim.LgaTransitionController
 import com.melodyflow.app.ui.view.lga.LgaMotion
@@ -366,6 +363,21 @@ class PlayerActivity : AppCompatActivity() {
         window.returnTransition = null
         window.exitTransition = null
         window.reenterTransition = null
+        // B4 · L2 真·共享元素（mini 封面 → 全屏封面，展开方向）
+        // ------------------------------------------------------------------
+        // 只启用 **enter** 一个方向：
+        //   · enter  = res/transition/shared_cover.xml（changeBounds + changeTransform + changeImageTransform）
+        //              —— 与 MfMotion.D_REVEAL / 圆形扩散同为 640ms 签名档位；
+        //   · exit / return 显式置 null —— 本页退出身份是 LgaTransitionController 的**圆形收缩**
+        //     （playExitAndFinish），若再叠一条共享元素回程，封面会一边收缩一边飞回 mini 条，两套位移打架。
+        // 目标 View 是 coverRingView（initViews 里挂同名 transitionName）。
+        // 未通过 makeSceneTransitionAnimation 进入时（通知栏/深链/列表手写补间），共享元素为空 → 本转场静默不生效。
+        try {
+            val tInflater = android.transition.TransitionInflater.from(this)
+            window.sharedElementEnterTransition = tInflater.inflateTransition(R.transition.shared_cover)
+            window.sharedElementExitTransition = null
+            window.sharedElementReturnTransition = null
+        } catch (_: Exception) { /* 低版本 / 资源异常时退化为无共享元素，不影响正常进入 */ }
         // 入口转场仅首次进入播放（旋转由 configChanges 接住不重建 → 不重播）
         shouldPlayEnterReveal = (savedInstanceState == null)
         // ponytail: F2 — 注册歌词偏移变更广播（设置页微调时实时下发），在 onDestroy 注销
@@ -588,7 +600,9 @@ class PlayerActivity : AppCompatActivity() {
             iv.translationX = t0x; iv.translationY = t0y
             val anim = android.animation.ValueAnimator.ofFloat(0f, 1f)
             anim.duration = com.melodyflow.app.anim.MfMotion.D_REVEAL.toLong()
-            anim.interpolator = android.view.animation.PathInterpolator(0.05f, 0.7f, 0.1f, 1f)
+            // 曲线走统一令牌（= res/interpolator/lga_ease_decelerate，cubic-bezier(.05,.7,.1,1)），
+            // 不再就地 new 一个 PathInterpolator —— 原地字面量正是"第 N 套平行动效源"的来源。
+            anim.interpolator = LgaMotion.decelerate(this)
             anim.addUpdateListener { a ->
                 val p = a.animatedValue as Float
                 val sc = lerp(scale0, 1f, p)
@@ -793,8 +807,8 @@ class PlayerActivity : AppCompatActivity() {
         val container = galaxyContainer ?: return
         container.alpha = 0f
         container.visibility = View.VISIBLE
-        container.animate().alpha(1f).setDuration(280L)
-            .setInterpolator(android.view.animation.DecelerateInterpolator())
+        container.animate().alpha(1f).setDuration(LgaMotion.DUR_MEDIUM)
+            .setInterpolator(LgaMotion.decelerate(this))
             .start()
     }
 
@@ -859,19 +873,19 @@ class PlayerActivity : AppCompatActivity() {
 
     private fun initViews() {
         btnClose = findViewById(R.id.btnClose)
-        btnClose.pressScale()
         btnFavorite = findViewById(R.id.btnFavorite)
-        btnFavorite.pressScale()
         btnComments = findViewById(R.id.btnComments)
-        btnComments?.pressScale()
         // V19: btnLyrics nullable——竖屏布局已无此 ID，findViewById 返回 null
         btnLyrics = findViewById(R.id.btnLyrics)
-        btnLyrics?.pressScale()
         btnMore = findViewById(R.id.btnMore)
-        btnMore?.pressScale()
+        // 统一按压弹道：图标档物理弹簧（可中断），全 App 同一手感（B 动效重建）
+        LgaMotion.attachPressIcon(btnClose, btnFavorite, btnComments, btnLyrics, btnMore)
         btnQuality = findViewById(R.id.btnQuality)
         btnQuality?.setOnClickListener { showQualitySwitchDialog() }
         coverRingView = findViewById(R.id.coverRingView)
+        // B4 · L2 共享元素终点：与 GlassHomeActivity 的 mini 封面锚点同名，
+        // 系统据此把锚点 bounds/内容 morph 到全屏封面（res/transition/shared_cover.xml）。
+        coverRingView?.transitionName = MfPageTransitions.TRANSITION_NAME_COVER
         btnPlayMode = findViewById(R.id.btnPlayMode)
         btnPrevious = findViewById(R.id.btnPrevious)
         btnPlayPause = findViewById(R.id.btnPlayPause)
@@ -1148,8 +1162,8 @@ class PlayerActivity : AppCompatActivity() {
                                             prev.alpha = 0.16f
                                         }
                                         bgImage.alpha = 0f
-                                        bgImage.animate().alpha(0.16f).setDuration(600).setInterpolator(DecelerateInterpolator(2f)).start()
-                                        prev.animate().alpha(0f).setDuration(600).setInterpolator(DecelerateInterpolator(2f)).withEndAction {
+                                        bgImage.animate().alpha(0.16f).setDuration(MfMotion.D_CROSSFADE_LARGE.toLong()).setInterpolator(LgaMotion.decelerate(this@PlayerActivity)).start()
+                                        prev.animate().alpha(0f).setDuration(MfMotion.D_CROSSFADE_LARGE.toLong()).setInterpolator(LgaMotion.decelerate(this@PlayerActivity)).withEndAction {
                                             prev.visibility = View.GONE
                                         }.start()
                                     }
@@ -1187,8 +1201,8 @@ class PlayerActivity : AppCompatActivity() {
                     .centerCrop()
                     .into(iv)
                 // V22: crossfade 新封面淡入
-                iv.animate().alpha(1f).setDuration(400).setInterpolator(DecelerateInterpolator(2f)).start()
-                ivControlCoverPrev?.animate()?.alpha(0f)?.setDuration(400)?.setInterpolator(DecelerateInterpolator(2f))?.withEndAction {
+                iv.animate().alpha(1f).setDuration(LgaMotion.DUR_SLOW).setInterpolator(LgaMotion.decelerate(this@PlayerActivity)).start()
+                ivControlCoverPrev?.animate()?.alpha(0f)?.setDuration(LgaMotion.DUR_SLOW)?.setInterpolator(LgaMotion.decelerate(this@PlayerActivity))?.withEndAction {
                     ivControlCoverPrev?.visibility = View.GONE
                 }?.start()
             }
@@ -1449,6 +1463,13 @@ class PlayerActivity : AppCompatActivity() {
     private var swipeDownStartY = 0f
     private var swipeDownStartTranslationY = 0f
 
+    /**
+     * L1 drag 松手回弹弹簧（B 动效重建）。
+     * 每次松手新建（手势是离散的），但手指再次落下会 [MfSpringFloat.cancel] 掉在途的那条 ——
+     * 这是"可中断"的关键：不是等动画播完，而是立刻从当前位移接管。
+     */
+    private var swipeDismissSpring: MfSpringFloat? = null
+
     override fun dispatchTouchEvent(ev: MotionEvent?): Boolean {
         if (ev != null) {
             gestureDetector.onTouchEvent(ev)
@@ -1474,6 +1495,9 @@ class PlayerActivity : AppCompatActivity() {
                     isSwipeDownDismissTracking = true
                     swipeDownStartY = ev.rawY
                     swipeDownStartTranslationY = rootLayout?.translationY ?: 0f
+                    // 上一次松手的回弹弹簧可能还在跑；手指落下必须立刻接管，
+                    // 否则弹簧会把 translationY 从手指下方"拽"回去（跟手断裂）。
+                    swipeDismissSpring?.cancel()
                 }
             }
             MotionEvent.ACTION_MOVE -> {
@@ -1494,25 +1518,37 @@ class PlayerActivity : AppCompatActivity() {
                     isSwipeDownDismissTracking = false
                     val currentTranslationY = rootLayout?.translationY ?: 0f
                     if (currentTranslationY > dismissThreshold) {
-                        // 超过阈值 → 滑出关闭
+                        // 超过阈值 → 滑出关闭（一次性退场：加速曲线，不做弹簧，避免"想关又舍不得"的犹豫感）
+                        swipeDismissSpring?.cancel()
                         rootLayout?.animate()
                             ?.translationY(screenHeight)
                             ?.alpha(0f)
-                            ?.setDuration(300)
-                            ?.setInterpolator(AccelerateInterpolator())
+                            ?.setDuration(LgaMotion.DUR_SLOW)
+                            ?.setInterpolator(LgaMotion.accelerate(this))
                             ?.withEndAction {
                                 finishAfterTransition()
-                                overridePendingTransition(0, R.anim.slide_down_fade_out)
+                                MfPageTransitions.dismissDown(this@PlayerActivity)
                             }
                             ?.start()
                     } else {
-                        // 弹回原位
-                        rootLayout?.animate()
-                            ?.translationY(swipeDownStartTranslationY)
-                            ?.alpha(1f)
-                            ?.setDuration(280)
-                            ?.setInterpolator(OvershootInterpolator(0.6f))
-                            ?.start()
+                        // 未达阈值 → 弹回原位。
+                        // L1 drag 松手必须是**物理弹簧**（可中断）：手指再次落下时 [swipeDismissSpring]
+                        // 会被 cancel 并从当前位移接管，不会出现"上一段动画跑完才响应"的排队感。
+                        // 改造前是 ViewPropertyAnimator + OvershootInterpolator(0.6f)：固定曲线、不可中断、
+                        // 且与 alpha 各自一条动画（两条时间轴，掉帧时位移与透明度会错拍）。
+                        val root = rootLayout
+                        if (root != null) {
+                            val startY = swipeDownStartTranslationY
+                            val spring = MfSpringFloat(
+                                MfSpring.STIFF_GENTLE, MfMotion.SPRING_DAMP_GENTLE
+                            ) { y ->
+                                root.translationY = y
+                                root.alpha = (1f - (y / screenHeight) * 0.5f).coerceIn(0.3f, 1f)
+                            }
+                            spring.snapTo(root.translationY)
+                            swipeDismissSpring = spring
+                            spring.animateTo(startY)
+                        }
                     }
                 }
             }
@@ -1526,7 +1562,7 @@ class PlayerActivity : AppCompatActivity() {
         isLyricsTransitioning = true
         isLyricsFocusMode = true
         Logger.d("PlayerActivity", "expandLyricsFocus: entering lyrics mode")
-        val duration = 350L
+        val duration = LgaMotion.DUR_SLOW
 
         lyricsFocusAdapter.setLyrics(lyricsList)
         lyricsFocusAdapter.setCurrentIndex(currentLyricIndex)
@@ -1594,7 +1630,7 @@ class PlayerActivity : AppCompatActivity() {
             .scaleX(1f)
             .scaleY(1f)
             .setDuration(duration)
-            .setInterpolator(DecelerateInterpolator())
+            .setInterpolator(LgaMotion.decelerate(this))
             .setListener(object : AnimatorListenerAdapter() {
                 override fun onAnimationEnd(animation: Animator) {
                     isLyricsTransitioning = false
@@ -1607,7 +1643,7 @@ class PlayerActivity : AppCompatActivity() {
         btnCloseLyrics.animate()
             .alpha(1f)
             .setDuration(duration)
-            .setInterpolator(DecelerateInterpolator())
+            .setInterpolator(LgaMotion.decelerate(this))
             .start()
     }
 
@@ -1617,12 +1653,12 @@ class PlayerActivity : AppCompatActivity() {
         isLyricsTransitioning = true
         isLyricsFocusMode = false
         Logger.d("PlayerActivity", "collapseLyricsFocus: exiting lyrics mode")
-        val duration = 250L
+        val duration = LgaMotion.DUR_MEDIUM
 
         btnCloseLyrics.animate()
             .alpha(0f)
             .setDuration(duration)
-            .setInterpolator(AccelerateDecelerateInterpolator())
+            .setInterpolator(LgaMotion.standard(this))
             .setListener(object : AnimatorListenerAdapter() {
                 override fun onAnimationEnd(animation: Animator) {
                     btnCloseLyrics.visibility = View.GONE
@@ -1637,7 +1673,7 @@ class PlayerActivity : AppCompatActivity() {
             .scaleX(0.95f)
             .scaleY(0.95f)
             .setDuration(duration)
-            .setInterpolator(AccelerateDecelerateInterpolator())
+            .setInterpolator(LgaMotion.standard(this))
             .setListener(object : AnimatorListenerAdapter() {
                 override fun onAnimationEnd(animation: Animator) {
                     lyricsFocusOverlay.visibility = View.GONE
@@ -1720,32 +1756,32 @@ class PlayerActivity : AppCompatActivity() {
         return maxOf(0, left - 1)
     }
 
+    /** 控制键"闪一下"确认（纯 alpha，非弹道属性 —— 色彩/透明度用短缓动而非弹簧） */
     private fun animateControlButton(button: View) {
         button.alpha = 0.5f
         button.animate()
             .alpha(1f)
-            .setDuration(150)
-            .setInterpolator(DecelerateInterpolator())
+            .setDuration(LgaMotion.DUR_FAST)
+            .setInterpolator(LgaMotion.decelerate(this))
             .start()
     }
 
+    /**
+     * 播放键按压脉冲。
+     *
+     * B 动效重建：原先 4 个 ObjectAnimator + AnimatorSet（100ms 压下 → 250ms Overshoot 弹回），
+     * 现在收敛到 [LgaMotion.punch] 单条物理弹簧链（峰值 0.85 → 自动回 1.0），
+     * 弹道取**图标档**（1050 刚度 / 0.70 阻尼）与 [LgaMotion.attachPressIcon] 同源。
+     * 连点可中断、落点精确，不会两套 Animator 抢改 scale。
+     */
+    @Suppress("UNUSED_PARAMETER")
     private fun animatePlayButton(isPlaying: Boolean) {
-        val scaleDown = ObjectAnimator.ofFloat(btnPlayPause, "scaleX", 1f, 0.85f)
-        val scaleDownY = ObjectAnimator.ofFloat(btnPlayPause, "scaleY", 1f, 0.85f)
-        val scaleUp = ObjectAnimator.ofFloat(btnPlayPause, "scaleX", 0.85f, 1f)
-        val scaleUpY = ObjectAnimator.ofFloat(btnPlayPause, "scaleY", 0.85f, 1f)
-
-        scaleDown.duration = 100
-        scaleDownY.duration = 100
-        scaleUp.duration = 250
-        scaleUpY.duration = 250
-        scaleUp.interpolator = OvershootInterpolator()
-        scaleUpY.interpolator = OvershootInterpolator()
-
-        val animatorSet = AnimatorSet()
-        animatorSet.play(scaleDown).with(scaleDownY)
-        animatorSet.play(scaleUp).with(scaleUpY).after(scaleDown)
-        animatorSet.start()
+        LgaMotion.punch(
+            btnPlayPause,
+            peak = 0.85f,
+            stiffness = MfSpring.STIFF_PRESS_ICON,
+            dampingRatio = MfMotion.SPRING_DAMP_PRESS_ICON
+        )
     }
 
     private fun updatePlayButtonState(isPlaying: Boolean) {
@@ -1781,8 +1817,8 @@ class PlayerActivity : AppCompatActivity() {
         val w = rootLayout?.width?.takeIf { it > 0 } ?: resources.displayMetrics.widthPixels
         overlay.translationX = w.toFloat()
         overlay.animate().translationX(0f)
-            .setDuration(700L)
-            .setInterpolator(DecelerateInterpolator(1.6f))
+            .setDuration(LgaMotion.DUR_XSLOW)
+            .setInterpolator(LgaMotion.decelerate(this))
             .withEndAction { overlay.translationX = 0f }
             .start()
         // 频谱归零重新起势；PCM 汇点必须在此重挂——onResume 挂的汇点不含沉浸分支，
@@ -1802,8 +1838,8 @@ class PlayerActivity : AppCompatActivity() {
         isImmersiveActive = false
         val w = rootLayout?.width?.takeIf { it > 0 } ?: resources.displayMetrics.widthPixels
         overlay.animate().translationX(w.toFloat())
-            .setDuration(600L)
-            .setInterpolator(AccelerateInterpolator(1.4f))
+            .setDuration(LgaMotion.DUR_XSLOW)
+            .setInterpolator(LgaMotion.accelerate(this))
             .withEndAction {
                 overlay.visibility = View.GONE
                 overlay.translationX = 0f
@@ -1822,8 +1858,8 @@ class PlayerActivity : AppCompatActivity() {
         v.postDelayed({
             if (isFinishing || isDestroyed) return@postDelayed
             v.animate().alpha(1f).translationY(0f)
-                .setDuration(520L)
-                .setInterpolator(DecelerateInterpolator())
+                .setDuration(LgaMotion.DUR_SLOW)
+                .setInterpolator(LgaMotion.decelerate(this))
                 .start()
         }, delayMs)
     }
@@ -1849,8 +1885,8 @@ class PlayerActivity : AppCompatActivity() {
             cur.alpha = 0f
             cur.translationY = 10f
             cur.animate().alpha(1f).translationY(0f)
-                .setDuration(650L)
-                .setInterpolator(DecelerateInterpolator())
+                .setDuration(LgaMotion.DUR_XSLOW)
+                .setInterpolator(LgaMotion.decelerate(this))
                 .start()
         }
         immLyricPrev?.text = prev?.text ?: ""

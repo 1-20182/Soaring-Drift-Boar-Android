@@ -47,6 +47,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.mutableIntStateOf
@@ -76,6 +77,7 @@ import com.melodyflow.app.glass.liquid.gs.ProvideLiquidGlass
 import com.melodyflow.app.BuildConfig
 import com.melodyflow.app.anim.MfDynamicBackground
 import com.melodyflow.app.anim.MfMotion
+import com.melodyflow.app.anim.MfPageTransitions
 import com.melodyflow.app.anim.MfSprings
 import kotlin.math.roundToInt
 import kotlinx.coroutines.launch
@@ -181,6 +183,10 @@ class GlassHomeActivity : FragmentActivity() {
         super.onResume()
         // 剪贴板兜底：好友复制链接后手动打开软件，自动检测并弹出一起听邀请
         checkClipboardForListenLink()
+        // B4：共享元素锚点只在「发起转场的那一刻」需要可见；回到本页即收起，
+        // 否则它会长期压在 Compose 迷你播放器之上（抽屉/浮层打开时会露出错误层级）。
+        // 说明：本页不做"回程"共享元素（播放页退出身份是圆形收缩），所以这里无需延迟等待动画。
+        coverAnchor?.visibility = android.view.View.INVISIBLE
     }
 
     // 玻璃壳是「音乐驱动视觉」的前台消费者：迷你播放器真实频谱 + 动态渐变背景都读引擎数据。
@@ -195,6 +201,122 @@ class GlassHomeActivity : FragmentActivity() {
     override fun onStop() {
         super.onStop()
         com.melodyflow.app.audio.MusicVisualizerEngine.release()
+    }
+
+    // ==================================================================
+    // B4 · L2 真·共享元素转场：mini 封面 → 全屏封面（展开方向）
+    // ==================================================================
+
+    /**
+     * 与 Compose 迷你播放器封面**等位**的锚点 View（挂在 `android.R.id.content` 上，天然位于 Compose 之上）。
+     *
+     * 为什么需要它：迷你播放器是 Compose 画的（[com.melodyflow.app.glass.MiniPlayerBar] 里的 NetCover），
+     * 而系统的 `makeSceneTransitionAnimation` 只认**原生 View** 的 `transitionName` —— Compose 没有对应公开 API。
+     * 于是本 Activity 维护一个"影子锚点"：位置 / 尺寸 / 位图始终跟随 Compose 侧上报的 mini 封面矩形，
+     * 平时 `INVISIBLE`，只在发起共享元素转场前后短暂可见，供系统快照。
+     *
+     * 与其它两条"播放器展开"路径的分工（三者互不叠加）：
+     *   · **手势跟手**：`PlayerExpandOverlay`（Compose，拖拽期间逐帧预览）；
+     *   · **mini 点击**：本锚点 + 系统共享元素（框架 ChangeBounds morph）；
+     *   · **列表行点击**：`SharedCoverBridge` + `PlayerActivity.playSharedCoverTransitionIfNeeded`（手写补间，Compose 行内无原生 View 可挂）。
+     */
+    private var coverAnchor: android.widget.ImageView? = null
+    private var coverAnchorUrl: String? = null
+
+    /** 锚点是否已同步到有效封面（无歌 / 无封面 URL 时为 false，此时不参与共享元素转场） */
+    private var coverAnchorReady = false
+
+    /** 迷你播放器封面在 [MiniPlayerBar] 内的布局常量 —— **与 GlassHomeScreen.MiniPlayerBar 保持同步** */
+    private val MINI_COVER_DP = 42
+    private val MINI_COVER_PAD_START_DP = 6
+
+    private fun ensureCoverAnchor(): android.widget.ImageView {
+        coverAnchor?.let { return it }
+        val container = findViewById<android.view.ViewGroup>(android.R.id.content)
+        val iv = android.widget.ImageView(this).apply {
+            scaleType = android.widget.ImageView.ScaleType.CENTER_CROP
+            transitionName = MfPageTransitions.TRANSITION_NAME_COVER
+            visibility = android.view.View.INVISIBLE
+            // 圆形裁切：与 Compose 侧 NetCover(cornerShape = CircleShape) 同形，
+            // 这样 morph 起点看起来就是迷你播放器上的那个圆封面。
+            background = android.graphics.drawable.GradientDrawable().apply {
+                shape = android.graphics.drawable.GradientDrawable.OVAL
+                setColor(0xFF7A63C4.toInt())
+            }
+            clipToOutline = true
+        }
+        container.addView(iv, android.widget.FrameLayout.LayoutParams(0, 0))
+        coverAnchor = iv
+        return iv
+    }
+
+    /**
+     * 把锚点对齐到 Compose 上报的迷你播放器矩形（**窗口坐标**）。
+     *
+     * @param barRect `MiniPlayerBar` 整条的窗口坐标矩形（由 `onLayoutRect` 上报，localToWindow）
+     * @param coverUrl 当前封面 URL；为 null/空 ⇒ 锚点收起且不参与转场
+     */
+    private fun syncMiniCoverAnchor(barRect: android.graphics.Rect, coverUrl: String?) {
+        if (coverUrl.isNullOrBlank()) {
+            coverAnchorReady = false
+            coverAnchorUrl = null
+            coverAnchor?.visibility = android.view.View.INVISIBLE
+            return
+        }
+        val iv = ensureCoverAnchor()
+        val d = resources.displayMetrics.density
+        val size = (MINI_COVER_DP * d).toInt()
+        val padStart = (MINI_COVER_PAD_START_DP * d).toInt()
+        val left = barRect.left + padStart
+        val top = barRect.top + (barRect.height() - size) / 2
+
+        val base = IntArray(2)
+        findViewById<android.view.View>(android.R.id.content).getLocationInWindow(base)
+
+        val lp = iv.layoutParams as android.widget.FrameLayout.LayoutParams
+        if (lp.width != size || lp.height != size) {
+            lp.width = size
+            lp.height = size
+            iv.layoutParams = lp
+        }
+        iv.x = (left - base[0]).toFloat()
+        iv.y = (top - base[1]).toFloat()
+
+        if (coverAnchorUrl != coverUrl) {
+            coverAnchorUrl = coverUrl
+            com.bumptech.glide.Glide.with(this).load(coverUrl).centerCrop().into(iv)
+        }
+        coverAnchorReady = true
+    }
+
+    /**
+     * 打开全屏播放器（**唯一入口**）。有可用封面锚点时走系统共享元素转场，否则退化为普通启动。
+     *
+     * 主链路优先：任何转场异常都被吞掉并回落到 `startActivity`，绝不让"打开播放页"失败。
+     */
+    private fun openPlayer(song: Song) {
+        val intent = Intent(this, com.melodyflow.app.ui.PlayerActivity::class.java).apply {
+            putExtra("song", song)
+            addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP)
+        }
+        val anchor = coverAnchor
+        if (anchor != null && coverAnchorReady && anchor.width > 0 && anchor.height > 0) {
+            // 系统的退出转场协调器在 onPause 之后才快照共享元素 —— 此刻必须可见，
+            // 否则快照拿到的是全透明内容（表现为"封面凭空出现"）。
+            anchor.visibility = android.view.View.VISIBLE
+            try {
+                startActivity(
+                    intent,
+                    MfPageTransitions
+                        .sceneOptions(this, anchor, MfPageTransitions.TRANSITION_NAME_COVER)
+                        .toBundle()
+                )
+                return
+            } catch (_: Exception) {
+                anchor.visibility = android.view.View.INVISIBLE
+            }
+        }
+        startActivity(intent)
     }
 
     /**
@@ -380,14 +502,27 @@ class GlassHomeActivity : FragmentActivity() {
             var isExpanding by remember { mutableStateOf(false) }
             // Phase 11：overlay 可见性独立于逐帧变化的 expandProgress，避免拖拽期逐帧重组宿主
             var overlayVisible by remember { mutableStateOf(false) }
-            // 打开全屏播放器：展示当前歌，不重建队列（否则丢歌单/回0:00——PLAYER-R2 bug）
-            val launchPlayer: () -> Unit = {
-                currentSong?.let { s ->
-                    startActivity(Intent(this@GlassHomeActivity, com.melodyflow.app.ui.PlayerActivity::class.java).apply {
-                        putExtra("song", s)
-                        addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP)
-                    })
+
+            // B4：把 Compose 侧的 mini 封面矩形 + 当前封面 URL 同步给原生"影子锚点"View。
+            // 锚点平时不可见，仅在 openPlayer() 发起共享元素转场前后短暂可见 —— 见 syncMiniCoverAnchor 注释。
+            LaunchedEffect(miniRect, currentSong) {
+                val r = miniRect
+                if (r == null) {
+                    syncMiniCoverAnchor(android.graphics.Rect(), null)
+                } else {
+                    syncMiniCoverAnchor(
+                        android.graphics.Rect(
+                            r.left.roundToInt(), r.top.roundToInt(),
+                            r.right.roundToInt(), r.bottom.roundToInt()
+                        ),
+                        currentSong?.getCoverUrl()
+                    )
                 }
+            }
+            // 打开全屏播放器：展示当前歌，不重建队列（否则丢歌单/回0:00——PLAYER-R2 bug）
+            // B4：统一走 [openPlayer] —— 内部按锚点可用性决定是否使用系统共享元素转场
+            val launchPlayer: () -> Unit = {
+                currentSong?.let { s -> openPlayer(s) }
             }
             DisposableEffect(Unit) {
                 val conn = object : ServiceConnection {
@@ -426,12 +561,8 @@ class GlassHomeActivity : FragmentActivity() {
                     // ponytail: 小播放器点击只「打开」播放页，不重建队列——否则 listOf(当前歌)+clickIndex=0
                     // 会先 setPlaylist([当前歌]) 再 reset 进度，导致丢歌单/回到0:00（PLAYER-R2 bug）。
                     // 只带 song、不带 clickIndex：PlayerActivity 走「展示当前歌」分支，保留服务端队列与进度。
-                    currentSong?.let { s ->
-                        startActivity(Intent(this@GlassHomeActivity, com.melodyflow.app.ui.PlayerActivity::class.java).apply {
-                            putExtra("song", s)
-                            addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP)
-                        })
-                    }
+                    // B4：这里正是"播放器展开"的正门 —— 走系统共享元素转场（mini 圆封面 → 全屏封面 morph）。
+                    currentSong?.let { s -> openPlayer(s) }
                 }
             ) {
                 // 内容层：背景由 [OperitTheme] 的 layerBackdrop 层承载（并列兄弟语义），此处仅内容。

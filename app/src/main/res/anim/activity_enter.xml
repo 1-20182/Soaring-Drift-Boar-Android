@@ -1,4 +1,21 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- SCAFFOLD PLACEHOLDER - 真实 window 动画由专人重建前端时还原 -->
-<alpha xmlns:android="http://schemas.android.com/apk/res/android"
-    android:fromAlpha="1.0" android:toAlpha="1.0" android:duration="0" />
+<!--
+  MelodyFlow 统一导航转场 · 压栈进入（新页）
+  ============================================================
+  由 @style/Animation.MelodyFlow.Activity 的 activityOpenEnterAnimation 引用，
+  也被 MfPageTransitions.open() 显式使用 —— 全 App 只有这一份「进新页」曲线。
+
+  形状：淡入 + 从右侧 4% 轻微推入（位移极小，避免大屏上「整页飞入」的廉价感）。
+  曲线：@interpolator/lga_ease_decelerate（DESIGN.md §6 ease-decelerate，快出慢收）。
+  时长：240ms（对齐 MfMotion.D_NORMAL / LgaMotion.DUR_MEDIUM）。
+-->
+<set xmlns:android="http://schemas.android.com/apk/res/android"
+    android:duration="240"
+    android:interpolator="@interpolator/lga_ease_decelerate">
+    <alpha
+        android:fromAlpha="0.0"
+        android:toAlpha="1.0" />
+    <translate
+        android:fromXDelta="4%"
+        android:toXDelta="0%" />
+</set>

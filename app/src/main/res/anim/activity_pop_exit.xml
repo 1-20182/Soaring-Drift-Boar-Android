@@ -1,4 +1,18 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- SCAFFOLD PLACEHOLDER - 真实 window 动画由专人重建前端时还原 -->
-<alpha xmlns:android="http://schemas.android.com/apk/res/android"
-    android:fromAlpha="1.0" android:toAlpha="1.0" android:duration="0" />
+<!--
+  MelodyFlow 统一导航转场 · 出栈退出（被 finish 掉的当前页）
+  ============================================================
+  由 activityCloseExitAnimation 引用：当前页向右推出 4% 并淡出，
+  与 activity_enter 的「推入」镜像。
+  曲线：@interpolator/lga_ease_accelerate。时长：240ms。
+-->
+<set xmlns:android="http://schemas.android.com/apk/res/android"
+    android:duration="240"
+    android:interpolator="@interpolator/lga_ease_accelerate">
+    <alpha
+        android:fromAlpha="1.0"
+        android:toAlpha="0.0" />
+    <translate
+        android:fromXDelta="0%"
+        android:toXDelta="4%" />
+</set>
