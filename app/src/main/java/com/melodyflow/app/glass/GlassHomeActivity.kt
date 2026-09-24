@@ -75,6 +75,7 @@ import com.melodyflow.app.glass.liquid.LocalKTGlass
 import com.melodyflow.app.glass.liquid.rememberKTGlassEnvironment
 import com.melodyflow.app.glass.liquid.gs.ProvideLiquidGlass
 import com.melodyflow.app.BuildConfig
+import com.melodyflow.app.R
 import com.melodyflow.app.anim.MfDynamicBackground
 import com.melodyflow.app.anim.MfMotion
 import com.melodyflow.app.anim.MfPageTransitions
@@ -241,7 +242,8 @@ class GlassHomeActivity : FragmentActivity() {
             // 这样 morph 起点看起来就是迷你播放器上的那个圆封面。
             background = android.graphics.drawable.GradientDrawable().apply {
                 shape = android.graphics.drawable.GradientDrawable.OVAL
-                setColor(0xFF7A63C4.toInt())
+                // 兜底色 = 品牌紫令牌（封面未加载完时的身份色，与 NetCover 占位一致）
+                setColor(androidx.core.content.ContextCompat.getColor(this@GlassHomeActivity, R.color.mf_brand))
             }
             clipToOutline = true
         }
