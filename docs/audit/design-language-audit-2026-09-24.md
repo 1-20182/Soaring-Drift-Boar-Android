@@ -113,6 +113,15 @@ python token_audit.py <源码根> [--exclude <文件名…>] [--engine <文件�
 `MusicInsightActivity`（367 行，从 `PlayerActivity:2605` 可达）一家占老层违规的 **≈84%**：自绘渐变背景
 `Color(0xFFF4F2FC)…`、自带 TopBar、零令牌消费 —— **"不同页面像不同 App"最典型的一条现存罪证**。
 
+> **同日收口进度（提交 `905e7e5`）**：`ui/MusicInsightActivity.kt` 已重写（`GlassActivityRoot` +
+> `PageScaffold` + `GlassCard` + 全令牌）→ 五类全 0。老层合计降至
+> **硬编码色 14 / sp 0 / 圆角 0 / 字号 0 / 白黑 0**。
+> 剩余 14 处**全部是 View/XML 层**的 `setXxxColor(0x…toInt())` 调用：`PlayerActivity` 5、
+> `PowerOverlayService` 3、`view/CoverQueueOverlay` 2、`LyricCardActivity` 1、`LyricFontDialog` 1、
+> `astrology/MusicAstrologyActivity` 1、`anim/LgaTransitionController` 1（`0x00000000` 纯功能透明，可豁免）。
+> 它们消费的是 **`Int`** 而非 Compose `Color`，需 `.toArgb()` 桥接 → 与 P0-c 合并为
+> 「XML/View 令牌化」一轮。其中 `0xFFFF7A29` 是**第三套品牌橙**（歌词高亮），与品牌紫 `#7A63C4` 冲突。
+
 ### 5.3 XML 层
 
 - **77 个** `res/layout/*.xml`、`res/drawable/*.xml` 含硬编码色；`res/values/colors.xml` **212 条** `<color>`。
@@ -120,18 +129,22 @@ python token_audit.py <源码根> [--exclude <文件名…>] [--engine <文件�
 
 ### 5.4 建议顺序
 
-1. **P0-a `GlassActivityRoot`**：抽一个可复用的 Activity 根（提供 `LocalGlassBackdrop` + `OperitTheme` + 背景层 +
-   与 `GlassHomeActivity` 同源的顶栏让位），让老 Activity 也能"站在玻璃上"。这是所有老层收口的前置件。
-2. **P0-b `MusicInsightActivity`**：以它为试点重写（`PageScaffold` + 全令牌），一次消掉老层 84% 违规，并验证 (1) 的可用性。
-3. **P0-c `PlayerActivity`**：文档称"心脏"、6 条入口；但它是 XML 层，需单独一轮"XML 令牌化"
-   （theme/colors 归一 + `#6750A4` → 品牌紫）。
-4. P1/P2 登录与其余页面；P3 XML 清零。
+1. ✅ **P0-a `GlassActivityRoot`**（已完成，提交 `905e7e5`）：`glass/GlassActivityRoot.kt` 打包
+   `LocalGlassBackdrop` + `OperitTheme` + 背景层/内容层并列接线；背景源与主页**同源同实例**
+   （命中同一 `GlassBackdropCache` 条目），并抽 `GlassTheme.rememberDefaultWallpaper()` 作壁纸解码单一真源。
+2. ✅ **P0-b `MusicInsightActivity`**（已完成，同提交）：以它为试点重写，一次消掉老层 84% 违规，验证了 (1) 可用。
+   坑：`GlassActivityRoot` 的 lambda receiver 是 `BoxScope`，会遮蔽 Activity 的 `this` → `Intent` 需写 `this@XxxActivity`。
+3. **P0-c `老 View/XML 层`**（下一轮）：`PlayerActivity`（文档称"心脏"、6 条入口）+ 其余 13 处
+   `setXxxColor(0x…)` + XML 层（77 个 layout/drawable、`colors.xml` 212 条、`#6750A4` → 品牌紫）。
+   需先开「XML/View 层审计面」——`token_audit.py` 目前只覆盖 Compose 语义。
+4. P1/P2 登录与其余页面。
 
 ## 6. 未修项（登记）
 
-- `GlassLevel.LEVEL_3` 无人使用（死档位；`RadiusLevel3` 已并入 `LEVEL_2`）—— 待删 enum 分支（3 处 `when`）。
+- ~~`GlassLevel.LEVEL_3` 无人使用~~ → **已删**（提交 `905e7e5`：enum 常量 / `Level3` 预设 /
+  `RadiusLevel3` / `GlassLevel.leveled` / `GlassSystem.of` / `GlassSystem.radius` 三处 `when` 分支）。
 - `glass/operit/`（照搬层）与 `glass/liquid/gs/GlassLevel.kt` 的纯白辉光基色按豁免保留。
-- `ui/` 老层与 XML 层：见 §5，尚未动。
+- 老 View/XML 层共 14 处 `setXxxColor(0x…)` + XML 层（见 §5，下一轮）。
 - 玻璃层剩余 0 违规，但 `--engine` 名单之外若新增文件需同步维护。
 
 ## 7. 复检命令
@@ -145,6 +158,10 @@ python $AUDIT app/src/main/java/com/melodyflow/app/glass \
   --exclude-dir glass/operit/ \
   --engine GlassSurface.kt LiquidGlass.kt GlassLevel.kt
 
-# 老层 —— 当前仍为 硬编码色 41 / sp 16 / 圆角 11 / 字号 16 / 白黑 6，待按 §5.4 收口
+# 老层 —— 当前 硬编码色 14 / sp 0 / 圆角 0 / 字号 0 / 白黑 0（余 14 全是 View/XML 层 setXxxColor）
 python $AUDIT app/src/main/java/com/melodyflow/app/ui
+
+# View/XML 面（脚本暂不覆盖，需手工）：
+#   grep -rn "set[A-Za-z]*Color(0x" --include=*.kt app/src/main/java
+#   grep -rhoE "#[0-9A-Fa-f]{6,8}" app/src/main/res/layout/*.xml app/src/main/res/drawable/*.xml | sort | uniq -c | sort -rn
 ```
