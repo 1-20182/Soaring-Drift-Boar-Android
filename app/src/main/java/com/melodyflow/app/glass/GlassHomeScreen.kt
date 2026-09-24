@@ -76,6 +76,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import com.melodyflow.app.anim.MfMotion
+import com.melodyflow.app.anim.MfSprings
 import com.melodyflow.app.musicintelligence.MusicIntelligenceEngine
 import com.melodyflow.app.ui.view.lga.LgaMotion
 import androidx.compose.ui.unit.dp
@@ -1603,7 +1604,7 @@ internal fun BottomTabBar(
             val cellW = barW / 3
             val indX by animateDpAsState(
                 targetValue = cellW * selectedTab,
-                animationSpec = tween(GlassTokens.TabPressMs, easing = FastOutSlowInEasing),
+                animationSpec = MfSprings.PressDp,
                 label = "tabIndX"
             )
             Box(
@@ -1635,16 +1636,17 @@ internal fun TabItem(
 ) {
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
-    // 切换动画：前景色(图标/文字)不是瞬跳，而是按 TabPressMs 渐变过渡
+    // 切换动画：前景色(图标/文字)为**色彩状态渐变**——色彩没有弹道语义，
+    // 过冲会让颜色来回闪，故仍用短 tween；时长统一从 MfMotion 取。
     val fg by animateColorAsState(
         targetValue = if (selected) GlassTokens.Brand else GlassTokens.Ink3,
-        animationSpec = tween(GlassTokens.TabPressMs),
+        animationSpec = tween(MfMotion.D_FAST),
         label = "tabFg"
     )
-    // 按压反馈更明显：明显缩小 + 微下沉，按住期间持续可见，释放回弹
+    // 按压反馈：缩放/位移属**弹道**，统一走物理弹簧（图标档，0.90 + 回弹）
     val scale by animateFloatAsState(
         targetValue = if (pressed) GlassTokens.TabPressScale else 1f,
-        animationSpec = tween(GlassTokens.TabPressMs),
+        animationSpec = MfSprings.PressIcon,
         label = "tabPress"
     )
     Column(

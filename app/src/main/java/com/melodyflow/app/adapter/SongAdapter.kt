@@ -1,15 +1,9 @@
 package com.melodyflow.app.adapter
 
-import android.animation.AnimatorSet
-import android.animation.ObjectAnimator
 import android.net.Uri
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
-import android.view.animation.AccelerateDecelerateInterpolator
-import android.view.animation.AnimationUtils
-import android.view.animation.DecelerateInterpolator
-import android.view.animation.OvershootInterpolator
 import android.widget.ImageButton
 import android.widget.ImageView
 import android.widget.TextView
@@ -20,6 +14,7 @@ import com.bumptech.glide.Glide
 import com.melodyflow.app.R
 import com.melodyflow.app.model.Song
 import com.melodyflow.app.model.UnplayableSongsHolder
+import com.melodyflow.app.ui.view.lga.LgaMotion
 import androidx.core.content.ContextCompat
 
 class SongAdapter(
@@ -110,7 +105,18 @@ class SongAdapter(
 
     override fun onBindViewHolder(holder: SongViewHolder, position: Int) {
         holder.bind(getItem(position), position)
-        holder.itemView.animation = AnimationUtils.loadAnimation(holder.itemView.context, R.anim.fade_in_up)
+        // B 动效重建：入场动画只在**该 ViewHolder 首次绑定时**播一次。
+        //
+        // 改造前是 `holder.itemView.animation = AnimationUtils.loadAnimation(..., fade_in_up)`：
+        // 这行挂在 onBindViewHolder 里，滚动复用每一次重绑都会重放 300ms 的淡入+上移 ——
+        // 列表滚动时满屏元素反复「淡入」，既不符合「滚动是 L1、必须优先」的红线，
+        // 也是可感知的掉帧源（每帧都在跑 Animation + invalidate）。
+        // 现在：首绑走 LgaMotion 入场令牌（240ms decelerate + 40ms 错峰，封顶 320ms），
+        // 复用绑定时直接落终态，滚动零附加开销。
+        if (!holder.entrancePlayed) {
+            holder.entrancePlayed = true
+            LgaMotion.enter(holder.itemView, position)
+        }
     }
 
     override fun onBindViewHolder(holder: SongViewHolder, position: Int, payloads: MutableList<Any>) {
@@ -132,6 +138,9 @@ class SongAdapter(
         private val ivCacheStatus: ImageView? = itemView.findViewById(R.id.ivCacheStatus)
         private val btnCache: ImageButton = itemView.findViewById(R.id.btnCache)
         private val tvSource: TextView? = itemView.findViewById(R.id.tvSource)
+
+        /** B 动效重建：入场动画是否已播过（ViewHolder 实例级标记 —— 复用重绑时为 true，不重放） */
+        var entrancePlayed = false
 
         fun bind(song: Song, position: Int) {
             tvTitle.text = song.name
@@ -309,83 +318,21 @@ class SongAdapter(
             }
         }
 
-        private fun animateButtonPress(view: View) {
-            val scaleDownX = ObjectAnimator.ofFloat(view, "scaleX", 1f, 0.95f).apply {
-                duration = 100
-                interpolator = DecelerateInterpolator()
-            }
-            val scaleDownY = ObjectAnimator.ofFloat(view, "scaleY", 1f, 0.95f).apply {
-                duration = 100
-                interpolator = DecelerateInterpolator()
-            }
-            val scaleUpX = ObjectAnimator.ofFloat(view, "scaleX", 0.95f, 1f).apply {
-                duration = 150
-                interpolator = OvershootInterpolator(1.3f)
-                startDelay = 100
-            }
-            val scaleUpY = ObjectAnimator.ofFloat(view, "scaleY", 0.95f, 1f).apply {
-                duration = 150
-                interpolator = OvershootInterpolator(1.3f)
-                startDelay = 100
-            }
-            AnimatorSet().apply {
-                playTogether(scaleDownX, scaleDownY)
-                playTogether(scaleUpX, scaleUpY)
-                start()
-            }
-        }
+        /**
+         * B 动效重建：一次点击反馈 = 一条物理弹簧脉冲（峰值 0.95 → 自动回 1.0）。
+         *
+         * 改造前是 4 个 ObjectAnimator + AnimatorSet（100ms 压下 Decelerate、150ms 弹回 Overshoot(1.3)
+         * 且带 100ms startDelay）——固定曲线、固定时长、掉帧时靠 startDelay 拼接会错位，
+         * 连点还会两套 Animator 同时改 scale 打架。现在统一到 [LgaMotion.punch]：
+         * 同一弹道可中断、落点永远精确回 1.0，且全 App 只有一份实现。
+         */
+        private fun animateButtonPress(view: View) = LgaMotion.punch(view, peak = 0.95f)
 
-        private fun animateFavoriteAdd() {
-            val scaleUpX = ObjectAnimator.ofFloat(btnFavorite, "scaleX", 1f, 1.3f).apply {
-                duration = 150
-                interpolator = DecelerateInterpolator()
-            }
-            val scaleUpY = ObjectAnimator.ofFloat(btnFavorite, "scaleY", 1f, 1.3f).apply {
-                duration = 150
-                interpolator = DecelerateInterpolator()
-            }
-            val scaleDownX = ObjectAnimator.ofFloat(btnFavorite, "scaleX", 1.3f, 1f).apply {
-                duration = 200
-                interpolator = OvershootInterpolator(1.1f)
-                startDelay = 150
-            }
-            val scaleDownY = ObjectAnimator.ofFloat(btnFavorite, "scaleY", 1.3f, 1f).apply {
-                duration = 200
-                interpolator = OvershootInterpolator(1.1f)
-                startDelay = 150
-            }
-            AnimatorSet().apply {
-                playTogether(scaleUpX, scaleUpY)
-                playTogether(scaleDownX, scaleDownY)
-                start()
-            }
-        }
+        /** 收藏「已加入」脉冲：峰值 1.3（比按钮更明显的肯定反馈） */
+        private fun animateFavoriteAdd() = LgaMotion.punch(btnFavorite, peak = 1.3f)
 
-        private fun animateFavoriteRemove() {
-            val scaleDownX = ObjectAnimator.ofFloat(btnFavorite, "scaleX", 1f, 0.8f).apply {
-                duration = 100
-                interpolator = AccelerateDecelerateInterpolator()
-            }
-            val scaleDownY = ObjectAnimator.ofFloat(btnFavorite, "scaleY", 1f, 0.8f).apply {
-                duration = 100
-                interpolator = AccelerateDecelerateInterpolator()
-            }
-            val scaleUpX = ObjectAnimator.ofFloat(btnFavorite, "scaleX", 0.8f, 1f).apply {
-                duration = 150
-                interpolator = DecelerateInterpolator()
-                startDelay = 100
-            }
-            val scaleUpY = ObjectAnimator.ofFloat(btnFavorite, "scaleY", 0.8f, 1f).apply {
-                duration = 150
-                interpolator = DecelerateInterpolator()
-                startDelay = 100
-            }
-            AnimatorSet().apply {
-                playTogether(scaleDownX, scaleDownY)
-                playTogether(scaleUpX, scaleUpY)
-                start()
-            }
-        }
+        /** 收藏「已取消」回缩：峰值 0.8 */
+        private fun animateFavoriteRemove() = LgaMotion.punch(btnFavorite, peak = 0.8f)
     }
 
     class SongDiffCallback : DiffUtil.ItemCallback<Song>() {

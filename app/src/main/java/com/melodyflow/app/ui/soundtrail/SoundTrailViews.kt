@@ -5,9 +5,9 @@ import android.content.Context
 import android.graphics.*
 import android.util.AttributeSet
 import android.view.View
-import android.view.animation.AccelerateDecelerateInterpolator
 import androidx.core.content.ContextCompat
 import com.melodyflow.app.R
+import com.melodyflow.app.ui.view.lga.LgaMotion
 import java.util.Locale
 import kotlin.math.cos
 import kotlin.math.min
@@ -48,7 +48,7 @@ class GlowView @JvmOverloads constructor(
     fun startAnim() {
         val anim = ValueAnimator.ofFloat(0f, 1f)
         anim.duration = 600
-        anim.interpolator = AccelerateDecelerateInterpolator()
+        anim.interpolator = LgaMotion.standard(context)
         anim.addUpdateListener { a -> animProgress = a.animatedValue as Float; invalidate() }
         anim.start()
     }
@@ -107,7 +107,7 @@ class SparklineView @JvmOverloads constructor(
         val anim = ValueAnimator.ofFloat(0f, 1f)
         anim.duration = 800
         anim.startDelay = 300
-        anim.interpolator = AccelerateDecelerateInterpolator()
+        anim.interpolator = LgaMotion.standard(context)
         anim.addUpdateListener { a -> animProgress = a.animatedValue as Float; invalidate() }
         anim.start()
     }
@@ -160,7 +160,7 @@ class HeatmapView @JvmOverloads constructor(
         val anim = ValueAnimator.ofFloat(0f, 1.5f)
         anim.duration = 1000
         anim.startDelay = 200
-        anim.interpolator = AccelerateDecelerateInterpolator()
+        anim.interpolator = LgaMotion.standard(context)
         anim.addUpdateListener { a -> animProgress = a.animatedValue as Float; invalidate() }
         anim.start()
     }
@@ -234,7 +234,7 @@ class DonutView @JvmOverloads constructor(
         val anim = ValueAnimator.ofFloat(0f, 1f)
         anim.duration = 900
         anim.startDelay = 300
-        anim.interpolator = AccelerateDecelerateInterpolator()
+        anim.interpolator = LgaMotion.standard(context)
         anim.addUpdateListener { a -> animProgress = a.animatedValue as Float; invalidate() }
         anim.start()
     }
@@ -310,7 +310,7 @@ class HourCircleView @JvmOverloads constructor(
         val anim = ValueAnimator.ofFloat(0f, 1f)
         anim.duration = 800
         anim.startDelay = 200
-        anim.interpolator = AccelerateDecelerateInterpolator()
+        anim.interpolator = LgaMotion.standard(context)
         anim.addUpdateListener { a -> animProgress = a.animatedValue as Float; invalidate() }
         anim.start()
     }
@@ -415,7 +415,7 @@ class RadarView @JvmOverloads constructor(
         val anim = ValueAnimator.ofFloat(0f, 1f)
         anim.duration = 800
         anim.startDelay = 300
-        anim.interpolator = AccelerateDecelerateInterpolator()
+        anim.interpolator = LgaMotion.standard(context)
         anim.addUpdateListener { a -> animProgress = a.animatedValue as Float; invalidate() }
         anim.start()
     }
@@ -513,7 +513,7 @@ class DailyChartView @JvmOverloads constructor(
         val anim = ValueAnimator.ofFloat(0f, 1f)
         anim.duration = 1200
         anim.startDelay = 200
-        anim.interpolator = AccelerateDecelerateInterpolator()
+        anim.interpolator = LgaMotion.standard(context)
         anim.addUpdateListener { a -> animProgress = a.animatedValue as Float; invalidate() }
         anim.start()
     }

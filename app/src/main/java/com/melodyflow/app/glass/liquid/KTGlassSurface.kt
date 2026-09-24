@@ -32,6 +32,7 @@ import com.kyant.backdrop.effects.vibrancy
 import com.kyant.backdrop.highlight.Highlight
 import com.kyant.backdrop.shadow.Shadow
 import com.melodyflow.app.glass.GlassTokens
+import com.melodyflow.app.anim.MfSprings
 import com.melodyflow.app.glass.LocalGlassShimmerFrozen
 import com.melodyflow.app.glass.LocalLiquidGlassBackdrop
 import com.melodyflow.app.glass.liquid.gs.GlassLevel
@@ -238,7 +239,7 @@ private fun Modifier.glassPressable(onClick: (() -> Unit)?): Modifier {
     val pressed by interaction.collectIsPressedAsState()
     val scale by animateFloatAsState(
         targetValue = if (pressed) GlassTokens.PressScale else 1f,
-        animationSpec = tween(GlassTokens.PressMs),
+        animationSpec = MfSprings.Press,
         label = "ktGlassPress"
     )
     return this

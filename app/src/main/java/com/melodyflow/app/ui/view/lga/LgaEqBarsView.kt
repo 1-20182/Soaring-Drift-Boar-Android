@@ -159,7 +159,9 @@ class LgaEqBarsView @JvmOverloads constructor(
         ticker = null
         val from = scales.copyOf()
         ValueAnimator.ofFloat(0f, 1f).apply {
-            duration = 400L
+            duration = LgaMotion.DUR_SLOW
+            // 衰减 = 退场语义 → 加速曲线（原为 ValueAnimator 默认的 AccelerateDecelerate，属未收口曲线）
+            interpolator = LgaMotion.accelerate(context)
             addUpdateListener {
                 val f = it.animatedValue as Float
                 for (i in 0 until barCount) scales[i] = from[i] + (idleScale - from[i]) * f

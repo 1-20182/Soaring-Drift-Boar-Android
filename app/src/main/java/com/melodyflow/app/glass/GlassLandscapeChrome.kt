@@ -28,6 +28,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.unit.dp
+import com.melodyflow.app.anim.MfSprings
 import com.melodyflow.app.glass.liquid.KTGlassSurface
 
 /**
@@ -85,7 +86,7 @@ internal fun LandscapeTabRail(
             val cellH = barH / 3
             val indY by animateDpAsState(
                 targetValue = cellH * selectedTab,
-                animationSpec = tween(GlassTokens.TabPressMs, easing = FastOutSlowInEasing),
+                animationSpec = MfSprings.PressDp,
                 label = "railIndY"
             )
             Box(

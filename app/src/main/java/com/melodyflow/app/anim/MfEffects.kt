@@ -19,7 +19,9 @@ import com.melodyflow.app.audio.MusicVisualizerEngine
  * 按下 → 弹簧缩到 [scale]，松开 → 弹簧回弹到 1。
  * 全部参数出自 [MfMotion]，禁止调用方传魔法数字。
  *
- * 与 View 侧 util/PressScale.kt 对应；Compose 玻璃 UI 一律用本 Modifier。
+ * 弹道 = [MfSprings.Press]（全 App 唯一按压弹道）；
+ * View 侧对应 [com.melodyflow.app.ui.view.lga.LgaMotion.attachPress]。
+ * Compose 玻璃 UI 一律用本 Modifier。
  */
 fun Modifier.mfPressable(
     scale: Float = MfMotion.SCALE_PRESS,
@@ -30,7 +32,7 @@ fun Modifier.mfPressable(
     val pressed by source.collectIsPressedAsState()
     val press by animateFloatAsState(
         targetValue = if (pressed) scale else 1f,
-        animationSpec = MfSprings.Snap,
+        animationSpec = MfSprings.Press,
         label = "mfPress"
     )
     graphicsLayer {

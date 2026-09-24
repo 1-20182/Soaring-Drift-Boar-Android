@@ -19,6 +19,7 @@ import com.google.android.material.appbar.MaterialToolbar
 import com.google.android.material.button.MaterialButton
 import com.melodyflow.app.MelodyFlowApp
 import com.melodyflow.app.R
+import com.melodyflow.app.ui.view.lga.LgaMotion
 import com.melodyflow.app.data.QqAuthManager
 import com.melodyflow.app.data.QqMusicApi
 import kotlinx.coroutines.Dispatchers
@@ -73,11 +74,11 @@ class QqLoginActivity : androidx.appcompat.app.AppCompatActivity() {
                 if (expandedCards.contains(headerId)) {
                     expandedCards.remove(headerId)
                     content.visibility = View.GONE
-                    arrow.animate().rotation(0f).setDuration(200).start()
+                    arrow.animate().rotation(0f).setDuration(LgaMotion.DUR_FAST).start()
                 } else {
                     expandedCards.add(headerId)
                     content.visibility = View.VISIBLE
-                    arrow.animate().rotation(180f).setDuration(200).start()
+                    arrow.animate().rotation(180f).setDuration(LgaMotion.DUR_FAST).start()
                 }
             }
         }

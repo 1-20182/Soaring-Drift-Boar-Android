@@ -13,12 +13,17 @@ import android.view.animation.AnimationUtils
 import android.view.animation.Interpolator
 import android.view.animation.LinearInterpolator
 import com.melodyflow.app.R
+import com.melodyflow.app.anim.MfMotion
+import com.melodyflow.app.anim.MfSpring
+import com.melodyflow.app.anim.MfSpringFloat
+import java.util.WeakHashMap
 
 /**
  * DESIGN.md §6 动效令牌的 Android 实现层（LGA 动效调度中枢，不新建 MotionTokens.kt）。
  *
  * 统一收口（避免「同屏 3 种以上缓动曲线」，DESIGN.md §7 禁止项）：
- *   1. L2 反馈层：按压 scale（卡片 .96 / 图标 .92）+ spring-bouncy 回弹
+ *   1. L1 反馈层：按压 scale（卡片 .97 / 图标 .90）走 [MfSpringFloat] 物理弹簧（可中断）；
+ *      一次性脉冲走 [punch]（同一弹道的链式弹簧）
  *   2. L1 内容层：进入 fade + translateY(12→0) + scale(.98→1)，240ms decelerate
  *   3. 错峰：min(i * step, cap)，cap = 320ms 硬上限
  *   4. 无障碍：系统「动画时长缩放 = 0」时降级，并关闭 L0/L4 循环层
@@ -43,13 +48,16 @@ object LgaMotion {
     const val DUR_LOOP_VINYL = 12000L
     const val DUR_LOOP_AURORA = 20000L
 
+    /** 常驻「上下轻浮」往返单程时长（引导页 Logo / 空态插图）。L4 节拍，不是交互时长 */
+    const val DUR_LOOP_BOB = 1200L
+
     const val STAGGER_STEP = 40L
     const val STAGGER_STEP_CARD = 60L
     const val STAGGER_CAP = 320L
     const val DELAY_FOCUS = 120L
 
-    const val PRESS_SCALE_CARD = 0.96f
-    const val PRESS_SCALE_ICON = 0.92f
+    const val PRESS_SCALE_CARD = 0.97f
+    const val PRESS_SCALE_ICON = 0.90f
 
     // ---------- 缓动曲线（精确 cubic-bezier 资源，对齐 DESIGN.md §6）----------
     fun standard(ctx: Context): Interpolator =
@@ -143,33 +151,100 @@ object LgaMotion {
     // ===================== L2 反馈层 =====================
 
     /**
-     * L2：给任意 View 挂按压缩放（不吞事件，点击仍走 setOnClickListener）。
+     * 已挂按压弹簧的 View 表（弱引用，View 回收后自动出表）。
+     *
+     * 为什么需要：`attachPress` 会在 View 上 `addOnAttachStateChangeListener` + `setOnTouchListener`。
+     * RecyclerView 的 `onBindViewHolder` 每次复用都会重新调用一次 → 监听器无限累积（真泄漏 + 触发放大）。
+     * 用 View 身份做幂等闸门：同一个 View 只挂一次。
+     */
+    private val pressSprings = WeakHashMap<View, MfSpringFloat>()
+
+    /** 一次性「脉冲」弹簧表（见 [punch]）。 */
+    private val punchSprings = WeakHashMap<View, MfSpringFloat>()
+
+    private fun attachDetachCancel(view: View, spring: MfSpringFloat) {
+        view.addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
+            override fun onViewDetachedFromWindow(v: View) = spring.cancel()
+            override fun onViewAttachedToWindow(v: View) {}
+        })
+    }
+
+    /**
+     * L1/L2：给任意 View 挂按压**物理弹簧**（不吞事件，点击仍走 setOnClickListener）。
+     *
+     * B 动效重建（唯一弹道）：不再用 `view.animate()+插值器` 这种一次性 tween——
+     * 改为 [MfSpringFloat]（dynamicanimation）驱动 `scaleX/Y`（**绘制相位属性，不触发 measure/layout**）。
+     * 好处：
+     *  - **可中断**：按下→抬起→再按下，[MfSpringFloat.animateTo] 从当前值无缝接管，无跳变、无排队；
+     *  - **物理化**：刚度/阻尼直接取 [MfSpring]，与 Compose 侧 `MfSprings.Press` 同一条弹道；
+     *  - 全 App 只剩「卡片档 0.97」「图标档 0.90」两个缩放值。
+     *
+     * **幂等**：同一 View 重复调用只挂一次（RecyclerView `onBindViewHolder` 反复调用安全）。
+     * 回收安全：挂 `OnAttachStateChangeListener`，detach 时 cancel 弹簧。
      */
     @JvmStatic
     @JvmOverloads
-    fun attachPress(view: View, scale: Float = PRESS_SCALE_CARD) {
+    fun attachPress(view: View, scale: Float = PRESS_SCALE_CARD, stiffness: Float = MfSpring.STIFF_PRESS,
+                    dampingRatio: Float = MfMotion.SPRING_DAMP_PRESS) {
         if (reducedMotion(view.context)) return
-        val bouncy = springBouncy(view.context)
-        val standard = standard(view.context)
-        view.setOnTouchListener { v, ev ->
+        if (pressSprings.containsKey(view)) return
+        val spring = MfSpringFloat(stiffness, dampingRatio) { s ->
+            view.scaleX = s
+            view.scaleY = s
+        }
+        // 起始值钉在 1.0；[snapTo] 不回调，避免首次按下时从 0 弹到目标（跳变）
+        spring.snapTo(1f)
+        pressSprings[view] = spring
+        attachDetachCancel(view, spring)
+        view.setOnTouchListener { _, ev ->
             when (ev.actionMasked) {
-                MotionEvent.ACTION_DOWN ->
-                    v.animate().scaleX(scale).scaleY(scale)
-                        .setDuration(DUR_FAST).setInterpolator(standard).start()
-
-                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL ->
-                    v.animate().scaleX(1f).scaleY(1f)
-                        .setDuration(DUR_FAST).setInterpolator(bouncy).start()
+                MotionEvent.ACTION_DOWN -> spring.animateTo(scale)
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> spring.animateTo(1f)
             }
             false
         }
     }
 
     fun attachPressIcon(vararg views: View?) =
-        views.filterNotNull().forEach { attachPress(it, PRESS_SCALE_ICON) }
+        views.filterNotNull().forEach {
+            attachPress(it, PRESS_SCALE_ICON, MfSpring.STIFF_PRESS_ICON, MfMotion.SPRING_DAMP_PRESS_ICON)
+        }
 
     fun attachPressCard(vararg views: View?) =
         views.filterNotNull().forEach { attachPress(it, PRESS_SCALE_CARD) }
+
+    /**
+     * L1：物理化「点一下」脉冲 —— 动作已发生的即时反馈（收藏加/减、播放/暂停、按钮确认）。
+     *
+     * 与 [attachPress] 的分工：
+     *  - [attachPress] 是**按住态**：DOWN 收缩 / UP 复原，手势驱动，可一直按住；
+     *  - [punch] 是**一次性脉冲**：点击瞬间冲向 [peak]，到点后自动弹回 1.0。
+     *
+     * 实现：同一个 [MfSpringFloat] 先向 [peak] 收敛，**自然到达后**链式回到 1.0。
+     * 相比旧写法（`AnimatorSet(ObjectAnimator + OvershootInterpolator)`，固定曲线 + 固定时长）：
+     *  - **连点不打架**：第二次调用从当前值接管、并覆盖未消费的到点回调，不会出现两套 Animator 同时改 scale；
+     *  - **物理化**：过冲/回弹由刚度 + 阻尼比决定，不是机械的 overshoot 曲线；
+     *  - 落点永远精确回到 1.0（旧写法靠 `startDelay` 拼接，掉帧时会错位）。
+     *
+     * @param peak 脉冲峰值（收藏加 1.3 / 取消 0.8 / 按钮 0.95）
+     */
+    @JvmStatic
+    @JvmOverloads
+    fun punch(view: View, peak: Float = 1.18f,
+              stiffness: Float = MfSpring.STIFF_BOUNCY,
+              dampingRatio: Float = MfMotion.SPRING_DAMP_BOUNCY) {
+        if (reducedMotion(view.context)) return
+        val spring = punchSprings.getOrPut(view) {
+            MfSpringFloat(stiffness, dampingRatio) { s ->
+                view.scaleX = s
+                view.scaleY = s
+            }.also {
+                it.snapTo(1f)
+                attachDetachCancel(view, it)
+            }
+        }
+        spring.animateTo(peak) { spring.animateTo(1f) }
+    }
 
     /** L2 涟漪（名字化 rippleOut）：scale→2.6 + opacity→0，620ms decelerate forwards */
     @JvmStatic

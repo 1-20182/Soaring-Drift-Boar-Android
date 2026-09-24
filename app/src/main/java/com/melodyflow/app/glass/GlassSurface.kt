@@ -54,6 +54,7 @@ import com.kyant.backdrop.effects.lens
 import com.kyant.backdrop.effects.vibrancy
 import com.kyant.backdrop.highlight.Highlight
 import com.kyant.backdrop.shadow.Shadow
+import com.melodyflow.app.anim.MfSprings
 
 /**
  * v19 透明玻璃组件本体。
@@ -281,7 +282,7 @@ private fun FrostedGlass(
     val pressed by interaction.collectIsPressedAsState()
     val pressAlpha by animateFloatAsState(
         targetValue = if (pressed) GlassTokens.PressAlpha else 1f,
-        animationSpec = tween(GlassTokens.PressMs),
+        animationSpec = MfSprings.Press,
         label = "frostedGlassPress"
     )
 
@@ -600,12 +601,12 @@ internal fun Modifier.pressClick(onClick: () -> Unit): Modifier = composed {
     val pressed by interaction.collectIsPressedAsState()
     val pressScale by animateFloatAsState(
         targetValue = if (pressed) GlassTokens.PressScale else 1f,
-        animationSpec = tween(GlassTokens.PressMs),
+        animationSpec = MfSprings.Press,
         label = "pressClick"
     )
     val pressAlpha by animateFloatAsState(
         targetValue = if (pressed) GlassTokens.PressAlpha else 1f,
-        animationSpec = tween(GlassTokens.PressMs),
+        animationSpec = MfSprings.Press,
         label = "pressClickAlpha"
     )
     Modifier

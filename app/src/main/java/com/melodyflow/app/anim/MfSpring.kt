@@ -22,7 +22,11 @@ import androidx.dynamicanimation.animation.SpringForce
  * 本类提供**可复用、可打断、可查询当前值**的弹簧通道，用于需要"跟手 + 回弹 + 状态切换"的场景。
  */
 object MfSpring {
-    /** 快速贴合（指示器 / 轻量位移），对齐 MfSprings.Snap */
+    /** 按压弹道（卡片 / 列表行 / 可点击面），对齐 [com.melodyflow.app.anim.MfSprings.Press] */
+    const val STIFF_PRESS = MfMotion.SPRING_STIFF_PRESS            // 700
+    /** 图标按钮按压弹道，对齐 [com.melodyflow.app.anim.MfSprings.PressIcon] */
+    const val STIFF_PRESS_ICON = MfMotion.SPRING_STIFF_PRESS_ICON  // 1050
+    /** 快速贴合（指示器 / 轻量位移），与 [STIFF_PRESS] 同值（保留旧名兼容） */
     const val STIFF_SNAP = MfMotion.SPRING_STIFF_SNAP      // 700
     /** 通用状态切换（默认首选），对齐 MfSprings.Gentle */
     const val STIFF_GENTLE = MfMotion.SPRING_STIFF_MED     // 400
@@ -53,12 +57,23 @@ class MfSpringFloat(
 ) {
     private val holder = FloatValueHolder(0f)
 
+    /** 一次性到点回调槽（链式弹簧用）。见 [animateTo]。 */
+    private var endCallback: (() -> Unit)? = null
+
     private val animation: SpringAnimation = SpringAnimation(holder).apply {
         spring = SpringForce(0f).apply {
             this.stiffness = this@MfSpringFloat.stiffness
             this.dampingRatio = this@MfSpringFloat.dampingRatio
         }
         addUpdateListener { _, value, _ -> onUpdate(value) }
+        // 只认「自然到达」的结束，[cancel] / 被 [snapTo] 打断不算（否则链式弹簧会被误触发）。
+        // 注意：dynamicanimation 1.0.0 的 OnAnimationEndListener 是**四参**回调
+        // onAnimationEnd(animation, canceled, value, velocity)，别按常见文档写两参。
+        addEndListener { _, canceled, _, _ ->
+            val cb = endCallback
+            endCallback = null
+            if (!canceled) cb?.invoke()
+        }
     }
 
     /** 当前值（动画在途时为瞬时值，静止时为终值） */
@@ -72,12 +87,21 @@ class MfSpringFloat(
         holder.setValue(v)
     }
 
-    /** 向 [target] 弹性收敛。若已有在途动画则从当前值无缝接管（不跳变）。 */
-    fun animateTo(target: Float) {
+    /**
+     * 向 [target] 弹性收敛。若已有在途动画则从当前值无缝接管（不跳变）。
+     *
+     * @param onEnd 自然到达 [target] 时的一次性回调（被打断 / 取消不回调）。
+     *              用于**链式弹簧**："先冲到峰值、到了再回到原位"（[com.melodyflow.app.ui.view.lga.LgaMotion.punch]）。
+     *              每次调用会覆盖上一个未消费的回调，因此**连点不会叠加排队**。
+     */
+    @JvmOverloads
+    fun animateTo(target: Float, onEnd: (() -> Unit)? = null) {
+        endCallback = onEnd
         animation.animateToFinalPosition(target)
     }
 
     fun cancel() {
+        endCallback = null
         animation.cancel()
     }
 }

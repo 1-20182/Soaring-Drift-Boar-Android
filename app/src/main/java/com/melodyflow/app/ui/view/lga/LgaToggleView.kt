@@ -129,7 +129,7 @@ class LgaToggleView @JvmOverloads constructor(
             return
         }
         ValueAnimator.ofFloat(progress, target).apply {
-            duration = 240L
+            duration = LgaMotion.DUR_MEDIUM
             interpolator = LgaMotion.springBouncy(context)
             addUpdateListener {
                 progress = it.animatedValue as Float
@@ -142,7 +142,7 @@ class LgaToggleView @JvmOverloads constructor(
     private fun animateSqueeze(target: Float) {
         if (LgaMotion.reducedMotion(context)) { squeeze = 1f; invalidate(); return }
         ValueAnimator.ofFloat(squeeze, target).apply {
-            duration = 160L
+            duration = LgaMotion.DUR_FAST
             interpolator = LgaMotion.springBouncy(context)
             addUpdateListener {
                 squeeze = it.animatedValue as Float

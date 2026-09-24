@@ -387,7 +387,7 @@ class RecognizerFragment : BottomSheetDialogFragment() {
         v.scaleY = 0.72f
         v.animate()
             .scaleX(1f).scaleY(1f)
-            .setDuration(230L)
+            .setDuration(LgaMotion.DUR_MEDIUM)
             .setInterpolator(LgaMotion.springBouncy(v.context))
             .start()
     }

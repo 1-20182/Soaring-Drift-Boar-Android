@@ -12,8 +12,6 @@ import android.media.audiofx.Virtualizer
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
-import android.view.animation.AccelerateDecelerateInterpolator
-import android.view.animation.DecelerateInterpolator
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.Spinner
@@ -27,6 +25,7 @@ import com.google.android.material.card.MaterialCardView
 import com.google.android.material.slider.Slider
 import com.google.android.material.switchmaterial.SwitchMaterial
 import com.melodyflow.app.R
+import com.melodyflow.app.ui.view.lga.LgaMotion
 
 /**
  * ponytail: V19 均衡器悬浮 overlay — 替代 EqualizerActivity 的独立 Activity 跳转。
@@ -158,12 +157,12 @@ class EqualizerOverlay(
         currentEnterAnim?.cancel()
         currentExitAnim?.cancel()
         val enter = ObjectAnimator.ofFloat(this, "translationY", translationY, 0f).apply {
-            duration = ENTER_DURATION
-            interpolator = DecelerateInterpolator()
+            duration = LgaMotion.DUR_SLOW
+            interpolator = LgaMotion.decelerate(context)
         }
         val fade = ObjectAnimator.ofFloat(this, "alpha", 0f, 1f).apply {
-            duration = ENTER_DURATION
-            interpolator = DecelerateInterpolator()
+            duration = LgaMotion.DUR_SLOW
+            interpolator = LgaMotion.decelerate(context)
         }
         isShowing = true
         currentEnterAnim = enter
@@ -176,8 +175,8 @@ class EqualizerOverlay(
         currentEnterAnim?.cancel()
         currentExitAnim?.cancel()
         val exit = ObjectAnimator.ofFloat(this, "translationY", 0f, height.toFloat()).apply {
-            duration = EXIT_DURATION
-            interpolator = AccelerateDecelerateInterpolator()
+            duration = LgaMotion.DUR_MEDIUM
+            interpolator = LgaMotion.accelerate(context)
             addListener(object : AnimatorListenerAdapter() {
                 override fun onAnimationEnd(animation: Animator) {
                     visibility = GONE
@@ -187,8 +186,8 @@ class EqualizerOverlay(
             })
         }
         val fade = ObjectAnimator.ofFloat(this, "alpha", 1f, 0f).apply {
-            duration = EXIT_DURATION
-            interpolator = AccelerateDecelerateInterpolator()
+            duration = LgaMotion.DUR_MEDIUM
+            interpolator = LgaMotion.accelerate(context)
         }
         currentExitAnim = exit
         exit.start()
@@ -360,7 +359,7 @@ class EqualizerOverlay(
                 val targetValue = eq.getBandLevel(i.toShort()).toFloat()
                 val currentValue = bandSliders[i].value
                 if (currentValue != targetValue) {
-                    animateSliderValue(bandSliders[i], currentValue, targetValue, ANIM_DURATION)
+                    animateSliderValue(bandSliders[i], currentValue, targetValue, LgaMotion.DUR_MEDIUM)
                 }
             }
             } catch (_: Exception) {} // V22: 防已释放 crash
@@ -370,7 +369,7 @@ class EqualizerOverlay(
     private fun animateSliderValue(slider: Slider, start: Float, end: Float, duration: Long) {
         ObjectAnimator.ofFloat(slider, "value", start, end).apply {
             this.duration = duration
-            interpolator = DecelerateInterpolator()
+            interpolator = LgaMotion.decelerate(context)
             start()
         }
     }
@@ -384,8 +383,8 @@ class EqualizerOverlay(
         bandSliders.forEach { it.isEnabled = enabled }
         spinnerPreset.isEnabled = enabled
         val alpha = if (enabled) 1f else 0.5f
-        cardEnable.animate().alpha(alpha).setDuration(200)
-            .setInterpolator(DecelerateInterpolator()).start()
+        cardEnable.animate().alpha(alpha).setDuration(LgaMotion.DUR_MEDIUM)
+            .setInterpolator(LgaMotion.decelerate(context)).start()
     }
 
     private fun setBassBoost(strength: Int) {
@@ -426,9 +425,7 @@ class EqualizerOverlay(
         }
     }
 
-    companion object {
-        private const val ENTER_DURATION = 350L
-        private const val EXIT_DURATION = 250L
-        private const val ANIM_DURATION = 300L
-    }
+    // B 动效重建：本地 ENTER_DURATION(350) / EXIT_DURATION(250) / ANIM_DURATION(300) 已删除 ——
+    // 统一取 LgaMotion.DUR_SLOW（进入）/ DUR_MEDIUM（退出、滑杆回填），
+    // 与 CoverQueueOverlay / 沉浸式浮层同一套面板时长档位，曲线全部来自 res/interpolator/lga_ease_*。
 }

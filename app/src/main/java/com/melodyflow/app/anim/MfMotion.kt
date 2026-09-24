@@ -51,6 +51,8 @@ object MfMotion {
     const val D_INDICATOR = D_FAST
     /** 图片交叉淡入（原 GlassHomeScreen NetCover `Crossfade tween(180)`） */
     const val D_CROSSFADE = 180
+    /** 大图 / 背景交叉淡入（原 PlayerActivity 背景模糊底 + 底栏封面 600ms crossfade）。大尺寸位图换图需更慢的气口 */
+    const val D_CROSSFADE_LARGE = 600
     /** MiniPlayer 频谱条的"无数据"兜底高度（dp）与最大高度（dp） */
     const val EQ_BAR_IDLE_DP = 4f
     const val EQ_BAR_MAX_DP = 12f
@@ -76,6 +78,21 @@ object MfMotion {
     const val SPRING_STIFF_MED = Spring.StiffnessMediumLow    // 400
     const val SPRING_STIFF_HIGH = Spring.StiffnessMedium      // 1500
     const val SPRING_STIFF_SNAP = 700f
+
+    // ================= 交互弹道（Level 1 / Level 2 专用，全 App 唯一） =================
+    /**
+     * 按压弹道 —— 卡片 / 列表行 / 可点击面。
+     * 700 刚度 · 0.85 阻尼：约 100ms 内贴合、几乎不过冲（"按下去"而非"弹一下"）。
+     * 与 [SPRING_STIFF_SNAP]/[SPRING_DAMP_SNAP] 同一条弹道，全 App 只此一份。
+     */
+    const val SPRING_STIFF_PRESS = 700f
+    const val SPRING_DAMP_PRESS = 0.85f
+    /**
+     * 图标按钮按压弹道 —— 更硬更快 + 0.70 阻尼（明显回弹），
+     * 给「按进玻璃」的活物感。用于播放键 / 收藏 / 顶栏图标 / Tab。
+     */
+    const val SPRING_STIFF_PRESS_ICON = 1050f
+    const val SPRING_DAMP_PRESS_ICON = 0.70f
 
     // ================= 缩放 / 透明度令牌 =================
     /** 可点击卡按下缩放（与 GlassTokens.PressScale 对齐） */
@@ -131,8 +148,17 @@ object MfMotion {
  * Compose 弹簧/缓动工厂。全部为无状态 val，可安全全局复用。
  */
 object MfSprings {
-    /** 快速贴合：指示器、指示胶囊、轻量位移 */
-    val Snap: SpringSpec<Float> = springOf(MfMotion.SPRING_DAMP_SNAP, MfMotion.SPRING_STIFF_SNAP)
+    /**
+     * 按压弹道（卡片 / 列表行 / 可点击面）——**全 App 唯一按压弹道**。
+     * 页面禁止再自建 press 弹簧；View 侧对应 [com.melodyflow.app.anim.MfSpring.STIFF_PRESS]。
+     */
+    val Press: SpringSpec<Float> = springOf(MfMotion.SPRING_DAMP_PRESS, MfMotion.SPRING_STIFF_PRESS)
+
+    /** 图标按钮按压弹道（更硬更快 + 回弹）。View 侧对应 [com.melodyflow.app.anim.MfSpring.STIFF_PRESS_ICON] */
+    val PressIcon: SpringSpec<Float> = springOf(MfMotion.SPRING_DAMP_PRESS_ICON, MfMotion.SPRING_STIFF_PRESS_ICON)
+
+    /** 快速贴合：指示器、指示胶囊、轻量位移。与 [Press] 同一条弹道（保留旧名兼容）。 */
+    val Snap: SpringSpec<Float> = Press
 
     /** 通用状态切换：默认首选 */
     val Gentle: SpringSpec<Float> = springOf(MfMotion.SPRING_DAMP_GENTLE, MfMotion.SPRING_STIFF_MED)
@@ -145,6 +171,17 @@ object MfSprings {
 
     private fun springOf(damping: Float, stiffness: Float): SpringSpec<Float> =
         SpringSpec(dampingRatio = damping, stiffness = stiffness, visibilityThreshold = null)
+
+    /**
+     * 同一条按压弹道的 **Dp 版本**（Tab 指示胶囊 / 分段条 / 滑杆填充等位移）。
+     * 位置位移必须同样可中断、物理化，不得退回 tween。
+     */
+    val PressDp: SpringSpec<androidx.compose.ui.unit.Dp> =
+        SpringSpec(
+            dampingRatio = MfMotion.SPRING_DAMP_PRESS,
+            stiffness = MfMotion.SPRING_STIFF_PRESS,
+            visibilityThreshold = null
+        )
 }
 
 /**
