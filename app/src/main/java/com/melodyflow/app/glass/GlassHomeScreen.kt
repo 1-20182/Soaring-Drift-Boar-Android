@@ -774,6 +774,9 @@ private val coverBitmapCache = object : LruCache<String, ImageBitmap>(COVER_CACH
     override fun sizeOf(key: String, value: ImageBitmap): Int = value.width * value.height * 4
 }
 
+// ⛔ 红线（2026-09-24）：封面渲染**保真优先**。禁止为帧预算压缩封面解码尺寸或缓存质量。
+// 性能只允许从"运动中看不见的修饰层"下手（见下方 frozen 分支：跳过 Crossfade / 圆角裁切），
+// 绝不动位图本身的像素。解码上限与 LRU 预算见 NetCover 内部注释。
 @Composable
 internal fun NetCover(
     url: String?,
@@ -798,9 +801,13 @@ internal fun NetCover(
             coverLoadWait.withPermit {
                 runCatching {
                     val f = Glide.with(ctx).asBitmap().load(url).centerCrop()
-                        // ponytail: .override() 强制缩到 600px 内解码，避免超大原图全分辨率解码后
-                        // 绘制时报 "Canvas: trying to draw too large bitmap"，导致历史页 ANR 僵尸化。
-                        // 600 远大于界面任何封面尺寸；若未来有高清封面可调大，属升级路径。
+                        // ⛔ 红线（2026-09-24 产品决策）：**封面不做画质压缩** —— 高级感优先于帧预算。
+                        // 600 是"防 ANR"的上限，不是画质妥协：界面最大封面约 200dp(≈560px @density 2.75)
+                        // → 600 实际不损任何可见画质。
+                        // 曾评估"600→200 换帧率"的杠杆（任务 #10 杠杆 2），已明确否决：禁止为省帧/省内存
+                        // 下调此值。要提帧请从并发闸(coverLoadWait)/LRU 预算/合成层下手，不动解码尺寸。
+                        // 它存在的理由：避免超大原图全分辨率解码后绘制报
+                        // "Canvas: trying to draw too large bitmap"，导致历史页 ANR 僵尸化。
                         .override(600, 600).submit()
                     try {
                         // submit() 返回的 bitmap 归 Glide 位图池所有，finally 的 clear() 会回收它。
