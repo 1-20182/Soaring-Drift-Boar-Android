@@ -632,3 +632,138 @@ addUpdateListener {
 `MfDynamicBackground(coverUrl = null, enabled = false)`，且组件首行 `if (!enabled) return` → 组合期即返回、零绘制开销。
 这是 2026-09-22 性能大改的产物（当时 A/B：动态背景常绘 **Janky 42.97%** vs 完全关闭 **26.00%**）。
 即：**开启它会与"帧预算"红线直接冲突**，故 P1 #5 是否重做、以何种克制形态重做，需产品向决策。
+
+---
+
+## 13. 冷启动白闪：系统启动画面 + 背景兜底（2026-09-24 收口）
+
+### 13.1 症状
+
+每次冷启动，进入蓝夜壁纸之前会**闪一帧近白**。用户描述为「每次开屏的时候默认显示是白色背景……有一瞬间的闪屏」。
+
+### 13.2 根因（两条叠加，均为代码级坐实）
+
+1. **Android 12+ 的系统启动画面**。`targetSdk=34` ⇒ 自 API 31 起系统在 App 首帧之前**强制**绘制一张
+   starting window；其背景由 `android:windowSplashScreenBackground` 配置，**未配置时默认取
+   `?android:colorBackground`**。本项目为强制浅色（`android:colorBackground` = `@color/md_theme_background`
+   = `#FEF7FF`，近白）→ 必闪一帧白。
+   注：`android:windowDisablePreview` 在 API 31+ 对系统启动画面**无效**，压制不了它。
+2. **Compose 背景层的原生兜底**。冷启动时 `GlassBackdropCache` 尚未命中 → `backdrop == null` →
+   `OperitTheme` 的 `backgroundContent` 为空即落到其原生 `Color.White` → 再露一次白。
+   `GlassTheme.kt:104` 的历史注释自己承认过这个风险（「避免白色 fallback 闪烁」）。
+
+### 13.3 修法
+
+| # | 位置 | 改动 |
+|---|---|---|
+| 1 | **新增** `app/src/main/res/values-v31/themes.xml` | `windowSplashScreenBackground = @color/mf_window_bg`（`#0B1430`，= `bg_app_gradient` 暗部、蓝夜壁纸暗部）；`windowSplashScreenAnimationDuration = 120`（尽快揭开 SplashActivity 的壁纸） |
+| 2 | `app/src/main/res/values/colors.xml` | 新增 `mf_window_bg`，注释钉死**禁改浅色** |
+| 3 | `glass/GlassTokens.kt` | 新增 `BackdropFallback: Color = Color(0xFF0B1430)` |
+| 4 | `glass/operit/OperitTheme.kt` | `fallbackBaseColor` 参数化，缺省不再直接落到原生白/黑 |
+| 5 | `glass/GlassHomeActivity.kt` · `glass/GlassActivityRoot.kt` | 显式传 `fallbackBaseColor = GlassTokens.BackdropFallback` |
+
+**坑（务必记住）**：`values-v31/` 里的**同名 style 是整体替换、不是叠加**。故 base `values/themes.xml` 的
+`Theme.MelodyFlow.Splash` 三项（`windowIsTranslucent` / `windowBackground` / `windowDisablePreview`）
+必须在 v31 里**原样重复声明**；改 base 的 Splash 要两处同改。
+
+### 13.4 验收
+
+- **确定性证据**（不依赖抓帧运气）：`aapt2 dump resources app-debug.apk` 显示 v31 配置块
+  ```
+  resource 0x7f1402db style/Theme.MelodyFlow.Splash
+    () (style) size=3
+    (v31) (style) size=5
+      0x01010054=@drawable/bg_app_gradient
+      0x01010058=false
+      0x01010222=true
+      0x0101062c=@color/mf_window_bg     ← android:windowSplashScreenBackground
+      0x0101062e=120                     ← android:windowSplashScreenAnimationDuration
+  ```
+  即"深底启动画面"确已编入 APK。
+- **抓帧佐证**：冷启动逐帧采样 14 帧（1920×1200，`adb exec-out screencap` raw + 步进均值），
+  **无一帧近白**（最大均值出现在蓝通道 178，即蓝夜壁纸本身；近白判定阈值 R/G/B 均 >200）。
+- 冷启动落 `GlassHomeActivity`，crash buffer 为空。
+- 四审计面全绿。
+
+---
+
+## 14. P1 #4 形态重做：离散柱 → 连续 Catmull-Rom 闭合波形环
+
+### 14.1 症状与根因
+
+用户：「竖屏模式下有，但是不好看，非常不好看，一点不连续」。
+
+根因是**形态选错**，不是参数没调好：旧实现是 **40 根固定角度的径向柱**，相邻频段的幅值差异大 ⇒
+每一对相邻柱之间都是硬跳变，视觉上必然是一颗"尖刺星"。堆平滑参数只能在柱内生效，柱间跳变无解。
+
+### 14.2 参考实现（三个开源项目做法一致）
+
+| 项目 | 关键类 | 要点 |
+|---|---|---|
+| `miller198/ComposeCircleAudioVisualizer` | `SoundEffect.WaveStroke` | "Smooth waveform outline using **Catmull-Rom splines**" |
+| `jeffshee/NextGenVisualizer` | `FftCircleWave` + `interpolator="sp"` | 文档明写 "the more slices, the better quality of the curves" |
+| `felixpalmer/android-visualizer` | `CircleVisualizer` | 极坐标计算 360° 环绕波形 |
+
+三者共同范式：**先取频段 → 插值成一条连续曲线 → 描线**，而不是"每个频段画一根柱子"。
+
+### 14.3 新链路（全为 `companion` 纯函数，可 JVM 单测）
+
+```
+computeBands            Mel 近似对数频段，单频 Goertzel 取幅度，max 归一 + sqrt 压缩
+  → mirrorSpectrum      左右镜像（out = [b, reverse(b)]）→ 环向对称、绕环闭合天然无接缝
+  → smoothCircular      环绕 [1,2,1]/4 平滑 ×3 → 抹掉单个频段的孤立尖峰（"长毛刺"）
+  → resampleClosedCatmullRom  闭合 C1 重采样到 240 点（端点环绕 -1→n-1、n→0）
+  → normalizeDeviation  减均值 + 峰值归一到 -1..1（波形同时向内/向外起伏，非只往外鼓）
+  → buildWavePath       按相位逐点插值织闭合路径
+```
+
+- **行进方式**：每帧推进**采样索引** `phase`（`PHASE_PER_SEC = 24` ⇒ 约 10s/圈），而非 `canvas.rotate` ——
+  这样描边渐变**钉在屏幕坐标**不动、只有波形在流动，读感像"一道波穿过静止的光泽"（比整体旋转更像液态）。
+- **几何约束**：振幅 `AMP_MIN = 0.18 + AMP_GAIN = 0.14·loud`，上限 0.32 不是手感偏好而是几何约束——
+  必须给「描边半宽 + 13dp 外发光半宽」留余量，否则峰值与发光会被 View 边界切平。
+- **安静时**：`SILENT_EPS=0.06` 之下波形全归零 → 退化成一条规整圆环（不放大底噪）；基准细环常驻，
+  "环"的形态恒在。
+- **性能纪律不变**：`onDraw` 严格零分配（Paint/Path/Matrix/RectF/两个 shader 全预建，`Path.rewind()`）；
+  三层同一路径叠厚度（13dp 外发光 → 4.5dp 实体带 → 1.5dp 高光描线）；帧循环仍为 `16ms INFINITE`
+  （刻意保留以规避 MIUI 自绘失活），但**只在有 PCM 流动或有能量时 `invalidate()`** ⇒ 暂停/静音后零重绘。
+
+### 14.4 "连续"的可验证证据（`CoverRingBandsTest`，7 项全过）
+
+把"好看/连续"从肉眼判断变成**可断言事实**：
+
+| 用例 | 断言 |
+|---|---|
+| `mirrorIsSymmetricAndClosed` | 严格左右对称，且首尾都等于 `bands[0]`（绕环闭合的前提） |
+| `smoothCircularFlattensSpikeAcrossSeam` | 常量保持常量；**把尖峰正好放在索引 0（压在接缝上）**，平滑后须被压低且接缝邻点被抬高 |
+| `resampleClosedKeepsConstantAndSize` | 常量 → 常量 |
+| `resampleClosedTracksSmoothCurve` | 对 n=12 采样的正弦重采样到 240 点，与解析正弦**最大误差 < 1.5%**（线性插值约 3.4%，可区分"样条"与"折线"） |
+| `resampledStepHasNoDiscontinuity` | 阶跃输入下**相邻采样点最大跳变 < 0.25**（锁死"不出现突变"） |
+
+### 14.5 横屏说明（认知修正，无需改布局）
+
+早前把"横屏没有频谱"判为 `layout-land/activity_player.xml` 缺 `CoverRingView`，**这是误判**：
+该文件自 `2490ccc`（2026-09-24 12:12，播放页深底玻璃化）起**已有** `coverRingView`（246dp），
+`PlayerActivity.initViews()` 的 `findViewById(R.id.coverRingView)` 两向通吃、`bindAudioFeeds()` 也读同一字段。
+横屏布局里**不存在** `vinylDiscView`，故 `initViews` 里那行横屏 `visibility = VISIBLE` 是 no-op，二者不遮挡。
+⇒ 用户报的「横屏没有频谱」应来自更早的构建，**本轮无需改布局**。
+
+---
+
+## 15. 资料库「先闪 0 首再跳数」（2026-09-24 收口）
+
+### 15.1 症状与根因
+
+点进收藏页先显示「0 首」，过一会儿才变成 55 首，且伴随卡顿。
+根因：`GlassFavoritesScreen` 的 `CountCard(count = favorites.size)`，而 `favorites` 初值为 `emptyList()`
+⇒ **首帧必然渲染「0 首」**；`GlassLibraryScreen` 的 `LaunchedEffect(Unit)` 在主线程同步查库、初值同为 0。
+
+### 15.2 修法
+
+- **新增** `data/LibraryStatsCache.kt`：进程级收藏/历史计数缓存，以 `UNKNOWN` 哨兵区分
+  「还没读到」与「真的是 0」（这是关键——否则"不显示 0"会误伤真空数据）。
+- `db/HistoryDao.kt` 新增一次性 `suspend` 计数/查询；`data/LibraryRepository.kt` / `data/MusicRepository.kt`
+  补便捷透传。
+- `MelodyFlowApp.onCreate` **预热**该死缓存（与 `GlassBackdropCache.preload` 并列），
+  让数据在首个页面渲染前就已就位。
+- 两个页面改从缓存取数：取到 `UNKNOWN` 时**不显示数字**（而不是显示一个错误的 0）。
+
