@@ -2,8 +2,8 @@
 <!--
   MelodyFlow 统一导航转场 · 出栈退出（被 finish 掉的当前页）
   ============================================================
-  由 activityCloseExitAnimation 引用：当前页向右推出 4% 并淡出，
-  与 activity_enter 的「推入」镜像。
+  由 activityCloseExitAnimation 引用：当前页轻微缩小并淡出，
+  与 activity_enter 的「放大进入」镜像。
   曲线：@interpolator/lga_ease_accelerate。时长：240ms。
 -->
 <set xmlns:android="http://schemas.android.com/apk/res/android"
@@ -12,7 +12,11 @@
     <alpha
         android:fromAlpha="1.0"
         android:toAlpha="0.0" />
-    <translate
-        android:fromXDelta="0%"
-        android:toXDelta="4%" />
+    <scale
+        android:fromXScale="1.0"
+        android:toXScale="0.98"
+        android:fromYScale="1.0"
+        android:toYScale="0.98"
+        android:pivotX="50%"
+        android:pivotY="50%" />
 </set>

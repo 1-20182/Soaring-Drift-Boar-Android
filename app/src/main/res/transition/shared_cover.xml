@@ -11,15 +11,15 @@
     · changeTransform     —— 保留 scale/rotation 语义，避免非等比缩放时 content 变形
     · changeImageTransform—— ImageView 的 scaleType/matrix 同步插值（锚点是 CENTER_CROP 时必需）
 
-  曲线 / 时长：640ms + lga_ease_decelerate —— 与 LgaTransitionController 圆形扩散、MfMotion.D_REVEAL
-  同为"签名转场"档位（DESIGN.md §6 ease-emphasized 家族），三者时间轴一致，不会互相打架。
+  曲线 / 时长：400ms + lga_ease_emphasized —— MD「全屏转场 300~400ms、绝不超 500ms」上限内取上沿；
+  MfMotion.D_REVEAL 同步为 400，二者时间轴一致。
 
-  只用作 **enter**（展开）方向：退出方向保留 LgaTransitionController 的圆形收缩身份，
-  由 PlayerActivity.onCreate 显式把 sharedElementExitTransition / ReturnTransition 置 null 来保证不叠加。
+  只用作 **enter**（展开）方向：退出方向不叠共享元素（PlayerActivity.onCreate 把
+  sharedElementExitTransition / ReturnTransition 置 null），避免封面一边收缩一边回飞。
 -->
 <transitionSet xmlns:android="http://schemas.android.com/apk/res/android"
-    android:duration="640"
-    android:interpolator="@interpolator/lga_ease_decelerate"
+    android:duration="400"
+    android:interpolator="@interpolator/lga_ease_emphasized"
     android:transitionOrdering="together">
     <changeBounds />
     <changeTransform />

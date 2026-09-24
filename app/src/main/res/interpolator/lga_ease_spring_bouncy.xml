@@ -1,10 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!--
-  DESIGN.md §6 —ease-spring-bouncy: cubic-bezier(.18,1.1,.32,1.28)
-  ≈ Compose spring(dampingRatio=.55, stiffness=400)，chip 回弹、喜欢心跳。
--->
+<!-- MD 合规：非 overshoot（所有 controlY ≤ 1，曲线最高只到 1.0，不越过静止值）。
+     保留"快速到位再柔和收尾"的弹簧手感，但杜绝 Bounce / 回弹过冲（STRICTLY FORBIDDEN）。 -->
 <pathInterpolator xmlns:android="http://schemas.android.com/apk/res/android"
-    android:controlX1="0.18"
-    android:controlY1="1.1"
-    android:controlX2="0.32"
-    android:controlY2="1.28" />
+    android:controlX1="0.22"
+    android:controlY1="0.9"
+    android:controlX2="0.3"
+    android:controlY2="1.0" />
