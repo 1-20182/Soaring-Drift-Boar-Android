@@ -7,13 +7,15 @@ import com.melodyflow.app.glass.GlassTokens
 import com.melodyflow.app.glass.liquid.GlassTier
 
 /**
- * 统一 Glass Design System —— 三级玻璃阶梯 + 七层渲染规格。
+ * 统一 Glass Design System —— 两级玻璃阶梯 + 七层渲染规格。
  *
- * ## 为什么是三级
+ * ## 为什么是两级
  * 每级对应一个明确的**载体与可读性需求**（GlassSystem 纪律：玻璃是调料不是主菜）：
  * - [LEVEL_1] 浮层装饰态：顶栏 / Tab 栏 / 悬浮键 —— 背后是被看穿的背景，可读性主要靠文字色 + 极淡 tint。
  * - [LEVEL_2] 承载内容：迷你播放器 / 底部 Bar / 弹出面板 —— 玻璃要同时承载文字与控件，tint 略实。
- * - [LEVEL_3] 模态/对话框 / 抽屉 —— 背后内容必须被压到不干扰，靠实 tint + 更大模糊补足对比度。
+ *
+ * 原第三档「模态 / 对话框 / 抽屉」全项目零使用（抽屉实由 [GlassPanel] 的 PanelTint +
+ * blurLarge 承载），留着只会让"该取哪一档"变成没有答案的问题，已删除。
  *
  * ## 七层渲染管线（[GlassStyle]，视觉真源 apple Liquid Glass）
  * 1. Blur 层        —— 背景真实模糊（Haze / RenderEffect）
@@ -28,9 +30,7 @@ enum class GlassLevel {
     /** 装饰态：顶栏 / 标签栏 / 悬浮键 */
     LEVEL_1,
     /** 内容态：迷你播放器 / 底部控制台 / 浮层面板 */
-    LEVEL_2,
-    /** 模态态：对话框 / 抽屉 / 大面板 */
-    LEVEL_3;
+    LEVEL_2;
 
     companion object {
         fun fromTier(tier: GlassTier): GlassLevel = LEVEL_2
@@ -77,7 +77,7 @@ data class GlassStyle(
 ) {
     /** 投射到 [GlassLevel]，供不 care 档位细节的调用方使用 */
     fun leveled(level: GlassLevel): GlassStyle = when (level) {
-        GlassLevel.LEVEL_1, GlassLevel.LEVEL_2, GlassLevel.LEVEL_3 -> this
+        GlassLevel.LEVEL_1, GlassLevel.LEVEL_2 -> this
     }
 }
 
@@ -130,7 +130,7 @@ object GlassSystem {
         borderWidth = 1.0.dp
     )
 
-    // -------------------- 三级预设（Apple Liquid Glass 级参数） --------------------
+    // -------------------- 两级预设（Apple Liquid Glass 级参数） --------------------
 
     /** LEVEL_1 装饰态：最透，看穿背景，只靠边缘聚光 + 动态高光"显形" */
     val Level1: GlassStyle = style(
@@ -146,18 +146,10 @@ object GlassSystem {
         glow = 0.30f, edge = 0.75f, feather = 0.24f, noise = 0.28f
     )
 
-    /** LEVEL_3 模态态：最实，压住背后内容，模糊最大 */
-    val Level3: GlassStyle = style(
-        blur = 30.dp, sat = 1.20f, tint = TintColorBase, a = 0.62f,
-        refr = 0.35f, band = 0.12f, spec = 0.40f, specSize = 0.18f,
-        glow = 0.18f, edge = 0.55f, feather = 0.20f, noise = 0.20f
-    )
-
-    /** 读取某级样式；[tier] 用于未来按设备收紧（当前 GlassStyle 已含强度克制，配合 budget 交付给渲染层） */
+    /** 读取某级样式；[level] 当前只用于选预设，保留入参以便日后按设备再收紧 */
     fun of(level: GlassLevel): GlassStyle = when (level) {
         GlassLevel.LEVEL_1 -> Level1
         GlassLevel.LEVEL_2 -> Level2
-        GlassLevel.LEVEL_3 -> Level3
     }
 
     // -------------------- 预算（统一在此收紧，业务不写 if） --------------------
@@ -179,12 +171,10 @@ object GlassSystem {
     // 档位圆角一律回主令牌取（原先是本文件独立写的一档，属第三套令牌，已收编）。
     val RadiusLevel1 = GlassTokens.Radius.TopBar
     val RadiusLevel2 = GlassTokens.Radius.Float
-    val RadiusLevel3 = RadiusLevel2
     val CapsuleRadius = GlassTokens.Radius.Capsule
 
     fun radius(level: GlassLevel): Dp = when (level) {
         GlassLevel.LEVEL_1 -> RadiusLevel1
         GlassLevel.LEVEL_2 -> RadiusLevel2
-        GlassLevel.LEVEL_3 -> RadiusLevel3
     }
 }

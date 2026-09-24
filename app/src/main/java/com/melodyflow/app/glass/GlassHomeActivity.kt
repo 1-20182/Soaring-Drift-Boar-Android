@@ -297,7 +297,7 @@ class GlassHomeActivity : FragmentActivity() {
         }
         // 背景三件套：清晰底图 + 6px 模糊（内容卡取样）+ 40px 模糊（浮层取样）。
         // 默认（未选自定义图/鲜艳预设时）：内置蓝夜壁纸鲜艳源，走 blur + 折射管线不被冲淡。
-        val defaultNight = rememberDefaultNightBackdrop()
+        val defaultNight = rememberDefaultWallpaper()
         val backdrop = rememberGlassBackdrop(
             source = customVibrant ?: custom ?: defaultNight,
             vibrant = customVibrant != null || defaultNight != null,
@@ -788,30 +788,8 @@ class GlassHomeActivity : FragmentActivity() {
         }
     }
 
-    /**
-     * 默认蓝夜壁纸：内置 bg_default_night，用 inSampleSize 把长边压到 ~1600px 再 ARGB 解码，
-     * 避免全分辨率位图占用过大内存（与相册自定义图 1600px 上限同源）。只解码一次并缓存。
-     */
-    @Composable
-    private fun rememberDefaultNightBackdrop(): android.graphics.Bitmap? {
-        val ctx = LocalContext.current
-        return androidx.compose.runtime.remember {
-            runCatching {
-                val res = ctx.resources
-                val bounds = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
-                android.graphics.BitmapFactory.decodeResource(res, com.melodyflow.app.R.drawable.bg_default_night, bounds)
-                var sample = 1
-                while (maxOf(bounds.outWidth, bounds.outHeight) / (sample * 2) >= 1600) sample *= 2
-                android.graphics.BitmapFactory.decodeResource(
-                    res, com.melodyflow.app.R.drawable.bg_default_night,
-                    android.graphics.BitmapFactory.Options().apply {
-                        inSampleSize = sample
-                        inPreferredConfig = android.graphics.Bitmap.Config.ARGB_8888
-                    }
-                )
-            }.getOrNull()
-        }
-    }
+    // 默认蓝夜壁纸的解码已上收到 GlassTheme.kt:rememberDefaultWallpaper()（单一真源），
+    // 使主页与老层页面（GlassActivityRoot）共用同一份实现与同一套降采样策略。
 }
 
 /** 玻璃体系主路由：决定底部三 Tab 与二级页的切换 */

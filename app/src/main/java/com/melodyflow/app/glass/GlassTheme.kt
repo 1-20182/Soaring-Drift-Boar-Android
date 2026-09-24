@@ -114,6 +114,36 @@ fun rememberGlassBackdrop(source: Bitmap? = null, vibrant: Boolean = false, blur
     return bitmaps
 }
 
+/**
+ * 默认壁纸（蓝夜钢琴 `bg_default_night`，项目背景红线）的按需降采样解码。
+ *
+ * 主页与老层页面（走 [GlassActivityRoot]）共用这一份实现 —— 同一张图、同一套降采样策略，
+ * 保证两处的壁纸与玻璃取样色调完全一致。解码只做一次（`remember`）；失败返回 null，
+ * 调用方回落资源内的官方光斑渐变。
+ */
+@Composable
+internal fun rememberDefaultWallpaper(): Bitmap? {
+    val ctx = LocalContext.current
+    return remember {
+        runCatching {
+            val res = ctx.resources
+            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            BitmapFactory.decodeResource(res, R.drawable.bg_default_night, bounds)
+            // 最长边降采样到 ≥1600px：够 centerCrop 铺满且不浪费内存
+            var sample = 1
+            while (maxOf(bounds.outWidth, bounds.outHeight) / (sample * 2) >= 1600) sample *= 2
+            BitmapFactory.decodeResource(
+                res,
+                R.drawable.bg_default_night,
+                BitmapFactory.Options().apply {
+                    inSampleSize = sample
+                    inPreferredConfig = Bitmap.Config.ARGB_8888
+                }
+            )
+        }.getOrNull()
+    }
+}
+
 // ==================================================================
 // 背景模糊强度（BUG-02）：外观页「背景模糊强度」滑块持久化 + 读取
 // ------------------------------------------------------------------

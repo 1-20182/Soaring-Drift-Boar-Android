@@ -4,35 +4,34 @@ import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.melodyflow.app.audio.MusicVisualizerEngine
+import com.melodyflow.app.glass.GlassActivityRoot
+import com.melodyflow.app.glass.GlassCard
+import com.melodyflow.app.glass.GlassTokens
+import com.melodyflow.app.glass.PageScaffold
 import com.melodyflow.app.model.Song
 import com.melodyflow.app.musicintelligence.MusicIntelligenceEngine
 import com.melodyflow.app.musicintelligence.MusicMood
@@ -44,6 +43,11 @@ import com.melodyflow.app.musicintelligence.SongDNA
  * 数据全部来自 [MusicIntelligenceEngine.feature]（全 UI 唯一入口，禁止直接读 FFT），
  * 实时展示 BPM / 能量 / 情绪 / 频率分布，并沉淀 Song DNA 画像。
  * 页面无播放链路依赖：只读引擎流，断播自动回落占位（'—'）。
+ *
+ * ## 设计语言（2026-09-24 收口）
+ * 本页此前自绘一套紫白渐变背景 + 8 类硬编码色，是老 UI 层"最不像同一个 App"的地方
+ * （占老层字面量违规约 84%）。现改为站在 [GlassActivityRoot] 上、文案与间距一律走
+ * [GlassTokens]：顶栏交给 [PageScaffold]（与全部二级页同源），卡片由白片换成真玻璃卡。
  */
 class MusicInsightActivity : ComponentActivity() {
 
@@ -51,22 +55,32 @@ class MusicInsightActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
         song = intent.getParcelableExtra("song")
 
         setContent {
             val feature by MusicIntelligenceEngine.feature.collectAsState()
-            InsightScaffold(
-                song = song,
-                energy = feature.energy,
-                bass = feature.bass,
-                mid = feature.mid,
-                treble = feature.treble,
-                bpm = feature.bpm,
-                mood = feature.mood,
-                dna = feature.dna,
-                onBack = { finish() },
-                onOpenDetail = { song?.let { startActivity(Intent(this, SongDetailActivity::class.java).putExtra("song", it)) } },
-            )
+            GlassActivityRoot {
+                InsightScreen(
+                    song = song,
+                    energy = feature.energy,
+                    bass = feature.bass,
+                    mid = feature.mid,
+                    treble = feature.treble,
+                    bpm = feature.bpm,
+                    mood = feature.mood,
+                    dna = feature.dna,
+                    onBack = { finish() },
+                    // 注意：本 lambda 的 receiver 是 GlassActivityRoot 的 BoxScope，
+                    // 故必须显式写 this@MusicInsightActivity 才能拿到 Context。
+                    onOpenDetail = { song?.let { s ->
+                        startActivity(
+                            Intent(this@MusicInsightActivity, SongDetailActivity::class.java)
+                                .putExtra("song", s)
+                        )
+                    } },
+                )
+            }
         }
     }
 
@@ -87,8 +101,11 @@ class MusicInsightActivity : ComponentActivity() {
 
 // ================= UI =================
 
+/** 卡片之间的统一纵向间距（二级页惯例值，令牌体系未设间距档，沿用 12dp） */
+private val CardGap = 12.dp
+
 @Composable
-private fun InsightScaffold(
+private fun InsightScreen(
     song: Song?,
     energy: Float,
     bass: Float,
@@ -100,111 +117,92 @@ private fun InsightScaffold(
     onBack: () -> Unit,
     onOpenDetail: () -> Unit,
 ) {
-    val bg = Brush.verticalGradient(
-        listOf(Color(0xFFF4F2FC), Color(0xFFE9E6F7), Color(0xFFF8F9FF))
-    )
-    Box(modifier = Modifier.fillMaxSize().background(bg)) {
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .statusBarsPadding()
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 20.dp, vertical = 8.dp),
-        ) {
-            TopBar(
-                song = song,
-                onBack = onBack,
-                onOpenDetail = onOpenDetail,
+    PageScaffold(title = "Music Insight", onBack = onBack) {
+        NowPlayingCard(song = song, onOpenDetail = onOpenDetail)
+        Spacer(Modifier.height(CardGap))
+
+        // BPM / 情绪并排两张读数卡
+        Row(horizontalArrangement = Arrangement.spacedBy(CardGap)) {
+            MetricCard(
+                title = "BPM · 速度",
+                big = if (bpm != null) bpm.toInt().toString() else "—",
+                unit = if (bpm != null) "BPM" else "",
+                sub = bpm?.let { tempoWord(it) } ?: "积累中",
+                modifier = Modifier.weight(1f),
             )
-            Spacer(Modifier.height(22.dp))
-
-            TempoRow(bpm = bpm, mood = mood)
-            Spacer(Modifier.height(16.dp))
-
-            EnergyCard(energy = energy)
-            Spacer(Modifier.height(16.dp))
-
-            FrequencyCard(bass = bass, mid = mid, treble = treble)
-            Spacer(Modifier.height(16.dp))
-
-            DnaCard(dna = dna, energy = energy)
-            Spacer(Modifier.height(20.dp))
-
-            Text(
-                text = "实时分析中 · 数据基于播放波形（PCM）推算",
-                color = Color(0xFF9A93AD),
-                fontSize = 11.sp,
-                modifier = Modifier.align(Alignment.CenterHorizontally),
-            )
-            Spacer(Modifier.height(12.dp))
-        }
-    }
-}
-
-@Composable
-private fun TopBar(song: Song?, onBack: () -> Unit, onOpenDetail: () -> Unit) {
-    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
-        BackChip(onClick = onBack)
-        Spacer(Modifier.width(12.dp))
-        Column(Modifier.weight(1f)) {
-            Text("Music Insight", fontSize = 20.sp, fontWeight = FontWeight.Bold, color = Color(0xFF211C2E))
-            Text(
-                text = song?.takeIf { !it.artist.isNullOrBlank() }
-                    ?.let { "${it.name} · ${it.artist}" }
-                    ?: song?.name
-                    ?: "未在播放",
-                fontSize = 13.sp,
-                color = Color(0xFF5F5874),
-                maxLines = 1,
+            MetricCard(
+                title = "情绪 Mood",
+                big = moodWord(mood),
+                unit = "",
+                sub = moodDesc(mood),
+                modifier = Modifier.weight(1f),
             )
         }
+        Spacer(Modifier.height(CardGap))
+
+        EnergyCard(energy = energy)
+        Spacer(Modifier.height(CardGap))
+
+        FrequencyCard(bass = bass, mid = mid, treble = treble)
+        Spacer(Modifier.height(CardGap))
+
+        DnaCard(dna = dna, energy = energy)
+        Spacer(Modifier.height(16.dp))
+
         Text(
-            text = "详情",
-            fontSize = 13.sp,
-            color = Color(0xFF8B5CF6),
-            modifier = Modifier
-                .background(Color.White.copy(alpha = 0.6f), RoundedCornerShape(14.dp))
-                .padding(horizontal = 14.dp, vertical = 8.dp)
-                .clickableNoRipple(onOpenDetail),
+            text = "实时分析中 · 数据基于播放波形（PCM）推算",
+            style = GlassTokens.Type.Caption,
+            color = GlassTokens.Ink3,
+            modifier = Modifier.align(Alignment.CenterHorizontally),
         )
+        Spacer(Modifier.height(CardGap))
     }
 }
 
+/** 当前歌曲 + 详情入口。原先这段信息挤在自绘顶栏里，现在顶栏统一、歌曲信息回归内容首卡。 */
 @Composable
-private fun BackChip(onClick: () -> Unit) {
-    Text(
-        text = "‹ 返回",
-        fontSize = 14.sp,
-        fontWeight = FontWeight.Medium,
-        color = Color(0xFF211C2E),
-        modifier = Modifier
-            .background(Color.White.copy(alpha = 0.6f), RoundedCornerShape(16.dp))
-            .padding(horizontal = 14.dp, vertical = 8.dp)
-            .clickableNoRipple(onClick),
-    )
-}
-
-/** 无涟漪的点击修饰（克制、跟手，避免安卓默认波光干扰玻璃感） */
-private fun Modifier.clickableNoRipple(onClick: () -> Unit): Modifier =
-    this.clickable(onClick = onClick)
-
-@Composable
-private fun TempoRow(bpm: Float?, mood: MusicMood?) {
-    Row(horizontalArrangement = Arrangement.spacedBy(16.dp), modifier = Modifier.fillMaxWidth()) {
-        MetricCard(
-            title = "BPM · 速度",
-            big = if (bpm != null) bpm.toInt().toString() else "—",
-            unit = if (bpm != null) "BPM" else "",
-            sub = bpm?.let { tempoWord(it) } ?: "积累中",
-            modifier = Modifier.weight(1f),
-        )
-        MetricCard(
-            title = "情绪 Mood",
-            big = moodButton(mood),
-            unit = "",
-            sub = moodDesc(mood),
-            modifier = Modifier.weight(1f),
-        )
+private fun NowPlayingCard(song: Song?, onOpenDetail: () -> Unit) {
+    GlassCard(modifier = Modifier.fillMaxWidth()) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(16.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(Modifier.weight(1f)) {
+                Text("正在分析", style = GlassTokens.Type.Label, color = GlassTokens.Brand)
+                Spacer(Modifier.height(2.dp))
+                Text(
+                    text = song?.name ?: "未在播放",
+                    style = GlassTokens.Type.Title3,
+                    color = GlassTokens.Ink,
+                    maxLines = 1,
+                )
+                val artist = song?.artist
+                if (!artist.isNullOrBlank()) {
+                    Spacer(Modifier.height(2.dp))
+                    Text(
+                        text = artist,
+                        style = GlassTokens.Type.Label,
+                        color = GlassTokens.InkSub,
+                        maxLines = 1,
+                    )
+                }
+            }
+            Spacer(Modifier.width(8.dp))
+            Text(
+                text = "详情 ›",
+                style = GlassTokens.Type.Label,
+                color = GlassTokens.Brand,
+                modifier = Modifier
+                    .background(
+                        GlassTokens.BrandSurface,
+                        RoundedCornerShape(GlassTokens.Radius.Field),
+                    )
+                    .tapNoRipple(onOpenDetail)
+                    .padding(horizontal = 12.dp, vertical = 7.dp),
+            )
+        }
     }
 }
 
@@ -215,7 +213,7 @@ private fun tempoWord(bpm: Float): String = when {
     else -> "激情"
 }
 
-private fun moodButton(mood: MusicMood?): String = when (mood) {
+private fun moodWord(mood: MusicMood?): String = when (mood) {
     MusicMood.CALM -> "平静"
     MusicMood.HAPPY -> "愉悦"
     MusicMood.SAD -> "忧郁"
@@ -237,48 +235,48 @@ private fun moodDesc(mood: MusicMood?): String = when (mood) {
 
 @Composable
 private fun MetricCard(title: String, big: String, unit: String, sub: String, modifier: Modifier = Modifier) {
-    Column(
-        modifier = modifier
-            .background(Color.White.copy(alpha = 0.66f), RoundedCornerShape(22.dp))
-            .padding(18.dp),
-    ) {
-        Text(title, fontSize = 12.sp, color = Color(0xFF5F5874))
-        Spacer(Modifier.height(10.dp))
-        Row(verticalAlignment = Alignment.Bottom) {
-            Text(big, fontSize = 30.sp, fontWeight = FontWeight.Bold, color = Color(0xFF211C2E))
-            if (unit.isNotEmpty()) {
-                Spacer(Modifier.width(5.dp))
-                Text(unit, fontSize = 13.sp, color = Color(0xFF8B5CF6), modifier = Modifier.padding(bottom = 5.dp))
+    GlassCard(modifier = modifier) {
+        Column(Modifier.padding(16.dp)) {
+            Text(title, style = GlassTokens.Type.Label, color = GlassTokens.InkSub)
+            Spacer(Modifier.height(8.dp))
+            Row(verticalAlignment = Alignment.Bottom) {
+                Text(big, style = GlassTokens.Type.Hero, color = GlassTokens.Ink)
+                if (unit.isNotEmpty()) {
+                    Spacer(Modifier.width(5.dp))
+                    Text(
+                        text = unit,
+                        style = GlassTokens.Type.Title3,
+                        color = GlassTokens.Brand,
+                        modifier = Modifier.padding(bottom = 5.dp),
+                    )
+                }
             }
+            Spacer(Modifier.height(6.dp))
+            Text(sub, style = GlassTokens.Type.Label, color = GlassTokens.Ink3)
         }
-        Spacer(Modifier.height(6.dp))
-        Text(sub, fontSize = 13.sp, color = Color(0xFF8B8A99))
     }
 }
 
 @Composable
 private fun EnergyCard(energy: Float) {
     val pct = (energy * 100).toInt()
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .background(Color.White.copy(alpha = 0.66f), RoundedCornerShape(22.dp))
-            .padding(18.dp),
-    ) {
-        Text("能量 Energy · $pct%", fontSize = 12.sp, color = Color(0xFF5F5874))
-        Spacer(Modifier.height(12.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            repeat(5) { i ->
-                val on = energy >= (i + 1) / 5f
-                Box(
-                    Modifier
-                        .weight(1f)
-                        .height(8.dp)
-                        .background(
-                            if (on) Color(0xFF8B5CF6) else Color(0xFFE3DFF0),
-                            RoundedCornerShape(4.dp),
-                        ),
-                )
+    GlassCard(modifier = Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(16.dp)) {
+            Text("能量 Energy · $pct%", style = GlassTokens.Type.Label, color = GlassTokens.InkSub)
+            Spacer(Modifier.height(12.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                repeat(5) { i ->
+                    val on = energy >= (i + 1) / 5f
+                    Box(
+                        Modifier
+                            .weight(1f)
+                            .height(8.dp)
+                            .background(
+                                if (on) GlassTokens.Brand else GlassTokens.TrackIdle,
+                                RoundedCornerShape(percent = 50),
+                            ),
+                    )
+                }
             }
         }
     }
@@ -286,83 +284,116 @@ private fun EnergyCard(energy: Float) {
 
 @Composable
 private fun FrequencyCard(bass: Float, mid: Float, treble: Float) {
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .background(Color.White.copy(alpha = 0.66f), RoundedCornerShape(22.dp))
-            .padding(18.dp),
-    ) {
-        Text("频率分布 Frequency", fontSize = 12.sp, color = Color(0xFF5F5874))
-        Spacer(Modifier.height(14.dp))
-        FreqBar("低频 Bass", bass, Color(0xFF7C5CF6))
-        FreqBar("中频 Mid", mid, Color(0xFF8B5CF6))
-        FreqBar("高频 Treble", treble, Color(0xFFB79DF7))
+    GlassCard(modifier = Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(16.dp)) {
+            Text("频率分布 Frequency", style = GlassTokens.Type.Label, color = GlassTokens.InkSub)
+            Spacer(Modifier.height(14.dp))
+            FreqBar("低频 Bass", bass, GlassTokens.Chart.Series1)
+            FreqBar("中频 Mid", mid, GlassTokens.Chart.Series2)
+            FreqBar("高频 Treble", treble, GlassTokens.Chart.Series3)
+        }
     }
 }
 
 @Composable
 private fun FreqBar(label: String, v: Float, color: Color, modifier: Modifier = Modifier) {
-    Row(modifier = modifier.fillMaxWidth().padding(vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text(label, fontSize = 13.sp, color = Color(0xFF5F5874), modifier = Modifier.width(86.dp))
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(vertical = 5.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text = label,
+            style = GlassTokens.Type.Label,
+            color = GlassTokens.InkSub,
+            modifier = Modifier.width(86.dp),
+        )
+        TrackWithFill(v = v, color = color)
+        Spacer(Modifier.width(8.dp))
+        Text(
+            text = (v * 100).toInt().toString(),
+            style = GlassTokens.Type.Label,
+            color = GlassTokens.InkSub,
+            modifier = Modifier.width(26.dp),
+        )
+    }
+}
+
+/** 细进度条本体（轨道 + 填充），供频率分布与 DNA 复用 */
+@Composable
+private fun androidx.compose.foundation.layout.RowScope.TrackWithFill(
+    v: Float,
+    color: Color,
+    modifier: Modifier = Modifier,
+) {
+    Box(
+        modifier
+            .weight(1f)
+            .height(10.dp)
+            .background(GlassTokens.TrackSubtle, RoundedCornerShape(percent = 50)),
+    ) {
         Box(
             Modifier
-                .weight(1f)
+                .fillMaxWidth(v.coerceIn(0f, 1f))
                 .height(10.dp)
-                .background(Color(0xFFEDE9F7), RoundedCornerShape(5.dp)),
-        ) {
-            Box(
-                Modifier
-                    .fillMaxWidth(v.coerceIn(0f, 1f))
-                    .height(10.dp)
-                    .background(color, RoundedCornerShape(5.dp)),
-            )
-        }
-        Spacer(Modifier.width(8.dp))
-        Text((v * 100).toInt().toString(), fontSize = 12.sp, color = Color(0xFF5F5874), modifier = Modifier.width(26.dp))
+                .background(color, RoundedCornerShape(percent = 50)),
+        )
     }
 }
 
 @Composable
 private fun DnaCard(dna: SongDNA?, energy: Float) {
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .background(Color.White.copy(alpha = 0.66f), RoundedCornerShape(22.dp))
-            .padding(18.dp),
-    ) {
-        Text("歌曲 DNA · 画像", fontSize = 12.sp, color = Color(0xFF5F5874))
-        Spacer(Modifier.height(14.dp))
-        DnaRow("动态 Dynamic", dna?.dynamicRange ?: energy, dna != null)
-        DnaRow("光谱 Spectral", dna?.spectralBalance ?: 0f, dna?.spectralBalance != null)
-        DnaRow("律动 Rhythm", dna?.rhythm ?: 0f, dna?.rhythm != null)
+    GlassCard(modifier = Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(16.dp)) {
+            Text("歌曲 DNA · 画像", style = GlassTokens.Type.Label, color = GlassTokens.InkSub)
+            Spacer(Modifier.height(14.dp))
+            DnaRow("动态 Dynamic", dna?.dynamicRange ?: energy, dna != null)
+            DnaRow("光谱 Spectral", dna?.spectralBalance ?: 0f, dna?.spectralBalance != null)
+            DnaRow("律动 Rhythm", dna?.rhythm ?: 0f, dna?.rhythm != null)
+        }
     }
 }
 
 @Composable
 private fun DnaRow(label: String, v: Float, ready: Boolean, modifier: Modifier = Modifier) {
-    Row(modifier = modifier.fillMaxWidth().padding(vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text(label, fontSize = 13.sp, color = Color(0xFF5F5874), modifier = Modifier.width(112.dp))
-        Box(
-            Modifier
-                .weight(1f)
-                .height(10.dp)
-                .background(Color(0xFFEDE9F7), RoundedCornerShape(5.dp)),
-        ) {
-            if (ready) {
-                Box(
-                    Modifier
-                        .fillMaxWidth(v.coerceIn(0f, 1f))
-                        .height(10.dp)
-                        .background(Color(0xFF8B5CF6), RoundedCornerShape(5.dp)),
-                )
-            } else {
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(vertical = 5.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text = label,
+            style = GlassTokens.Type.Label,
+            color = GlassTokens.InkSub,
+            modifier = Modifier.width(112.dp),
+        )
+        if (ready) {
+            TrackWithFill(v = v, color = GlassTokens.Brand)
+        } else {
+            Box(
+                Modifier
+                    .weight(1f)
+                    .height(10.dp)
+                    .background(GlassTokens.TrackSubtle, RoundedCornerShape(percent = 50)),
+            ) {
                 Text(
-                    "积累歌曲特征中…",
-                    fontSize = 11.sp,
-                    color = Color(0xFFB0AAC0),
+                    text = "积累歌曲特征中…",
+                    style = GlassTokens.Type.Micro,
+                    color = GlassTokens.Ink3,
                     modifier = Modifier.padding(start = 10.dp, top = 1.dp),
                 )
             }
         }
     }
 }
+
+/** 无涟漪点击：克制、跟手，避免安卓默认波光干扰玻璃感（与全站玻璃组件同一原则） */
+@Composable
+private fun Modifier.tapNoRipple(onClick: () -> Unit): Modifier =
+    this.clickable(
+        interactionSource = remember { MutableInteractionSource() },
+        indication = null,
+        onClick = onClick,
+    )
