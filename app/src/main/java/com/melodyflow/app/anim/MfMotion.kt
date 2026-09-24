@@ -33,14 +33,14 @@ object MfMotion {
     const val D_NORMAL = 240
     /** 慢档：抽屉、大面板、遮罩（对齐 LgaMotion.DUR_SLOW） */
     const val D_SLOW = 400
-    /** 签名转场：与 LgaTransitionController 圆形扩散 640ms 对齐，勿单独改动 */
-    const val D_REVEAL = 640
+    /** 签名转场 / 共享元素 morph：MD 上限 500ms，取 400ms（全屏转场档上沿） */
+    const val D_REVEAL = 400
     /** 歌词行切换（与 Apple Music 手感对齐的档位） */
     const val D_LYRIC = 350
 
     // ---- 以下为 Phase 2「消灭魔法数字」收敛的原散落时长（来自各 glass 屏）----
-    /** 二级页横向推移位移时长（原 GlassHomeActivity `tween(320)`） */
-    const val D_PAGE = 320
+    /** 二级页横向推移位移时长（MD 页面转场 220~300ms 上沿） */
+    const val D_PAGE = 300
     /** 旧页面淡出（原 `tween(170)`） */
     const val D_PAGE_OUT = 170
     /** 新页面淡入（原 `tween(220)`） */
@@ -51,8 +51,8 @@ object MfMotion {
     const val D_INDICATOR = D_FAST
     /** 图片交叉淡入（原 GlassHomeScreen NetCover `Crossfade tween(180)`） */
     const val D_CROSSFADE = 180
-    /** 大图 / 背景交叉淡入（原 PlayerActivity 背景模糊底 + 底栏封面 600ms crossfade）。大尺寸位图换图需更慢的气口 */
-    const val D_CROSSFADE_LARGE = 600
+    /** 大图 / 背景交叉淡入（MD 上限 500ms） */
+    const val D_CROSSFADE_LARGE = 500
     /** MiniPlayer 频谱条的"无数据"兜底高度（dp）与最大高度（dp） */
     const val EQ_BAR_IDLE_DP = 4f
     const val EQ_BAR_MAX_DP = 12f
@@ -71,7 +71,7 @@ object MfMotion {
     /** 阻尼比：1.0 临界阻尼（不回弹）· <1 有弹性 · 本项目克制取向，全部 ≥0.75 */
     const val SPRING_DAMP_SNAP = 0.85f
     const val SPRING_DAMP_GENTLE = 0.95f
-    const val SPRING_DAMP_BOUNCY = 0.75f
+    const val SPRING_DAMP_BOUNCY = 0.85f
 
     /** 刚度：越高越快收敛。LOW≈慢镜头，HIGH≈瞬间贴合 */
     const val SPRING_STIFF_LOW = Spring.StiffnessLow          // 200
@@ -92,15 +92,20 @@ object MfMotion {
      * 给「按进玻璃」的活物感。用于播放键 / 收藏 / 顶栏图标 / Tab。
      */
     const val SPRING_STIFF_PRESS_ICON = 1050f
-    const val SPRING_DAMP_PRESS_ICON = 0.70f
+    const val SPRING_DAMP_PRESS_ICON = 0.82f
 
     // ================= 缩放 / 透明度令牌 =================
-    /** 可点击卡按下缩放（与 GlassTokens.PressScale 对齐） */
-    const val SCALE_PRESS = 0.97f
-    /** 图标按钮按下缩放（更有"按进玻璃"的触感） */
-    const val SCALE_PRESS_ICON = 0.90f
+    /** 可点击卡按下缩放（MD 触感首选 0.98） */
+    const val SCALE_PRESS = 0.98f
+    /** 图标按钮按下缩放（克制：保留"按进玻璃"触感但不夸张） */
+    const val SCALE_PRESS_ICON = 0.94f
     /** 歌词非当前行收缩态 */
     const val SCALE_LYRIC_IDLE = 0.95f
+
+    /** 底部导航选中态轻微放大（MD §NAVIGATION：subtle scale，克制不跳） */
+    const val SCALE_TAB_SELECTED = 1.06f
+    /** 底部导航未选中项透明度（让选中项自然成为视觉焦点，无闪烁） */
+    const val ALPHA_TAB_IDLE = 0.6f
 
     /** 按下时透出背景的透明度 */
     const val ALPHA_PRESS = 0.88f
@@ -194,6 +199,10 @@ object MfEase {
     val EmphasizedIn: Easing = CubicBezierEasing(0.05f, 0.7f, 0.1f, 1f)
     /** 强调退场（慢出快收） */
     val EmphasizedOut: Easing = CubicBezierEasing(0.3f, 0f, 0.8f, 0.15f)
+    /** 标准快出慢收（MD 首选：页面元素 / 位移通用） */
+    val FastOutSlowIn: Easing = CubicBezierEasing(0.4f, 0f, 0.2f, 1f)
+    /** 线性进、慢收（MD：强调退场 / 淡出收尾） */
+    val LinearOutSlowIn: Easing = CubicBezierEasing(0f, 0f, 0f, 1f)
 }
 
 /**

@@ -38,7 +38,7 @@ object LgaMotion {
     const val DUR_FAST = 160L
     const val DUR_MEDIUM = 240L
     const val DUR_SLOW = 400L
-    const val DUR_XSLOW = 640L
+    const val DUR_XSLOW = 400L
 
     // 循环周期（对齐 tokens_aurora_dimens.xml 同名 integer）
     const val DUR_LOOP_BREATH = 1600L
