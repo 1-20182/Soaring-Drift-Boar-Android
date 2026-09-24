@@ -49,6 +49,11 @@ import io.github.fletchmckee.liquid.rememberLiquidState
 fun OperitTheme(
     snapshot: ThemePreferenceSnapshot = rememberActiveThemePreferenceSnapshot(),
     backgroundContent: (@Composable () -> Unit)? = null,
+    // MelodyFlow 扩展：背景层兜底色。Operit 原生是"未选背景图时黑/白纯色"，
+    // 但本项目背景位图是**异步**就绪的（GlassBackdropCache），首帧必有一段"只有兜底色"的时间。
+    // 原生 `Color.White` 在这段时间就是肉眼可见的开屏白闪 → 由调用方传入蓝夜暗部色。
+    // 传 null 时保持 Operit 原生行为（照搬层的其他调用方不受影响）。
+    fallbackBaseColor: Color? = null,
     content: @Composable () -> Unit,
 ) {
     val context = LocalContext.current
@@ -106,7 +111,10 @@ fun OperitTheme(
                     modifier =
                         Modifier
                             .fillMaxSize()
-                            .background(if (darkTheme) Color.Black else Color.White)
+                            .background(
+                                fallbackBaseColor
+                                    ?: if (darkTheme) Color.Black else Color.White
+                            )
                 )
                 if (snapshot.useBackgroundImage) {
                     // Operit 原生背景层（图片 / 视频 + 模糊 + 透明度）

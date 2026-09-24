@@ -372,6 +372,16 @@ object GlassTokens {
     // ---------------- 统一语义色（消除重复手抄的品牌紫/分隔线/轨道） ----------------
 
     /**
+     * 冷启动背景兜底色（= `res/values/colors.xml` 的 `mf_window_bg` / `bg_app_gradient`）。
+     *
+     * 用途：背景位图（[GlassBackdropCache] 的磨砂源 / 锐利壁纸）在**冷启动首帧尚未就绪**时，
+     * 留在屏幕上的底色。历史值走 Operit 原生的 `Color.White` 兜底 → 每次开屏闪一帧白，
+     * 故本项目显式覆写为蓝夜壁纸的暗部色。
+     * **禁改浅色**：一浅，开屏白闪立即复现（见 docs/audit §13）。
+     */
+    val BackdropFallback: Color = Color(0xFF0B1430)
+
+    /**
      * 分隔线。原本各页手写 `Color(0xFF7A63C4).copy(alpha = 0.09f)`，
      * 品牌紫被抄了 5 次——此处收敛为唯一真源。
      */

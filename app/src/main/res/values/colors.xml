@@ -290,6 +290,15 @@
     <!-- 播放器兜底（视频背景未就绪时的暗底，禁止纯白根） -->
     <color name="mf_player_fallback">#0C0A14</color>
 
+    <!-- 冷启动窗口兜底色 = bg_app_gradient 的 #0B1430（蓝夜壁纸 bg_default_night 的暗部）。
+         两个消费点，都是"壁纸还没就绪"的那一瞬间：
+         ① Android 12+ 系统启动画面背景 —— 该属性默认取 ?android:colorBackground，
+            而本项目强制浅色（md_theme_background = #FEF7FF）→ 冷启动必闪一帧白；
+            显式设为深底后，启动画面与 SplashActivity 的蓝夜壁纸无缝衔接。
+         ② OperitTheme 背景层兜底填充（冷启动 backdrop 位图未就绪时，原先露的是 Color.White）。
+         禁改浅色：这里一浅，开屏白闪立刻复现。 -->
+    <color name="mf_window_bg">#0B1430</color>
+
     <!-- 6 套封面占位 art 渐变（art-1…art-6） -->
     <color name="mf_art1_start">#A78BFA</color>
     <color name="mf_art1_mid">#F0A6C0</color>

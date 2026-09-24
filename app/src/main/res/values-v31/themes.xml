@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    Android 12+ (API 31) 系统启动画面（SplashScreen API）覆盖层。
+
+    ## 为什么需要这个文件
+    从 API 31 起，系统会在 App 首帧之前**强制**绘制一张启动画面（"starting window"）。其背景色
+    通过 `android:windowSplashScreenBackground` 配置；**未配置时默认取 `?android:colorBackground`**。
+    本项目为强制浅色主题（`android:colorBackground` = `@color/md_theme_background` = `#FEF7FF`，近白），
+    于是每次冷启动都会先闪一帧**近白底 + 应用图标**，再进入深蓝的 SplashActivity —— 即用户反馈的
+    「开屏一瞬间白屏闪烁」。
+
+    `android:windowDisablePreview` 在 API 31+ 对系统启动画面**无效**，压制不了它；唯一正解是把背景
+    显式设成蓝夜兜底色 `@color/mf_window_bg`（与 `bg_app_gradient` / 壁纸暗部同值）。
+
+    ## 维护注意
+    `Theme.MelodyFlow.Splash` 在此**重复声明**（同名的 v31 限定资源会整体替换 base 定义），
+    故 base 里的三项必须同步保留；改动 `values/themes.xml` 的 Splash 样式时，两处一起改。
+-->
+<resources>
+
+    <style name="Theme.MelodyFlow.Splash" parent="Theme.MelodyFlow.NoActionBar">
+        <!-- ↓ 与 values/themes.xml 的 Splash 定义保持同步（同名资源整体替换，不是叠加） -->
+        <item name="android:windowIsTranslucent">false</item>
+        <item name="android:windowBackground">@drawable/bg_app_gradient</item>
+        <item name="android:windowDisablePreview">true</item>
+
+        <!-- ↓ API 31+ 系统启动画面：压成蓝夜兜底色，消除"每次开屏一瞬白" -->
+        <item name="android:windowSplashScreenBackground">@color/mf_window_bg</item>
+        <!-- 让系统图标淡出得快一点，尽快露出 SplashActivity 的壁纸 -->
+        <item name="android:windowSplashScreenAnimationDuration">120</item>
+    </style>
+
+</resources>

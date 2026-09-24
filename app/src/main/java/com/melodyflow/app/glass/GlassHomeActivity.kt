@@ -432,6 +432,9 @@ class GlassHomeActivity : FragmentActivity() {
         )
         CompositionLocalProvider(LocalGlassBackdrop provides backdrop) {
             com.melodyflow.app.glass.operit.OperitTheme(
+                // 兜底色：冷启动 backdrop 位图未就绪时留在屏幕上的底色。
+                // 不传就走 Operit 原生的纯白兜底 → 每次开屏闪白（见 GlassTokens.BackdropFallback）。
+                fallbackBaseColor = GlassTokens.BackdropFallback,
                 backgroundContent = {
                     // ① 捕获层 = **预模糊磨砂源**：玻璃卡 drawBackdrop 采样的就是这一层。
                     //    整屏只做一次 CPU 模糊（GlassBackdrop.blurSmall），GPU 侧零逐卡 blur，

@@ -53,6 +53,8 @@ fun GlassActivityRoot(
 
     CompositionLocalProvider(LocalGlassBackdrop provides backdrop) {
         OperitTheme(
+            // 同主页：兜底改蓝夜暗部色，避免 backdrop 未就绪时露白（老层页面的开屏白闪同源）
+            fallbackBaseColor = GlassTokens.BackdropFallback,
             backgroundContent = {
                 // ① 捕获层 = 预模糊磨砂源：整屏只做一次 CPU 模糊（GlassBackdrop.blurSmall），
                 //    GPU 侧零逐卡 blur —— 与主页同一策略，同源位图直接复用已有结果。
