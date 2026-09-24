@@ -12,10 +12,12 @@
 | 玻璃引擎（`GlassSurface` / `LiquidGlass` / `gs/GlassLevel`） | 3 文件 | 白/黑按"光学常量"豁免；重复取值已改为主令牌别名 |
 | 照搬层（`glass/operit/`） | 5 文件 | 保 1:1 对 Operit 的保真度，**豁免**，不改 |
 | **老 UI 层**（`ui/`，20 个 Activity） | 20 Activity + 77 个带硬编码色的 XML | ✅ **已统一**（P0-c 收口，见 §8）：View/XML/Kotlin-View 面待收口 **0 处** |
+| **动效层**（5 套平行动效源） | 269 个 Kotlin 文件 | ✅ **已收敛为 1 套**（P0-d 收口，见 §9）：裸插值器/字面量交互时长 **0 处** |
 | 第三套令牌 `LiquidGlassTokens` / `GlassLevel` | 2 文件 | ✅ 形状与色已收编为主令牌别名（唯一真源） |
 | 重复设计系统 `ui/designsystem/` | 6 文件 | ✅ 零引用，已删除 |
 
-**一句话**：玻璃层从"令牌化"升级为"零字面量"；老 Activity 层已于同日第二轮（P0-c）收口（详 §8）。
+**一句话**：玻璃层从"令牌化"升级为"零字面量"；老 Activity 层已于同日第二轮（P0-c）收口（详 §8）；
+动效层随后在第三轮（P0-d）从 5 套平行源收敛为 1 套并物理化（详 §9）。
 
 ## 1. 扫描口径与工具
 
@@ -257,4 +259,130 @@ python $AUDIT app/src/main/java/com/melodyflow/app/ui
 # View/XML 面（任务 #22 新增脚本；期望「待收口 0 处」）
 python ~/.workbuddy/skills/compose-design-token-unification/scripts/view_xml_audit.py \
   app/src/main --kotlin --skip-dir piano ui/view
+
+# 动效面（任务 #30 新增脚本；期望「MOTION AUDIT: PASS」，[该管] 0 处）
+python ~/.workbuddy/skills/compose-design-token-unification/scripts/motion_audit.py \
+  app/src/main/java --show-loop
 ```
+
+## 9. P0-d 收口：动效系统重建（B 轮 · L1 交互 + L2 导航）
+
+> 规范依据：`ui统一语言.md` P0 #2 —— "Level 1: Interaction Motion（Tap/Press/Drag/Scroll）"
+> "Level 2: Navigation Motion（Page transitions / Shared element transitions / Player expansion）"，
+> 品质要求 "Fast, Natural, Responsive, Interruptible, **Physics-based**"；
+> 铁律 "Higher levels may never block lower levels. Music animations must never delay interaction."
+
+### 9.1 病灶：5 套平行动效源
+
+| # | 来源 | 问题 |
+|---|---|---|
+| 1 | `ui/view/lga/LgaMotion.kt` | View 主力，XML 插值器 + `view.animate()` 一次性 tween |
+| 2 | `ui/motion/MotionTokens+MotionSpec+MotionComponents+MotionExtensions` | **零外部消费者 = 死代码**，且注释自称"不新建 MotionTokens.kt"，与 LgaMotion 直接冲突 |
+| 3 | `anim/MfMotion + MfSprings + MfEase` | 自称"唯一事实来源"，但只有 Compose 侧在用 |
+| 4 | `anim/MfSpring + MfSpringFloat` | dynamicanimation 物理弹簧，**可接管在途动画**（= 可中断），当时无人使用 |
+| 5 | `util/PressScale.kt` | `OvershootInterpolator(3f)` 机械插值 |
+
+按压手感分裂实锤：`GlassTokens.PressScale=0.97` / `LgaMotion.PRESS_SCALE_CARD=0.96`·`ICON=0.92` / `PressScale=0.88`；
+弹簧参数分裂：`700·0.85` / `900·0.8` / `OvershootInterpolator(3f)`。
+
+导航侧空占位实锤：`res/transition/shared_cover.xml`=`<transitionSet />`；
+`res/anim/activity_enter|exit|pop_enter|pop_exit.xml`=`<alpha 1.0→1.0 duration=0>` ——
+**主题里配的 windowAnimationStyle 是死代码**，一切 Activity 切换实为硬切。
+
+### 9.2 B1 · 唯一 Motion 令牌源（任务 #26）
+
+- **删除**：`ui/motion/` 整包（4 文件）+ `util/PressScale.kt`。
+- `MfMotion` 新增交互弹道（全 App 唯一）：
+  `SPRING_STIFF_PRESS=700 / SPRING_DAMP_PRESS=0.85`（卡片档，几乎不过冲）、
+  `SPRING_STIFF_PRESS_ICON=1050 / SPRING_DAMP_PRESS_ICON=0.70`（图标档，明显回弹）。
+- `MfSprings` 新增 `Press / PressIcon / PressDp`（`Dp` 版，位置位移也必须弹簧化）；`Snap` 改为 `Press` 别名。
+- `MfSpring` 新增 `STIFF_PRESS=700 / STIFF_PRESS_ICON=1050`；`STIFF_SNAP` 同值保留兼容名。
+- 缩放值收敛为两档：卡片 **0.97** / 图标 **0.90**（`LgaMotion.PRESS_SCALE_*` 与 `MfMotion.SCALE_PRESS*` 同源）。
+- 按压实现换物理弹簧：`LgaMotion.attachPress` 由 tween 改为 `MfSpringFloat` 驱动 `scaleX/scaleY`
+  （**绘制相位属性，不触发 measure/layout**），并挂 `OnAttachStateChangeListener` 在 detach 时 cancel。
+- 7 个消费点从 `tween` 改 spring：`GlassSurface`×3、`KTGlassSurface`×1、`GlassHomeScreen`×3（含 `PressDp` 位移）、
+  `GlassLandscapeChrome`×1；`PlayerActivity` 6 处 `.pressScale()` → `attachPressIcon`。
+- **色彩≠弹道**：`tabFg` 等颜色状态过渡仍用短 tween —— spring 有过冲会让颜色"来回闪"。
+
+### 9.3 B2 · L1 交互统一（任务 #27）—— 裸插值器归零
+
+| 文件 | 改前 | 改后 |
+|---|---|---|
+| `adapter/SongAdapter.kt` | 10 处裸插值器 + 3 个 `AnimatorSet`（100ms 压下/150ms Overshoot 弹回/100ms startDelay 拼接） | 3 个方法各一行 `LgaMotion.punch(...)`（物理弹簧链） |
+| `adapter/SongAdapter.kt` | `onBindViewHolder` 每次绑定都 `loadAnimation(R.anim.fade_in_up)` | 只在 ViewHolder **首绑**播一次 `LgaMotion.enter`；复用重绑直接落终态 |
+| `ui/PlayerActivity.kt` | 12 处裸插值器 + 就地 `PathInterpolator` + 4 个 `ObjectAnimator` + 2 个 `AnimatorSet` | 全部改 `LgaMotion.decelerate/standard/accelerate` + `DUR_*` / `MfMotion.D_*`；播放键改 `punch`；下滑关闭松手回弹改 `MfSpringFloat` |
+| `ui/onboarding/OnboardingActivity.kt` | `OvershootInterpolator(1.7f)` / `AccelerateDecelerateInterpolator` ×3 + 5 处字面量时长 | `springBouncy/standard/decelerate` + `DUR_*`；两处"解锁/选中脉冲"改 `punch` |
+| `ui/anim/StaggerItemAnimator.kt` | `DecelerateInterpolator(1.5f)`，280ms / 30ms stagger / cap 300 | `LgaMotion.decelerate` + `DUR_MEDIUM` + `stagger()`（40ms / cap 320） |
+| `ui/view/CoverQueueOverlay.kt` `ui/view/EqualizerOverlay.kt` | 8 处裸插值器 + 5 个本地 `DURATION` 常量 | 面板档位：进入 `DUR_SLOW`+decelerate，退出 `DUR_MEDIUM`+accelerate；常量删除 |
+| `ui/view/lga/LgaToggleView.kt` `LgaEqBarsView.kt` `RecognizerFragment.kt` | 字面量 `duration = 240/160/400/230` | `DUR_MEDIUM / DUR_FAST / DUR_SLOW`（`LgaEqBarsView.decay` 另补 accelerate 曲线，原为 ValueAnimator 默认曲线） |
+| `ui/NeteaseLoginActivity.kt` `ui/QqLoginActivity.kt` | 各 2 处 `.setDuration(200)` | `DUR_FAST` |
+| `ui/soundtrail/SoundTrailViews.kt` `CardFlipAnimator.kt` | 7 + 4 处裸 `AccelerateDecelerateInterpolator` / `OvershootInterpolator(0.8f)` | `LgaMotion.standard / springBouncy`；入场时长并入 `DUR_SLOW` |
+
+**新增物理原语 `LgaMotion.punch(view, peak, stiffness, dampingRatio)`**：
+同一个 `MfSpringFloat` 先向 `peak` 收敛、**自然到达后**链式回到 `1.0`（`MfSpringFloat.animateTo(target, onEnd)`）。
+相比旧的 `AnimatorSet(ObjectAnimator + Overshoot)`：连点不打架（第二次调用从当前值接管并覆盖未消费的到点回调）、
+过冲由刚度/阻尼决定而非固定曲线、落点永远精确回 1.0。
+
+**`attachPress` 幂等**：`onBindViewHolder` 会反复调用（`RecognizerCandidateAdapter` 实际如此），
+原实现每次都 `addOnAttachStateChangeListener` → 监听器无限累积。现以 `WeakHashMap<View, MfSpringFloat>` 做身份闸门，
+同一 View 只挂一次。
+
+### 9.4 B3 · L2 页面转场统一（任务 #28）
+
+- **新建 `anim/MfPageTransitions.kt`**：全 App 唯一的 Activity 转场入口（`open / close / fade / dismissDown`），
+  无障碍闸门内置（App 内"减少动效" → `(0,0)` 瞬时切换）。调用点 4 处全部迁移：
+  `SplashActivity`×2、`OnboardingActivity`×1、`PlayerActivity`×1（`slide_down_fade_out` → `dismissDown`）。
+- **`res/anim/activity_*.xml` 从空占位改写为真动画**（可逆的一对）：
+  - `activity_enter`：淡入 + 右 4% 推入，240ms，`lga_ease_decelerate`
+  - `activity_exit`：左退 2% + alpha→0.92，240ms，`lga_ease_accelerate`（**不压到 0**，否则返回时露黑帧）
+  - `activity_pop_enter` / `activity_pop_exit`：严格镜像
+  - 新增 `activity_fade_in/out`（同位换壳：开屏→引导/主壳，只淡不位移）
+  - `slide_down_fade_out`：插值器从系统 `accelerate_interpolator` 改为 `lga_ease_accelerate`
+- 转场曲线全部来自 `res/interpolator/lga_ease_*`（= DESIGN.md §6，与 Compose 侧 `MfEase` 同源）。
+- 删除已无引用的 `res/anim/fade_in_up.xml`。
+
+### 9.5 B4 · L2 真·共享元素转场（任务 #29）
+
+`res/transition/shared_cover.xml` 由 `<transitionSet />` 改为
+`changeBounds + changeTransform + changeImageTransform`，640ms + `lga_ease_decelerate`
+（与 `MfMotion.D_REVEAL` / 圆形扩散同为签名档位）。
+
+- **终点**：`PlayerActivity` 的 `coverRingView.transitionName = MfPageTransitions.TRANSITION_NAME_COVER`；
+  `onCreate` 里显式 `window.sharedElementEnterTransition = @transition/shared_cover`，
+  并把 `sharedElementExitTransition` / `ReturnTransition` 置 **null** —— 退出身份是
+  `LgaTransitionController` 的圆形收缩，叠加共享元素回程会让封面"边收缩边飞回 mini 条"。
+- **起点**：迷你播放器是 Compose 画的（`MiniPlayerBar` 里的 NetCover），系统只认原生 View 的 `transitionName`，
+  故 `GlassHomeActivity` 维护一个与 mini 封面**等位**的"影子锚点" ImageView：
+  - 挂在 `android.R.id.content`（天然位于 Compose 之上），`visibility` 平时 `INVISIBLE`；
+  - 位置/尺寸/位图由 Compose 侧 `miniRect + currentSong` 经 `LaunchedEffect` 同步
+    （`syncMiniCoverAnchor`，圆形裁切与 Compose `CircleShape` 同形）；
+  - `openPlayer(song)` 是**唯一**打开播放器的入口：有可用锚点则 `makeSceneTransitionAnimation`，
+    异常一律吞掉回落 `startActivity`（绝不让"打开播放页"失败）；发起前 `VISIBLE`（系统在 onPause 后才快照），
+    `onResume` 收起。
+- **三条"播放器展开"路径的分工（互不叠加）**：
+  手势跟手 = `PlayerExpandOverlay`；mini 点击 = 系统共享元素；列表行点击 = `SharedCoverBridge` 手写补间
+  （Compose 行内没有原生 View 可挂 transitionName）。
+
+### 9.6 验收
+
+- `motion_audit.py`：**[该管] 0 处**，`MOTION AUDIT: PASS`；`[循环]` 2 处均为 L4 节拍
+  （`CoverRingView` 16ms 帧时钟、`LgaEqBarsView` 1000ms FFT 刷新），非交互反馈。
+- `BUILD SUCCESSFUL`（`:app:assembleDebug -PabiSplits=false`）；`app-debug.apk`（57.2MB debug，含全 ABI）
+  覆盖安装 `120332d0` 成功；冷启动 → `GlassHomeActivity` 无 `FATAL`/`InflateException`；窗口转场日志无 Invalid/NotFound。
+- **待用户实测**：转场手感、按压手感、`mini 封面 → 全屏封面` morph 的像素级连续性
+  （`PlayerActivity` 未导出，AI 不做点击/滑动探针）。
+
+### 9.7 坑（已记入 skill）
+
+1. **dynamicanimation 1.0.0 的 `OnAnimationEndListener` 是四参回调** ——
+   `onAnimationEnd(animation, canceled, value, velocity)`，不是常见文档里的两参；写 `{ _, canceled -> }` 会报
+   `Function4 … was expected`。
+2. **`AnimationUtils.loadAnimation(...)` 挂在 `onBindViewHolder` 里 = 滚动期反复重放** ——
+   列表复用每一次重绑都会重播入场动画，是可感知的掉帧源；用 ViewHolder 实例级标记只播首绑。
+3. **窗口动画里 alpha 不要压到 0**：`activityOpenExitAnimation` 压到 0 会在返回时露出一帧全黑（surface 级动画）。
+4. **共享元素源 View 必须在 `startActivity` 时可见**：系统的退出协调器在 `onPause` **之后**才快照；
+   把源 View 提前设成 `INVISIBLE` 会得到全透明快照（表现为"封面凭空出现"）。
+5. **共享元素不能与自定义退出转场叠加**：同一 Activity 若已有"圆形收缩"这类签名退出，
+   必须把 `sharedElementExitTransition`/`ReturnTransition` 显式置 null，否则两套位移同时改封面。
+6. **审计器的 `duration = N` 规则必须限定"动画器上下文"**：`Song(duration = 0)` 这类**数据字段**会被误报；
+   同理 KDoc 里提到 `OvershootInterpolator` 的说明文字必须先剥离块注释再匹配。
