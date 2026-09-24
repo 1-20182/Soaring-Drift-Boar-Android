@@ -65,7 +65,7 @@ fun GlassCapabilityGate(
             modifier = modifier
                 .fillMaxWidth()
                 .background(
-                    Color.White.copy(alpha = 0.97f),
+                    GlassTokens.SurfaceSolid,
                     RoundedCornerShape(LiquidGlassTokens.FloatRadius)
                 )
                 .padding(horizontal = 20.dp, vertical = 18.dp),
@@ -73,8 +73,7 @@ fun GlassCapabilityGate(
         ) {
             Text(
                 text = "检测到新版本",
-                fontSize = 17.sp,
-                fontWeight = FontWeight.W800,
+                style = GlassTokens.Type.Title1,
                 color = GlassTokens.Ink
             )
             Spacer(Modifier.height(8.dp))
@@ -84,7 +83,8 @@ fun GlassCapabilityGate(
                 } else {
                     "检测完成:${tier.label}。可在 设置 → 外观 中随时调整。"
                 },
-                fontSize = 12.5.sp,
+                fontSize = GlassTokens.Type.Body.fontSize,
+                lineHeight = GlassTokens.Leading.Body,
                 color = GlassTokens.InkSub
             )
             Spacer(Modifier.height(16.dp))
@@ -115,7 +115,7 @@ private fun GateActions(
             Text(
                 text = if (detected) "知道了" else "跳过",
                 color = GlassTokens.InkSub,
-                fontSize = 12.5.sp
+                fontSize = GlassTokens.Type.Body.fontSize
             )
         }
         Spacer(Modifier.weight(1f))
@@ -126,8 +126,8 @@ private fun GateActions(
         ) {
             Text(
                 text = if (detected) "完成" else "开始检测",
-                color = Color.White,
-                fontSize = 12.5.sp
+                color = GlassTokens.OnBrand,
+                fontSize = GlassTokens.Type.Body.fontSize
             )
         }
     }

@@ -205,7 +205,7 @@ fun GlassSongListScreen(
                                                         r.set(tl.x.toInt(), tl.y.toInt(), br.x.toInt(), br.y.toInt())
                                                     }
                                                 },
-                                            cornerShape = RoundedCornerShape(12.dp)
+                                            cornerShape = RoundedCornerShape(GlassTokens.Radius.Small)
                                         )
                                     }
                                 )
@@ -301,7 +301,7 @@ private fun PlayAllPill(onClick: () -> Unit) {
         modifier = Modifier
             .background(
                 Brush.horizontalGradient(listOf(GlassTokens.Brand, GlassTokens.Brand2)),
-                RoundedCornerShape(14.dp)
+                RoundedCornerShape(GlassTokens.Radius.Field)
             )
             .pressClick(onClick)
             .padding(horizontal = 12.dp, vertical = 7.dp),
@@ -310,11 +310,11 @@ private fun PlayAllPill(onClick: () -> Unit) {
     ) {
         GlyphCanvas(
             glyph = Glyph.PLAY,
-            tint = Color.White,
+            tint = GlassTokens.OnBrand,
             modifier = Modifier.size(11.dp),
             strokeWidth = 0f
         )
-        Text(text = "播放全部", fontSize = GlassTokens.Type.Label.fontSize, fontWeight = FontWeight.W800, color = Color.White)
+        Text(text = "播放全部", fontSize = GlassTokens.Type.Label.fontSize, fontWeight = FontWeight.W800, color = GlassTokens.OnBrand)
     }
 }
 
@@ -322,7 +322,7 @@ private fun PlayAllPill(onClick: () -> Unit) {
 private fun PlusGhostPill() {
     Box(
         modifier = Modifier
-            .background(Color.White.copy(alpha = 0.32f), RoundedCornerShape(14.dp))
+            .background(GlassTokens.OnBrandVeil, RoundedCornerShape(GlassTokens.Radius.Field))
             .padding(horizontal = 11.dp, vertical = 7.dp),
         contentAlignment = Alignment.Center
     ) {

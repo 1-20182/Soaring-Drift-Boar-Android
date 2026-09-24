@@ -123,7 +123,7 @@ private fun HeroRadioCard(current: Song?, loading: Boolean = false, onStart: () 
                 url = current?.getCoverUrl(),
                 colors = colors,
                 modifier = Modifier.size(170.dp),
-                cornerShape = RoundedCornerShape(26.dp)
+                cornerShape = RoundedCornerShape(GlassTokens.Radius.Card)
             )
             Spacer(Modifier.height(14.dp))
             Text(
@@ -161,7 +161,7 @@ private fun StartListenPill(onClick: () -> Unit) {
         modifier = Modifier
             .background(
                 Brush.horizontalGradient(listOf(GlassTokens.Brand, GlassTokens.Brand2)),
-                RoundedCornerShape(14.dp)
+                RoundedCornerShape(GlassTokens.Radius.Field)
             )
             .pressClick(onClick)
             .padding(horizontal = 14.dp, vertical = 8.dp),
@@ -170,11 +170,11 @@ private fun StartListenPill(onClick: () -> Unit) {
     ) {
         GlyphCanvas(
             glyph = Glyph.PLAY,
-            tint = Color.White,
+            tint = GlassTokens.OnBrand,
             modifier = Modifier.size(11.dp),
             strokeWidth = 0f
         )
-        Text(text = "开始收听", fontSize = GlassTokens.Type.Label.fontSize, fontWeight = FontWeight.W800, color = Color.White)
+        Text(text = "开始收听", fontSize = GlassTokens.Type.Label.fontSize, fontWeight = FontWeight.W800, color = GlassTokens.OnBrand)
     }
 }
 
@@ -182,7 +182,7 @@ private fun StartListenPill(onClick: () -> Unit) {
 private fun GhostPill(text: String, onClick: () -> Unit = {}) {
     Box(
         modifier = Modifier
-            .background(Color.White.copy(alpha = 0.32f), RoundedCornerShape(14.dp))
+            .background(GlassTokens.OnBrandVeil, RoundedCornerShape(GlassTokens.Radius.Field))
             .pressClick(onClick) // BUG-03：换一批此前无点击响应，补上 pressClick
             .padding(horizontal = 14.dp, vertical = 8.dp)
     ) {
@@ -210,7 +210,7 @@ private fun NowPlayingCard(song: Song?, onClick: () -> Unit) {
                             url = song.getCoverUrl(),
                             colors = listOf(GlassTokens.AvatarFrom, GlassTokens.AvatarTo),
                             modifier = Modifier.size(36.dp),
-                            cornerShape = RoundedCornerShape(12.dp)
+                            cornerShape = RoundedCornerShape(GlassTokens.Radius.Small)
                         )
                     }
                 )
@@ -237,7 +237,7 @@ private fun UpNextCard(songs: List<Song>, onSongClick: (Int) -> Unit) {
                             url = s.getCoverUrl(),
                             colors = listOf(GlassTokens.AvatarFrom, GlassTokens.AvatarTo),
                             modifier = Modifier.size(36.dp),
-                            cornerShape = RoundedCornerShape(12.dp)
+                            cornerShape = RoundedCornerShape(GlassTokens.Radius.Small)
                         )
                     }
                 )

@@ -128,7 +128,7 @@ internal fun PlayerExpandOverlay(
             Box(
                 Modifier
                     .fillMaxSize()
-                    .background(Color.Black)
+                    .background(GlassTokens.Scrim)
                     .graphicsLayer { alpha = 0.5f * progress() }
             )
         }
@@ -186,14 +186,14 @@ internal fun PlayerExpandOverlay(
                 song?.name ?: "",
                 fontSize = GlassTokens.Type.Title2.fontSize,
                 fontWeight = FontWeight.W800,
-                color = Color.White,
+                color = GlassTokens.OnBrand,
                 maxLines = 1
             )
             Spacer(Modifier.height(3.dp))
             Text(
                 song?.artist ?: "",
                 fontSize = GlassTokens.Type.Body.fontSize,
-                color = Color.White.copy(alpha = 0.72f),
+                color = GlassTokens.OnBrand.copy(alpha = 0.72f),
                 maxLines = 1
             )
         }
@@ -214,7 +214,7 @@ internal fun PlayerExpandOverlay(
                 Modifier
                     .width(coverDp.dp)
                     .height(3.dp)
-                    .background(Color.White.copy(alpha = 0.25f), RoundedCornerShape(2.dp))
+                    .background(GlassTokens.OnBrandVeil, RoundedCornerShape(percent = 50))
             )
             Spacer(Modifier.height(18.dp))
             GradientCircleButton(

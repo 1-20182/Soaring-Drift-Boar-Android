@@ -169,13 +169,13 @@ private fun LoginCard(onOpenSub: (String) -> Unit) {
                         text = info.name.take(1).ifBlank { "悠" },
                         fontSize = GlassTokens.Type.Title1.fontSize,
                         fontWeight = FontWeight.W800,
-                        color = Color.White
+                        color = GlassTokens.OnBrand
                     )
                 } else {
                     // ponytail: 用现成 CLOUD 云图标表达"跨设备同步"，替代原"悠"文字头像
                     GlyphCanvas(
                         glyph = Glyph.CLOUD,
-                        tint = Color.White,
+                        tint = GlassTokens.OnBrand,
                         modifier = Modifier.size(24.dp),
                         strokeWidth = 2f
                     )
@@ -197,7 +197,7 @@ private fun LoginCard(onOpenSub: (String) -> Unit) {
             }
             Box(
                 modifier = Modifier
-                    .background(Color.White.copy(alpha = 0.32f), RoundedCornerShape(18.dp))
+                    .background(GlassTokens.OnBrandVeil, RoundedCornerShape(GlassTokens.Radius.Chip))
                     .padding(horizontal = 14.dp, vertical = 6.dp)
             ) {
                 Text(text = actionLabel, fontSize = GlassTokens.Type.Body.fontSize, fontWeight = FontWeight.W700, color = GlassTokens.Brand)
@@ -380,7 +380,7 @@ private fun CustomPlaylists(
                                 url = plCover,
                                 colors = coverColors(item.id.hashCode()),
                                 modifier = Modifier.size(40.dp),
-                                cornerShape = RoundedCornerShape(12.dp)
+                                cornerShape = RoundedCornerShape(GlassTokens.Radius.Small)
                             )
                         }
                         Spacer(Modifier.width(12.dp))

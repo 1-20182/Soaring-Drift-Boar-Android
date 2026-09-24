@@ -128,6 +128,9 @@ internal fun BoxScope.PageTopBarLayer(
 // 封面配色（对应原型 .cov.c1 ~ .cov.c5）
 // ==================================================================
 
+// token-audit-exempt-begin 封面调色板是**内容数据**（原型 .cov.c1~c5 的配色表），
+// 等价于"图片像素"，不是设计令牌；同类的还有 GlassTheme 的背景预设配色。
+// 审计脚本按本标记对成对区间免检，勿在标记区间内添加 UI 样式色。
 internal val COVER_PALETTE: List<List<Color>> = listOf(
     listOf(Color(0xFFFFB27A), Color(0xFFFF8FB1)),
     listOf(Color(0xFF9B8CFF), Color(0xFF7AC8EB)),
@@ -135,6 +138,7 @@ internal val COVER_PALETTE: List<List<Color>> = listOf(
     listOf(Color(0xFF7AC8EB), Color(0xFF8FD9B6)),
     listOf(Color(0xFFFF9F5A), Color(0xFFE0709A))
 )
+// token-audit-exempt-end
 
 internal fun coverColors(i: Int): List<Color> = COVER_PALETTE[i.mod(COVER_PALETTE.size)]
 
@@ -242,7 +246,7 @@ internal fun SwitchRow(
                 modifier = Modifier
                     .width(40.dp)
                     .height(22.dp)
-                    .background(track, RoundedCornerShape(11.dp))
+                    .background(track, RoundedCornerShape(percent = 50))
                     .clickable(
                         interactionSource = remember { MutableInteractionSource() },
                         indication = null
@@ -256,7 +260,7 @@ internal fun SwitchRow(
                 Box(
                     Modifier
                         .size(18.dp)
-                        .background(Color.White, RoundedCornerShape(9.dp))
+                        .background(GlassTokens.OnBrand, RoundedCornerShape(percent = 50))
                 )
             }
         },
@@ -293,11 +297,13 @@ internal fun Chip(text: String) {
 
 @Composable
 internal fun LinearProgress(percent: Float) {
+    // 胶囊圆角一律用 percent = 50（自动取自身高度一半），**不要**写 4.dp 这种"高度的一半"字面量：
+    // 它是几何关系而非设计取值，写死会在改高度时错位，且会污染令牌审计。
     Box(
         modifier = Modifier
             .fillMaxWidth()
             .height(7.dp)
-            .background(GlassTokens.TrackSubtle, RoundedCornerShape(4.dp))
+            .background(GlassTokens.TrackSubtle, RoundedCornerShape(percent = 50))
     ) {
         Box(
             modifier = Modifier
@@ -305,7 +311,7 @@ internal fun LinearProgress(percent: Float) {
                 .height(7.dp)
                 .background(
                     Brush.horizontalGradient(listOf(GlassTokens.Brand, GlassTokens.Brand2)),
-                    RoundedCornerShape(4.dp)
+                    RoundedCornerShape(percent = 50)
                 )
         )
     }
@@ -317,7 +323,7 @@ internal fun SegmentedBar(segments: List<Pair<Float, Color>>) {
         modifier = Modifier
             .fillMaxWidth()
             .height(9.dp)
-            .clip(RoundedCornerShape(5.dp))
+            .clip(RoundedCornerShape(percent = 50))
     ) {
         segments.forEach { (frac, color) ->
             Box(
@@ -352,7 +358,7 @@ internal fun PillButton(
         Text(
             text = text,
             style = GlassTokens.Type.Label,
-            color = if (ghost) GlassTokens.Ink else Color.White
+            color = if (ghost) GlassTokens.Ink else GlassTokens.OnBrand
         )
     }
 }
@@ -458,7 +464,7 @@ internal fun QrBox(dim: androidx.compose.ui.unit.Dp) {
             for (c in 0 until n) {
                 val dark = ((r + c) % 2 == 0)
                 drawRect(
-                    color = if (dark) GlassTokens.Ink else Color.White,
+                    color = if (dark) GlassTokens.Ink else GlassTokens.OnBrand,
                     topLeft = Offset(c * cell, r * cell),
                     size = androidx.compose.ui.geometry.Size(cell, cell)
                 )

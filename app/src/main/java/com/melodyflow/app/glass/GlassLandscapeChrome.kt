@@ -94,7 +94,7 @@ internal fun LandscapeTabRail(
                     .height(cellH)
                     .width(maxWidth - 8.dp)
                     .padding(vertical = 6.dp)
-                    .background(GlassTokens.Brand.copy(alpha = 0.17f), RoundedCornerShape(24.dp))
+                    .background(GlassTokens.Brand.copy(alpha = 0.17f), RoundedCornerShape(GlassTokens.Radius.Panel))
             )
             Column(modifier = Modifier.fillMaxSize()) {
                 TabItem("主页", Glyph.HOME, selectedTab == 0, Modifier.weight(1f)) { onTabSelected(0) }

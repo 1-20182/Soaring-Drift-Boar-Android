@@ -481,7 +481,7 @@ class GlassHomeActivity : FragmentActivity() {
                         scaleY = s
                         translationX = recedeShiftPx * drawerP * (if (landscape) -1f else 1f)
                         if (drawerP > 0.01f) {
-                            shape = RoundedCornerShape(20.dp)
+                            shape = RoundedCornerShape(GlassTokens.Radius.Block)
                             clip = true
                         } else {
                             shape = RectangleShape

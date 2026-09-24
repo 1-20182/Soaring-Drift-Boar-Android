@@ -336,8 +336,8 @@ private fun SearchOverlay(
                         modifier = Modifier
                             .pressClick { selectedSource = server }
                             .background(
-                                if (selected) GlassTokens.Brand else Color.White.copy(alpha = 0.38f),
-                                RoundedCornerShape(14.dp)
+                                if (selected) GlassTokens.Brand else GlassTokens.OnBrandVeil,
+                                RoundedCornerShape(GlassTokens.Radius.Field)
                             )
                             .padding(horizontal = 10.dp, vertical = 4.dp)
                     ) {
@@ -345,7 +345,7 @@ private fun SearchOverlay(
                             text = label,
                             fontSize = GlassTokens.Type.Micro.fontSize,
                             fontWeight = FontWeight.W700,
-                            color = if (selected) Color.White else GlassTokens.Ink
+                            color = if (selected) GlassTokens.OnBrand else GlassTokens.Ink
                         )
                     }
                 }
@@ -377,7 +377,7 @@ private fun ResultRow(song: Song, onPlay: () -> Unit) {
             url = song.getCoverUrl().ifBlank { null },
             colors = coverColors(0),
             modifier = Modifier.size(48.dp),
-            cornerShape = RoundedCornerShape(8.dp)
+            cornerShape = RoundedCornerShape(GlassTokens.Radius.Small)
         )
         Spacer(Modifier.width(11.dp))
         Column(Modifier.weight(1f)) {
@@ -396,10 +396,10 @@ private fun SourceBadge(source: String?) {
     val color = SourceMarker.color(source) ?: return
     Box(
         modifier = Modifier
-            .background(Color(color), RoundedCornerShape(5.dp))
+            .background(Color(color), RoundedCornerShape(GlassTokens.Radius.Tag))
             .padding(horizontal = 5.dp, vertical = 2.dp)
     ) {
-        Text(label, fontSize = GlassTokens.Type.Micro.fontSize, fontWeight = FontWeight.W800, color = Color.White)
+        Text(label, fontSize = GlassTokens.Type.Micro.fontSize, fontWeight = FontWeight.W800, color = GlassTokens.OnBrand)
     }
 }
 
@@ -489,7 +489,7 @@ private fun HistoryChips(history: List<String>, onPick: (String) -> Unit = {}) {
             Box(
                 modifier = Modifier
                     .pressClick { onPick(label) }
-                    .background(Color.White.copy(alpha = 0.38f), RoundedCornerShape(16.dp))
+                    .background(GlassTokens.OnBrandVeil, RoundedCornerShape(GlassTokens.Radius.Chip))
                     .padding(horizontal = 12.dp, vertical = 6.dp)
             ) {
                 Text(text = label, fontSize = GlassTokens.Type.Caption.fontSize, fontWeight = FontWeight.W600, color = GlassTokens.Ink)
@@ -571,7 +571,7 @@ private fun HotRow(
             if (tag.isNotEmpty()) {
                 Box(
                     modifier = Modifier
-                        .background(GlassTokens.Brand.copy(alpha = 0.16f), RoundedCornerShape(6.dp))
+                        .background(GlassTokens.Brand.copy(alpha = 0.16f), RoundedCornerShape(GlassTokens.Radius.Tag))
                         .padding(horizontal = 6.dp, vertical = 2.dp)
                 ) {
                     Text(text = tag, fontSize = GlassTokens.Type.Micro.fontSize, fontWeight = FontWeight.W800, color = GlassTokens.Brand)

@@ -92,7 +92,7 @@ private fun CountCard(count: Int, lastAddedAt: Long?, coverUrl: String?) {
                     url = coverUrl,
                     colors = cover,
                     modifier = Modifier.size(74.dp),
-                    cornerShape = RoundedCornerShape(20.dp)
+                    cornerShape = RoundedCornerShape(GlassTokens.Radius.Block)
                 )
             }
             Spacer(Modifier.width(13.dp))
@@ -132,7 +132,7 @@ private fun PlayPill() {
         modifier = Modifier
             .background(
                 Brush.horizontalGradient(listOf(GlassTokens.Brand, GlassTokens.Brand2)),
-                RoundedCornerShape(14.dp)
+                RoundedCornerShape(GlassTokens.Radius.Field)
             )
             .padding(horizontal = 12.dp, vertical = 7.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -140,11 +140,11 @@ private fun PlayPill() {
     ) {
         GlyphCanvas(
             glyph = Glyph.PLAY,
-            tint = Color.White,
+            tint = GlassTokens.OnBrand,
             modifier = Modifier.size(11.dp),
             strokeWidth = 0f
         )
-        Text(text = "播放", fontSize = GlassTokens.Type.Label.fontSize, fontWeight = FontWeight.W800, color = Color.White)
+        Text(text = "播放", fontSize = GlassTokens.Type.Label.fontSize, fontWeight = FontWeight.W800, color = GlassTokens.OnBrand)
     }
 }
 
@@ -194,7 +194,7 @@ private fun FavoriteRow(f: FavoriteEntity, isLast: Boolean, onPlay: () -> Unit) 
                 url = f.pic,
                 colors = coverColors(f.id.hashCode().mod(8)),
                 modifier = Modifier.size(38.dp),
-                cornerShape = RoundedCornerShape(12.dp)
+                cornerShape = RoundedCornerShape(GlassTokens.Radius.Small)
             )
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {

@@ -3,6 +3,7 @@ package com.melodyflow.app.glass.liquid.gs
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.melodyflow.app.glass.GlassTokens
 import com.melodyflow.app.glass.liquid.GlassTier
 
 /**
@@ -89,10 +90,13 @@ object GlassSystem {
 
     // -------------------- 色（必须声明在 Level 预设之前：Level 的初始化器会在对象初始化期调用 style()） --------------------
 
-    /** 玻璃体色基（v19 冷白体系：略偏青，不发灰） */
-    val TintColorBase: Color = Color(0xFFF7FAFF)
+    /** 玻璃体色基（v19 冷白体系：略偏青，不发灰）——= 主令牌 [GlassTokens.TintColor1]，勿另立数值 */
+    val TintColorBase: Color = GlassTokens.TintColor1
     /** 中央辉光基色（可被封面融合替换） */
+    // token-audit-exempt-begin 光学常量：辉光叠加色，纯白是"不加色偏"的物理默认值，
+    // 进色板反而会被误当成品牌色使用。
     val glowColorBase: Color = Color(0xFFFFFFFF)
+    // token-audit-exempt-end
 
     private fun style(
         blur: Dp,
@@ -172,10 +176,11 @@ object GlassSystem {
 
     // -------------------- 形状 --------------------
 
-    val RadiusLevel1 = 18.dp
-    val RadiusLevel2 = 28.dp
-    val RadiusLevel3 = 30.dp
-    val CapsuleRadius = 999.dp
+    // 档位圆角一律回主令牌取（原先是本文件独立写的一档，属第三套令牌，已收编）。
+    val RadiusLevel1 = GlassTokens.Radius.TopBar
+    val RadiusLevel2 = GlassTokens.Radius.Float
+    val RadiusLevel3 = RadiusLevel2
+    val CapsuleRadius = GlassTokens.Radius.Capsule
 
     fun radius(level: GlassLevel): Dp = when (level) {
         GlassLevel.LEVEL_1 -> RadiusLevel1

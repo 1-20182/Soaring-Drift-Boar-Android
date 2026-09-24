@@ -4,6 +4,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
@@ -262,6 +263,37 @@ object GlassTokens {
     }
 
     /**
+     * 行高阶梯（Leading）——2026-09-24 审计补。
+     *
+     * 为什么必须单独成组：[Type] 自带的 lineHeight 是**单行控件**用的紧凑行距（≈1.3×字号），
+     * 而中文多行段落要 ≈1.45~1.6× 才不挤。审计发现 26 个页面各自写 15/16/17/18/19/21.sp
+     * —— 这是继字号之后的**第二套隐形体系**（同一字级被写了 3 个不同行高）。
+     * 现收敛为固定 4 档，页面只能从这里取，不得再写 `.sp` 字面量。
+     *
+     * 用法：`Text(…, fontSize = GlassTokens.Type.Body.fontSize, lineHeight = GlassTokens.Leading.Body, …)`
+     */
+    object Leading {
+        /** 截断标题：`maxLines ≤ 2` 且在固定高度卡片内，紧凑到 1.23× 以免撑破卡高 */
+        val Tight: TextUnit = 16.sp
+        /** 正文单行 / 短行（13sp ≈1.45×） */
+        val Body: TextUnit = 19.sp
+        /** 正文多行段落（13sp ≈1.6×，中文段落推荐档） */
+        val BodyLoose: TextUnit = 21.sp
+        /** 说明 / 标签多行（11~11.5sp ≈1.5×） */
+        val Desc: TextUnit = 17.sp
+    }
+
+    /**
+     * 字距阶梯（Tracking）。仅两档，覆盖"小字在浅底上加宽补偿"与"大数字展示加宽"两种诉求。
+     */
+    object Tracking {
+        /** 常规加宽（小字级可读性补偿） */
+        val Wide: TextUnit = 0.3.sp
+        /** 数字 / 展示级标题加宽 */
+        val Display: TextUnit = 0.5.sp
+    }
+
+    /**
      * 圆角阶梯（Corner Radius）。
      *
      * 6 级，收敛原本散落的 15 种取值。**同心原则**：嵌套容器用
@@ -274,6 +306,12 @@ object GlassTokens {
         val Card: Dp = GlassTokens.RadiusCard
         /** 浮层胶囊 / 顶栏之外的大圆角 */
         val Float: Dp = GlassTokens.RadiusFloat
+        /**
+         * 顶栏玻璃条（比 [Float] 略收，18dp）。
+         * 从 `LiquidGlassTokens.TopBarRadius` 收编而来——原先是第三套令牌里的独立数值，
+         * 收编后只此一处定义。
+         */
+        val TopBar: Dp = 18.dp
         /** 中卡 / 内嵌卡片 / 图表块 */
         val Block: Dp = 20.dp
         /** 标签 / 分段控件 / 缩略图 */
@@ -284,6 +322,8 @@ object GlassTokens {
         val Small: Dp = 12.dp
         /** 图标方底座 */
         val Icon: Dp = 10.dp
+        /** 角标 / 色块 / 极小的标签底色（比 [Icon] 更小的一档，原散落 2/5/6/8.dp） */
+        val Tag: Dp = 6.dp
         /** 胶囊（自动取一半高度） */
         val Capsule: Dp = 999.dp
     }
@@ -331,6 +371,24 @@ object GlassTokens {
     val FieldSurface: Color = Color.White.copy(alpha = 0.55f)
     /** 封面上的极淡细白边（让封面在玻璃上读起来像独立实体） */
     val CoverHairline: Color = Color.White.copy(alpha = 0.06f)
+    /**
+     * 圆形封面**外侧**的实白环（180dp 大圆盘封面用）。
+     * 与 [CoverHairline] 区分：Hairline 是压在图上的一层极淡内边，Ring 是图外一圈实环，
+     * 用于让大圆盘从背景里"抠"出来。两者不可互相替代。
+     */
+    val CoverRing: Color = Color.White.copy(alpha = 0.55f)
+    /** 品牌实底上的内容色（文字 / 图标 / 描边）——点击态、CTA 按钮文字的统一来源 */
+    val OnBrand: Color = Color.White
+    /**
+     * 品牌实底上的半透明载面（次级药丸按钮 / 标签底）。
+     * 与 [GhostSurface] 取值相同但**语义不同**：Ghost 用在浅色玻璃上，本令牌用在品牌实色上，
+     * 分开命名是为了让"在什么底上"这件事在代码里可读。
+     */
+    val OnBrandVeil: Color = Color.White.copy(alpha = 0.32f)
+    /** 全屏压暗遮罩（展开播放器底、拖动预览底）。需要透出下层时自行 `.copy(alpha = …)` */
+    val Scrim: Color = Color.Black
+    /** 不透明实心面（二维码卡等必须完全遮住玻璃的浮层） */
+    val SurfaceSolid: Color = Color.White
     /** 品牌色的浅色承载面（chip / 选中态底） */
     val BrandSurface: Color = Color(0xFF7A63C4).copy(alpha = 0.12f)
     /** 状态色：成功 */

@@ -390,7 +390,7 @@ internal fun SubTopBar(
             Box(
                 modifier = Modifier
                     .size(34.dp)
-                    .background(Color.White.copy(alpha = 0.32f), RoundedCornerShape(50))
+                    .background(GlassTokens.OnBrandVeil, RoundedCornerShape(50))
                     .then(
                         if (onSearch != null) Modifier.pressClick { onSearch() } else Modifier
                     ),
@@ -490,7 +490,7 @@ internal fun HeroCard(
                     fontSize = GlassTokens.Type.Title1.fontSize,
                     fontWeight = FontWeight.W800,
                     color = GlassTokens.Ink,
-                    letterSpacing = 0.3.sp
+                    letterSpacing = GlassTokens.Tracking.Wide
                 )
                 Text(
                     // V24 彩蛋：激活模式后问候语替换为对应词库随机一条（同次会话内稳定）
@@ -518,7 +518,7 @@ internal fun EggModeOverlay(
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(Color.Black.copy(alpha = 0.45f))
+            .background(GlassTokens.Scrim.copy(alpha = 0.45f))
             .clickable(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = null
@@ -541,7 +541,7 @@ internal fun EggModeOverlay(
                     contentDescription = null,
                     modifier = Modifier
                         .size(120.dp)
-                        .clip(RoundedCornerShape(20.dp)),
+                        .clip(RoundedCornerShape(GlassTokens.Radius.Block)),
                     contentScale = ContentScale.Crop
                 )
                 Spacer(Modifier.height(12.dp))
@@ -733,7 +733,7 @@ private fun RadioDisc(url: String?, colors: List<Color>, modifier: Modifier = Mo
     val discShape = CircleShape
     val disc = Modifier
         .clip(discShape)
-        .border(2.dp, Color.White.copy(alpha = 0.55f), discShape)
+        .border(2.dp, GlassTokens.CoverRing, discShape)
     NetCover(url, colors, modifier = modifier.then(disc), cornerShape = discShape)
 }
 
@@ -767,7 +767,7 @@ internal fun NetCover(
     url: String?,
     colors: List<Color>,
     modifier: Modifier = Modifier,
-    cornerShape: androidx.compose.ui.graphics.Shape = RoundedCornerShape(12.dp),
+    cornerShape: androidx.compose.ui.graphics.Shape = RoundedCornerShape(GlassTokens.Radius.Small),
     /** 加载期占位：true=显示渐变占位块，false=透明等待（图片淡入）。缓存页等已在本机的封面用 false 避免色块闪现 */
     showPlaceholder: Boolean = true
 ) {
@@ -934,7 +934,7 @@ internal fun TodayCard(songs: List<Song> = emptyList(), onPlay: ((List<Song>, In
                     url = song?.getCoverUrl(),
                     colors = coverColors(0),
                     modifier = Modifier.size(88.dp),
-                    cornerShape = RoundedCornerShape(20.dp)
+                    cornerShape = RoundedCornerShape(GlassTokens.Radius.Block)
                 )
                 Spacer(Modifier.width(13.dp))
                 Column(Modifier.weight(1f)) {
@@ -1058,7 +1058,7 @@ internal fun QuickItem(
             fontWeight = FontWeight.W700,
             color = GlassTokens.Ink,
             textAlign = TextAlign.Center,
-            lineHeight = 13.5.sp
+            lineHeight = GlassTokens.Type.Micro.lineHeight
         )
     }
 }
@@ -1286,7 +1286,7 @@ internal fun PlaylistCard(
                 fontSize = GlassTokens.Type.Body.fontSize,
                 fontWeight = FontWeight.W700,
                 color = GlassTokens.Ink,
-                lineHeight = 16.sp,
+                lineHeight = GlassTokens.Leading.Tight,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis
             )
@@ -1335,7 +1335,7 @@ internal fun RecentRow(entity: HistoryEntity, isLast: Boolean, onPlay: (HistoryE
                 url = entity.pic,
                 colors = coverColors(0),
                 modifier = Modifier.size(36.dp),
-                cornerShape = RoundedCornerShape(12.dp)
+                cornerShape = RoundedCornerShape(GlassTokens.Radius.Small)
             )
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
@@ -1612,7 +1612,7 @@ internal fun BottomTabBar(
                     .width(cellW)
                     .height(maxHeight - 8.dp)
                     .padding(horizontal = 6.dp)
-                    .background(GlassTokens.Brand.copy(alpha = 0.17f), RoundedCornerShape(24.dp))
+                    .background(GlassTokens.Brand.copy(alpha = 0.17f), RoundedCornerShape(GlassTokens.Radius.Panel))
             )
             Row(
                 modifier = Modifier.fillMaxSize()
@@ -1682,7 +1682,7 @@ internal fun TabItem(
 internal fun PillChip(text: String) {
     Box(
         modifier = Modifier
-            .background(Color.White.copy(alpha = 0.35f), RoundedCornerShape(16.dp))
+            .background(GlassTokens.OnBrandVeil, RoundedCornerShape(GlassTokens.Radius.Chip))
             .padding(horizontal = 10.dp, vertical = 5.dp)
     ) {
         Text(text = text, fontSize = GlassTokens.Type.Micro.fontSize, fontWeight = FontWeight.W600, color = GlassTokens.Ink)
@@ -1698,11 +1698,11 @@ internal fun PrimaryButton(text: String) {
             .height(38.dp)
             .background(
                 Brush.horizontalGradient(listOf(GlassTokens.Brand, GlassTokens.Brand2)),
-                RoundedCornerShape(14.dp)
+                RoundedCornerShape(GlassTokens.Radius.Field)
             ),
         contentAlignment = Alignment.Center
     ) {
-        Text(text = text, fontSize = GlassTokens.Type.Body.fontSize, fontWeight = FontWeight.W800, color = Color.White)
+        Text(text = text, fontSize = GlassTokens.Type.Body.fontSize, fontWeight = FontWeight.W800, color = GlassTokens.OnBrand)
     }
 }
 
@@ -1774,7 +1774,7 @@ internal fun GradientCircleButton(
     ) {
         GlyphCanvas(
             glyph = glyph,
-            tint = Color.White,
+            tint = GlassTokens.OnBrand,
             modifier = Modifier.size(iconSize),
             strokeWidth = 0f
         )

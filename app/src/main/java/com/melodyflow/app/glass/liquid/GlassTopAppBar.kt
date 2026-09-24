@@ -79,8 +79,7 @@ fun KTGlassTopAppBar(
             Spacer(Modifier.width(8.dp))
             Text(
                 text = title,
-                fontSize = 17.sp,
-                fontWeight = FontWeight.W800,
+                style = GlassTokens.Type.Title1,
                 color = GlassTokens.Ink,
                 modifier = Modifier.weight(1f)
             )

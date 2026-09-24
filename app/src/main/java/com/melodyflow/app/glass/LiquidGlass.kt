@@ -5,12 +5,12 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.shape.CornerBasedShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -35,7 +35,9 @@ fun isLiquidGlassSupported(): Boolean = Build.VERSION.SDK_INT >= LiquidGlassMinA
 @Composable
 fun Modifier.liquidGlass(
     enabled: Boolean,
-    shape: CornerBasedShape = RoundedCornerShape(0.dp),
+    // 类型放宽为 Shape：RectangleShape 是 Shape 而非 CornerBasedShape，
+    // 而内部 shadow/border/background/drawBackdrop 全都只要求 Shape。默认不圆角。
+    shape: Shape = RectangleShape,
     containerColor: Color,
     shadowElevation: Dp = 14.dp,
     borderWidth: Dp = 1.dp,

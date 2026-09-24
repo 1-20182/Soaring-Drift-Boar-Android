@@ -63,6 +63,15 @@ data class LiquidGlassSpec internal constructor(
     }
 }
 
+/**
+ * 旧 liquid 栈（kt 玻璃）的**材质规格**：模糊半径 / 饱和 / 体色 / 高光 / 投影 / 描边宽度。
+ *
+ * ⚠️ 2026-09-24 审计收口：本对象的"形状"与"色"两节曾经是**第三套独立令牌**
+ * （28.dp / 999.dp / 0xFFF7FAFF / 0xFFCFE0F5 …），与 [GlassTokens] 各写一遍。
+ * 审计比对后发现它们全是主令牌的重复取值，故已全部改为**别名**——
+ * 这里只保留"材质规格"这一件主令牌没有表达的东西（玻璃档位参数），
+ * 形状与颜色一律回 [GlassTokens] 取。**禁止在本文件再写新的 dp / Color 字面量。**
+ */
 object LiquidGlassTokens {
 
     // ================= 形状:同心 =================
@@ -73,12 +82,12 @@ object LiquidGlassTokens {
      */
     fun nested(outer: Dp, step: Dp = 4.dp): Dp = (outer - step).coerceAtLeast(0.dp)
 
-    /** 浮动层标准圆角 */
-    val FloatRadius: Dp = 28.dp
-    /** 顶栏圆角(比浮动层略收) */
-    val TopBarRadius: Dp = 18.dp
-    /** 胶囊控件:优先用胶囊,少用方角 */
-    val CapsuleRadius: Dp = 999.dp
+    /** 浮动层标准圆角（= [GlassTokens.Radius.Float]） */
+    val FloatRadius: Dp = GlassTokens.Radius.Float
+    /** 顶栏圆角（= [GlassTokens.Radius.TopBar]，比浮动层略收） */
+    val TopBarRadius: Dp = GlassTokens.Radius.TopBar
+    /** 胶囊控件（= [GlassTokens.Radius.Capsule]） */
+    val CapsuleRadius: Dp = GlassTokens.Radius.Capsule
 
     // ================= GPU 预算 =================
 
@@ -112,16 +121,16 @@ object LiquidGlassTokens {
         noiseFactor = 0.08f
     )
 
-    // ================= 色 =================
+    // ================= 色（全部为 GlassTokens 别名，勿写新值） =================
 
-    /** 玻璃体色(v19 冷白体系:略偏青,不用纯 0xFFFFFF,免得发灰) */
-    val TintColor: Color = Color(0xFFF7FAFF)
-    /** 边缘高光 */
-    val HighlightColor: Color = Color.White
-    /** 冷色描边:玻璃断面那一圈冷光 */
-    val BorderColor: Color = Color(0xFFCFE0F5)
-    /** 背景主色(Haze 需要知道背景底色才能算准 tint) */
-    val BackdropColor: Color = Color(0xFFF5F8FF)
+    /** 玻璃体色（= [GlassTokens.TintColor1]，冷白略偏青，不用纯白免得发灰） */
+    val TintColor: Color = GlassTokens.TintColor1
+    /** 边缘高光（= [GlassTokens.Rim.Highlight]） */
+    val HighlightColor: Color = GlassTokens.Rim.Highlight
+    /** 冷色描边:玻璃断面那一圈冷光（= [GlassTokens.Rim.Dispersion1]） */
+    val BorderColor: Color = GlassTokens.Rim.Dispersion1
+    /** 背景主色（= [GlassTokens.TintColor2]） */
+    val BackdropColor: Color = GlassTokens.TintColor2
 
     /** 文字对比度保险:深底上再压一层暗化层,保证 WCAG AA */
     const val SCRIM_ON_DARK = 0.35f
