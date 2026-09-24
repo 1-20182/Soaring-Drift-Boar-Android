@@ -2,6 +2,8 @@ package com.melodyflow.app.util
 
 import com.melodyflow.app.model.MusicSource
 
+// token-audit-exempt-begin 身份数据：音源平台品牌色（第三方标识，对齐用户约定），非设计令牌
+
 /**
  * 音源 → (简称, 标记色) 统一映射，供搜索聚合结果/跨源场景做可识别标记。
  * 颜色与简称对齐用户约定（2026-09-21）：QQ=绿『q音』、网易云=红『网易』、酷我=黄『酷我』、
@@ -42,3 +44,4 @@ object SourceMarker {
             name(src.server)?.let { "(无需手动维护)" to it }
         }
 }
+// token-audit-exempt-end

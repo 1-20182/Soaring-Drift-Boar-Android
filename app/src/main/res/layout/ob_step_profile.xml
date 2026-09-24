@@ -14,7 +14,7 @@
         android:layout_height="wrap_content"
         android:layout_marginTop="8dp"
         android:text="怎么称呼你呀？"
-        android:textColor="#1B1822"
+        android:textColor="@color/mf_text"
         android:textSize="22sp"
         android:textStyle="bold"
         app:layout_constraintTop_toTopOf="parent"
@@ -27,7 +27,7 @@
         android:layout_height="wrap_content"
         android:layout_marginTop="8dp"
         android:text="随便填，后面能在设置里改。"
-        android:textColor="#5F5E5A"
+        android:textColor="@color/mf_text_2"
         android:textSize="14sp"
         app:layout_constraintTop_toBottomOf="@id/profileTitle"
         app:layout_constraintStart_toStartOf="parent"
@@ -56,8 +56,8 @@
             android:layout_weight="1"
             android:background="@null"
             android:hint="不填就当你是神秘听众"
-            android:textColor="#1B1822"
-            android:textColorHint="#9A97A6"
+            android:textColor="@color/mf_text"
+            android:textColorHint="@color/mf_text_3"
             android:textSize="15sp"
             android:inputType="textPersonName"
             android:maxLines="1" />
@@ -78,7 +78,7 @@
         android:layout_height="wrap_content"
         android:layout_marginTop="18dp"
         android:text="挑一个形容你的词（也可以不选）"
-        android:textColor="#5F5E5A"
+        android:textColor="@color/mf_text_2"
         android:textSize="13sp"
         android:textStyle="bold"
         app:layout_constraintTop_toBottomOf="@id/profileInputRow"
@@ -167,7 +167,7 @@
             android:paddingEnd="20dp"
             android:paddingBottom="14dp"
             android:text="← 返回"
-            android:textColor="#6750A4"
+            android:textColor="@color/mf_primary"
             android:textSize="15sp"
             android:textStyle="bold" />
 
@@ -182,7 +182,7 @@
             android:paddingTop="15dp"
             android:paddingBottom="15dp"
             android:text="下一步 →"
-            android:textColor="#FFFFFF"
+            android:textColor="@color/mf_on_primary"
             android:textSize="15sp"
             android:textStyle="bold" />
     </LinearLayout>

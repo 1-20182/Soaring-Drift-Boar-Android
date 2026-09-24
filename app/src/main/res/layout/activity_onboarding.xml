@@ -32,6 +32,7 @@
         app:layout_constraintStart_toStartOf="parent"
         app:layout_constraintEnd_toEndOf="parent">
 
+        <!-- token-audit-exempt-begin 内容数据：功能预览色卡（光斑配色，属内容数据非令牌） -->
         <View
             android:id="@+id/orb1"
             android:layout_width="200dp"
@@ -95,6 +96,7 @@
             android:alpha="0.4"
             android:background="@drawable/ob_orb"
             android:backgroundTint="#C8FFF0" />
+        <!-- token-audit-exempt-end -->
     </FrameLayout>
 
     <!-- 顶部进度点（4 步） -->

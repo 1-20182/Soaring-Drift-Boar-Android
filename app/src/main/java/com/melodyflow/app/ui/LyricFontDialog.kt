@@ -97,7 +97,7 @@ class LyricFontDialog(
             val key = chip.tag as? String ?: ""
             if (key == selectedKey) {
                 chip.background = roundedDrawable(accent, 18f)
-                chip.setTextColor(0xFFFFFFFF.toInt())
+                chip.setTextColor(ContextCompat.getColor(ctx, R.color.mf_on_primary))
             } else {
                 chip.background = roundedDrawableStroke(stroke, 18f)
                 chip.setTextColor(textPrimary)

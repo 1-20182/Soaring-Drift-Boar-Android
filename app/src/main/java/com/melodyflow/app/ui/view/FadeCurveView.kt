@@ -52,7 +52,7 @@ class FadeCurveView @JvmOverloads constructor(
     private val gridPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
         strokeWidth = 1f
-        color = (primaryColor and 0x00FFFFFF) or 0x146750A4
+        color = (primaryColor and 0x00FFFFFF) or 0x147A63C4
     }
     private val axisLabelPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         textSize = 10f * dens
@@ -76,7 +76,7 @@ class FadeCurveView @JvmOverloads constructor(
     private val dotPrimaryPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = primaryColor }
     private val progressLinePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         strokeWidth = 1f
-        color = (primaryColor and 0x00FFFFFF) or 0x596750A4
+        color = (primaryColor and 0x00FFFFFF) or 0x597A63C4
     }
     private val regionLabelPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         textSize = 9f * dens

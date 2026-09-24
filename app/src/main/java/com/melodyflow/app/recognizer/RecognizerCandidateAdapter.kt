@@ -83,14 +83,10 @@ class RecognizerCandidateAdapter(
             val isPlaying = item.songId == playingId
             val isSearching = item.songId == searchingId
             val activeColor =
-                if (isPlaying) COLOR_PLAYING
+                if (isPlaying) androidx.core.content.ContextCompat.getColor(itemView.context, R.color.mf_primary)
                 else androidx.core.content.ContextCompat.getColor(itemView.context, R.color.mf_text_primary)
             itemView.alpha = if (isSearching) 0.5f else 1f
             tvTitle.setTextColor(activeColor)
         }
-    }
-
-    private companion object {
-        const val COLOR_PLAYING = 0xFF1DB954.toInt() // 播放中高亮
     }
 }

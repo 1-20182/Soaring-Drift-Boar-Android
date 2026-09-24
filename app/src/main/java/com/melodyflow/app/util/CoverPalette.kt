@@ -6,6 +6,8 @@ import androidx.palette.graphics.Palette
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
+// token-audit-exempt-begin 内容数据：封面取色兜底色（vibrant/muted 缺失时的青色回退），非设计令牌
+
 /**
  * ponytail: 封面取色，提取 vibrant/muted/dominant 多档兜底。
  * 返回 (primaryColor, secondaryColor) 两个独立色，用于歌词/标题渐变。
@@ -76,3 +78,4 @@ object CoverPalette {
         )
     }
 }
+// token-audit-exempt-end

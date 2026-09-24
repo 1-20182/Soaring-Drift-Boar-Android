@@ -31,7 +31,7 @@ class HeatmapView @JvmOverloads constructor(
     private var cellGap = 4f
     private var maxDuration = 0L
 
-    // ponytail: 紫色 5 档（与项目 mf_primary #6750A4 主题一致）
+    // ponytail: 紫色 5 档（与项目 mf_primary #7A63C4 主题一致）
     private val colors = intArrayOf(
         0xFF1A1A2E.toInt(), // 0 档：无听歌
         0xFF3D2E5C.toInt(), // 1 档：轻度

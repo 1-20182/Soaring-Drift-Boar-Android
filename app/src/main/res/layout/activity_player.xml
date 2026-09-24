@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- ============================================================ -->
-<!-- MelodyFlow — PlayerActivity (竖屏) 新拟物重设计 v3            -->
-<!-- 浅灰白底 + 橘色点缀；圆形凸起封面；内嵌歌词；凹陷进度；橘色频谱 -->
+<!-- MelodyFlow — PlayerActivity (竖屏) 深底玻璃 v4（对齐主站）      -->
+<!-- 深蓝夜底 + 封面气息；玻璃圆钮/玻璃面板；品牌紫强调；内嵌歌词    -->
 <!-- 普通歌曲：封面居中 / 歌名作者居中 / 歌词居中 / 底部 6 键控制      -->
 <!-- 鸣潮视频（代码切换）：封面隐藏 / 歌名作者上方居中 / 歌词正中       -->
 <!-- 所有 ID 与 PlayerActivity 绑定一一对应，禁止删名                  -->
@@ -11,7 +11,7 @@
     android:id="@+id/rootLayout"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="@drawable/bg_player_neu_light"
+    android:background="@drawable/bg_player_night"
     android:clipToPadding="false"
     android:fitsSystemWindows="true">
 
@@ -21,7 +21,7 @@
         android:layout_width="match_parent"
         android:layout_height="match_parent"
         android:scaleType="centerCrop"
-        android:alpha="0.10"
+        android:alpha="0.32"
         android:scaleX="1.4"
         android:scaleY="1.4"
         android:visibility="gone" />
@@ -31,7 +31,7 @@
         android:layout_width="match_parent"
         android:layout_height="match_parent"
         android:scaleType="centerCrop"
-        android:alpha="0.10"
+        android:alpha="0.32"
         android:scaleX="1.4"
         android:scaleY="1.4"
         android:transitionName="coverTransition" />
@@ -65,7 +65,7 @@
         android:layout_height="44dp"
         android:layout_marginStart="14dp"
         android:layout_marginTop="10dp"
-        android:background="@drawable/bg_neu_button"
+        android:background="@drawable/bg_glass_circle"
         android:contentDescription="@string/player_close"
         android:rotation="180"
         android:src="@drawable/ic_expand_more"
@@ -79,7 +79,7 @@
         android:layout_height="44dp"
         android:layout_marginTop="10dp"
         android:layout_marginEnd="14dp"
-        android:background="@drawable/bg_neu_button"
+        android:background="@drawable/bg_glass_circle"
         android:contentDescription="更多选项"
         android:src="@drawable/ic_more"
         app:tint="@color/player_ink"
@@ -91,7 +91,7 @@
         android:id="@+id/btnLyrics"
         android:layout_width="44dp"
         android:layout_height="44dp"
-        android:background="@drawable/bg_neu_button"
+        android:background="@drawable/bg_glass_circle"
         android:contentDescription="查看歌词"
         android:src="@drawable/ic_lyrics"
         android:visibility="gone"
@@ -106,7 +106,7 @@
         android:layout_height="44dp"
         android:layout_marginTop="10dp"
         android:layout_marginEnd="8dp"
-        android:background="@drawable/mf_pill_bg"
+        android:background="@drawable/bg_glass_pill"
         android:clickable="true"
         android:focusable="true"
         android:gravity="center_vertical"
@@ -220,7 +220,7 @@
         android:paddingTop="12dp"
         android:paddingBottom="12dp"
         android:text="暂无歌词"
-        android:textColor="#FFFFFF"
+        android:textColor="@color/player_ink"
         android:textSize="@dimen/text_md"
         android:visibility="gone"
         app:layout_constraintTop_toBottomOf="@id/coverRingView"
@@ -270,7 +270,7 @@
         android:layout_height="wrap_content"
         android:layout_marginHorizontal="14dp"
         android:layout_marginBottom="14dp"
-        android:background="@drawable/bg_neu_convex"
+        android:background="@drawable/bg_glass_panel"
         android:gravity="center_horizontal"
         android:orientation="vertical"
         android:paddingHorizontal="8dp"
@@ -297,7 +297,7 @@
                 android:layout_width="@dimen/player_ctrl_btn_small"
                 android:layout_height="@dimen/player_ctrl_btn_small"
                 android:layout_marginHorizontal="@dimen/player_ctrl_gap_narrow"
-                android:background="@drawable/bg_neu_button"
+                android:background="@drawable/bg_glass_circle"
                 android:contentDescription="@string/player_favorite"
                 android:src="@drawable/ic_favorite_border"
                 app:tint="@color/player_ink" />
@@ -307,7 +307,7 @@
                 android:layout_width="@dimen/player_ctrl_btn_small"
                 android:layout_height="@dimen/player_ctrl_btn_small"
                 android:layout_marginHorizontal="@dimen/player_ctrl_gap_narrow"
-                android:background="@drawable/bg_neu_button"
+                android:background="@drawable/bg_glass_circle"
                 android:contentDescription="精选评论"
                 android:src="@drawable/ic_comment"
                 app:tint="@color/player_ink" />
@@ -317,7 +317,7 @@
                 android:layout_width="@dimen/player_ctrl_btn_mid"
                 android:layout_height="@dimen/player_ctrl_btn_mid"
                 android:layout_marginHorizontal="@dimen/player_ctrl_gap_wide"
-                android:background="@drawable/bg_neu_button"
+                android:background="@drawable/bg_glass_circle"
                 android:contentDescription="@string/player_previous"
                 android:src="@drawable/ic_previous"
                 app:tint="@color/player_ink" />
@@ -342,7 +342,7 @@
                 android:layout_width="@dimen/player_ctrl_btn_mid"
                 android:layout_height="@dimen/player_ctrl_btn_mid"
                 android:layout_marginHorizontal="@dimen/player_ctrl_gap_wide"
-                android:background="@drawable/bg_neu_button"
+                android:background="@drawable/bg_glass_circle"
                 android:contentDescription="@string/player_next"
                 android:src="@drawable/ic_next"
                 app:tint="@color/player_ink" />
@@ -352,7 +352,7 @@
                 android:layout_width="@dimen/player_ctrl_btn_small"
                 android:layout_height="@dimen/player_ctrl_btn_small"
                 android:layout_marginHorizontal="@dimen/player_ctrl_gap_narrow"
-                android:background="@drawable/bg_neu_button"
+                android:background="@drawable/bg_glass_circle"
                 android:contentDescription="@string/player_playlist"
                 android:src="@drawable/ic_playlist"
                 app:tint="@color/player_ink" />
@@ -362,7 +362,7 @@
                 android:layout_width="@dimen/player_ctrl_btn_small"
                 android:layout_height="@dimen/player_ctrl_btn_small"
                 android:layout_marginHorizontal="@dimen/player_ctrl_gap_narrow"
-                android:background="@drawable/bg_neu_button"
+                android:background="@drawable/bg_glass_circle"
                 android:contentDescription="@string/player_play_mode"
                 android:src="@drawable/ic_repeat"
                 app:tint="@color/player_ink" />
@@ -460,7 +460,7 @@
                 android:layout_width="wrap_content"
                 android:layout_height="36dp"
                 android:layout_marginEnd="8dp"
-                android:background="@drawable/mf_pill_bg"
+                android:background="@drawable/bg_glass_pill"
                 android:clickable="true"
                 android:focusable="true"
                 android:gravity="center_vertical"
@@ -491,7 +491,7 @@
             android:paddingHorizontal="20dp"
             android:paddingVertical="12dp"
             android:text="暂无歌词"
-            android:textColor="#FFFFFF"
+            android:textColor="@color/player_ink"
             android:textSize="@dimen/text_md"
             android:visibility="gone"
             app:layout_constraintBottom_toBottomOf="parent"

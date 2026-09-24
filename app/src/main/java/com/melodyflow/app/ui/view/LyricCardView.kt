@@ -31,7 +31,7 @@ class LyricCardView @JvmOverloads constructor(
     private var lyricText: String = ""
     private var songName: String = ""
     private var songArtist: String = ""
-    private var primaryColor: Int = 0xFF6750A4.toInt()
+    private var primaryColor: Int = 0xFF7A63C4.toInt()
     private var secondaryColor: Int = 0xFF00B89A.toInt()
     private var coverBitmap: Bitmap? = null
 

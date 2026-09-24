@@ -14,7 +14,9 @@ import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.ProgressBar
 import android.widget.TextView
+import androidx.core.content.ContextCompat
 import androidx.recyclerview.widget.RecyclerView
+import com.melodyflow.app.R
 import com.melodyflow.app.databinding.ItemSoundTrailCardBinding
 import com.melodyflow.app.ui.soundtrail.SoundTrailData.Companion.CARD_DAILY_LISTENING
 import com.melodyflow.app.ui.soundtrail.SoundTrailData.Companion.CARD_ENDING
@@ -52,10 +54,10 @@ class SoundTrailAdapter(
     private val match = ViewGroup.LayoutParams.MATCH_PARENT
     private val wrap = ViewGroup.LayoutParams.WRAP_CONTENT
 
-    private val champagne = Color.parseColor("#D4A853")
-    private val muted = Color.parseColor("#6A5F86")
-    private val dim = Color.parseColor("#9A95A8")
-    private val white = Color.parseColor("#241A3E")
+    private val champagne get() = ContextCompat.getColor(ctx, R.color.mf_st_champagne)
+    private val muted get() = ContextCompat.getColor(ctx, R.color.mf_st_text_secondary)
+    private val dim get() = ContextCompat.getColor(ctx, R.color.overlay_text_dim)
+    private val white get() = ContextCompat.getColor(ctx, R.color.mf_st_text_primary)
     private val boldMono = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
 
     override fun getItemCount() = SoundTrailData.CARD_COUNT
@@ -78,7 +80,10 @@ class SoundTrailAdapter(
         val radius = dp(24f)
         val darkGlass = GradientDrawable(
             GradientDrawable.Orientation.TL_BR,
-            intArrayOf(0xCCFFFFFF.toInt(), 0x99FFFFFF.toInt())
+            intArrayOf(
+                ContextCompat.getColor(ctx, R.color.overlay_hairline_bright),
+                ContextCompat.getColor(ctx, R.color.overlay_surface_veil)
+            )
         ).apply { this.cornerRadius = radius }
         val accentTint = GradientDrawable(
             GradientDrawable.Orientation.TOP_BOTTOM,
@@ -87,7 +92,7 @@ class SoundTrailAdapter(
         val border = GradientDrawable().apply {
             shape = GradientDrawable.RECTANGLE
             this.cornerRadius = radius
-            setStroke(dp(1f).toInt(), 0x666C4AB6.toInt())
+            setStroke(dp(1f).toInt(), ContextCompat.getColor(ctx, R.color.mf_st_card_border_alt))
         }
         holder.binding.cardRoot.background = LayerDrawable(arrayOf(darkGlass, accentTint, border))
         holder.binding.cardRoot.elevation = dp(12f)

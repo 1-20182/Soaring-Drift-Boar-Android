@@ -18,6 +18,8 @@ import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
 import kotlin.math.abs
+import androidx.core.content.ContextCompat
+import com.melodyflow.app.R
 
 /**
  * 悬浮功耗监视器：用 WindowManager.TYPE_APPLICATION_OVERLAY 在所有界面顶部绘制一个可拖动的
@@ -104,8 +106,8 @@ class PowerOverlayService : Service() {
             val bg = GradientDrawable().apply {
                 shape = GradientDrawable.RECTANGLE
                 cornerRadius = 18f * resources.displayMetrics.density
-                setColor(0xE6000000.toInt())
-                setStroke((1.2f * resources.displayMetrics.density).toInt(), 0x55FFFFFF)
+                setColor(ContextCompat.getColor(this@PowerOverlayService, R.color.overlay_scrim_deep))
+                setStroke((1.2f * resources.displayMetrics.density).toInt(), ContextCompat.getColor(this@PowerOverlayService, R.color.overlay_hairline))
             }
             background = bg
         }
@@ -147,7 +149,7 @@ class PowerOverlayService : Service() {
         val hint = TextView(ctx).apply {
             text = "拖动移动 · 点 × 关闭"
             textSize = 10f
-            setTextColor(0x99FFFFFF.toInt())
+            setTextColor(ContextCompat.getColor(this@PowerOverlayService, R.color.overlay_text_muted))
             val m = (6 * resources.displayMetrics.density).toInt()
             setPadding(0, m, 0, 0)
         }
@@ -202,7 +204,7 @@ class PowerOverlayService : Service() {
         return TextView(this).apply {
             this.text = text
             textSize = 12f
-            setTextColor(0xEEFFFFFF.toInt())
+            setTextColor(ContextCompat.getColor(this@PowerOverlayService, R.color.overlay_text_primary))
             val m = (3 * resources.displayMetrics.density).toInt()
             setPadding(0, m, 0, m)
         }

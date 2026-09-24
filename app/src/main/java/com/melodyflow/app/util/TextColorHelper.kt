@@ -1,11 +1,14 @@
 package com.melodyflow.app.util
 
+import android.content.Context
 import android.graphics.Color
 import android.graphics.drawable.ColorDrawable
 import android.graphics.drawable.Drawable
 import android.view.View
 import android.widget.TextView
 import androidx.annotation.ColorInt
+import androidx.core.content.ContextCompat
+import com.melodyflow.app.R
 import kotlin.math.pow
 
 /**
@@ -27,27 +30,29 @@ object TextColorHelper {
         return 0.2126 * sr + 0.7152 * sg + 0.0722 * sb
     }
 
-    /** 背景浅色 → 深色文字；背景深色 → 浅色文字 */
+    /** 背景浅色 → 深色文字；背景深色 → 浅色文字（令牌不随夜间主题翻转） */
     @ColorInt
-    fun contrastTextColor(@ColorInt bgColor: Int): Int {
-        return if (luminance(bgColor) > 0.35) Color.parseColor("#1D1B20") else Color.parseColor("#F4F1F8")
+    fun contrastTextColor(context: Context, @ColorInt bgColor: Int): Int {
+        return if (luminance(bgColor) > 0.35) ContextCompat.getColor(context, R.color.contrast_ink)
+        else ContextCompat.getColor(context, R.color.overlay_text_bright)
     }
 
     /** 次要文字色（对比度降低但仍然可读，WCAG AA ≥4.5:1） */
     @ColorInt
-    fun contrastSecondaryColor(@ColorInt bgColor: Int): Int {
-        return if (luminance(bgColor) > 0.35) Color.parseColor("#49454F") else Color.parseColor("#B8B3C4")
+    fun contrastSecondaryColor(context: Context, @ColorInt bgColor: Int): Int {
+        return if (luminance(bgColor) > 0.35) ContextCompat.getColor(context, R.color.contrast_ink_sub)
+        else ContextCompat.getColor(context, R.color.overlay_text_soft)
     }
 
     /** 从 View 背景提取颜色并设置对比文字色 */
     fun applyContrastText(textView: TextView, @ColorInt bgColor: Int) {
-        textView.setTextColor(contrastTextColor(bgColor))
+        textView.setTextColor(contrastTextColor(textView.context, bgColor))
     }
 
     /** 从 View 背景提取颜色并自动设置对比文字色 */
     fun applyContrastText(textView: TextView, view: View) {
         val bgColor = extractBackgroundColor(view) ?: return
-        textView.setTextColor(contrastTextColor(bgColor))
+        textView.setTextColor(contrastTextColor(textView.context, bgColor))
     }
 
     /** 从 View 背景提取颜色 */

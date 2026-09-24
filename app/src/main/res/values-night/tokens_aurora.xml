@@ -7,11 +7,11 @@
 <resources>
 
     <!-- 品牌与强调：夜间提升亮度保对比 -->
-    <color name="lga_brand_primary">#7EA2FF</color>
-    <color name="lga_brand_primary_bright">#9CB8FF</color>
-    <color name="lga_brand_primary_deep">#5B78EF</color>
-    <color name="lga_brand_press">#6E87F5</color>
-    <color name="lga_brand_dark">#9CB8FF</color>
+    <color name="lga_brand_primary">#A98FE0</color>
+    <color name="lga_brand_primary_bright">#C4B0F0</color>
+    <color name="lga_brand_primary_deep">#8F7AD4</color>
+    <color name="lga_brand_press">#B9A3E8</color>
+    <color name="lga_brand_dark">#C4B0F0</color>
     <color name="lga_icon_active">#E4DBFF</color>
     <color name="lga_icon_inactive">#9A93B5</color>
 

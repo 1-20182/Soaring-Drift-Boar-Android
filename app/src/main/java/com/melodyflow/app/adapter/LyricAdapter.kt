@@ -90,10 +90,10 @@ class LyricAdapter : RecyclerView.Adapter<LyricAdapter.LyricViewHolder>() {
         (color and 0x00FFFFFF) or ((alpha * 255).toInt().coerceIn(0, 255) shl 24)
 
     // ponytail: 颜色跟随封面色彩渗透，null 时回退白色保证可读性
-    private fun getActiveColor(): Int = colorScheme?.textPrimary ?: 0xFFFFFFFF.toInt()
-    private fun getPastColor(): Int = withAlpha(colorScheme?.textSecondary ?: 0xFFFFFFFF.toInt(), ALPHA_PAST)
-    private fun getFutureColor(): Int = withAlpha(colorScheme?.textPrimary ?: 0xFFFFFFFF.toInt(), ALPHA_FUTURE)
-    private fun getActiveBgColor(): Int = withAlpha(colorScheme?.primary ?: 0xFFFFFFFF.toInt(), 0.12f)
+    private fun getActiveColor(): Int = colorScheme?.textPrimary ?: android.graphics.Color.WHITE
+    private fun getPastColor(): Int = withAlpha(colorScheme?.textSecondary ?: android.graphics.Color.WHITE, ALPHA_PAST)
+    private fun getFutureColor(): Int = withAlpha(colorScheme?.textPrimary ?: android.graphics.Color.WHITE, ALPHA_FUTURE)
+    private fun getActiveBgColor(): Int = withAlpha(colorScheme?.primary ?: android.graphics.Color.WHITE, 0.12f)
 
     /** ponytail: 封面色变化时调用，全量刷新让所有行更新颜色 */
     fun setColorScheme(scheme: CoverPalette.CoverColorScheme) {
@@ -205,7 +205,7 @@ class LyricAdapter : RecyclerView.Adapter<LyricAdapter.LyricViewHolder>() {
                 // ponytail: F4 — 翻译行跟随用户自定义字体族与字号倍率（正常字重），避免字体切换只影响原文行
                 tvTranslation.setTypeface(lyricTypeface, Typeface.NORMAL)
                 tvTranslation.textSize = (BASE_INACTIVE * lyricScale) * TRANSLATION_SIZE_RATIO
-                tvTranslation.setTextColor(withAlpha(colorScheme?.primary ?: 0xFFFFFFFF.toInt(), 0.6f))
+                tvTranslation.setTextColor(withAlpha(colorScheme?.primary ?: android.graphics.Color.WHITE, 0.6f))
             } else {
                 tvTranslation.visibility = View.GONE
             }
@@ -216,7 +216,7 @@ class LyricAdapter : RecyclerView.Adapter<LyricAdapter.LyricViewHolder>() {
                 // ponytail: F4 — 罗马音行同样跟随自定义字体族与字号倍率
                 tvRomanization.setTypeface(lyricTypeface, Typeface.NORMAL)
                 tvRomanization.textSize = (BASE_INACTIVE * lyricScale) * ROMANIZATION_SIZE_RATIO
-                tvRomanization.setTextColor(withAlpha(colorScheme?.primary ?: 0xFFFFFFFF.toInt(), 0.4f))
+                tvRomanization.setTextColor(withAlpha(colorScheme?.primary ?: android.graphics.Color.WHITE, 0.4f))
             } else {
                 tvRomanization.visibility = View.GONE
             }

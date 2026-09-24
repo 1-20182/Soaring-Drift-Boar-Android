@@ -136,6 +136,7 @@ data class SoundTrailData(
         data class GradientPair(val start: Int, val end: Int)
 
         fun cardGradient(position: Int): GradientPair = when (position) {
+            // token-audit-exempt-begin 内容数据：音迹 11 张卡片各自的渐变身份色（数据可视化配色）
             CARD_HERO -> GradientPair(0xFF00F5D4.toInt(), 0xFF5B9FD4.toInt())
             CARD_TOTAL_TIME -> GradientPair(0xFFD4A853.toInt(), 0xFFF59E0B.toInt())
             CARD_TRACKS_PLAYED -> GradientPair(0xFF4ADE80.toInt(), 0xFF00F5D4.toInt())
@@ -148,6 +149,7 @@ data class SoundTrailData(
             CARD_PERSONALITY -> GradientPair(0xFFF43F5E.toInt(), 0xFFFB7185.toInt())
             CARD_ENDING -> GradientPair(0xFFD4A853.toInt(), 0xFFFFD700.toInt())
             else -> GradientPair(0xFF00F5D4.toInt(), 0xFF5B9FD4.toInt())
+            // token-audit-exempt-end
         }
 
         /** 主强调色（单色，用于图表/文字着色） */

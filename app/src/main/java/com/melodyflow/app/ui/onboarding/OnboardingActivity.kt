@@ -262,7 +262,7 @@ class OnboardingActivity : AppCompatActivity() {
         dots.forEachIndexed { i, d ->
             val active = i == currentStep
             d.backgroundTintList = android.content.res.ColorStateList.valueOf(
-                if (active) Color.parseColor("#6750A4") else Color.parseColor("#C9C4D0")
+                if (active) getColor(R.color.mf_primary) else getColor(R.color.mf_outline_variant)
             )
             d.scaleX = if (active) 1.5f else 1f
             d.scaleY = if (active) 1.5f else 1f
@@ -334,10 +334,10 @@ class OnboardingActivity : AppCompatActivity() {
         tabs.forEachIndexed { idx, t ->
             if (idx == i) {
                 t.background = getDrawable(R.drawable.ob_tab_selected)
-                t.setTextColor(Color.parseColor("#6750A4"))
+                t.setTextColor(getColor(R.color.mf_primary))
             } else {
                 t.background = null
-                t.setTextColor(Color.parseColor("#9A97A6"))
+                t.setTextColor(getColor(R.color.mf_text_3))
             }
         }
         binding.incTerms.termsContent.text = TERMS_TEXTS[i]
@@ -356,7 +356,7 @@ class OnboardingActivity : AppCompatActivity() {
             }
         } else {
             btn.background = getDrawable(R.drawable.ob_btn_next_locked)
-            btn.setTextColor(Color.parseColor("#8A7FA8"))
+            btn.setTextColor(getColor(R.color.mf_text_3))
             btn.text = "🔒 先勾一下"
         }
     }
@@ -411,7 +411,7 @@ class OnboardingActivity : AppCompatActivity() {
                 val c = row.getChildAt(ci)
                 if (c.tag?.toString() == "__spacer") continue
                 c.background = getDrawable(R.drawable.bg_ob_glass)
-                (c as TextView).setTextColor(Color.parseColor("#5F5E5A"))
+                (c as TextView).setTextColor(getColor(R.color.mf_text_2))
             }
         }
         if (selectedGender == tag) {
@@ -420,7 +420,7 @@ class OnboardingActivity : AppCompatActivity() {
         }
         selectedGender = tag
         v.background = getDrawable(R.drawable.ob_chip_sel)
-        (v as TextView).setTextColor(Color.parseColor("#6750A4"))
+        (v as TextView).setTextColor(getColor(R.color.mf_primary))
         if (!reducedMotion) {
             v.animate().scaleX(1.06f).scaleY(1.06f).setDuration(140)
                 .withEndAction { v.animate().scaleX(1f).scaleY(1f).setDuration(160).start() }

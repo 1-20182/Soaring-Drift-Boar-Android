@@ -14,7 +14,7 @@
         android:layout_height="wrap_content"
         android:layout_marginTop="8dp"
         android:text="登一下？随便"
-        android:textColor="#1B1822"
+        android:textColor="@color/mf_text"
         android:textSize="22sp"
         android:textStyle="bold"
         app:layout_constraintTop_toTopOf="parent"
@@ -27,7 +27,7 @@
         android:layout_height="wrap_content"
         android:layout_marginTop="8dp"
         android:text="不登也能听，登了能同步收藏。"
-        android:textColor="#5F5E5A"
+        android:textColor="@color/mf_text_2"
         android:textSize="14sp"
         app:layout_constraintTop_toBottomOf="@id/loginTitle"
         app:layout_constraintStart_toStartOf="parent"
@@ -57,13 +57,13 @@
                 android:layout_weight="1" android:orientation="vertical"
                 android:layout_marginStart="14dp">
                 <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
-                    android:text="网易云音乐" android:textColor="#1B1822" android:textSize="16sp"
+                    android:text="网易云音乐" android:textColor="@color/mf_text" android:textSize="16sp"
                     android:textStyle="bold" />
                 <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
-                    android:text="同步收藏与私人电台" android:textColor="#9A97A6" android:textSize="12sp" />
+                    android:text="同步收藏与私人电台" android:textColor="@color/mf_text_3" android:textSize="12sp" />
             </LinearLayout>
             <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
-                android:text="→" android:textColor="#6750A4" android:textSize="18sp" android:textStyle="bold" />
+                android:text="→" android:textColor="@color/mf_primary" android:textSize="18sp" android:textStyle="bold" />
         </LinearLayout>
 
         <LinearLayout
@@ -79,13 +79,13 @@
                 android:layout_weight="1" android:orientation="vertical"
                 android:layout_marginStart="14dp">
                 <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
-                    android:text="QQ 音乐" android:textColor="#1B1822" android:textSize="16sp"
+                    android:text="QQ 音乐" android:textColor="@color/mf_text" android:textSize="16sp"
                     android:textStyle="bold" />
                 <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
-                    android:text="同步收藏与歌单" android:textColor="#9A97A6" android:textSize="12sp" />
+                    android:text="同步收藏与歌单" android:textColor="@color/mf_text_3" android:textSize="12sp" />
             </LinearLayout>
             <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
-                android:text="→" android:textColor="#6750A4" android:textSize="18sp" android:textStyle="bold" />
+                android:text="→" android:textColor="@color/mf_primary" android:textSize="18sp" android:textStyle="bold" />
         </LinearLayout>
 
         <LinearLayout
@@ -101,13 +101,13 @@
                 android:layout_weight="1" android:orientation="vertical"
                 android:layout_marginStart="14dp">
                 <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
-                    android:text="手机号登录" android:textColor="#1B1822" android:textSize="16sp"
+                    android:text="手机号登录" android:textColor="@color/mf_text" android:textSize="16sp"
                     android:textStyle="bold" />
                 <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
-                    android:text="验证码一键登录" android:textColor="#9A97A6" android:textSize="12sp" />
+                    android:text="验证码一键登录" android:textColor="@color/mf_text_3" android:textSize="12sp" />
             </LinearLayout>
             <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
-                android:text="→" android:textColor="#6750A4" android:textSize="18sp" android:textStyle="bold" />
+                android:text="→" android:textColor="@color/mf_primary" android:textSize="18sp" android:textStyle="bold" />
         </LinearLayout>
     </LinearLayout>
 
@@ -135,7 +135,7 @@
             android:paddingEnd="20dp"
             android:paddingBottom="14dp"
             android:text="← 返回"
-            android:textColor="#6750A4"
+            android:textColor="@color/mf_primary"
             android:textSize="15sp"
             android:textStyle="bold" />
 
@@ -149,7 +149,7 @@
             android:paddingTop="14dp"
             android:paddingBottom="14dp"
             android:text="不登了，直接进 →"
-            android:textColor="#6750A4"
+            android:textColor="@color/mf_primary"
             android:textSize="15sp"
             android:textStyle="bold" />
     </LinearLayout>

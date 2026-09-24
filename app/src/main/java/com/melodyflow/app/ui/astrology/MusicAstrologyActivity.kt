@@ -23,6 +23,8 @@ import kotlinx.coroutines.withContext
 import java.time.LocalDate
 import java.time.ZoneOffset
 import java.util.Calendar
+import androidx.core.content.ContextCompat
+import com.melodyflow.app.R
 
 /**
  * 音乐星座命盘 — 把听歌数据映射到占星体系。
@@ -121,7 +123,7 @@ class MusicAstrologyActivity : AppCompatActivity() {
     private fun buildTopBar(): View {
         val bar = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setBackgroundColor(0x59FFFFFF.toInt())
+            setBackgroundColor(ContextCompat.getColor(this@MusicAstrologyActivity, R.color.overlay_surface_dim))
             setPadding(dp(20), dp(8), dp(20), dp(12))
         }
         topBarId = View.generateViewId()
@@ -134,7 +136,7 @@ class MusicAstrologyActivity : AppCompatActivity() {
         val back = TextView(this).apply {
             text = "←"
             textSize = 22f
-            setTextColor(Color.parseColor("#D4A853"))
+            setTextColor(getColor(R.color.champagne))
             setPadding(dp(8), dp(4), dp(16), dp(4))
             setOnClickListener { finish() }
         }
@@ -144,14 +146,14 @@ class MusicAstrologyActivity : AppCompatActivity() {
         titleCol.addView(TextView(this).apply {
             text = "MUSICAL ASTROLOGY"
             textSize = 9f
-            setTextColor(Color.parseColor("#D4A853"))
+            setTextColor(getColor(R.color.champagne))
             letterSpacing = 0.3f
             typeface = Typeface.MONOSPACE
         })
         titleCol.addView(TextView(this).apply {
             text = "音乐星座命盘"
             textSize = 20f
-            setTextColor(Color.parseColor("#F5D77A"))
+            setTextColor(getColor(R.color.astro_gold_bright))
             typeface = Typeface.DEFAULT_BOLD
         })
         titleRow.addView(back)
@@ -184,14 +186,14 @@ class MusicAstrologyActivity : AppCompatActivity() {
         card.addView(TextView(this).apply {
             text = "✦"
             textSize = 52f
-            setTextColor(Color.parseColor("#D4A853"))
+            setTextColor(getColor(R.color.champagne))
             gravity = Gravity.CENTER
             setPadding(0, 0, 0, dp(20))
         })
         card.addView(TextView(this).apply {
             text = "星盘尚未点亮"
             textSize = 18f
-            setTextColor(Color.parseColor("#F5D77A"))
+            setTextColor(getColor(R.color.astro_gold_bright))
             typeface = Typeface.DEFAULT_BOLD
             gravity = Gravity.CENTER
             setPadding(0, 0, 0, dp(10))
@@ -199,7 +201,7 @@ class MusicAstrologyActivity : AppCompatActivity() {
         card.addView(TextView(this).apply {
             text = "完整听完一首歌后，这里会生成你的音乐星座命盘——\n三大星座、12 宫位与今日运势"
             textSize = 12.5f
-            setTextColor(Color.parseColor("#8B7AA3"))
+            setTextColor(getColor(R.color.astro_text_dim))
             gravity = Gravity.CENTER
             setLineSpacing(dp(3).toFloat(), 1f)
         })
@@ -238,12 +240,12 @@ class MusicAstrologyActivity : AppCompatActivity() {
             text = data.ascendantZodiac.symbol
             textSize = 24f
             textAlignment = View.TEXT_ALIGNMENT_CENTER
-            setTextColor(Color.parseColor("#0A0612"))
+            setTextColor(getColor(R.color.astro_bg_deep))
             typeface = Typeface.DEFAULT_BOLD
             gravity = Gravity.CENTER
             background = GradientDrawable().apply {
                 shape = GradientDrawable.OVAL
-                colors = intArrayOf(Color.parseColor("#F5D77A"), Color.parseColor("#D4A853"))
+                colors = intArrayOf(getColor(R.color.astro_gold_bright), getColor(R.color.champagne))
             }
             layoutParams = LinearLayout.LayoutParams(dp(44), dp(44))
         }
@@ -256,21 +258,21 @@ class MusicAstrologyActivity : AppCompatActivity() {
         infoCol.addView(TextView(this).apply {
             text = "ASCENDANT · 上升星座"
             textSize = 9f
-            setTextColor(Color.parseColor("#D4A853"))
+            setTextColor(getColor(R.color.champagne))
             letterSpacing = 0.15f
             typeface = Typeface.MONOSPACE
         })
         infoCol.addView(TextView(this).apply {
             text = "${data.ascendantZodiac.displayName} · ${data.ascendantZodiac.trait}"
             textSize = 15f
-            setTextColor(Color.parseColor("#241A3E"))
+            setTextColor(getColor(R.color.lga_text_primary))
             typeface = Typeface.DEFAULT_BOLD
             setPadding(0, dp(2), 0, 0)
         })
         infoCol.addView(TextView(this).apply {
             text = "你的外在音乐表现倾向"
             textSize = 11f
-            setTextColor(Color.parseColor("#8B7AA3"))
+            setTextColor(getColor(R.color.astro_text_dim))
             setPadding(0, dp(2), 0, 0)
         })
         ascBar.addView(infoCol)
@@ -292,7 +294,7 @@ class MusicAstrologyActivity : AppCompatActivity() {
         card.addView(TextView(this).apply {
             text = "★ 三大星座 · The Trinity ★"
             textSize = 14f
-            setTextColor(Color.parseColor("#F5D77A"))
+            setTextColor(getColor(R.color.astro_gold_bright))
             typeface = Typeface.DEFAULT_BOLD
             gravity = Gravity.CENTER
             letterSpacing = 0.1f
@@ -300,7 +302,7 @@ class MusicAstrologyActivity : AppCompatActivity() {
         card.addView(TextView(this).apply {
             text = "Sun 核心自我 · Moon 情绪本能 · Ascendant 外在表现"
             textSize = 10f
-            setTextColor(Color.parseColor("#8B7AA3"))
+            setTextColor(getColor(R.color.astro_text_dim))
             gravity = Gravity.CENTER
             setPadding(0, dp(4), 0, dp(16))
         })
@@ -310,9 +312,9 @@ class MusicAstrologyActivity : AppCompatActivity() {
             useDefaultMargins = true
         }
         // ponytail: Sun 推断基于探索+新声双维度，dataTag 显示这两个驱动维度
-        grid.addView(buildTrinityCell("SUN · 太阳", data.sunZodiac, "探索 ${data.house1Exploration}% · 新声 ${data.house2Novelty}%", Color.parseColor("#F5D77A")))
-        grid.addView(buildTrinityCell("MOON · 月亮", data.moonZodiac, "夜行 ${data.house3Vesperal}%", Color.parseColor("#A78BFA")))
-        grid.addView(buildTrinityCell("ASC · 上升", data.ascendantZodiac, "探索 ${data.house1Exploration}%", Color.parseColor("#67E8F9")))
+        grid.addView(buildTrinityCell("SUN · 太阳", data.sunZodiac, "探索 ${data.house1Exploration}% · 新声 ${data.house2Novelty}%", getColor(R.color.astro_gold_bright)))
+        grid.addView(buildTrinityCell("MOON · 月亮", data.moonZodiac, "夜行 ${data.house3Vesperal}%", getColor(R.color.astro_purple)))
+        grid.addView(buildTrinityCell("ASC · 上升", data.ascendantZodiac, "探索 ${data.house1Exploration}%", getColor(R.color.astro_cyan)))
         card.addView(grid)
         return card
     }
@@ -345,13 +347,13 @@ class MusicAstrologyActivity : AppCompatActivity() {
         cell.addView(TextView(this).apply {
             text = zodiac.displayName
             textSize = 13f
-            setTextColor(Color.parseColor("#241A3E"))
+            setTextColor(getColor(R.color.lga_text_primary))
             typeface = Typeface.DEFAULT_BOLD
         })
         cell.addView(TextView(this).apply {
             text = zodiac.trait
             textSize = 9.5f
-            setTextColor(Color.parseColor("#8B7AA3"))
+            setTextColor(getColor(R.color.astro_text_dim))
             gravity = Gravity.CENTER
             setPadding(0, dp(2), 0, dp(6))
         })
@@ -389,14 +391,14 @@ class MusicAstrologyActivity : AppCompatActivity() {
         head.addView(TextView(this).apply {
             text = "今日音乐运势"
             textSize = 16f
-            setTextColor(Color.parseColor("#F5D77A"))
+            setTextColor(getColor(R.color.astro_gold_bright))
             typeface = Typeface.DEFAULT_BOLD
             layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
         })
         head.addView(TextView(this).apply {
             text = LocalDate.now().toString()
             textSize = 10f
-            setTextColor(Color.parseColor("#8B7AA3"))
+            setTextColor(getColor(R.color.astro_text_dim))
             typeface = Typeface.MONOSPACE
         })
         card.addView(head)
@@ -411,12 +413,12 @@ class MusicAstrologyActivity : AppCompatActivity() {
         starRow.addView(TextView(this).apply {
             text = stars
             textSize = 16f
-            setTextColor(Color.parseColor("#D4A853"))
+            setTextColor(getColor(R.color.champagne))
         })
         starRow.addView(TextView(this).apply {
             text = "  ${fortune.score}分"
             textSize = 11f
-            setTextColor(Color.parseColor("#D4A853"))
+            setTextColor(getColor(R.color.champagne))
             typeface = Typeface.MONOSPACE
         })
         card.addView(starRow)
@@ -424,7 +426,7 @@ class MusicAstrologyActivity : AppCompatActivity() {
         card.addView(TextView(this).apply {
             text = fortune.text
             textSize = 13f
-            setTextColor(Color.parseColor("#C9B8D9"))
+            setTextColor(getColor(R.color.astro_text_body))
             setLineSpacing(dp(3).toFloat(), 1f)
             typeface = Typeface.create(Typeface.DEFAULT, Typeface.ITALIC)
         })
@@ -441,7 +443,7 @@ class MusicAstrologyActivity : AppCompatActivity() {
             tagFlow.addView(TextView(this).apply {
                 text = tagText
                 textSize = 10.5f
-                setTextColor(if (tagText.startsWith("幸运")) Color.parseColor("#F5D77A") else Color.parseColor("#A78BFA"))
+                setTextColor(if (tagText.startsWith("幸运")) getColor(R.color.astro_gold_bright) else getColor(R.color.astro_purple))
                 typeface = Typeface.DEFAULT_BOLD
                 background = GradientDrawable().apply {
                     cornerRadius = dp(100).toFloat()
@@ -473,7 +475,7 @@ class MusicAstrologyActivity : AppCompatActivity() {
         card.addView(TextView(this).apply {
             text = "十二宫位 · 星座详解"
             textSize = 16f
-            setTextColor(Color.parseColor("#F5D77A"))
+            setTextColor(getColor(R.color.astro_gold_bright))
             typeface = Typeface.DEFAULT_BOLD
             setPadding(0, 0, 0, dp(16))
         })
@@ -488,7 +490,7 @@ class MusicAstrologyActivity : AppCompatActivity() {
             row.addView(TextView(this).apply {
                 text = house.symbol
                 textSize = 16f
-                setTextColor(Color.parseColor("#D4A853"))
+                setTextColor(getColor(R.color.champagne))
                 typeface = Typeface.DEFAULT_BOLD
                 gravity = Gravity.CENTER
                 background = GradientDrawable().apply {
@@ -509,21 +511,21 @@ class MusicAstrologyActivity : AppCompatActivity() {
             headRow.addView(TextView(this).apply {
                 text = "第${house.index}宫 · ${house.zodiacName} · ${house.houseName}"
                 textSize = 12.5f
-                setTextColor(Color.parseColor("#241A3E"))
+                setTextColor(getColor(R.color.lga_text_primary))
                 typeface = Typeface.DEFAULT_BOLD
                 layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
             })
             headRow.addView(TextView(this).apply {
                 text = "${house.percentage}%"
                 textSize = 10f
-                setTextColor(Color.parseColor("#D4A853"))
+                setTextColor(getColor(R.color.champagne))
                 typeface = Typeface.MONOSPACE
             })
             content.addView(headRow)
             content.addView(TextView(this).apply {
                 text = house.dataSource
                 textSize = 10.5f
-                setTextColor(Color.parseColor("#8B7AA3"))
+                setTextColor(getColor(R.color.astro_text_dim))
                 setPadding(0, dp(2), 0, dp(6))
             })
             // 进度条
@@ -537,7 +539,7 @@ class MusicAstrologyActivity : AppCompatActivity() {
             val fill = View(this).apply {
                 background = GradientDrawable().apply {
                     cornerRadius = dp(2).toFloat()
-                    colors = intArrayOf(Color.parseColor("#D4A853"), Color.parseColor("#A78BFA"))
+                    colors = intArrayOf(getColor(R.color.champagne), getColor(R.color.astro_purple))
                     orientation = GradientDrawable.Orientation.LEFT_RIGHT
                 }
             }

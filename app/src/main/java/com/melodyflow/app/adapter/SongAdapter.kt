@@ -20,6 +20,7 @@ import com.bumptech.glide.Glide
 import com.melodyflow.app.R
 import com.melodyflow.app.model.Song
 import com.melodyflow.app.model.UnplayableSongsHolder
+import androidx.core.content.ContextCompat
 
 class SongAdapter(
     private val onItemClick: (Song, Int) -> Unit,
@@ -398,16 +399,16 @@ class SongAdapter(
     companion object {
         // ponytail: 源标签映射——(显示文本, 品牌色)。
         // 汽水色从 #FF9500 改为 #C2410C 深橙，白字对比度从 2.2:1 提升到 5.4:1（达 WCAG AA）
-        private fun sourceMeta(source: String): Pair<String, Int>? = when (source) {
-            "netease" -> "网易" to 0xFFE60026.toInt()
-            "tencent" -> "QQ" to 0xFF31C27C.toInt()
-            "kugou" -> "酷狗" to 0xFF2CA2F9.toInt()
-            "qishui" -> "汽水" to 0xFFC2410C.toInt()
+        private fun sourceMeta(ctx: android.content.Context, source: String): Pair<String, Int>? = when (source) {
+            "netease" -> "网易" to ContextCompat.getColor(ctx, R.color.mf_platform_netease)
+            "tencent" -> "QQ" to ContextCompat.getColor(ctx, R.color.mf_platform_qq)
+            "kugou" -> "酷狗" to ContextCompat.getColor(ctx, R.color.mf_platform_kugou)
+            "qishui" -> "汽水" to ContextCompat.getColor(ctx, R.color.mf_platform_soda)
             else -> null
         }
 
         private fun applySourceLabel(tv: TextView, source: String) {
-            val meta = sourceMeta(source)
+            val meta = sourceMeta(tv.context, source)
             if (meta == null) {
                 tv.visibility = View.GONE
                 return

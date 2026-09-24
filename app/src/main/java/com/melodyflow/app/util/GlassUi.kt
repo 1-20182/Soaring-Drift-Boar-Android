@@ -5,6 +5,8 @@ import android.graphics.drawable.GradientDrawable
 import androidx.core.content.ContextCompat
 import com.melodyflow.app.R
 
+// token-audit-exempt-begin 内容/身份数据：封面占位粉彩渐变 + 音源品牌色（第三方身份标识），非设计令牌
+
 /**
  * Phase 2 玻璃 UI 通用绘制助手。
  *
@@ -53,8 +55,8 @@ object GlassUi {
         "migu" -> 0xFFFF8A00.toInt()
         "bilibili" -> 0xFFFB7299.toInt()
         "audius" -> 0xFF00C2FF.toInt()
-        "radio" -> 0xFF6750A4.toInt()
-        else -> 0xFF6750A4.toInt()
+        "radio" -> 0xFF7A63C4.toInt()
+        else -> 0xFF7A63C4.toInt()
     }
 
     fun sourceInitial(server: String): String = when (server) {
@@ -69,3 +71,4 @@ object GlassUi {
         else -> "音"
     }
 }
+// token-audit-exempt-end

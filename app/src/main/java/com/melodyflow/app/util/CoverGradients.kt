@@ -14,6 +14,7 @@ import kotlin.math.abs
  */
 object CoverGradients {
 
+    // token-audit-exempt-begin 内容数据：封面占位粉紫/青绿渐变（同 design-glass art-1..6 色相）
     private val palettes = listOf(
         intArrayOf(0xFFA78BFA.toInt(), 0xFFF0A6C0.toInt(), 0xFFFFD9A0.toInt()),
         intArrayOf(0xFF6EC6E8.toInt(), 0xFF9D8DF1.toInt(), 0xFFC9B8F0.toInt()),
@@ -22,6 +23,7 @@ object CoverGradients {
         intArrayOf(0xFFC9A7EB.toInt(), 0xFF7EE8FA.toInt(), 0xFFBFD4F0.toInt()),
         intArrayOf(0xFFFBC2EB.toInt(), 0xFFA6C1EE.toInt(), 0xFFD8C2F0.toInt())
     )
+    // token-audit-exempt-end
 
     /** 依据 seed 生成稳定的三色竖向渐变 drawable（用于封面/头像占位）。 */
     fun gradientFor(seed: String): GradientDrawable {

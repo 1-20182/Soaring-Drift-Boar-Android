@@ -14,7 +14,7 @@
         android:layout_height="wrap_content"
         android:layout_marginTop="8dp"
         android:text="先读一下这几样"
-        android:textColor="#1B1822"
+        android:textColor="@color/mf_text"
         android:textSize="22sp"
         android:textStyle="bold"
         app:layout_constraintTop_toTopOf="parent"
@@ -68,7 +68,7 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:text="（内容加载中…）"
-            android:textColor="#5F5E5A"
+            android:textColor="@color/mf_text_2"
             android:textSize="14sp"
             android:lineSpacingExtra="6dp" />
     </ScrollView>
@@ -95,7 +95,7 @@
             android:id="@+id/termsCheck"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:buttonTint="#6750A4" />
+            android:buttonTint="@color/mf_primary" />
 
         <TextView
             android:id="@+id/termsAgreeLabel"
@@ -104,7 +104,7 @@
             android:layout_weight="1"
             android:layout_marginStart="8dp"
             android:text="我看完了（没看完也勾吧，大家都这样）"
-            android:textColor="#1B1822"
+            android:textColor="@color/mf_text"
             android:textSize="13sp"
             android:lineSpacingExtra="2dp" />
     </LinearLayout>
@@ -133,7 +133,7 @@
             android:paddingEnd="20dp"
             android:paddingBottom="14dp"
             android:text="← 返回"
-            android:textColor="#6750A4"
+            android:textColor="@color/mf_primary"
             android:textSize="15sp"
             android:textStyle="bold" />
 
@@ -148,7 +148,7 @@
             android:paddingTop="15dp"
             android:paddingBottom="15dp"
             android:text="🔒 先勾一下"
-            android:textColor="#8A7FA8"
+            android:textColor="@color/mf_text_3"
             android:textSize="15sp"
             android:textStyle="bold" />
     </LinearLayout>

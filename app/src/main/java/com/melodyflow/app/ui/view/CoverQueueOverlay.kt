@@ -27,6 +27,7 @@ import com.bumptech.glide.Glide
 import com.melodyflow.app.R
 import com.melodyflow.app.model.Song
 import kotlin.math.abs
+import androidx.core.content.ContextCompat
 
 /**
  * ponytail: V14 cover-flow 播放队列 overlay — rootLayout 的兄弟节点（挂在 android.R.id.content）。
@@ -68,7 +69,7 @@ class CoverQueueOverlay @JvmOverloads constructor(
     init {
         isClickable = true
         // ponytail: 5% dim — 让 rootLayout 银河粒子透过（30% 太暗 + root alpha 0.85 → "完全没有特效"）
-        setBackgroundColor(0x0D000000.toInt())
+        setBackgroundColor(ContextCompat.getColor(context, R.color.overlay_scrim_soft))
 
         // ===== 中间详情区（大封面 + 歌名 + 歌手）=====
         val detailContainer = LinearLayout(context).apply {
@@ -119,7 +120,7 @@ class CoverQueueOverlay @JvmOverloads constructor(
                 ViewGroup.LayoutParams.WRAP_CONTENT
             ).apply { topMargin = (4 * density).toInt() }
             gravity = Gravity.CENTER
-            setTextColor(0xB0FFFFFF.toInt())
+            setTextColor(ContextCompat.getColor(context, R.color.overlay_text_secondary))
             textSize = 14f
             maxLines = 1
             ellipsize = TextUtils.TruncateAt.END

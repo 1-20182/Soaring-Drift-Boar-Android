@@ -9,6 +9,7 @@ import android.view.Choreographer
 import android.view.View
 import android.view.ViewGroup
 import com.melodyflow.app.ui.view.lga.LgaMotion
+import com.melodyflow.app.R
 
 /**
  * Circular Reveal 转场中枢（v13：进入/退出均 640ms，签名级）。
@@ -164,8 +165,8 @@ object LgaTransitionController {
             val ring = View(activity)
             ring.background = GradientDrawable().apply {
                 shape = GradientDrawable.OVAL
-                setStroke(stroke, 0xCCFFFFFF.toInt())
-                setColor(0x00000000)
+                setStroke(stroke, activity.getColor(R.color.overlay_hairline_bright))
+                setColor(android.graphics.Color.TRANSPARENT)
             }
             ring.alpha = 0.7f
             val params = ViewGroup.MarginLayoutParams(side, side).apply {

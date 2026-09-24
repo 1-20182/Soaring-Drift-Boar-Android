@@ -1,4 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- token-audit-exempt-begin 玻璃/遮罩资产实现：体色与描边为光学常量，非设计取值 -->
 <shape xmlns:android="http://schemas.android.com/apk/res/android">
     <solid android:color="@color/glass_background" />
     <stroke
@@ -6,3 +7,4 @@
         android:color="@color/glass_border" />
     <corners android:radius="@dimen/corner_radius_card" />
 </shape>
+<!-- token-audit-exempt-end -->

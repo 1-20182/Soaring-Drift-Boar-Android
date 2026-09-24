@@ -919,10 +919,10 @@ class PlayerActivity : AppCompatActivity() {
         // V3: 内嵌新拟物歌词 — LyricViewX（竖屏/横屏布局同 id，横屏为 null 安全跳过）
         lyricViewX = findViewById(R.id.lyricViewX)
         lyricViewX?.let { lv ->
-            // 极简白 + 橘色点缀：普通行墨色淡、当前行橘；字号按 dp 换算 px
+            // 深底玻璃：普通行浅灰紫、当前行品牌紫；字号按 dp 换算 px
             val density = resources.displayMetrics.density
-            lv.setNormalColor(0x8A000000.toInt())
-            lv.setCurrentColor(0xFFFF7A29.toInt())
+            lv.setNormalColor(ContextCompat.getColor(this, R.color.player_ink_lyric))
+            lv.setCurrentColor(ContextCompat.getColor(this, R.color.player_accent))
             lv.setNormalTextSize(16f * density)
             lv.setCurrentTextSize(19f * density)
             lv.setLabel("暂无歌词")
@@ -1227,14 +1227,14 @@ class PlayerActivity : AppCompatActivity() {
                                 // V3.6: 封面色彩渗透 — 背景/文字/按钮/状态栏全部跟随封面色
                                 val scheme = com.melodyflow.app.util.CoverPalette.extractScheme(bmp)
                                         // ponytail: 极简白底——停用封面全屏染色（PlayerColorBinder 曾用 SRC_ATOP
-                                        // 把模糊背景刷成封面色，制造暖橙大色块，与极简白冲突）。仅保留逐元素取色。
+                                        // 把模糊背景刷成封面色，制造暖橙大色块，与深底玻璃冲突）。仅保留逐元素取色。
                                         // V3.6: 歌词颜色同步封面色彩渗透
                                 lyricsFocusAdapter.setColorScheme(scheme)
                                 lyricsPreviewAdapter.setColorScheme(scheme)
-                                // 扩散环同步橘色——封面浅色时原取色(setAccent)会让环隐形
-                                coverRingView?.setAccent(0xFFFF7A29.toInt())
-                                // 内嵌歌词当前行色同步橘色 accent（与频谱/扩散环一致）
-                                lyricViewX?.setCurrentColor(0xFFFF7A29.toInt())
+                                // 扩散环同步品牌紫——封面浅色时原取色(setAccent)会让环隐形
+                                coverRingView?.setAccent(ContextCompat.getColor(this@PlayerActivity, R.color.player_accent))
+                                // 内嵌歌词当前行色同步品牌紫 accent（与频谱/扩散环一致）
+                                lyricViewX?.setCurrentColor(ContextCompat.getColor(this@PlayerActivity, R.color.player_accent))
                             }
                         }
                     }
@@ -1256,8 +1256,10 @@ class PlayerActivity : AppCompatActivity() {
     private fun applyTitleGradient(primary: Int, secondary: Int) {
         val bp = brighten(primary)
         val bs = brighten(secondary)
-        tvTitle.setTextColor(android.graphics.Color.WHITE)
+        tvTitle.setTextColor(ContextCompat.getColor(this, R.color.player_ink))
+        // token-audit-exempt-begin 文字阴影色属光学常量（阴影需近黑，非设计取值）
         tvTitle.setShadowLayer(6f, 0f, 2f, 0xCC000000.toInt())
+        // token-audit-exempt-end
         tvTitle.post {
             val w = tvTitle.width.toFloat().coerceAtLeast(1f)
             tvTitle.paint.shader = android.graphics.LinearGradient(
@@ -2394,10 +2396,10 @@ class PlayerActivity : AppCompatActivity() {
     // V3: 鸣潮视频模式 UI 切换——隐藏封面圆盘、歌名作者上移白字、歌词居中（竖屏）；横屏标题上移
     private fun applyVideoModeUi(isVideo: Boolean) {
         val landscape = resources.configuration.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
-        val white = 0xFFFFFFFF.toInt()
-        val whiteSub = 0xB3FFFFFF.toInt()
-        val ink = 0xFF3A3F47.toInt()
-        val inkSub = 0xFF7A828F.toInt()
+        val white = android.graphics.Color.WHITE
+        val whiteSub = ContextCompat.getColor(this, R.color.overlay_text_secondary)
+        val ink = ContextCompat.getColor(this, R.color.player_ink)
+        val inkSub = ContextCompat.getColor(this, R.color.player_ink_sub)
         coverRingView?.visibility = if (isVideo) View.GONE else View.VISIBLE
         tvTitle.setTextColor(if (isVideo) white else ink)
         tvArtist.setTextColor(if (isVideo) whiteSub else inkSub)
@@ -2433,8 +2435,8 @@ class PlayerActivity : AppCompatActivity() {
                 cs.connect(R.id.lyricViewX, TOP, R.id.coverRingView, BOTTOM, 14)
                 cs.connect(R.id.lyricViewX, BOTTOM, R.id.bottomBar, TOP, 0)
                 lyricViewX?.visibility = if (lyricLoaded) View.VISIBLE else View.GONE
-                lyricViewX?.setCurrentColor(0xFFFF7A29.toInt())
-                lyricViewX?.setNormalColor(0x8A000000.toInt())
+                lyricViewX?.setCurrentColor(ContextCompat.getColor(this, R.color.player_accent))
+                lyricViewX?.setNormalColor(ContextCompat.getColor(this, R.color.player_ink_lyric))
             }
         }
         cs.applyTo(root)
@@ -2843,10 +2845,10 @@ class PlayerActivity : AppCompatActivity() {
     /** 平台源 → (显示文本, 品牌色)。 */
     private fun sourceMeta(source: String): Pair<String, Int>? {
         return when (source) {
-            "netease" -> "网易" to 0xFFE60026.toInt()
-            "tencent", "qq" -> "QQ" to 0xFF31C27C.toInt()
-            "kugou" -> "酷狗" to 0xFF2CA2F9.toInt()
-            "qishui" -> "汽水" to 0xFFC2410C.toInt()
+            "netease" -> "网易" to ContextCompat.getColor(this, R.color.mf_platform_netease)
+            "tencent", "qq" -> "QQ" to ContextCompat.getColor(this, R.color.mf_platform_qq)
+            "kugou" -> "酷狗" to ContextCompat.getColor(this, R.color.mf_platform_kugou)
+            "qishui" -> "汽水" to ContextCompat.getColor(this, R.color.mf_platform_soda)
             else -> null
         }
     }

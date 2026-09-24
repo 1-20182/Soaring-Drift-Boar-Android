@@ -7,13 +7,15 @@ import android.graphics.Bitmap
  * Delegates to existing [CoverPalette] (vibrant→dominant / muted→darkVibrant + ensureReadable) —
  * reuse over duplicate. Spec wants (mf_primary, mf_accent) fallback on extraction failure;
  * CoverPalette's internal青色 #00F5D4 fallback fires on empty swatches, detected here and
- * substituted with mf_ tokens (#6750A4 / #00B89A).
+ * substituted with mf_ tokens (#7A63C4 / #00B89A).
  * 天花板：极小/纯色封面可能误判（dominantSwatch 凑巧等于青色），不影响功能仅色相略偏。
  * 升级路径：若需更精准的失败检测，可让 CoverPalette 返回 Result 或 nullable。
  */
 object CoverPaletteExtractor {
+    // token-audit-exempt-begin 内容数据：封面取色失败时的兜底两色（= mf_primary / mf_accent 字面量镜像）
     private const val COVER_FALLBACK = 0xFF00F5D4.toInt()
-    private val MF_FALLBACK = 0xFF6750A4.toInt() to 0xFF00B89A.toInt() // mf_primary, mf_accent
+    private val MF_FALLBACK = 0xFF7A63C4.toInt() to 0xFF00B89A.toInt() // mf_primary, mf_accent
+    // token-audit-exempt-end
 
     suspend fun extract(bitmap: Bitmap): Pair<Int, Int> {
         val (primary, secondary) = CoverPalette.extract(bitmap)

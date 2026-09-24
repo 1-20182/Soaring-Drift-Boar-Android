@@ -12,7 +12,9 @@ import android.os.Build
 import android.view.View
 import android.view.ViewGroup
 import android.widget.TextView
+import androidx.core.content.ContextCompat
 import com.bumptech.glide.Glide
+import com.melodyflow.app.R
 import java.io.File
 
 /**
@@ -41,6 +43,7 @@ object BackgroundManager {
     /** 官方背景预设（设计稿 03-TOKENS §4）：三停 180deg 竖向渐变，低饱和 pastel */
     data class BgPreset(val id: String, val name: String, val start: Int, val mid: Int, val end: Int)
 
+    // token-audit-exempt-begin 内容数据：8 套官方背景预设三停色（同 colors.xml mf_bg_*）
     val BG_PRESETS: List<BgPreset> = listOf(
         BgPreset("pinkgold", "粉金极光", 0xFFffe2b0.toInt(), 0xFFd4b3ff.toInt(), 0xFFb6ecff.toInt()),
         BgPreset("peach",    "蜜桃", 0xFFFFE0C2.toInt(), 0xFFFBC9C2.toInt(), 0xFFF3CFE0.toInt()),
@@ -51,6 +54,7 @@ object BackgroundManager {
         BgPreset("rose",     "雾粉", 0xFFF0D8DE.toInt(), 0xFFECD8E8.toInt(), 0xFFE4DCEE.toInt()),
         BgPreset("cloud",    "云白", 0xFFFFFFFF.toInt(), 0xFFFBFAFC.toInt(), 0xFFF2F1F6.toInt())
     )
+    // token-audit-exempt-end
     const val DEFAULT_PRESET_ID = "pinkgold"
     fun getPreset(id: String): BgPreset = BG_PRESETS.firstOrNull { it.id == id } ?: BG_PRESETS[0]
 
@@ -144,7 +148,7 @@ object BackgroundManager {
 
         // MaterialCardView → 半透明毛玻璃（保留圆角和描边）
         if (view is com.google.android.material.card.MaterialCardView) {
-            val glassColor = if (isDark) 0xCC0E0E18.toInt() else 0xCCF3EDF7.toInt()
+            val glassColor = if (isDark) ContextCompat.getColor(view.context, R.color.bg_glass_dark) else ContextCompat.getColor(view.context, R.color.bg_glass_light)
             view.setCardBackgroundColor(glassColor)
             for (i in 0 until view.childCount) {
                 clearIntermediateBackgrounds(view.getChildAt(i), isDark)
@@ -154,7 +158,7 @@ object BackgroundManager {
 
         // Toolbar → 半透明毛玻璃
         if (view is com.google.android.material.appbar.MaterialToolbar) {
-            val glassColor = if (isDark) 0xCC0E0E18.toInt() else 0xCCF3EDF7.toInt()
+            val glassColor = if (isDark) ContextCompat.getColor(view.context, R.color.bg_glass_dark) else ContextCompat.getColor(view.context, R.color.bg_glass_light)
             view.setBackgroundColor(glassColor)
             for (i in 0 until view.childCount) {
                 clearIntermediateBackgrounds(view.getChildAt(i), isDark)
@@ -220,7 +224,7 @@ object BackgroundManager {
                             // 暗色模式：图片 + 60% 黑色叠加，确保文字可读
                             val overlay = GradientDrawable(
                                 GradientDrawable.Orientation.TOP_BOTTOM,
-                                intArrayOf(0x99000000.toInt(), 0x99000000.toInt())
+                                intArrayOf(ContextCompat.getColor(activity, R.color.overlay_scrim_strong), ContextCompat.getColor(activity, R.color.overlay_scrim_strong))
                             )
                             content.background = android.graphics.drawable.LayerDrawable(
                                 arrayOf(drawable, overlay)
@@ -246,7 +250,7 @@ object BackgroundManager {
                                 if (isDark) {
                                     val overlay = GradientDrawable(
                                         GradientDrawable.Orientation.TOP_BOTTOM,
-                                        intArrayOf(0x99000000.toInt(), 0x99000000.toInt())
+                                        intArrayOf(ContextCompat.getColor(activity, R.color.overlay_scrim_strong), ContextCompat.getColor(activity, R.color.overlay_scrim_strong))
                                     )
                                     content.background = android.graphics.drawable.LayerDrawable(
                                         arrayOf(resource, overlay)
@@ -275,7 +279,7 @@ object BackgroundManager {
         if (isDark) {
             val overlay = GradientDrawable(
                 GradientDrawable.Orientation.TOP_BOTTOM,
-                intArrayOf(0x66000000.toInt(), 0x66000000.toInt())
+                intArrayOf(ContextCompat.getColor(activity, R.color.overlay_scrim_mid), ContextCompat.getColor(activity, R.color.overlay_scrim_mid))
             )
             content.background = android.graphics.drawable.LayerDrawable(
                 arrayOf(gradient, overlay)
@@ -355,7 +359,7 @@ object BackgroundManager {
         if (isDark) {
             val overlay = GradientDrawable(
                 GradientDrawable.Orientation.TOP_BOTTOM,
-                intArrayOf(0x66000000.toInt(), 0x66000000.toInt())
+                intArrayOf(ContextCompat.getColor(ctx, R.color.overlay_scrim_mid), ContextCompat.getColor(ctx, R.color.overlay_scrim_mid))
             )
             rootView.background = android.graphics.drawable.LayerDrawable(
                 arrayOf(gradient, overlay)
@@ -427,8 +431,8 @@ object BackgroundManager {
 
         if (view is TextView && bgColor != null) {
             val currentColor = view.currentTextColor
-            val contrastPrimary = TextColorHelper.contrastTextColor(bgColor)
-            val contrastSecondary = TextColorHelper.contrastSecondaryColor(bgColor)
+            val contrastPrimary = TextColorHelper.contrastTextColor(view.context, bgColor)
+            val contrastSecondary = TextColorHelper.contrastSecondaryColor(view.context, bgColor)
 
             val currentLum = TextColorHelper.luminance(currentColor)
             val bgLum = TextColorHelper.luminance(bgColor)

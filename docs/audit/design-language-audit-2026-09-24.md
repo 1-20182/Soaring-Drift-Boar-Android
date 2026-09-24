@@ -11,11 +11,11 @@
 | **玻璃层**（`glass/*.kt`，26 个二级/三级页共用的页面层） | 22 文件 | ✅ **四类字面量全部清零**（仅剩已登记豁免的封面调色板） |
 | 玻璃引擎（`GlassSurface` / `LiquidGlass` / `gs/GlassLevel`） | 3 文件 | 白/黑按"光学常量"豁免；重复取值已改为主令牌别名 |
 | 照搬层（`glass/operit/`） | 5 文件 | 保 1:1 对 Operit 的保真度，**豁免**，不改 |
-| **老 UI 层**（`ui/`，20 个 Activity） | 20 Activity + 77 个带硬编码色的 XML | ⛔ 仍未统一 —— 见 §5 修复地图 |
+| **老 UI 层**（`ui/`，20 个 Activity） | 20 Activity + 77 个带硬编码色的 XML | ✅ **已统一**（P0-c 收口，见 §8）：View/XML/Kotlin-View 面待收口 **0 处** |
 | 第三套令牌 `LiquidGlassTokens` / `GlassLevel` | 2 文件 | ✅ 形状与色已收编为主令牌别名（唯一真源） |
 | 重复设计系统 `ui/designsystem/` | 6 文件 | ✅ 零引用，已删除 |
 
-**一句话**：玻璃层从"令牌化"升级为"零字面量"；现在唯一还"像另一个 App"的地方是**老 Activity 层**（尤其是播放器与 `MusicInsightActivity`）。
+**一句话**：玻璃层从"令牌化"升级为"零字面量"；老 Activity 层已于同日第二轮（P0-c）收口（详 §8）。
 
 ## 1. 扫描口径与工具
 
@@ -144,7 +144,100 @@ python token_audit.py <源码根> [--exclude <文件名…>] [--engine <文件�
 - ~~`GlassLevel.LEVEL_3` 无人使用~~ → **已删**（提交 `905e7e5`：enum 常量 / `Level3` 预设 /
   `RadiusLevel3` / `GlassLevel.leveled` / `GlassSystem.of` / `GlassSystem.radius` 三处 `when` 分支）。
 - `glass/operit/`（照搬层）与 `glass/liquid/gs/GlassLevel.kt` 的纯白辉光基色按豁免保留。
-- 老 View/XML 层共 14 处 `setXxxColor(0x…)` + XML 层（见 §5，下一轮）。
+- 老 View/XML 层：View/XML 面已归零（见 §8）；[资产] 52 处（矢量图标 fillColor/strokeColor）与
+  [光学] 53 处（渐变玻璃色标/文字阴影）按判类豁免，不视作违规。
+
+## 8. P0-c 收口：老 View/XML 层令牌化 + `PlayerActivity` 玻璃化
+
+> 完成于同日第二轮。新增审计器 `view_xml_audit.py`（前序工具只认 Compose 语义）。
+
+### 8.1 审计面扩展（任务 #22）
+
+新脚本 `~/.workbuddy/skills/compose-design-token-unification/scripts/view_xml_audit.py`，抓三类字面量：
+
+| 面 | 样式 |
+|---|---|
+| `res/layout*/` | `android:xxx="#RRGGBB"` 属性色 |
+| `res/drawable*/` | `<solid android:color="#…">` / `<stroke …>` 单色面描边 |
+| Kotlin（跳过 `/glass/`） | `0xAARRGGBB` / `Color.parseColor("#…")` / `Color.rgb(…)` |
+
+三档判类：**[该管]** layout 色值、drawable 单色面/描边、Kotlin View 层色值 → 必须改令牌；
+**[资产]** `android:fillColor`/`strokeColor`（矢量图形本体，等同图片像素）；**[光学]**
+`startColor/centerColor/endColor`/`shadowColor`（渐变玻璃与文字阴影的实现常量）。后两档默认不计违规。
+
+内置误报过滤：位运算掩码（`and/or/shl/xor 0x…`）、`hashCode/currentTimeMillis/nextInt`、
+`0x7fffffff`/`0x00FFFFFF` 等非颜色长整型。
+
+### 8.2 令牌桥（任务 #23）
+
+View 层消费 `Int` 而非 Compose `Color`，故在 `res/values/colors.xml` 集中登记归属 View 层的令牌：
+
+| 组 | 令牌 | 用途 |
+|---|---|---|
+| 深底叠加层 | `overlay_scrim_deep/strong/soft/mid`、`overlay_surface_soft/dim/faint/veil`、`overlay_hairline(_bright)`、`overlay_text_primary/secondary/muted/bright/dim/soft`、`overlay_bg_veil` | 悬浮窗 / 浮层 / 暗底卡 / 玻璃卡渐变白面 |
+| 对比度算法 | `contrast_ink` / `contrast_ink_sub` | `TextColorHelper` 按背景亮度二选一；**不随夜间主题翻转**（若复用 `mf_text_*` 会被 `values-night` 覆写成浅字 → 逻辑反转） |
+| 半透明毛玻璃卡 | `bg_glass_dark` / `bg_glass_light` | `BackgroundManager` 给 MaterialCardView / Toolbar 覆写的玻璃底 |
+| 占卜页 | `astro_gold(_bright/_soft)`、`astro_purple(_soft)`、`astro_cyan`、`astro_pink`、`astro_text_primary/dim/body`、`astro_bg_deep`、`champagne`、`champagne_soft` | 占卜页深底星座主题（自成一色的内容皮肤） |
+| 图表序位 | `chart_amber/green/cyan/pink/teal`（`mf_accent`=teal） | 听歌统计仪表盘 |
+| 平台身份 | `mf_platform_netease/qq/kugou/soda` | 音源标记色 |
+
+**品牌色统一（决策）**：全项目「品牌色」收敛到**紫 `#7A63C4`**。改前并行 4 套 ——
+玻璃层紫 `#7A63C4` / XML 令牌 `tokens_aurora` 蓝 `#3D5CF0` / Material3 紫 `#6750A4` / 播放页橘 `#FF7A29`。
+`tokens_aurora.xml`（日/夜）31 处、`colors.xml` 29 处、全项目 `#6750A4`→34 处、`#FF7A29`→4 处按 name 精确改紫
+（豁免 `lga_cover_1b` 封面调色板等内容数据）。
+
+### 8.3 `PlayerActivity` 玻璃化（任务 #24）
+
+决策：**深底玻璃（对齐主站蓝夜）**，弃用原「浅灰白底 + 橘色点缀」新拟物。
+
+- 新玻璃底图 `bg_glass_circle`（圆钮）/ `bg_glass_panel`（面板，圆角 28dp=`Radius.Float`）/
+  `bg_glass_field`（场，14dp=`Radius.Field`）/ `bg_glass_pill`；深底 `bg_player_night`（渐变 `#171226→#0C0A14→#1A1330`）。
+- `activity_player.xml`（503 行，竖/横两版）替换：`bg_neu_button`×9→`bg_glass_circle`、
+  `bg_neu_convex`→`bg_glass_panel`、`bg_neu_concave`/`bg_glass_button`→`bg_glass_field`/`bg_glass_circle`、
+  `bg_player_neu_light`→`bg_player_night`、`textColor="#FFFFFF"`→`@color/player_ink` 等。
+- `PlayerActivity.kt`（2858 行）12 处硬编码色令牌化：歌词三态色→`player_ink_lyric`、
+  `setCurrentColor/setAccent(0xFF7A63C4)`→`player_accent`、`sourceMeta` 四平台色→`mf_platform_*`。
+- 删除 5 个新拟物资源（`bg_neu_button` / `bg_neu_convex` / `bg_neu_concave` / `bg_player_neu_light` / `bg_glass_button`），
+  删前核验 XML + `R.drawable` 零引用（新拟物"软阴影凸起"与玻璃"模糊半透明"互斥）。
+- 播放页三态文字色随深底反转：`player_ink`→`#F2F1F8`、`player_ink_sub`→`#B4AFC4`、`player_ink_lyric`→`#8A85A0`。
+
+### 8.4 逐文件清零（任务 #25）
+
+由 288 处（过滤后）降到 **0**：[该管] 全部改令牌；[资产] 52 + [光学] 53 判类豁免。
+
+判类豁免的「内容数据」文件（源码内 `token-audit-exempt-begin/end` 标记，理由写入标记）：
+`SourceMarker.kt`（音源平台身份色）、`GlassUi.kt`（封面占位粉彩 + 音源品牌色）、
+`CoverPalette.kt` / `CoverPaletteExtractor.kt` / `CoverGradients.kt`（封面取色兜底与占位渐变）、
+`BackgroundManager.kt` 的 `BG_PRESETS`（8 套官方背景预设三停色）、`MoodRadioActivity.kt` 的 `moodColors`
+（情绪→色板）、`SoundTrailData.kt` 的 `cardGradient`（11 张卡片渐变身份色）。
+
+> **判例**：`strokeAllColor` 只有两种豁免用途 —— (a) 内容数据（等价图片像素）；(b) 已复核的光学常量。
+> **禁止**拿它掩盖页面手写样式值。配套纪律：同类豁免必须写明理由；近义值应补令牌而非豁免。
+
+其余改令牌的页面：`ListeningStatsActivity`（21 处）、`OnboardingActivity`（7 处）、
+`SoundTrailActivity`（3 处）、`SoundTrailAdapter`（6 处）、`SoundTrailViews`（20 处）、
+`AstrologyChartView`（11 处）、`MusicAstrologyActivity`（32 处）、`LyricCardActivity`、`LyricOverlayService`、
+`RecognizerCandidateAdapter`、`CoverQueueOverlay`、`PowerOverlayService`、`LyricFontDialog`、
+`LgaTransitionController`、`TextColorHelper`。
+
+### 8.5 验收
+
+- `view_xml_audit.py`：**[该管] 0 处**；[资产] 52 + [光学] 53 判类豁免。
+- `BUILD SUCCESSFUL`（`:app:assembleDebug -PabiSplits=false`）；`app-debug.apk` 安装 `120332d0` 成功。
+- 冒烟：冷启动 → `GlassHomeActivity` 无 `FATAL`/`InflateException`；`PlayerActivity` 未导出
+  （`am start` 报 Permission Denial），由用户功能测试覆盖。
+
+### 8.6 坑（已记入 skill）
+
+1. **源码内豁免标记必须整行可注释**：往 `<View …>` 开标签**内部**插注释会截断标签
+   （`元素类型 "View" 必须后跟属性规范 ">" 或 "/>"`）。标记要放在元素**之外**；XML 的 begin/end 都必须以 `-->` 收尾，
+   Kotlin 用 `//`。批量插入后先跑 XML 解析器全量校验再构建。
+2. **作用域 `this` 陷阱**：`apply {}` / 协程 / lambda receiver 里的 `this` 不是 Activity/Context →
+   须写 `this@XxxActivity`，或用可用资源引用（`tv.context`、`view.context`）。
+3. **Kotlin `object` 无 Context**：`TextColorHelper` 之类的纯函数工具要消费令牌必须加 `Context` 参数
+   （已改，调用点 `view.context`）。
+4. **夜间主题翻转**：需要"按背景亮度"选色的令牌不可复用会被 `values-night` 覆写的 `mf_text_*`，
+   否则深/浅判定反转。
 - 玻璃层剩余 0 违规，但 `--engine` 名单之外若新增文件需同步维护。
 
 ## 7. 复检命令
@@ -161,7 +254,7 @@ python $AUDIT app/src/main/java/com/melodyflow/app/glass \
 # 老层 —— 当前 硬编码色 14 / sp 0 / 圆角 0 / 字号 0 / 白黑 0（余 14 全是 View/XML 层 setXxxColor）
 python $AUDIT app/src/main/java/com/melodyflow/app/ui
 
-# View/XML 面（脚本暂不覆盖，需手工）：
-#   grep -rn "set[A-Za-z]*Color(0x" --include=*.kt app/src/main/java
-#   grep -rhoE "#[0-9A-Fa-f]{6,8}" app/src/main/res/layout/*.xml app/src/main/res/drawable/*.xml | sort | uniq -c | sort -rn
+# View/XML 面（任务 #22 新增脚本；期望「待收口 0 处」）
+python ~/.workbuddy/skills/compose-design-token-unification/scripts/view_xml_audit.py \
+  app/src/main --kotlin --skip-dir piano ui/view
 ```

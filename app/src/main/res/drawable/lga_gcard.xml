@@ -1,8 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- v13 玻璃卡片（简约透明风）：均匀薄白 .14 + 1dp 细边，无渐变带/无反光。
      旧二级页（下载/存储/歌单等）以本 drawable 为卡片底，改此处即全站生效。 -->
+<!-- token-audit-exempt-begin 玻璃/遮罩资产实现：体色与描边为光学常量，非设计取值 -->
 <shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
     <corners android:radius="@dimen/lga_radius_lg" />
     <solid android:color="#24FFFFFF" />
     <stroke android:width="1dp" android:color="@color/lga_border_glass" />
 </shape>
+<!-- token-audit-exempt-end -->

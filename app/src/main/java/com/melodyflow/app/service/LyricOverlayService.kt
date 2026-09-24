@@ -26,6 +26,8 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import androidx.core.content.ContextCompat
+import com.melodyflow.app.R
 
 /**
  * G2: 悬浮歌词（桌面歌词）。
@@ -103,8 +105,8 @@ class LyricOverlayService : Service() {
         val tv = TextView(this).apply {
             text = "歌词将显示在这里"
             textSize = 16f
-            setTextColor(0xEEFFFFFF.toInt())
-            setBackgroundColor(0x66000000.toInt())
+            setTextColor(ContextCompat.getColor(this@LyricOverlayService, R.color.overlay_text_primary))
+            setBackgroundColor(ContextCompat.getColor(this@LyricOverlayService, R.color.overlay_scrim_mid))
             setPadding(dp(12), dp(8), dp(12), dp(8))
             typeface = Typeface.DEFAULT_BOLD
             maxWidth = dp(320)
