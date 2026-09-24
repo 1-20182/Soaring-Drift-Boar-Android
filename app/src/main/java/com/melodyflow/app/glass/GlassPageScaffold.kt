@@ -6,6 +6,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
@@ -35,11 +36,9 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.melodyflow.app.glass.liquid.KTGlassSurface
-import androidx.compose.ui.unit.sp
 
 /** 全局迷你播放器点击导航：各页 MiniPlayerBar 默认通过它进入歌曲详情页 */
 internal val LocalOpenMiniPlayer = compositionLocalOf<() -> Unit> { {} }
@@ -47,6 +46,14 @@ internal val LocalOpenMiniPlayer = compositionLocalOf<() -> Unit> { {} }
 /**
  * 二级页通用骨架：SubTopBar + 滚动内容 + 顶部状态栏 + 底部浮层（MiniPlayer + 三 Tab）。
  * 所有批次 2/3/4 的二级页都复用它，保证与首页 / 电台详情视觉一致。
+ *
+ * ⚠️ 统一设计语言（2026-09-23）：内容起始 / 底部留白 / 顶栏内缩 / 左右内边距
+ * 全部取自 [GlassTokens.Layout]，**页面不得再自写字面量**。
+ * 此前 GlassPlaylistsScreen 单独写 148.dp（比其他页多 44dp）导致内容起始位置不一致，
+ * 已收编到本骨架。
+ *
+ * @param topBarExtra 顶栏下方的额外内容（歌单页的展开搜索框）。**仅用于既有版式特例**，
+ *        新页面不应使用——统一性优先。
  */
 @Composable
 internal fun PageScaffold(
@@ -56,10 +63,11 @@ internal fun PageScaffold(
     onBack: () -> Unit = {},
     onOpenMiniPlayer: () -> Unit = {},
     onSearch: (() -> Unit)? = null,
+    topBarExtra: (@Composable () -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit
 ) {
     Box(modifier = Modifier.fillMaxSize()) {
-        // 内容层：独立滚动，顶部让位给固定顶栏（状态栏 8 + 顶栏约 88）不随之滚动
+        // 内容层：独立滚动，顶部让位给固定顶栏（状态栏 + 顶栏）不随之滚动
         // V27 性能优化：滚动期间冻结 shimmer
         val scaffoldScroll = rememberPageScrollState()
         FreezeShimmerWhileScrolling(scaffoldScroll) {
@@ -67,24 +75,51 @@ internal fun PageScaffold(
             modifier = Modifier
                 .fillMaxSize()
                 .verticalScroll(scaffoldScroll)
-                .padding(horizontal = 16.dp)
-                .padding(top = 104.dp, bottom = 120.dp)
+                .padding(horizontal = GlassTokens.Layout.PageHPad)
+                .padding(
+                    top = GlassTokens.Layout.PageTop,
+                    bottom = GlassTokens.Layout.PageBottom
+                )
         ) {
             content()
         }
         } // FreezeShimmerWhileScrolling
 
-        // 顶栏层：固定在顶部，覆盖在滚动内容上，始终可点
-        // V24：加 statusBarsPadding，返回键/标题整体下移移出状态栏范围（用户反馈：返回键与状态栏重合）
-        Box(
-            modifier = Modifier
-                .align(Alignment.TopCenter)
-                .fillMaxWidth()
-                .statusBarsPadding()
-                .padding(top = 8.dp)
-                .padding(horizontal = 16.dp)
-        ) {
+        // 顶栏层：与内容层并列，覆盖在滚动内容之上，始终可点
+        PageTopBarLayer(title = title, onBack = onBack, onSearch = onSearch) {
+            topBarExtra?.invoke()
+        }
+    }
+}
+
+/**
+ * 二级 / 三级页顶栏层：固定在顶部、覆盖在滚动内容之上、始终可点。
+ *
+ * 统一了「`statusBarsPadding` + `Layout.TopBarInset` + `Layout.PageHPad`」这组
+ * 曾被各二级页**手抄 7 次**的魔法组合（V24 之前返回键还会与状态栏重合）。
+ * 页面根 `Box` 内调用，与内容层并列即可；内容层自行使用
+ * `Layout.PageTop / Layout.PageBottom` 让位。
+ *
+ * @param extra 顶栏正下方的附加内容（歌单页的展开搜索框）。**仅用于既有版式特例**。
+ */
+@Composable
+internal fun BoxScope.PageTopBarLayer(
+    title: String,
+    onBack: () -> Unit,
+    onSearch: (() -> Unit)? = null,
+    extra: (@Composable ColumnScope.() -> Unit)? = null
+) {
+    Box(
+        modifier = Modifier
+            .align(Alignment.TopCenter)
+            .fillMaxWidth()
+            .statusBarsPadding()
+            .padding(top = GlassTokens.Layout.TopBarInset)
+            .padding(horizontal = GlassTokens.Layout.PageHPad)
+    ) {
+        Column {
             SubTopBar(title = title, onBack = onBack, onSearch = onSearch)
+            extra?.invoke(this)
         }
     }
 }
@@ -118,7 +153,7 @@ internal fun CoveredCover(
         Box(
             Modifier
                 .matchParentSize()
-                .background(Color.White.copy(alpha = 0.06f), RoundedCornerShape(corner))
+                .background(GlassTokens.CoverHairline, RoundedCornerShape(corner))
         )
     }
 }
@@ -156,21 +191,19 @@ internal fun ListRow(
             Column(Modifier.weight(1f)) {
                 Text(
                     text = title,
-                    fontSize = 13.5.sp,
-                    fontWeight = FontWeight.W700,
+                    style = GlassTokens.Type.RowTitle,
                     color = GlassTokens.Ink
                 )
                 if (desc != null) {
                     Spacer(Modifier.height(1.dp))
-                    Text(text = desc, fontSize = 10.5.sp, color = GlassTokens.InkSub)
+                    Text(text = desc, style = GlassTokens.Type.Micro, color = GlassTokens.InkSub)
                 }
             }
             Spacer(Modifier.width(6.dp))
             if (trailingText != null) {
                 Text(
                     text = trailingText,
-                    fontSize = 11.5.sp,
-                    fontWeight = FontWeight.W700,
+                    style = GlassTokens.Type.Label,
                     color = GlassTokens.Brand
                 )
             } else {
@@ -182,7 +215,7 @@ internal fun ListRow(
                 Modifier
                     .fillMaxWidth()
                     .height(1.dp)
-                    .background(Color(0xFF7A63C4).copy(alpha = 0.09f))
+                    .background(GlassTokens.Divider)
             )
         }
     }
@@ -204,7 +237,7 @@ internal fun SwitchRow(
         glyph = glyph,
         showDivider = showDivider,
         trailing = {
-            val track = if (on) GlassTokens.Brand else Color(0xFF7A63C4).copy(alpha = 0.18f)
+            val track = if (on) GlassTokens.Brand else GlassTokens.TrackIdle
             Box(
                 modifier = Modifier
                     .width(40.dp)
@@ -251,10 +284,10 @@ internal fun ChipRow(
 internal fun Chip(text: String) {
     Box(
         modifier = Modifier
-            .background(GlassTokens.Brand.copy(alpha = 0.12f), RoundedCornerShape(16.dp))
+            .background(GlassTokens.BrandSurface, RoundedCornerShape(GlassTokens.Radius.Chip))
             .padding(horizontal = 12.dp, vertical = 6.dp)
     ) {
-        Text(text = text, fontSize = 11.sp, fontWeight = FontWeight.W700, color = GlassTokens.Brand)
+        Text(text = text, style = GlassTokens.Type.Label, color = GlassTokens.Brand)
     }
 }
 
@@ -264,7 +297,7 @@ internal fun LinearProgress(percent: Float) {
         modifier = Modifier
             .fillMaxWidth()
             .height(7.dp)
-            .background(Color(0xFF7A63C4).copy(alpha = 0.14f), RoundedCornerShape(4.dp))
+            .background(GlassTokens.TrackSubtle, RoundedCornerShape(4.dp))
     ) {
         Box(
             modifier = Modifier
@@ -306,8 +339,8 @@ internal fun PillButton(
     Box(
         modifier = Modifier
             .background(
-                if (ghost) Color.White.copy(alpha = 0.32f) else GlassTokens.Brand,
-                RoundedCornerShape(14.dp)
+                if (ghost) GlassTokens.GhostSurface else GlassTokens.Brand,
+                RoundedCornerShape(GlassTokens.Radius.Field)
             )
             .clickable(
                 interactionSource = remember { MutableInteractionSource() },
@@ -318,8 +351,7 @@ internal fun PillButton(
     ) {
         Text(
             text = text,
-            fontSize = 11.5.sp,
-            fontWeight = FontWeight.W800,
+            style = GlassTokens.Type.Label,
             color = if (ghost) GlassTokens.Ink else Color.White
         )
     }
@@ -342,10 +374,10 @@ internal fun LoginPlatformPicker(
                 modifier = Modifier.fillMaxWidth().padding(20.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                Text("选择登录平台", fontSize = 15.sp, fontWeight = FontWeight.W800, color = GlassTokens.Ink)
+                Text("选择登录平台", style = GlassTokens.Type.Title2, color = GlassTokens.Ink)
                 Spacer(Modifier.height(6.dp))
                 Text("登录凭证仅保存在本机，用于同步歌单与收藏",
-                    fontSize = 11.sp, color = GlassTokens.InkSub, textAlign = TextAlign.Center)
+                    style = GlassTokens.Type.Caption, color = GlassTokens.InkSub, textAlign = TextAlign.Center)
                 Spacer(Modifier.height(14.dp))
                 PillButton("网易云音乐（推荐）") { onPick(0) }
                 Spacer(Modifier.height(9.dp))
@@ -367,7 +399,7 @@ internal fun GlassInputField(
 ) {    Box(
         modifier = Modifier
             .fillMaxWidth()
-            .background(Color.White.copy(alpha = 0.55f), RoundedCornerShape(14.dp))
+            .background(GlassTokens.FieldSurface, RoundedCornerShape(GlassTokens.Radius.Field))
             .padding(horizontal = 13.dp, vertical = 11.dp)
     ) {
         androidx.compose.foundation.text.BasicTextField(
@@ -376,7 +408,7 @@ internal fun GlassInputField(
             singleLine = singleLine,
             minLines = minLines,
             textStyle = androidx.compose.ui.text.TextStyle(
-                fontSize = 13.sp,
+                fontSize = GlassTokens.Type.Body.fontSize,
                 color = GlassTokens.Ink,
                 // V26：输入框也走全局字体
                 fontFamily = GlassGlobalFont.currentFamily()
@@ -385,7 +417,7 @@ internal fun GlassInputField(
             modifier = Modifier.fillMaxWidth()
         ) { inner ->
             if (value.isEmpty()) {
-                Text(placeholder, fontSize = 13.sp, color = GlassTokens.Ink3, maxLines = if (singleLine) 1 else 2)
+                Text(placeholder, style = GlassTokens.Type.Body, color = GlassTokens.Ink3, maxLines = if (singleLine) 1 else 2)
             }
             inner()
         }
@@ -426,7 +458,7 @@ internal fun QrBox(dim: androidx.compose.ui.unit.Dp) {
             for (c in 0 until n) {
                 val dark = ((r + c) % 2 == 0)
                 drawRect(
-                    color = if (dark) Color(0xFF2B2740) else Color.White,
+                    color = if (dark) GlassTokens.Ink else Color.White,
                     topLeft = Offset(c * cell, r * cell),
                     size = androidx.compose.ui.geometry.Size(cell, cell)
                 )

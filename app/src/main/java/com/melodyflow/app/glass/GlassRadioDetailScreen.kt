@@ -88,46 +88,30 @@ fun GlassRadioDetailScreen(
         service.setPlaylist(songs, index.coerceIn(0, songs.lastIndex), radioSourceStr = if (isPrivate) "netease" else "tencent")
         service.playCurrent()
     }
-    Box(modifier = Modifier.fillMaxSize()) {
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .verticalScroll(rememberPageScrollState())
-                .padding(horizontal = 16.dp)
-                .padding(top = 104.dp, bottom = 120.dp)
-        ) {
-            HeroRadioCard(
-                current = fm.firstOrNull(),
-                loading = loading,
-                onStart = { playFrom(0) },
-                onRefresh = { loadFmAsync() } // BUG-03：换一批 重新拉取私人电台（异步不冻结）
-            )
-            Spacer(Modifier.height(4.dp))
-            Section(title = "正在播放") {
-                NowPlayingCard(song = fm.firstOrNull(), onClick = { playFrom(0) })
-            }
-            Section(title = "稍后播放") {
-                // ponytail: 只展示3首(用户要求)，播放队列仍用全量 fm，索引不变
-                UpNextCard(songs = fm.drop(1).take(3), onSongClick = { i -> playFrom(i + 1) })
-            }
+    PageScaffold(
+        title = if (isPrivate) "私人电台" else "电台",
+        onBack = onBack
+    ) {
+        HeroRadioCard(
+            current = fm.firstOrNull(),
+            loading = loading,
+            onStart = { playFrom(0) },
+            onRefresh = { loadFmAsync() } // BUG-03：换一批 重新拉取私人电台（异步不冻结）
+        )
+        Spacer(Modifier.height(4.dp))
+        Section(title = "正在播放") {
+            NowPlayingCard(song = fm.firstOrNull(), onClick = { playFrom(0) })
         }
-
-        Box(
-            modifier = Modifier
-                .align(Alignment.TopCenter)
-                .fillMaxWidth()
-                .statusBarsPadding() // V24：返回键移出状态栏范围
-                .padding(top = 8.dp)
-                .padding(horizontal = 16.dp)
-        ) {
-            SubTopBar(title = if (isPrivate) "私人电台" else "电台", onBack = onBack)
+        Section(title = "稍后播放") {
+            // ponytail: 只展示3首(用户要求)，播放队列仍用全量 fm，索引不变
+            UpNextCard(songs = fm.drop(1).take(3), onSongClick = { i -> playFrom(i + 1) })
         }
     }
 }
 
 @Composable
 private fun HeroRadioCard(current: Song?, loading: Boolean = false, onStart: () -> Unit, onRefresh: () -> Unit) {
-    val colors = listOf(Color(0xFF9B8CFF), Color(0xFFFF8FB1), Color(0xFFFFB27A))
+    val colors = GlassTokens.CoverGradient
     GlassCard(modifier = Modifier.fillMaxWidth()) {
         Column(
             modifier = Modifier
@@ -148,7 +132,7 @@ private fun HeroRadioCard(current: Song?, loading: Boolean = false, onStart: () 
                     loading -> "正在挑歌…"
                     else -> "音乐电台"
                 },
-                fontSize = 18.sp,
+                fontSize = GlassTokens.Type.Title1.fontSize,
                 fontWeight = FontWeight.W800,
                 color = GlassTokens.Ink,
                 maxLines = 1,
@@ -157,7 +141,7 @@ private fun HeroRadioCard(current: Song?, loading: Boolean = false, onStart: () 
             Spacer(Modifier.height(5.dp))
             Text(
                 text = current?.artist ?: "按你的口味生成",
-                fontSize = 11.5.sp,
+                fontSize = GlassTokens.Type.Label.fontSize,
                 color = GlassTokens.InkSub,
                 maxLines = 1,
                 overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
@@ -190,7 +174,7 @@ private fun StartListenPill(onClick: () -> Unit) {
             modifier = Modifier.size(11.dp),
             strokeWidth = 0f
         )
-        Text(text = "开始收听", fontSize = 11.5.sp, fontWeight = FontWeight.W800, color = Color.White)
+        Text(text = "开始收听", fontSize = GlassTokens.Type.Label.fontSize, fontWeight = FontWeight.W800, color = Color.White)
     }
 }
 
@@ -202,7 +186,7 @@ private fun GhostPill(text: String, onClick: () -> Unit = {}) {
             .pressClick(onClick) // BUG-03：换一批此前无点击响应，补上 pressClick
             .padding(horizontal = 14.dp, vertical = 8.dp)
     ) {
-        Text(text = text, fontSize = 11.5.sp, fontWeight = FontWeight.W700, color = GlassTokens.Ink)
+        Text(text = text, fontSize = GlassTokens.Type.Label.fontSize, fontWeight = FontWeight.W700, color = GlassTokens.Ink)
     }
 }
 
@@ -211,7 +195,7 @@ private fun NowPlayingCard(song: Song?, onClick: () -> Unit) {
     GlassCard(modifier = Modifier.fillMaxWidth()) {
         if (song == null) {
             Box(Modifier.fillMaxWidth().padding(vertical = 22.dp), contentAlignment = Alignment.Center) {
-                Text("暂无推荐", fontSize = 12.sp, color = GlassTokens.Ink3)
+                Text("暂无推荐", fontSize = GlassTokens.Type.Body.fontSize, color = GlassTokens.Ink3)
             }
         } else {
             Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
@@ -224,7 +208,7 @@ private fun NowPlayingCard(song: Song?, onClick: () -> Unit) {
                     cover = {
                         NetCover(
                             url = song.getCoverUrl(),
-                            colors = listOf(Color(0xFFB9A3FF), Color(0xFFFFC2DC)),
+                            colors = listOf(GlassTokens.AvatarFrom, GlassTokens.AvatarTo),
                             modifier = Modifier.size(36.dp),
                             cornerShape = RoundedCornerShape(12.dp)
                         )
@@ -251,7 +235,7 @@ private fun UpNextCard(songs: List<Song>, onSongClick: (Int) -> Unit) {
                     cover = {
                         NetCover(
                             url = s.getCoverUrl(),
-                            colors = listOf(Color(0xFFB9A3FF), Color(0xFFFFC2DC)),
+                            colors = listOf(GlassTokens.AvatarFrom, GlassTokens.AvatarTo),
                             modifier = Modifier.size(36.dp),
                             cornerShape = RoundedCornerShape(12.dp)
                         )

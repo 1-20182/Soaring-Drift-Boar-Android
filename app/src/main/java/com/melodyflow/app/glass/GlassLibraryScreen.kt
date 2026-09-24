@@ -159,7 +159,7 @@ private fun LoginCard(onOpenSub: (String) -> Unit) {
                 modifier = Modifier
                     .size(46.dp)
                     .background(
-                        Brush.linearGradient(listOf(Color(0xFFB9A3FF), Color(0xFFFFC2DC))),
+                        Brush.linearGradient(listOf(GlassTokens.AvatarFrom, GlassTokens.AvatarTo)),
                         RoundedCornerShape(percent = 50)
                     ),
                 contentAlignment = Alignment.Center
@@ -167,7 +167,7 @@ private fun LoginCard(onOpenSub: (String) -> Unit) {
                 if (info.logged) {
                     Text(
                         text = info.name.take(1).ifBlank { "悠" },
-                        fontSize = 18.sp,
+                        fontSize = GlassTokens.Type.Title1.fontSize,
                         fontWeight = FontWeight.W800,
                         color = Color.White
                     )
@@ -185,13 +185,13 @@ private fun LoginCard(onOpenSub: (String) -> Unit) {
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = title,
-                    fontSize = 15.sp,
+                    fontSize = GlassTokens.Type.Title2.fontSize,
                     fontWeight = FontWeight.W800,
                     color = GlassTokens.Ink
                 )
                 Text(
                     text = sub,
-                    fontSize = 11.sp,
+                    fontSize = GlassTokens.Type.Caption.fontSize,
                     color = GlassTokens.InkSub
                 )
             }
@@ -200,7 +200,7 @@ private fun LoginCard(onOpenSub: (String) -> Unit) {
                     .background(Color.White.copy(alpha = 0.32f), RoundedCornerShape(18.dp))
                     .padding(horizontal = 14.dp, vertical = 6.dp)
             ) {
-                Text(text = actionLabel, fontSize = 12.sp, fontWeight = FontWeight.W700, color = GlassTokens.Brand)
+                Text(text = actionLabel, fontSize = GlassTokens.Type.Body.fontSize, fontWeight = FontWeight.W700, color = GlassTokens.Brand)
             }
         }
     }
@@ -299,13 +299,13 @@ private fun LibraryRow(
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = title,
-                    fontSize = 13.5.sp,
+                    fontSize = GlassTokens.Type.Title3.fontSize,
                     fontWeight = FontWeight.W700,
                     color = GlassTokens.Ink
                 )
                 Text(
                     text = desc,
-                    fontSize = 10.5.sp,
+                    fontSize = GlassTokens.Type.Micro.fontSize,
                     color = GlassTokens.InkSub
                 )
             }
@@ -316,7 +316,7 @@ private fun LibraryRow(
                 Modifier
                     .fillMaxWidth()
                     .height(1.dp)
-                    .background(Color(0xFF7A63C4).copy(alpha = 0.09f))
+                    .background(GlassTokens.Divider)
             )
         }
     }
@@ -355,7 +355,7 @@ private fun CustomPlaylists(
     GlassCard(modifier = Modifier.fillMaxWidth()) {
         if (playlists.isEmpty()) {
             Box(Modifier.fillMaxWidth().padding(vertical = 24.dp), contentAlignment = Alignment.Center) {
-                Text("暂无歌单 · 点击管理创建", fontSize = 12.sp, color = GlassTokens.Ink3)
+                Text("暂无歌单 · 点击管理创建", fontSize = GlassTokens.Type.Body.fontSize, color = GlassTokens.Ink3)
             }
         } else {
             Column(modifier = Modifier.padding(vertical = 4.dp)) {
@@ -387,7 +387,7 @@ private fun CustomPlaylists(
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
                                 text = item.name,
-                                fontSize = 13.5.sp,
+                                fontSize = GlassTokens.Type.Title3.fontSize,
                                 fontWeight = FontWeight.W700,
                                 color = GlassTokens.Ink,
                                 maxLines = 1,
@@ -395,7 +395,7 @@ private fun CustomPlaylists(
                             )
                             Text(
                                 text = "${item.songCount} 首",
-                                fontSize = 10.5.sp,
+                                fontSize = GlassTokens.Type.Micro.fontSize,
                                 color = GlassTokens.InkSub
                             )
                         }
@@ -406,7 +406,7 @@ private fun CustomPlaylists(
                             Modifier
                                 .fillMaxWidth()
                                 .height(1.dp)
-                                .background(Color(0xFF7A63C4).copy(alpha = 0.09f))
+                                .background(GlassTokens.Divider)
                         )
                     }
                 }

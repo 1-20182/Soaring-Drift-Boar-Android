@@ -116,7 +116,7 @@ fun GlassHistoryScreen(
             GlassCard(modifier = Modifier.fillMaxWidth()) {
                 if (history.isEmpty()) {
                     Box(Modifier.fillMaxWidth().padding(vertical = 26.dp), contentAlignment = Alignment.Center) {
-                        Text("暂无播放记录", fontSize = 12.sp, color = GlassTokens.Ink3)
+                        Text("暂无播放记录", fontSize = GlassTokens.Type.Body.fontSize, color = GlassTokens.Ink3)
                     }
                 } else {
                     Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp)) {
@@ -162,7 +162,7 @@ private fun HistoryRow(h: HistoryEntity, isLast: Boolean, onPlay: () -> Unit = {
             Column(Modifier.weight(1f)) {
                 Text(
                     text = h.name,
-                    fontSize = 13.5.sp,
+                    fontSize = GlassTokens.Type.Title3.fontSize,
                     fontWeight = FontWeight.W700,
                     color = GlassTokens.Ink,
                     maxLines = 1,
@@ -171,7 +171,7 @@ private fun HistoryRow(h: HistoryEntity, isLast: Boolean, onPlay: () -> Unit = {
                 Spacer(Modifier.height(2.dp))
                 Text(
                     text = h.artist,
-                    fontSize = 10.5.sp,
+                    fontSize = GlassTokens.Type.Micro.fontSize,
                     color = GlassTokens.InkSub,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
@@ -179,7 +179,7 @@ private fun HistoryRow(h: HistoryEntity, isLast: Boolean, onPlay: () -> Unit = {
             }
             Text(
                 text = if (h.playCount > 1) "${h.playCount} 次" else "最近",
-                fontSize = 11.sp,
+                fontSize = GlassTokens.Type.Caption.fontSize,
                 color = GlassTokens.Ink3
             )
         }
@@ -188,7 +188,7 @@ private fun HistoryRow(h: HistoryEntity, isLast: Boolean, onPlay: () -> Unit = {
                 Modifier
                     .fillMaxWidth()
                     .height(1.dp)
-                    .background(Color(0xFF7A63C4).copy(alpha = 0.09f))
+                    .background(GlassTokens.Divider)
             )
         }
     }
@@ -345,17 +345,17 @@ fun GlassImportScreen(
                 }
                 if (progressText.isNotEmpty()) {
                     Spacer(Modifier.height(10.dp))
-                    Text(progressText, fontSize = 11.5.sp, color = GlassTokens.Brand, fontWeight = FontWeight.W700)
+                    Text(progressText, fontSize = GlassTokens.Type.Label.fontSize, color = GlassTokens.Brand, fontWeight = FontWeight.W700)
                 }
                 Spacer(Modifier.height(4.dp))
-                Text("支持网易云 / QQ 歌单分享链接；m3u、json、csv 文件请用文本方式粘贴到「文字导入」", fontSize = 10.5.sp, color = GlassTokens.Ink3)
+                Text("支持网易云 / QQ 歌单分享链接；m3u、json、csv 文件请用文本方式粘贴到「文字导入」", fontSize = GlassTokens.Type.Micro.fontSize, color = GlassTokens.Ink3)
             }
         }
         Section(title = "已导入", more = "${playlists.size} 个") {
             GlassCard(modifier = Modifier.fillMaxWidth()) {
                 if (playlists.isEmpty()) {
                     Box(Modifier.fillMaxWidth().padding(vertical = 24.dp), contentAlignment = Alignment.Center) {
-                        Text("暂无歌单", fontSize = 12.sp, color = GlassTokens.Ink3)
+                        Text("暂无歌单", fontSize = GlassTokens.Type.Body.fontSize, color = GlassTokens.Ink3)
                     }
                 } else {
                     Column(modifier = Modifier.padding(vertical = 4.dp)) {
@@ -417,10 +417,10 @@ fun GlassLocalSongsScreen(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Column(Modifier.weight(1f)) {
-                    Text("扫描本地音乐", fontSize = 14.sp, fontWeight = FontWeight.W800, color = GlassTokens.Ink)
+                    Text("扫描本地音乐", fontSize = GlassTokens.Type.Title3.fontSize, fontWeight = FontWeight.W800, color = GlassTokens.Ink)
                     Spacer(Modifier.height(3.dp))
                     val summary = if (count >= 0) "共收录 $count 首本地歌曲" else "尚未扫描 · 点击重新扫描"
-                    Text(summary, fontSize = 11.sp, color = GlassTokens.InkSub)
+                    Text(summary, fontSize = GlassTokens.Type.Caption.fontSize, color = GlassTokens.InkSub)
                 }
                 PillButton("重新扫描") {
                     val ctx0 = ctx
@@ -442,7 +442,7 @@ fun GlassLocalSongsScreen(
         GlassCard(modifier = Modifier.fillMaxWidth()) {
             if (local.isEmpty()) {
                 Box(Modifier.fillMaxWidth().padding(vertical = 26.dp), contentAlignment = Alignment.Center) {
-                    Text("暂无本地歌曲", fontSize = 12.sp, color = GlassTokens.Ink3)
+                    Text("暂无本地歌曲", fontSize = GlassTokens.Type.Body.fontSize, color = GlassTokens.Ink3)
                 }
             } else {
                 Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp)) {
@@ -513,11 +513,11 @@ private fun LocalSongRow(title: String, tag: String, duration: String, ci: Int, 
             CoveredCover(modifier = Modifier.size(36.dp), corner = 12.dp, colors = coverColors(ci))
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
-                Text(title, fontSize = 13.5.sp, fontWeight = FontWeight.W700, color = GlassTokens.Ink)
+                Text(title, fontSize = GlassTokens.Type.Title3.fontSize, fontWeight = FontWeight.W700, color = GlassTokens.Ink)
                 Spacer(Modifier.height(2.dp))
-                Text(tag, fontSize = 10.5.sp, color = GlassTokens.InkSub)
+                Text(tag, fontSize = GlassTokens.Type.Micro.fontSize, color = GlassTokens.InkSub)
             }
-            Text(duration, fontSize = 11.sp, color = GlassTokens.Ink3)
+            Text(duration, fontSize = GlassTokens.Type.Caption.fontSize, color = GlassTokens.Ink3)
         }
         if (!isLast) Divider()
     }
@@ -552,17 +552,17 @@ fun GlassCachedScreen(
         GlassCard(modifier = Modifier.fillMaxWidth()) {
             Column(modifier = Modifier.fillMaxWidth().padding(15.dp)) {
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    Text("缓存占用", fontSize = 12.5.sp, fontWeight = FontWeight.W700, color = GlassTokens.Ink)
-                    Text(fmtSize(stats), fontSize = 12.5.sp, fontWeight = FontWeight.W700, color = GlassTokens.Brand)
+                    Text("缓存占用", fontSize = GlassTokens.Type.Body.fontSize, fontWeight = FontWeight.W700, color = GlassTokens.Ink)
+                    Text(fmtSize(stats), fontSize = GlassTokens.Type.Body.fontSize, fontWeight = FontWeight.W700, color = GlassTokens.Brand)
                 }
                 Spacer(Modifier.height(9.dp))
-                Text("${list.size} 首可离线播放", fontSize = 10.5.sp, color = GlassTokens.InkSub)
+                Text("${list.size} 首可离线播放", fontSize = GlassTokens.Type.Micro.fontSize, color = GlassTokens.InkSub)
             }
         }
         GlassCard(modifier = Modifier.fillMaxWidth()) {
             if (list.isEmpty()) {
                 Box(Modifier.fillMaxWidth().padding(vertical = 26.dp), contentAlignment = Alignment.Center) {
-                    Text("暂无缓存歌曲", fontSize = 12.sp, color = GlassTokens.Ink3)
+                    Text("暂无缓存歌曲", fontSize = GlassTokens.Type.Body.fontSize, color = GlassTokens.Ink3)
                 }
             } else {
                 Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp)) {
@@ -633,11 +633,11 @@ private fun CachedSongRow(
             }
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
-                Text(title, fontSize = 13.5.sp, fontWeight = FontWeight.W700, color = GlassTokens.Ink)
+                Text(title, fontSize = GlassTokens.Type.Title3.fontSize, fontWeight = FontWeight.W700, color = GlassTokens.Ink)
                 Spacer(Modifier.height(2.dp))
-                Text(tag, fontSize = 10.5.sp, color = GlassTokens.InkSub)
+                Text(tag, fontSize = GlassTokens.Type.Micro.fontSize, color = GlassTokens.InkSub)
             }
-            Text(duration, fontSize = 11.sp, color = GlassTokens.Ink3)
+            Text(duration, fontSize = GlassTokens.Type.Caption.fontSize, color = GlassTokens.Ink3)
         }
         if (!isLast) Divider()
     }
@@ -672,7 +672,7 @@ fun GlassDownloadsScreen(
             GlassCard(modifier = Modifier.fillMaxWidth()) {
                 if (active.isEmpty()) {
                     Box(Modifier.fillMaxWidth().padding(vertical = 24.dp), contentAlignment = Alignment.Center) {
-                        Text("当前无下载任务", fontSize = 12.sp, color = GlassTokens.Ink3)
+                        Text("当前无下载任务", fontSize = GlassTokens.Type.Body.fontSize, color = GlassTokens.Ink3)
                     }
                 } else {
                     Column(modifier = Modifier.fillMaxWidth().padding(14.dp)) {
@@ -688,7 +688,7 @@ fun GlassDownloadsScreen(
             GlassCard(modifier = Modifier.fillMaxWidth()) {
                 if (done.isEmpty()) {
                     Box(Modifier.fillMaxWidth().padding(vertical = 24.dp), contentAlignment = Alignment.Center) {
-                        Text("暂无已下载歌曲", fontSize = 12.sp, color = GlassTokens.Ink3)
+                        Text("暂无已下载歌曲", fontSize = GlassTokens.Type.Body.fontSize, color = GlassTokens.Ink3)
                     }
                 } else {
                     Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp)) {
@@ -711,11 +711,11 @@ private fun DownloadRow(title: String, percent: Float, speed: String, ci: Int) {
         CoveredCover(modifier = Modifier.size(42.dp), corner = 12.dp, colors = coverColors(ci))
         Spacer(Modifier.width(11.dp))
         Column(Modifier.weight(1f)) {
-            Text(title, fontSize = 12.5.sp, fontWeight = FontWeight.W700, color = GlassTokens.Ink)
+            Text(title, fontSize = GlassTokens.Type.Body.fontSize, fontWeight = FontWeight.W700, color = GlassTokens.Ink)
             Spacer(Modifier.height(7.dp))
             LinearProgress(percent)
             Spacer(Modifier.height(5.dp))
-            Text("${(percent * 100).toInt()}% · $speed", fontSize = 10.sp, color = GlassTokens.InkSub)
+            Text("${(percent * 100).toInt()}% · $speed", fontSize = GlassTokens.Type.Micro.fontSize, color = GlassTokens.InkSub)
         }
     }
 }
@@ -730,11 +730,11 @@ private fun DoneRow(title: String, tag: String, ci: Int, isLast: Boolean = false
             CoveredCover(modifier = Modifier.size(36.dp), corner = 12.dp, colors = coverColors(ci))
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
-                Text(title, fontSize = 13.5.sp, fontWeight = FontWeight.W700, color = GlassTokens.Ink)
+                Text(title, fontSize = GlassTokens.Type.Title3.fontSize, fontWeight = FontWeight.W700, color = GlassTokens.Ink)
                 Spacer(Modifier.height(2.dp))
-                Text(tag, fontSize = 10.5.sp, color = GlassTokens.InkSub)
+                Text(tag, fontSize = GlassTokens.Type.Micro.fontSize, color = GlassTokens.InkSub)
             }
-            GlyphIcon(glyph = Glyph.CACHED, tint = Color(0xFF4CAF88), size = 16.dp, corner = 6.dp, iconSize = 11.dp)
+            GlyphIcon(glyph = Glyph.CACHED, tint = GlassTokens.SuccessSoft, size = 16.dp, corner = 6.dp, iconSize = 11.dp)
         }
         if (!isLast) Divider()
     }
@@ -812,11 +812,11 @@ fun GlassCloudDriveScreen(
         if (!storageGranted) {
             GlassCard(modifier = Modifier.fillMaxWidth()) {
                 Row(modifier = Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text("⚠️", fontSize = 22.sp)
+                    Text("⚠️", fontSize = GlassTokens.Type.Stat.fontSize)
                     Spacer(Modifier.width(10.dp))
                     Text(
                         "未授予「所有文件访问」权限，无法扫描本地备份。\n请在系统设置中允许后返回，本页会自动重新扫描。",
-                        fontSize = 11.5.sp, color = GlassTokens.Ink, lineHeight = 16.sp,
+                        fontSize = GlassTokens.Type.Label.fontSize, color = GlassTokens.Ink, lineHeight = 16.sp,
                         modifier = Modifier.weight(1f)
                     )
                     Spacer(Modifier.width(10.dp))
@@ -839,16 +839,16 @@ fun GlassCloudDriveScreen(
                     GlyphIcon(glyph = Glyph.CLOUD, tint = GlassTokens.Brand, size = 40.dp, corner = 14.dp, iconSize = 22.dp)
                     Spacer(Modifier.width(11.dp))
                     Column(Modifier.weight(1f)) {
-                        Text("本地备份", fontSize = 14.sp, fontWeight = FontWeight.W800, color = GlassTokens.Ink)
+                        Text("本地备份", fontSize = GlassTokens.Type.Title3.fontSize, fontWeight = FontWeight.W800, color = GlassTokens.Ink)
                         Spacer(Modifier.height(2.dp))
-                        Text("悠音流/悠音流备份", fontSize = 10.5.sp, color = GlassTokens.InkSub)
+                        Text("悠音流/悠音流备份", fontSize = GlassTokens.Type.Micro.fontSize, color = GlassTokens.InkSub)
                     }
                 }
                 if (backups.isNotEmpty()) {
                     Divider(Modifier.padding(vertical = 14.dp))
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        Text("共 ${backups.size} 份备份", fontSize = 11.5.sp, fontWeight = FontWeight.W700, color = GlassTokens.Ink)
-                        Text("最新：${backups.first().date}", fontSize = 11.5.sp, fontWeight = FontWeight.W700, color = GlassTokens.Brand)
+                        Text("共 ${backups.size} 份备份", fontSize = GlassTokens.Type.Label.fontSize, fontWeight = FontWeight.W700, color = GlassTokens.Ink)
+                        Text("最新：${backups.first().date}", fontSize = GlassTokens.Type.Label.fontSize, fontWeight = FontWeight.W700, color = GlassTokens.Brand)
                     }
                 }
             }
@@ -863,7 +863,7 @@ fun GlassCloudDriveScreen(
                                 filterQuery.isBlank() -> "暂无备份 · 可在设置中手动备份"
                                 else -> "没有匹配的备份"
                             },
-                            fontSize = 12.sp, color = GlassTokens.Ink3)
+                            fontSize = GlassTokens.Type.Body.fontSize, color = GlassTokens.Ink3)
                     }
                 } else {
                     Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp)) {
@@ -882,7 +882,7 @@ fun GlassCloudDriveScreen(
         // V25：专有网盘 OAuth 需各自开放平台注册 client_id，如实告知不支持
         Text(
             "百度网盘 / 阿里云盘 / 夸克为专有接口，需官方开放平台授权后接入；当前版本请使用上方 WebDAV（坚果云等均免费支持）",
-            fontSize = 10.sp, color = GlassTokens.Ink3, lineHeight = 15.sp,
+            fontSize = GlassTokens.Type.Micro.fontSize, color = GlassTokens.Ink3, lineHeight = 15.sp,
             modifier = Modifier.padding(horizontal = 6.dp)
         )
         // V25：备份内容查看器（弹层滚动预览 JSON 文本）
@@ -897,9 +897,9 @@ fun GlassCloudDriveScreen(
             androidx.compose.ui.window.Dialog(onDismissRequest = { viewError = null }) {
                 GlassCard(modifier = Modifier.fillMaxWidth()) {
                     Column(modifier = Modifier.fillMaxWidth().padding(20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text("无法打开备份", fontSize = 15.sp, fontWeight = FontWeight.W800, color = GlassTokens.Ink)
+                        Text("无法打开备份", fontSize = GlassTokens.Type.Title2.fontSize, fontWeight = FontWeight.W800, color = GlassTokens.Ink)
                         Spacer(Modifier.height(8.dp))
-                        Text(err, fontSize = 11.5.sp, color = GlassTokens.InkSub, textAlign = TextAlign.Center)
+                        Text(err, fontSize = GlassTokens.Type.Label.fontSize, color = GlassTokens.InkSub, textAlign = TextAlign.Center)
                         Spacer(Modifier.height(14.dp))
                         PillButton("知道了", ghost = true) { viewError = null }
                     }
@@ -939,9 +939,9 @@ private fun BackupViewerDialog(
     androidx.compose.ui.window.Dialog(onDismissRequest = { if (!restoring) onDismiss() }) {
         GlassCard(modifier = Modifier.fillMaxWidth()) {
             Column(modifier = Modifier.fillMaxWidth().padding(18.dp)) {
-                Text(name, fontSize = 14.sp, fontWeight = FontWeight.W800, color = GlassTokens.Ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(name, fontSize = GlassTokens.Type.Title3.fontSize, fontWeight = FontWeight.W800, color = GlassTokens.Ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Spacer(Modifier.height(2.dp))
-                Text("$size · $date", fontSize = 10.5.sp, color = GlassTokens.InkSub)
+                Text("$size · $date", fontSize = GlassTokens.Type.Micro.fontSize, color = GlassTokens.InkSub)
                 Spacer(Modifier.height(10.dp))
                 Box(
                     modifier = Modifier
@@ -952,13 +952,13 @@ private fun BackupViewerDialog(
                     if (content == null) {
                         Text(
                             "读取中…",
-                            fontSize = 11.5.sp, color = GlassTokens.InkSub,
+                            fontSize = GlassTokens.Type.Label.fontSize, color = GlassTokens.InkSub,
                             modifier = Modifier.padding(14.dp)
                         )
                     } else {
                         Text(
                             text = content ?: "",
-                            fontSize = 10.5.sp,
+                            fontSize = GlassTokens.Type.Micro.fontSize,
                             color = GlassTokens.Ink,
                             modifier = Modifier
                                 .padding(14.dp)
@@ -978,10 +978,10 @@ private fun BackupViewerDialog(
         androidx.compose.ui.window.Dialog(onDismissRequest = { if (!restoring) confirmRestore = false }) {
             GlassCard(modifier = Modifier.fillMaxWidth()) {
                 Column(modifier = Modifier.fillMaxWidth().padding(20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text("恢复这份备份？", fontSize = 15.sp, fontWeight = FontWeight.W800, color = GlassTokens.Ink)
+                    Text("恢复这份备份？", fontSize = GlassTokens.Type.Title2.fontSize, fontWeight = FontWeight.W800, color = GlassTokens.Ink)
                     Spacer(Modifier.height(6.dp))
                     Text("收藏、播放历史、音乐日历与日记将合并导入（已存在的不会重复）。",
-                        fontSize = 11.5.sp, color = GlassTokens.InkSub, textAlign = TextAlign.Center, lineHeight = 17.sp)
+                        fontSize = GlassTokens.Type.Label.fontSize, color = GlassTokens.InkSub, textAlign = TextAlign.Center, lineHeight = 17.sp)
                     Spacer(Modifier.height(14.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(9.dp)) {
                         PillButton("开始恢复") {
@@ -1086,11 +1086,11 @@ fun GlassStorageScreen(
         if (!storageGranted) {
             GlassCard(modifier = Modifier.fillMaxWidth()) {
                 Row(modifier = Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text("⚠️", fontSize = 22.sp)
+                    Text("⚠️", fontSize = GlassTokens.Type.Stat.fontSize)
                     Spacer(Modifier.width(10.dp))
                     Text(
                         "未授予「所有文件访问」权限，缓存与备份无法写入，占用恒为 0。\n请在系统设置中允许后返回。",
-                        fontSize = 11.5.sp, color = GlassTokens.Ink, lineHeight = 16.sp,
+                        fontSize = GlassTokens.Type.Label.fontSize, color = GlassTokens.Ink, lineHeight = 16.sp,
                         modifier = Modifier.weight(1f)
                     )
                     Spacer(Modifier.width(10.dp))
@@ -1109,25 +1109,25 @@ fun GlassStorageScreen(
         }
         GlassCard(modifier = Modifier.fillMaxWidth()) {
             Column(modifier = Modifier.fillMaxWidth().padding(18.dp)) {
-                Text("缓存占用", fontSize = 13.sp, fontWeight = FontWeight.W800, color = GlassTokens.Ink)
+                Text("缓存占用", fontSize = GlassTokens.Type.Body.fontSize, fontWeight = FontWeight.W800, color = GlassTokens.Ink)
                 Spacer(Modifier.height(7.dp))
                 Row(verticalAlignment = Alignment.Bottom) {
-                    Text("%.1f ".format(totalMb), fontSize = 26.sp, fontWeight = FontWeight.W800, color = GlassTokens.Ink)
-                    Text("MB", fontSize = 14.sp, color = GlassTokens.InkSub)
+                    Text("%.1f ".format(totalMb), fontSize = GlassTokens.Type.Display.fontSize, fontWeight = FontWeight.W800, color = GlassTokens.Ink)
+                    Text("MB", fontSize = GlassTokens.Type.Title3.fontSize, color = GlassTokens.InkSub)
                 }
                 Spacer(Modifier.height(11.dp))
                 SegmentedBar(
                     buildList {
-                        if (stats.musicBytes > 0) add(stats.musicBytes.toFloat() to Color(0xFF7A63C4))
-                        if (stats.picBytes > 0) add(stats.picBytes.toFloat() to Color(0xFF8FD9E8))
-                        if (stats.lrcBytes > 0) add(stats.lrcBytes.toFloat() to Color(0xFFFFC79E))
+                        if (stats.musicBytes > 0) add(stats.musicBytes.toFloat() to GlassTokens.Chart.Series1)
+                        if (stats.picBytes > 0) add(stats.picBytes.toFloat() to GlassTokens.Chart.Series2)
+                        if (stats.lrcBytes > 0) add(stats.lrcBytes.toFloat() to GlassTokens.Chart.Series3)
                     }
                 )
                 Spacer(Modifier.height(11.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                    LegendDot(Color(0xFF7A63C4), "音频 %.0f M".format(musicMb))
-                    if (picMb > 0) LegendDot(Color(0xFF8FD9E8), "图片 %.0f M".format(picMb))
-                    if (lrcMb > 0) LegendDot(Color(0xFFFFC79E), "歌词 %.0f M".format(lrcMb))
+                    LegendDot(GlassTokens.Chart.Series1, "音频 %.0f M".format(musicMb))
+                    if (picMb > 0) LegendDot(GlassTokens.Chart.Series2, "图片 %.0f M".format(picMb))
+                    if (lrcMb > 0) LegendDot(GlassTokens.Chart.Series3, "歌词 %.0f M".format(lrcMb))
                 }
             }
         }
@@ -1152,7 +1152,7 @@ private fun LegendDot(color: Color, label: String) {
                 .background(color, RoundedCornerShape(2.dp))
         )
         Spacer(Modifier.width(4.dp))
-        Text(label, fontSize = 10.sp, color = GlassTokens.InkSub)
+        Text(label, fontSize = GlassTokens.Type.Micro.fontSize, color = GlassTokens.InkSub)
     }
 }
 
@@ -1218,7 +1218,7 @@ fun GlassSourcesScreen(
     PageScaffold(title = "音源管理", selectedTab = selectedTab, onTabSelected = onTabSelected, onBack = onBack) {
         Text(
             "解析失败时自动回退到下一个可用音源 · 当前：${current.displayName}",
-            fontSize = 11.sp,
+            fontSize = GlassTokens.Type.Caption.fontSize,
             color = GlassTokens.Brand,
             fontWeight = FontWeight.W600,
             modifier = Modifier.padding(top = 4.dp, bottom = 4.dp)
@@ -1239,7 +1239,7 @@ fun GlassSourcesScreen(
                             trailing = {
                                 Text(
                                     if (src == current) "当前" else "",
-                                    fontSize = 10.sp,
+                                    fontSize = GlassTokens.Type.Micro.fontSize,
                                     color = if (src == current) GlassTokens.Brand else GlassTokens.Ink3
                                 )
                             },
@@ -1316,7 +1316,7 @@ fun GlassConnectivityScreen(
     PageScaffold(title = "音源连通性", selectedTab = selectedTab, onTabSelected = onTabSelected, onBack = onBack) {
         Text(
             "每个音源点击「测试」才发起真实请求（搜索 + 取可播放地址），据此判断能否真正播放",
-            fontSize = 11.sp,
+            fontSize = GlassTokens.Type.Caption.fontSize,
             color = GlassTokens.InkSub,
             modifier = Modifier.padding(bottom = 8.dp)
         )
@@ -1328,8 +1328,8 @@ fun GlassConnectivityScreen(
                     val statusColor = when {
                         isTesting -> GlassTokens.Brand
                         st == null -> GlassTokens.Ink3          // 未测
-                        st.ok -> Color(0xFF3CA45C)               // 连通（绿）
-                        else -> Color(0xFFE05050)                // 失败（红）
+                        st.ok -> GlassTokens.Success               // 连通（绿）
+                        else -> GlassTokens.Danger                // 失败（红）
                     }
                     val statusText = when {
                         isTesting -> "测试中…"
@@ -1347,7 +1347,7 @@ fun GlassConnectivityScreen(
                         glyph = Glyph.SOURCE,
                         trailing = {
                             if (isTesting) {
-                                Text("测试中…", fontSize = 11.sp, fontWeight = FontWeight.W700, color = GlassTokens.Brand)
+                                Text("测试中…", fontSize = GlassTokens.Type.Caption.fontSize, fontWeight = FontWeight.W700, color = GlassTokens.Brand)
                             } else {
                                 PillButton(statusText, ghost = (st?.ok != true)) { testOne(src) }
                             }
@@ -1455,7 +1455,7 @@ fun GlassBgScreen(
                                     Spacer(Modifier.height(5.dp))
                                     Text(
                                         name,
-                                        fontSize = 9.5.sp,
+                                        fontSize = GlassTokens.Type.Micro.fontSize,
                                         fontWeight = FontWeight.W700,
                                         color = if (selected) GlassTokens.Brand else GlassTokens.Ink
                                     )
@@ -1513,10 +1513,10 @@ fun GlassBgScreen(
                     showBlurDialog = false
                 }
             },
-            title = { Text("背景模糊强度", fontSize = 15.sp, fontWeight = FontWeight.W700, color = GlassTokens.Ink) },
+            title = { Text("背景模糊强度", fontSize = GlassTokens.Type.Title2.fontSize, fontWeight = FontWeight.W700, color = GlassTokens.Ink) },
             text = {
                 Column {
-                    Text("${sliderValue.toInt()}px", fontSize = 13.sp, color = GlassTokens.Brand, fontWeight = FontWeight.W700)
+                    Text("${sliderValue.toInt()}px", fontSize = GlassTokens.Type.Body.fontSize, color = GlassTokens.Brand, fontWeight = FontWeight.W700)
                     Slider(
                         value = sliderValue,
                         onValueChange = { sliderValue = it },
@@ -1631,8 +1631,8 @@ fun GlassSettingsScreen(
                     Modifier
                         .size(46.dp)
                         .background(
-                            if (iLoggedIn || qLoggedIn) Brush.linearGradient(listOf(Color(0xFFB9A3FF), Color(0xFFFFC2DC)))
-                            else Brush.linearGradient(listOf(Color(0xFFD8D2E8), Color(0xFFE8D8E0))),
+                            if (iLoggedIn || qLoggedIn) Brush.linearGradient(listOf(GlassTokens.AvatarFrom, GlassTokens.AvatarTo))
+                            else Brush.linearGradient(listOf(GlassTokens.AvatarIdleFrom, GlassTokens.AvatarIdleTo)),
                             RoundedCornerShape(50)
                         )
                         .clip(RoundedCornerShape(50)),
@@ -1640,16 +1640,16 @@ fun GlassSettingsScreen(
                 ) {
                     Text(
                         if (accountName.isNotBlank()) accountName.take(1) else "悠",
-                        fontSize = 18.sp, fontWeight = FontWeight.W800, color = Color.White
+                        fontSize = GlassTokens.Type.Title1.fontSize, fontWeight = FontWeight.W800, color = Color.White
                     )
                 }
                 Spacer(Modifier.width(13.dp))
                 Column(Modifier.weight(1f)) {
                     Text(
                         accountName.ifBlank { "悠音流用户" },
-                        fontSize = 15.sp, fontWeight = FontWeight.W800, color = GlassTokens.Ink
+                        fontSize = GlassTokens.Type.Title2.fontSize, fontWeight = FontWeight.W800, color = GlassTokens.Ink
                     )
-                    Text(accountSub, fontSize = 11.sp, color = GlassTokens.InkSub)
+                    Text(accountSub, fontSize = GlassTokens.Type.Caption.fontSize, color = GlassTokens.InkSub)
                 }
                 if (iLoggedIn || qLoggedIn) {
                     // V27-3：已登录平台可退出；另一平台未登录时可直接补登（QQ 扫码登录完整可用）
@@ -1682,7 +1682,7 @@ fun GlassSettingsScreen(
         GlassCard(modifier = Modifier.fillMaxWidth()) {
             ListRow(
                 "支持开发者", "请开发者喝杯咖啡", glyph = Glyph.HEART,
-                tint = Color(0xFFE0678E), trailing = { ArrowRight() }
+                tint = GlassTokens.Warning, trailing = { ArrowRight() }
             ) {
                 showSupportDev = true
             }
@@ -1865,9 +1865,9 @@ private fun SupportDevDialog(onDismiss: () -> Unit) {
                 modifier = Modifier.fillMaxWidth().padding(22.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                Text("请开发者喝杯咖啡", fontSize = 16.sp, fontWeight = FontWeight.W800, color = GlassTokens.Ink)
+                Text("请开发者喝杯咖啡", fontSize = GlassTokens.Type.Title2.fontSize, fontWeight = FontWeight.W800, color = GlassTokens.Ink)
                 Spacer(Modifier.height(5.dp))
-                Text("微信扫码 · 金额随意 · 心意最重要", fontSize = 11.sp, color = GlassTokens.InkSub)
+                Text("微信扫码 · 金额随意 · 心意最重要", fontSize = GlassTokens.Type.Caption.fontSize, color = GlassTokens.InkSub)
                 Spacer(Modifier.height(16.dp))
                 Box(
                     Modifier
@@ -1905,10 +1905,10 @@ private fun GlassInfoDialog(
     androidx.compose.ui.window.Dialog(onDismissRequest = onDismiss) {
         GlassCard(modifier = Modifier.fillMaxWidth()) {
             Column(modifier = Modifier.fillMaxWidth().padding(20.dp)) {
-                Text(title, fontSize = 15.sp, fontWeight = FontWeight.W800, color = GlassTokens.Ink)
+                Text(title, fontSize = GlassTokens.Type.Title2.fontSize, fontWeight = FontWeight.W800, color = GlassTokens.Ink)
                 if (subtitle != null) {
                     Spacer(Modifier.height(4.dp))
-                    Text(subtitle, fontSize = 11.sp, color = GlassTokens.InkSub)
+                    Text(subtitle, fontSize = GlassTokens.Type.Caption.fontSize, color = GlassTokens.InkSub)
                 }
                 Spacer(Modifier.height(12.dp))
                 content()
@@ -1954,7 +1954,7 @@ private fun SleepTimerDialog(
     }
     GlassInfoDialog(title = "定时关闭", subtitle = "到点后音量渐弱并暂停播放，后台也能准点生效", onDismiss = onDismiss) {
         if (active) {
-            Text("当前：$currentDesc", fontSize = 12.sp, fontWeight = FontWeight.W700, color = GlassTokens.Brand)
+            Text("当前：$currentDesc", fontSize = GlassTokens.Type.Body.fontSize, fontWeight = FontWeight.W700, color = GlassTokens.Brand)
             Spacer(Modifier.height(10.dp))
         }
         listOf(15, 30, 60, 90).forEach { minutes ->
@@ -1962,7 +1962,7 @@ private fun SleepTimerDialog(
                 modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text("${minutes} 分钟后", fontSize = 13.5.sp, fontWeight = FontWeight.W700, color = GlassTokens.Ink, modifier = Modifier.weight(1f))
+                Text("${minutes} 分钟后", fontSize = GlassTokens.Type.Title3.fontSize, fontWeight = FontWeight.W700, color = GlassTokens.Ink, modifier = Modifier.weight(1f))
                 PillButton("开启") { sendTimer(com.melodyflow.app.service.MusicService.ACTION_SET_SLEEP_TIMER, minutes = minutes) }
             }
         }
@@ -1971,8 +1971,8 @@ private fun SleepTimerDialog(
             verticalAlignment = Alignment.CenterVertically
         ) {
             Column(Modifier.weight(1f)) {
-                Text("歌曲结束后", fontSize = 13.5.sp, fontWeight = FontWeight.W700, color = GlassTokens.Ink)
-                Text("播完当前这首就停", fontSize = 10.5.sp, color = GlassTokens.InkSub)
+                Text("歌曲结束后", fontSize = GlassTokens.Type.Title3.fontSize, fontWeight = FontWeight.W700, color = GlassTokens.Ink)
+                Text("播完当前这首就停", fontSize = GlassTokens.Type.Micro.fontSize, color = GlassTokens.InkSub)
             }
             PillButton("开启") { sendTimer(com.melodyflow.app.service.MusicService.ACTION_SET_SLEEP_TIMER, mode = "end_of_song") }
         }
@@ -2017,7 +2017,7 @@ private fun MemorialDialog(
     }
     GlassInfoDialog(title = "个人纪念日", subtitle = "纪念日当天首页问候语会展示专属祝福", onDismiss = onDismiss) {
         if (items.isEmpty()) {
-            Text("暂无纪念日 · 添加一个值得记住的日子吧", fontSize = 11.5.sp, color = GlassTokens.InkSub)
+            Text("暂无纪念日 · 添加一个值得记住的日子吧", fontSize = GlassTokens.Type.Label.fontSize, color = GlassTokens.InkSub)
         } else {
             Column(
                 modifier = Modifier.fillMaxWidth().heightIn(max = 170.dp).verticalScroll(rememberScrollState())
@@ -2028,8 +2028,8 @@ private fun MemorialDialog(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Column(Modifier.weight(1f)) {
-                            Text(m.name, fontSize = 13.sp, fontWeight = FontWeight.W700, color = GlassTokens.Ink)
-                            Text(m.date, fontSize = 10.5.sp, color = GlassTokens.InkSub)
+                            Text(m.name, fontSize = GlassTokens.Type.Body.fontSize, fontWeight = FontWeight.W700, color = GlassTokens.Ink)
+                            Text(m.date, fontSize = GlassTokens.Type.Micro.fontSize, color = GlassTokens.InkSub)
                         }
                         PillButton("删除", ghost = true) {
                             com.melodyflow.app.data.SpecialDateManager.removeMemorial(i)
@@ -2045,7 +2045,7 @@ private fun MemorialDialog(
         GlassInputField(value = date, onValueChange = { date = it }, placeholder = "日期 · 格式 09-01")
         if (err != null) {
             Spacer(Modifier.height(6.dp))
-            Text(err ?: "", fontSize = 11.sp, color = Color(0xFFD34F6E))
+            Text(err ?: "", fontSize = GlassTokens.Type.Caption.fontSize, color = GlassTokens.DangerSoft)
         }
         Spacer(Modifier.height(12.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -2076,16 +2076,16 @@ private fun ScanDirDialog(onDismiss: () -> Unit) {
     }
     androidx.compose.runtime.DisposableEffect(Unit) { refresh(); onDispose { } }
     GlassInfoDialog(title = "扫描目录管理", subtitle = "默认目录自动扫描本地音乐，自定义目录可添加/移除", onDismiss = onDismiss) {
-        Text("系统默认（不可移除）", fontSize = 11.sp, fontWeight = FontWeight.W700, color = GlassTokens.InkSub)
+        Text("系统默认（不可移除）", fontSize = GlassTokens.Type.Caption.fontSize, fontWeight = FontWeight.W700, color = GlassTokens.InkSub)
         Spacer(Modifier.height(6.dp))
         defaults.forEach { d ->
-            Text("· ${d.absolutePath}", fontSize = 10.5.sp, color = GlassTokens.InkSub)
+            Text("· ${d.absolutePath}", fontSize = GlassTokens.Type.Micro.fontSize, color = GlassTokens.InkSub)
         }
         Spacer(Modifier.height(10.dp))
-        Text("自定义目录", fontSize = 11.sp, fontWeight = FontWeight.W700, color = GlassTokens.InkSub)
+        Text("自定义目录", fontSize = GlassTokens.Type.Caption.fontSize, fontWeight = FontWeight.W700, color = GlassTokens.InkSub)
         Spacer(Modifier.height(6.dp))
         if (customs.isEmpty()) {
-            Text("暂无自定义目录", fontSize = 11.5.sp, color = GlassTokens.InkSub)
+            Text("暂无自定义目录", fontSize = GlassTokens.Type.Label.fontSize, color = GlassTokens.InkSub)
         } else {
             Column(
                 modifier = Modifier.fillMaxWidth().heightIn(max = 140.dp).verticalScroll(rememberScrollState())
@@ -2097,7 +2097,7 @@ private fun ScanDirDialog(onDismiss: () -> Unit) {
                     ) {
                         Text(
                             f.absolutePath,
-                            fontSize = 11.sp, color = GlassTokens.Ink,
+                            fontSize = GlassTokens.Type.Caption.fontSize, color = GlassTokens.Ink,
                             maxLines = 1, overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.weight(1f)
                         )
@@ -2117,7 +2117,7 @@ private fun ScanDirDialog(onDismiss: () -> Unit) {
         GlassInputField(value = newPath, onValueChange = { newPath = it }, placeholder = "完整目录路径，如 /storage/emulated/0/Music")
         if (err != null) {
             Spacer(Modifier.height(6.dp))
-            Text(err ?: "", fontSize = 11.sp, color = Color(0xFFD34F6E))
+            Text(err ?: "", fontSize = GlassTokens.Type.Caption.fontSize, color = GlassTokens.DangerSoft)
         }
         Spacer(Modifier.height(12.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -2174,9 +2174,9 @@ private fun LyricOffsetDialog(
     }
     GlassInfoDialog(title = "歌词时间轴微调", subtitle = "针对当前播放的歌曲逐曲生效，播放页实时同步", onDismiss = onDismiss) {
         if (songId == null) {
-            Text("暂无正在播放的歌曲 · 播放一首歌后再来微调", fontSize = 11.5.sp, color = GlassTokens.InkSub)
+            Text("暂无正在播放的歌曲 · 播放一首歌后再来微调", fontSize = GlassTokens.Type.Label.fontSize, color = GlassTokens.InkSub)
         } else {
-            Text("当前偏移：${offset} ms", fontSize = 13.sp, fontWeight = FontWeight.W800, color = GlassTokens.Brand)
+            Text("当前偏移：${offset} ms", fontSize = GlassTokens.Type.Body.fontSize, fontWeight = FontWeight.W800, color = GlassTokens.Brand)
             Spacer(Modifier.height(12.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 PillButton("-100ms", ghost = true) { apply(offset - 100) }
@@ -2184,7 +2184,7 @@ private fun LyricOffsetDialog(
                 PillButton("重置") { apply(0L) }
             }
             Spacer(Modifier.height(10.dp))
-            Text("歌词比音乐快就调负数，慢就调正数。", fontSize = 10.5.sp, color = GlassTokens.Ink3)
+            Text("歌词比音乐快就调负数，慢就调正数。", fontSize = GlassTokens.Type.Micro.fontSize, color = GlassTokens.Ink3)
         }
         Spacer(Modifier.height(12.dp))
         PillButton("完成", ghost = true) { onDismiss() }
@@ -2197,10 +2197,10 @@ private fun DownloadRouteDialog(onDismiss: () -> Unit) {
     GlassInfoDialog(title = "下载线路选择", onDismiss = onDismiss) {
         Text(
             "当前为「自动」线路：每次播放或下载时，会按音源的多个镜像实时测速，自动选用最快的完整曲线路，无需手动指定。",
-            fontSize = 12.sp, color = GlassTokens.Ink, lineHeight = 19.sp
+            fontSize = GlassTokens.Type.Body.fontSize, color = GlassTokens.Ink, lineHeight = 19.sp
         )
         Spacer(Modifier.height(8.dp))
-        Text("手动选线功能将在后续版本提供。", fontSize = 10.5.sp, color = GlassTokens.InkSub)
+        Text("手动选线功能将在后续版本提供。", fontSize = GlassTokens.Type.Micro.fontSize, color = GlassTokens.InkSub)
         Spacer(Modifier.height(12.dp))
         PillButton("知道了") { onDismiss() }
     }
@@ -2212,10 +2212,10 @@ private fun PromoFreqDialog(onDismiss: () -> Unit) {
     GlassInfoDialog(title = "宣传提示频次", onDismiss = onDismiss) {
         Text(
             "当前打扰级别为「低」：宣传横幅仅在版本重大更新时出现，日常使用不会频繁打扰。",
-            fontSize = 12.sp, color = GlassTokens.Ink, lineHeight = 19.sp
+            fontSize = GlassTokens.Type.Body.fontSize, color = GlassTokens.Ink, lineHeight = 19.sp
         )
         Spacer(Modifier.height(8.dp))
-        Text("自定义频次将在后续版本提供。", fontSize = 10.5.sp, color = GlassTokens.InkSub)
+        Text("自定义频次将在后续版本提供。", fontSize = GlassTokens.Type.Micro.fontSize, color = GlassTokens.InkSub)
         Spacer(Modifier.height(12.dp))
         PillButton("知道了") { onDismiss() }
     }
@@ -2240,8 +2240,8 @@ private fun IconPickerDialog(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Column(Modifier.weight(1f)) {
-                    Text(label, fontSize = 13.5.sp, fontWeight = FontWeight.W700, color = GlassTokens.Ink)
-                    Text(desc, fontSize = 10.5.sp, color = GlassTokens.InkSub)
+                    Text(label, fontSize = GlassTokens.Type.Title3.fontSize, fontWeight = FontWeight.W700, color = GlassTokens.Ink)
+                    Text(desc, fontSize = GlassTokens.Type.Micro.fontSize, color = GlassTokens.InkSub)
                 }
                 PillButton("使用") {
                     val mode = when (key) {
@@ -2263,7 +2263,7 @@ private fun IconPickerDialog(
             if (idx != options.lastIndex) {
                 Spacer(
                     Modifier.fillMaxWidth().height(1.dp)
-                        .background(Color(0xFF7A63C4).copy(alpha = 0.09f))
+                        .background(GlassTokens.Divider)
                 )
             }
         }
@@ -2279,14 +2279,14 @@ private fun ChangelogDialog(onDismiss: () -> Unit) {
     ) {
         GlassCard(modifier = Modifier.fillMaxWidth(0.94f)) {
             Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 22.dp, vertical = 20.dp)) {
-                Text("更新日志", fontSize = 16.sp, fontWeight = FontWeight.W800, color = GlassTokens.Ink)
+                Text("更新日志", fontSize = GlassTokens.Type.Title2.fontSize, fontWeight = FontWeight.W800, color = GlassTokens.Ink)
                 Spacer(Modifier.height(10.dp))
                 Column(
                     modifier = Modifier.fillMaxWidth().heightIn(max = 560.dp).verticalScroll(rememberScrollState())
                 ) {
                     Text(
                         com.melodyflow.app.Changelog.LATEST_RELEASE,
-                        fontSize = 12.5.sp, color = GlassTokens.Ink, lineHeight = 21.sp
+                        fontSize = GlassTokens.Type.Body.fontSize, color = GlassTokens.Ink, lineHeight = 21.sp
                     )
                 }
                 Spacer(Modifier.height(14.dp))
@@ -2321,7 +2321,7 @@ private fun PrivacyPolicyDialog(onDismiss: () -> Unit) {
                 "本应用不面向未成年人收集任何信息。\n\n" +
                 "五、联系方式\n" +
                 "如对隐私政策有疑问，欢迎加入官方 QQ 群 $FEEDBACK_GROUP_NO 反馈。",
-                fontSize = 11.5.sp, color = GlassTokens.Ink, lineHeight = 18.sp
+                fontSize = GlassTokens.Type.Label.fontSize, color = GlassTokens.Ink, lineHeight = 18.sp
             )
         }
         Spacer(Modifier.height(12.dp))
@@ -2348,7 +2348,7 @@ private fun UserAgreementDialog(onDismiss: () -> Unit) {
                 "因设备环境、系统限制或第三方服务变更导致的数据丢失、功能异常，开发者不承担由此产生的直接或间接损失。请重要歌单定期使用内置备份功能。\n\n" +
                 "五、条款变更\n" +
                 "条款如有重大变更，将随版本更新公告。继续使用即视为接受更新后的条款。",
-                fontSize = 11.5.sp, color = GlassTokens.Ink, lineHeight = 18.sp
+                fontSize = GlassTokens.Type.Label.fontSize, color = GlassTokens.Ink, lineHeight = 18.sp
             )
         }
         Spacer(Modifier.height(12.dp))
@@ -2379,11 +2379,11 @@ fun GlassAboutScreen(
             ) {
                 GlyphIcon(glyph = Glyph.STAR, tint = GlassTokens.Brand, size = 62.dp, corner = 22.dp, iconSize = 34.dp)
                 Spacer(Modifier.height(12.dp))
-                Text("悠音流 MelodyFlow", fontSize = 18.sp, fontWeight = FontWeight.W800, color = GlassTokens.Ink)
+                Text("悠音流 MelodyFlow", fontSize = GlassTokens.Type.Title1.fontSize, fontWeight = FontWeight.W800, color = GlassTokens.Ink)
                 Spacer(Modifier.height(5.dp))
-                Text("版本 ${com.melodyflow.app.BuildConfig.VERSION_NAME} · Build ${com.melodyflow.app.BuildConfig.VERSION_CODE}", fontSize = 11.5.sp, color = GlassTokens.InkSub)
+                Text("版本 ${com.melodyflow.app.BuildConfig.VERSION_NAME} · Build ${com.melodyflow.app.BuildConfig.VERSION_CODE}", fontSize = GlassTokens.Type.Label.fontSize, color = GlassTokens.InkSub)
                 Spacer(Modifier.height(3.dp))
-                Text("2026 年 9 月 7 日", fontSize = 10.5.sp, color = GlassTokens.Ink3)
+                Text("2026 年 9 月 7 日", fontSize = GlassTokens.Type.Micro.fontSize, color = GlassTokens.Ink3)
             }
         }
         GlassCard(modifier = Modifier.fillMaxWidth()) {
@@ -2434,9 +2434,9 @@ fun GlassFeedbackScreen(
                 modifier = Modifier.fillMaxWidth().padding(20.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                Text("加入官方反馈群", fontSize = 15.sp, fontWeight = FontWeight.W800, color = GlassTokens.Ink)
+                Text("加入官方反馈群", fontSize = GlassTokens.Type.Title2.fontSize, fontWeight = FontWeight.W800, color = GlassTokens.Ink)
                 Spacer(Modifier.height(5.dp))
-                Text("提需求、报问题、抢先体验新版本", fontSize = 11.sp, color = GlassTokens.InkSub)
+                Text("提需求、报问题、抢先体验新版本", fontSize = GlassTokens.Type.Caption.fontSize, color = GlassTokens.InkSub)
                 Spacer(Modifier.height(16.dp))
                 // V24：马赛克棋盘占位换成真实 QQ 群二维码（drawable/img_feedback_qrcode.jpg）
                 Box(
@@ -2454,7 +2454,7 @@ fun GlassFeedbackScreen(
                     )
                 }
                 Spacer(Modifier.height(12.dp))
-                Text("1070171969", fontSize = 19.sp, fontWeight = FontWeight.W800, letterSpacing = 0.5.sp, color = GlassTokens.Ink)
+                Text("1070171969", fontSize = GlassTokens.Type.Title1.fontSize, fontWeight = FontWeight.W800, letterSpacing = 0.5.sp, color = GlassTokens.Ink)
                 Spacer(Modifier.height(14.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(9.dp)) {
                     // V24：两个按钮原来都是无 onClick 的死区，接上真实行为
@@ -2477,7 +2477,7 @@ fun GlassFeedbackScreen(
         }
         Text(
             "或截图后扫码加入",
-            fontSize = 11.sp,
+            fontSize = GlassTokens.Type.Caption.fontSize,
             color = GlassTokens.InkSub,
             textAlign = TextAlign.Center,
             modifier = Modifier.fillMaxWidth().padding(top = 12.dp)
@@ -2585,7 +2585,7 @@ fun GlassLansyncScreen(
             text = {
                 Text(
                     "将把本机的「我喜欢的歌曲 / 播放历史 / 网易云 Cookie / QQ音乐 Cookie」发送到 ${pending!!.name}（${pending!!.ip}）。",
-                    color = GlassTokens.InkSub, fontSize = 12.5.sp, lineHeight = 19.sp
+                    color = GlassTokens.InkSub, fontSize = GlassTokens.Type.Body.fontSize, lineHeight = 19.sp
                 )
             }
         )
@@ -2594,11 +2594,11 @@ fun GlassLansyncScreen(
     PageScaffold(title = "多端同步", selectedTab = selectedTab, onTabSelected = onTabSelected, onBack = onBack) {
         GlassCard(modifier = Modifier.fillMaxWidth()) {
             Column(modifier = Modifier.padding(16.dp)) {
-                Text("局域网内与桌面端互传数据", fontSize = 13.sp, fontWeight = FontWeight.W800, color = GlassTokens.Brand)
+                Text("局域网内与桌面端互传数据", fontSize = GlassTokens.Type.Body.fontSize, fontWeight = FontWeight.W800, color = GlassTokens.Brand)
                 Spacer(Modifier.height(6.dp))
                 Text(
                     "手机与电脑需连同一 Wi-Fi。进入本页即自动扫描附近设备；点设备即可把本机数据推送到对方。对方也可扫描本机并推送（接收服务随本页开启）。",
-                    fontSize = 11.sp, color = GlassTokens.InkSub, lineHeight = 17.sp
+                    fontSize = GlassTokens.Type.Caption.fontSize, color = GlassTokens.InkSub, lineHeight = 17.sp
                 )
             }
         }
@@ -2609,9 +2609,9 @@ fun GlassLansyncScreen(
                     modifier = Modifier.fillMaxWidth().padding(20.dp),
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
-                    Text("未发现设备", fontSize = 14.sp, fontWeight = FontWeight.W800, color = GlassTokens.Ink)
+                    Text("未发现设备", fontSize = GlassTokens.Type.Title3.fontSize, fontWeight = FontWeight.W800, color = GlassTokens.Ink)
                     Spacer(Modifier.height(6.dp))
-                    Text("确认桌面端已运行，且手机与电脑在同一局域网。", fontSize = 11.sp, color = GlassTokens.InkSub, lineHeight = 17.sp)
+                    Text("确认桌面端已运行，且手机与电脑在同一局域网。", fontSize = GlassTokens.Type.Caption.fontSize, color = GlassTokens.InkSub, lineHeight = 17.sp)
                 }
             }
         } else {
@@ -2655,7 +2655,7 @@ fun GlassCreditsScreen(
     PageScaffold(title = "鸣谢", selectedTab = selectedTab, onTabSelected = onTabSelected, onBack = onBack) {
         Text(
             "悠音流站在这些开源项目的肩膀上",
-            fontSize = 11.sp,
+            fontSize = GlassTokens.Type.Caption.fontSize,
             color = GlassTokens.Brand,
             fontWeight = FontWeight.W600,
             modifier = Modifier.padding(top = 4.dp, bottom = 4.dp)
@@ -2687,9 +2687,9 @@ fun GlassSongDetailScreen(
             ) {
                 CoveredCover(modifier = Modifier.size(180.dp), corner = 26.dp, colors = coverColors(2))
                 Spacer(Modifier.height(14.dp))
-                Text("夜空中最亮的星", fontSize = 18.sp, fontWeight = FontWeight.W800, color = GlassTokens.Ink)
+                Text("夜空中最亮的星", fontSize = GlassTokens.Type.Title1.fontSize, fontWeight = FontWeight.W800, color = GlassTokens.Ink)
                 Spacer(Modifier.height(5.dp))
-                Text("逃跑计划 · 世界", fontSize = 12.sp, color = GlassTokens.InkSub)
+                Text("逃跑计划 · 世界", fontSize = GlassTokens.Type.Body.fontSize, color = GlassTokens.InkSub)
                 Spacer(Modifier.height(16.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(9.dp)) {
                     PillButton("播放")
@@ -2717,7 +2717,7 @@ private fun Divider(modifier: Modifier = Modifier) {
         modifier
             .fillMaxWidth()
             .height(1.dp)
-            .background(Color(0xFF7A63C4).copy(alpha = 0.09f))
+            .background(GlassTokens.Divider)
     )
 }
 
@@ -2841,7 +2841,7 @@ fun GlassDrawer(
                     Spacer(Modifier.weight(1f))
                     Text(
                         "MelodyFlow · v${com.melodyflow.app.BuildConfig.VERSION_NAME}",
-                        fontSize = 11.sp,
+                        fontSize = GlassTokens.Type.Caption.fontSize,
                         color = GlassTokens.Ink3,
                         modifier = Modifier
                             .fillMaxWidth()
@@ -2869,13 +2869,13 @@ private fun DrawerUserCard(progress: Float, slideDir: Float = -1f) {
             Modifier
                 .size(46.dp)
                 .background(
-                    Brush.linearGradient(listOf(Color(0xFFB9A3FF), Color(0xFFFFC2DC))),
+                    Brush.linearGradient(listOf(GlassTokens.AvatarFrom, GlassTokens.AvatarTo)),
                     RoundedCornerShape(50)
                 )
                 .clip(RoundedCornerShape(50)),
             contentAlignment = Alignment.Center
         ) {
-            Text("悠", fontSize = 16.sp, fontWeight = FontWeight.W800, color = Color.White)
+            Text("悠", fontSize = GlassTokens.Type.Title2.fontSize, fontWeight = FontWeight.W800, color = Color.White)
         }
         Spacer(Modifier.width(12.dp))
         Column {
@@ -2887,11 +2887,11 @@ private fun DrawerUserCard(progress: Float, slideDir: Float = -1f) {
             }
             Text(
                 nick.ifBlank { "悠音流用户" },
-                fontSize = 15.sp, fontWeight = FontWeight.W800, color = GlassTokens.Ink
+                fontSize = GlassTokens.Type.Title2.fontSize, fontWeight = FontWeight.W800, color = GlassTokens.Ink
             )
             Text(
                 if (logged) "已登录 · 点此前往设置管理账号" else "未登录 · 登录后同步歌单与收藏",
-                fontSize = 10.5.sp, color = GlassTokens.InkSub
+                fontSize = GlassTokens.Type.Micro.fontSize, color = GlassTokens.InkSub
             )
         }
     }
@@ -2919,7 +2919,7 @@ private fun DrawerItem(
     ) {
         GlyphIcon(glyph = glyph, tint = GlassTokens.Brand, size = 34.dp, corner = 10.dp, iconSize = 18.dp)
         Spacer(Modifier.width(12.dp))
-        Text(label, fontSize = 14.sp, fontWeight = FontWeight.W700, color = GlassTokens.Ink)
+        Text(label, fontSize = GlassTokens.Type.Title3.fontSize, fontWeight = FontWeight.W700, color = GlassTokens.Ink)
     }
 }
 
@@ -2960,16 +2960,16 @@ private fun WebDavCard() {
                 GlyphIcon(glyph = Glyph.CLOUD, tint = GlassTokens.Brand, size = 36.dp, corner = 12.dp, iconSize = 20.dp)
                 Spacer(Modifier.width(11.dp))
                 Column(Modifier.weight(1f)) {
-                    Text("WebDAV 网盘备份", fontSize = 13.sp, fontWeight = FontWeight.W800, color = GlassTokens.Ink)
+                    Text("WebDAV 网盘备份", fontSize = GlassTokens.Type.Body.fontSize, fontWeight = FontWeight.W800, color = GlassTokens.Ink)
                     Spacer(Modifier.height(2.dp))
                     Text(if (cfg.configured) "${cfg.user} · ${cfg.url.take(28)}" else "坚果云 / Nextcloud / Alist 等均支持",
-                        fontSize = 10.5.sp, color = GlassTokens.InkSub, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        fontSize = GlassTokens.Type.Micro.fontSize, color = GlassTokens.InkSub, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
 
             Spacer(Modifier.height(12.dp))
             when {
-                busy -> Text("请稍候…", fontSize = 11.5.sp, color = GlassTokens.InkSub)
+                busy -> Text("请稍候…", fontSize = GlassTokens.Type.Label.fontSize, color = GlassTokens.InkSub)
 
                 editing -> {
                     GlassInputField(value = url, onValueChange = { url = it }, placeholder = "服务器地址（如 https://dav.jianguoyun.com/dav/）")
@@ -3029,7 +3029,7 @@ private fun WebDavCard() {
                     if (remote.isNotEmpty()) {
                         Spacer(Modifier.height(12.dp))
                         Divider()
-                        Text("远端备份 · ${remote.size} 份 · 点击恢复", fontSize = 11.5.sp, fontWeight = FontWeight.W700, color = GlassTokens.Ink,
+                        Text("远端备份 · ${remote.size} 份 · 点击恢复", fontSize = GlassTokens.Type.Label.fontSize, fontWeight = FontWeight.W700, color = GlassTokens.Ink,
                             modifier = Modifier.padding(vertical = 8.dp))
                         remote.take(8).forEach { rf ->
                             Row(
@@ -3037,8 +3037,8 @@ private fun WebDavCard() {
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Column(Modifier.weight(1f)) {
-                                    Text(rf.name, fontSize = 12.sp, fontWeight = FontWeight.W600, color = GlassTokens.Ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                    Text("${fmtSize(rf.size)} · ${rf.date}", fontSize = 10.sp, color = GlassTokens.Ink3)
+                                    Text(rf.name, fontSize = GlassTokens.Type.Body.fontSize, fontWeight = FontWeight.W600, color = GlassTokens.Ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    Text("${fmtSize(rf.size)} · ${rf.date}", fontSize = GlassTokens.Type.Micro.fontSize, color = GlassTokens.Ink3)
                                 }
                                 GlyphCanvas(glyph = Glyph.DOWNLOAD, tint = GlassTokens.Brand, modifier = Modifier.size(16.dp), strokeWidth = 2f)
                             }
@@ -3048,7 +3048,7 @@ private fun WebDavCard() {
 
                 else -> {
                     Text("把本地备份同步到你的网盘，换机不丢数据。只需填一次服务器与账号。",
-                        fontSize = 11.5.sp, color = GlassTokens.InkSub)
+                        fontSize = GlassTokens.Type.Label.fontSize, color = GlassTokens.InkSub)
                     Spacer(Modifier.height(10.dp))
                     PillButton("配置 WebDAV") {
                         url = cfg.url; user = cfg.user; pass = ""; dir = cfg.dir
@@ -3059,7 +3059,7 @@ private fun WebDavCard() {
 
             message?.let {
                 Spacer(Modifier.height(10.dp))
-                Text(it, fontSize = 11.sp, color = GlassTokens.Brand, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Text(it, fontSize = GlassTokens.Type.Caption.fontSize, color = GlassTokens.Brand, maxLines = 2, overflow = TextOverflow.Ellipsis)
             }
         }
     }
@@ -3069,10 +3069,10 @@ private fun WebDavCard() {
         androidx.compose.ui.window.Dialog(onDismissRequest = { confirmFile = null }) {
             GlassCard(modifier = Modifier.fillMaxWidth()) {
                 Column(modifier = Modifier.fillMaxWidth().padding(20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text("恢复这份备份？", fontSize = 15.sp, fontWeight = FontWeight.W800, color = GlassTokens.Ink)
+                    Text("恢复这份备份？", fontSize = GlassTokens.Type.Title2.fontSize, fontWeight = FontWeight.W800, color = GlassTokens.Ink)
                     Spacer(Modifier.height(6.dp))
                     Text("${rf.name}\n${fmtSize(rf.size)} · ${rf.date}\n\n将下载到本地备份目录，同名文件会被覆盖。",
-                        fontSize = 11.5.sp, color = GlassTokens.InkSub, textAlign = TextAlign.Center, lineHeight = 17.sp)
+                        fontSize = GlassTokens.Type.Label.fontSize, color = GlassTokens.InkSub, textAlign = TextAlign.Center, lineHeight = 17.sp)
                     Spacer(Modifier.height(14.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(9.dp)) {
                         PillButton("恢复") {

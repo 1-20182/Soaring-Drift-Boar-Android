@@ -47,51 +47,32 @@ fun GlassFavoritesScreen(
     onTabSelected: (Int) -> Unit = {},
     onBack: () -> Unit = {}
 ) {
-    Box(modifier = Modifier.fillMaxSize()) {
-        // 真实收藏：非 Flow 一次性读取，失败回退空态（不崩溃）
-        var favorites by remember { mutableStateOf<List<FavoriteEntity>>(emptyList()) }
-        val ctx = LocalContext.current
-        LaunchedEffect(Unit) {
-            favorites = runCatching {
-                (ctx.applicationContext as MelodyFlowApp).repository.getAllFavoritesDirect()
-            }.getOrDefault(emptyList())
-        }
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .verticalScroll(rememberPageScrollState())
-                .padding(horizontal = 16.dp)
-                .padding(top = 104.dp, bottom = 120.dp)
-        ) {
-            CountCard(
-                count = favorites.size,
-                lastAddedAt = favorites.maxOfOrNull { it.addedAt },
-                coverUrl = favorites.firstOrNull()?.pic
-            )
-            Spacer(Modifier.height(4.dp))
-            SongListCard(
-                    favorites = favorites,
-                    onPlay = { songs, index -> playSongsAndOpenPlayer(ctx, songs, index) }
-                )
-        }
-
-        Box(
-            modifier = Modifier
-                .align(Alignment.TopCenter)
-                .fillMaxWidth()
-                .statusBarsPadding() // V24：返回键移出状态栏范围
-                .padding(top = 8.dp)
-                .padding(horizontal = 16.dp)
-        ) {
-            SubTopBar(title = "我喜欢的音乐", onBack = onBack)
-        }
+    // 真实收藏：非 Flow 一次性读取，失败回退空态（不崩溃）
+    var favorites by remember { mutableStateOf<List<FavoriteEntity>>(emptyList()) }
+    val ctx = LocalContext.current
+    LaunchedEffect(Unit) {
+        favorites = runCatching {
+            (ctx.applicationContext as MelodyFlowApp).repository.getAllFavoritesDirect()
+        }.getOrDefault(emptyList())
+    }
+    PageScaffold(title = "我喜欢的音乐", onBack = onBack) {
+        CountCard(
+            count = favorites.size,
+            lastAddedAt = favorites.maxOfOrNull { it.addedAt },
+            coverUrl = favorites.firstOrNull()?.pic
+        )
+        Spacer(Modifier.height(4.dp))
+        SongListCard(
+            favorites = favorites,
+            onPlay = { songs, index -> playSongsAndOpenPlayer(ctx, songs, index) }
+        )
     }
 }
 
 @Composable
 private fun CountCard(count: Int, lastAddedAt: Long?, coverUrl: String?) {
     val cover = if (count > 0) coverColors(count)
-        else listOf(Color(0xFFFFC2DC), Color(0xFFB9A3FF))
+        else listOf(GlassTokens.AvatarTo, GlassTokens.AvatarFrom)
     GlassCard(modifier = Modifier.fillMaxWidth()) {
         Row(
             modifier = Modifier
@@ -118,14 +99,14 @@ private fun CountCard(count: Int, lastAddedAt: Long?, coverUrl: String?) {
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = "$count 首",
-                    fontSize = 15.5.sp,
+                    fontSize = GlassTokens.Type.Title2.fontSize,
                     fontWeight = FontWeight.W800,
                     color = GlassTokens.Ink
                 )
                 Spacer(Modifier.height(3.dp))
                 Text(
                     text = lastAddedAt?.let { "上次更新 ${relTime(it)}" } ?: "还没有喜欢的歌",
-                    fontSize = 11.sp,
+                    fontSize = GlassTokens.Type.Caption.fontSize,
                     color = GlassTokens.InkSub
                 )
             }
@@ -163,7 +144,7 @@ private fun PlayPill() {
             modifier = Modifier.size(11.dp),
             strokeWidth = 0f
         )
-        Text(text = "播放", fontSize = 11.5.sp, fontWeight = FontWeight.W800, color = Color.White)
+        Text(text = "播放", fontSize = GlassTokens.Type.Label.fontSize, fontWeight = FontWeight.W800, color = Color.White)
     }
 }
 
@@ -173,7 +154,7 @@ private fun SongListCard(favorites: List<FavoriteEntity>, onPlay: (List<Song>, I
         // 空态：无收藏时占位，避免空白塌陷
         GlassCard(modifier = Modifier.fillMaxWidth()) {
             Box(Modifier.fillMaxWidth().padding(vertical = 26.dp), contentAlignment = Alignment.Center) {
-                Text("还没有喜欢的歌", fontSize = 12.sp, color = GlassTokens.Ink3)
+                Text("还没有喜欢的歌", fontSize = GlassTokens.Type.Body.fontSize, color = GlassTokens.Ink3)
             }
         }
         return
@@ -219,7 +200,7 @@ private fun FavoriteRow(f: FavoriteEntity, isLast: Boolean, onPlay: () -> Unit) 
             Column(Modifier.weight(1f)) {
                 Text(
                     text = f.name,
-                    fontSize = 13.5.sp,
+                    fontSize = GlassTokens.Type.Title3.fontSize,
                     fontWeight = FontWeight.W700,
                     color = GlassTokens.Ink,
                     maxLines = 1,
@@ -228,7 +209,7 @@ private fun FavoriteRow(f: FavoriteEntity, isLast: Boolean, onPlay: () -> Unit) 
                 Spacer(Modifier.height(2.dp))
                 Text(
                     text = f.artist,
-                    fontSize = 10.5.sp,
+                    fontSize = GlassTokens.Type.Micro.fontSize,
                     color = GlassTokens.InkSub,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
@@ -246,7 +227,7 @@ private fun FavoriteRow(f: FavoriteEntity, isLast: Boolean, onPlay: () -> Unit) 
                 Modifier
                     .fillMaxWidth()
                     .height(1.dp)
-                    .background(Color(0xFF7A63C4).copy(alpha = 0.09f))
+                    .background(GlassTokens.Divider)
             )
         }
     }

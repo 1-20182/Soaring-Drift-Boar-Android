@@ -193,7 +193,7 @@ private fun SearchBox(
             Text(
                 text = "搜歌、歌手、专辑…",
                 modifier = Modifier.weight(1f),
-                fontSize = 13.5.sp,
+                fontSize = GlassTokens.Type.Title3.fontSize,
                 color = GlassTokens.Ink3
             )
             GlyphCanvas(
@@ -310,13 +310,13 @@ private fun SearchOverlay(
                     value = query,
                     onValueChange = { query = it },
                     modifier = Modifier.weight(1f).padding(horizontal = 10.dp).focusRequester(focusRequester),
-                    textStyle = androidx.compose.ui.text.TextStyle(fontSize = 15.sp, color = GlassTokens.Ink, fontWeight = FontWeight.W700, fontFamily = GlassGlobalFont.currentFamily()), // V26 全局字体
+                    textStyle = androidx.compose.ui.text.TextStyle(fontSize = GlassTokens.Type.Title2.fontSize, color = GlassTokens.Ink, fontWeight = FontWeight.W700, fontFamily = GlassGlobalFont.currentFamily()), // V26 全局字体
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                     keyboardActions = KeyboardActions(onSearch = { }),
                     decorationBox = { inner ->
                         Box {
-                            if (query.isEmpty()) Text("搜索歌曲 / 歌手 / 专辑", fontSize = 14.sp, color = GlassTokens.Ink3)
+                            if (query.isEmpty()) Text("搜索歌曲 / 歌手 / 专辑", fontSize = GlassTokens.Type.Title3.fontSize, color = GlassTokens.Ink3)
                             inner()
                         }
                     }
@@ -343,7 +343,7 @@ private fun SearchOverlay(
                     ) {
                         Text(
                             text = label,
-                            fontSize = 10.sp,
+                            fontSize = GlassTokens.Type.Micro.fontSize,
                             fontWeight = FontWeight.W700,
                             color = if (selected) Color.White else GlassTokens.Ink
                         )
@@ -354,7 +354,7 @@ private fun SearchOverlay(
             // 结果列表
             if (results.isEmpty()) {
                 Box(Modifier.fillMaxWidth().padding(vertical = 30.dp), contentAlignment = Alignment.Center) {
-                    Text(if (query.isBlank()) "输入关键词开始搜索" else if (listening) "正在聆听…" else "无结果", fontSize = 12.sp, color = GlassTokens.Ink3)
+                    Text(if (query.isBlank()) "输入关键词开始搜索" else if (listening) "正在聆听…" else "无结果", fontSize = GlassTokens.Type.Body.fontSize, color = GlassTokens.Ink3)
                 }
             } else {
                 // ponytail: 修复 Bug2——点一首即把整份搜索结果设为队列（setPendingPlaylist 整表），
@@ -381,9 +381,9 @@ private fun ResultRow(song: Song, onPlay: () -> Unit) {
         )
         Spacer(Modifier.width(11.dp))
         Column(Modifier.weight(1f)) {
-            Text(song.name, fontSize = 14.sp, fontWeight = FontWeight.W600, color = GlassTokens.Ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(song.name, fontSize = GlassTokens.Type.Title3.fontSize, fontWeight = FontWeight.W600, color = GlassTokens.Ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Spacer(Modifier.height(2.dp))
-            Text(song.artist.ifBlank { song.album }, fontSize = 11.5.sp, color = GlassTokens.Ink3, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(song.artist.ifBlank { song.album }, fontSize = GlassTokens.Type.Label.fontSize, color = GlassTokens.Ink3, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         SourceBadge(source = song.source)
     }
@@ -399,7 +399,7 @@ private fun SourceBadge(source: String?) {
             .background(Color(color), RoundedCornerShape(5.dp))
             .padding(horizontal = 5.dp, vertical = 2.dp)
     ) {
-        Text(label, fontSize = 9.sp, fontWeight = FontWeight.W800, color = Color.White)
+        Text(label, fontSize = GlassTokens.Type.Micro.fontSize, fontWeight = FontWeight.W800, color = Color.White)
     }
 }
 
@@ -478,7 +478,7 @@ private fun srcScore(s: Song, normQ: String): Int {
 private fun HistoryChips(history: List<String>, onPick: (String) -> Unit = {}) {
     if (history.isEmpty()) {
         // 空态：暂无搜索历史
-        Text(text = "暂无搜索历史", fontSize = 11.5.sp, color = GlassTokens.Ink3)
+        Text(text = "暂无搜索历史", fontSize = GlassTokens.Type.Label.fontSize, color = GlassTokens.Ink3)
         return
     }
     Row(
@@ -492,7 +492,7 @@ private fun HistoryChips(history: List<String>, onPick: (String) -> Unit = {}) {
                     .background(Color.White.copy(alpha = 0.38f), RoundedCornerShape(16.dp))
                     .padding(horizontal = 12.dp, vertical = 6.dp)
             ) {
-                Text(text = label, fontSize = 11.sp, fontWeight = FontWeight.W600, color = GlassTokens.Ink)
+                Text(text = label, fontSize = GlassTokens.Type.Caption.fontSize, fontWeight = FontWeight.W600, color = GlassTokens.Ink)
             }
         }
     }
@@ -503,7 +503,7 @@ private fun HotList(charts: List<Chart>, onOpenSongList: (Chart) -> Unit) {
     if (charts.isEmpty()) {
         GlassCard(modifier = Modifier.fillMaxWidth()) {
             Box(Modifier.fillMaxWidth().padding(vertical = 20.dp), contentAlignment = Alignment.Center) {
-                Text("热搜加载中", fontSize = 11.sp, color = GlassTokens.Ink3)
+                Text("热搜加载中", fontSize = GlassTokens.Type.Caption.fontSize, color = GlassTokens.Ink3)
             }
         }
         return
@@ -549,7 +549,7 @@ private fun HotRow(
             Text(
                 text = no,
                 modifier = Modifier.width(18.dp),
-                fontSize = 14.sp,
+                fontSize = GlassTokens.Type.Title3.fontSize,
                 fontWeight = FontWeight.W800,
                 color = if (isTop) GlassTokens.Brand else GlassTokens.Ink3,
                 textAlign = androidx.compose.ui.text.style.TextAlign.Center
@@ -558,13 +558,13 @@ private fun HotRow(
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = title,
-                    fontSize = 13.5.sp,
+                    fontSize = GlassTokens.Type.Title3.fontSize,
                     fontWeight = FontWeight.W700,
                     color = GlassTokens.Ink
                 )
                 Text(
                     text = artist,
-                    fontSize = 10.5.sp,
+                    fontSize = GlassTokens.Type.Micro.fontSize,
                     color = GlassTokens.InkSub
                 )
             }
@@ -574,7 +574,7 @@ private fun HotRow(
                         .background(GlassTokens.Brand.copy(alpha = 0.16f), RoundedCornerShape(6.dp))
                         .padding(horizontal = 6.dp, vertical = 2.dp)
                 ) {
-                    Text(text = tag, fontSize = 9.sp, fontWeight = FontWeight.W800, color = GlassTokens.Brand)
+                    Text(text = tag, fontSize = GlassTokens.Type.Micro.fontSize, fontWeight = FontWeight.W800, color = GlassTokens.Brand)
                 }
             }
         }
@@ -583,7 +583,7 @@ private fun HotRow(
                 Modifier
                     .fillMaxWidth()
                     .height(1.dp)
-                    .background(Color(0xFF7A63C4).copy(alpha = 0.09f))
+                    .background(GlassTokens.Divider)
             )
         }
     }
@@ -595,7 +595,7 @@ private fun GuessRow(playlists: List<Chart>, onOpenSongList: (Chart) -> Unit) {
     if (shown.isEmpty()) {
         // 空态：暂无推荐
         Box(Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
-            Text("推荐加载中", fontSize = 11.sp, color = GlassTokens.Ink3)
+            Text("推荐加载中", fontSize = GlassTokens.Type.Caption.fontSize, color = GlassTokens.Ink3)
         }
         return
     }
@@ -655,14 +655,14 @@ private fun GuessCard(
             Spacer(Modifier.height(7.dp))
             Text(
                 text = title,
-                fontSize = 12.sp,
+                fontSize = GlassTokens.Type.Body.fontSize,
                 fontWeight = FontWeight.W700,
                 color = GlassTokens.Ink,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
             Spacer(Modifier.height(1.dp))
-            Text(text = count, fontSize = 9.5.sp, color = GlassTokens.InkSub)
+            Text(text = count, fontSize = GlassTokens.Type.Micro.fontSize, color = GlassTokens.InkSub)
         }
     }
 }

@@ -1,8 +1,11 @@
 package com.melodyflow.app.glass
 
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 
 /**
  * v19 透明玻璃体系 · 设计令牌
@@ -18,8 +21,14 @@ import androidx.compose.ui.unit.dp
 object GlassTokens {
 
     // ---------------- 内容卡（液态玻璃） ----------------
-    /** --g-blur —— 内容卡背景模糊。刻意保留很小数值：要"看穿"，不是磨砂。 */
-    const val ContentBlurPx = 2.5f
+    /**
+     * --g-blur —— 磨砂源模糊半径。
+     *
+     * 2026-09-23 重构：由 2.5f（近乎不模糊的"锐利看穿"）改为 20f。
+     * 现在整屏只做**一次** CPU 模糊生成 [GlassBackdrop.blurSmall]，所有玻璃卡采样它，
+     * GPU 侧零逐卡 blur —— 同屏 10+ 张卡也能保持磨砂观感且不掉帧。
+     */
+    const val ContentBlurPx = 20f
     /** --g-tint:.22 —— 白色填充不透明度基准值 */
     const val ContentTint = 0.22f
 
@@ -65,14 +74,27 @@ object GlassTokens {
     const val ContentRefract = 34f
 
     // ---------------- 浮层（液态玻璃，仅多一丝体色） ----------------
-    /** --f-tint:.10 —— 浮层同样液态透明，极淡体色 */
-    const val FloatTint = 0.10f
+    /** --f-tint —— 浮层体色。磨砂化后 blur 变强、体色需略提，保证浮层文字可读 */
+    const val FloatTint = 0.18f
     /** --f-blur:40px —— 保留，但浮层也允许背景锐利看穿 */
     const val FloatBlurPx = 40f
     /** --f-sat:120% —— 浮层锐利看穿，几乎不额外提色 */
     const val FloatSaturation = 1.20f
     /** --f-refract:28 */
     const val FloatRefract = 28f
+
+    // ---------------- 磨砂模糊半径（2026-09-23：全部改走 kyant drawBackdrop 真·磨砂） ----------------
+    /**
+     * 内容卡磨砂半径。对齐参考项目 Operit 的 `liquidGlass(blurRadius = 10.dp)`；
+     * 平板视距更远，取 14dp 让磨砂感更明确。
+     */
+    val ContentFrostBlur: Dp = 14.dp
+    /** 轻量列表行磨砂半径（略收——列表同屏卡片多，兼顾滚动帧预算） */
+    val ContentFrostBlurLight: Dp = 12.dp
+    /** 浮层（MiniPlayer / 底部 Tab）磨砂半径 */
+    val FloatFrostBlur: Dp = 24.dp
+    /** 抽屉 / 大面板磨砂半径（更重，把背后主页内容压成柔和背景） */
+    val PanelFrostBlur: Dp = 32.dp
 
     // ---------------- 抽屉 / 大面板（磨砂玻璃） ----------------
     /**
@@ -184,5 +206,219 @@ object GlassTokens {
         const val WhiteVeilAlpha = 0.42f
         const val Saturation = 0.62f
         const val Brightness = 1.06f
+    }
+
+    // ================================================================
+    // 统一设计语言（Glass Music 2.0 / P0 · Unified Design Language）
+    //
+    // 背景：审计发现 26 个二级/三级页各自写值——字号散成 19 种、圆角散成 15 种、
+    // 硬编码色值 60+ 处（同一品牌紫被手抄 5 次），导致「不同页面像不同 App」。
+    // 以下三组令牌是**唯一真源**，所有页面只允许消费令牌，不得再写字面量。
+    // ================================================================
+
+    /**
+     * 排版阶梯（Typography）。
+     *
+     * 8 级，覆盖从大标题到最小注释的全部层级。用法：`Text("…", style = GlassTokens.Type.Title2, color = …)`
+     * —— 只给字号/字重/行高，**颜色留给调用方**（同一字级在不同底色上需要不同墨色）。
+     *
+     * 收敛对照（旧 → 新）：
+     *  - 17.sp W800            → [Title1]（二级页顶栏标题）
+     *  - 15.sp W800 / 16.sp    → [Title2]（卡内主标题）
+     *  - 13.5.sp W700 / 14.sp  → [Title3]（列表行标题）
+     *  - 13.sp / 12.5.sp       → [Body]
+     *  - 11.5.sp W700/800      → [Label]（按钮、数值强调）
+     *  - 11.sp / 10.sp         → [Caption]
+     *  - 10.5.sp / 9.5.sp      → [Micro]
+     */
+    object Type {
+        /** 超大数字（性能页 FPS 这类"一屏一个"的指标） */
+        val Hero = TextStyle(fontSize = 34.sp, fontWeight = FontWeight.W800, lineHeight = 40.sp)
+        /** 统计数字（卡片内的"共 N 首 / N 次"等计数锚点） */
+        val Stat = TextStyle(fontSize = 22.sp, fontWeight = FontWeight.W800, lineHeight = 28.sp)
+        /** 页面级大数字/大标题（如"共 128 首"） */
+        val Display = TextStyle(fontSize = 26.sp, fontWeight = FontWeight.W800, lineHeight = 32.sp)
+        /** 二级页顶栏标题 */
+        val Title1 = TextStyle(fontSize = 17.sp, fontWeight = FontWeight.W800, lineHeight = 22.sp)
+        /** 卡内主标题 */
+        val Title2 = TextStyle(fontSize = 15.sp, fontWeight = FontWeight.W800, lineHeight = 20.sp)
+        /** 列表行标题 / 小卡标题 */
+        val Title3 = TextStyle(fontSize = 13.5.sp, fontWeight = FontWeight.W700, lineHeight = 18.sp)
+        /** 正文 */
+        val Body = TextStyle(fontSize = 13.sp, fontWeight = FontWeight.W500, lineHeight = 18.sp)
+        /** 按钮 / 标签 / 数值强调 */
+        val Label = TextStyle(fontSize = 11.5.sp, fontWeight = FontWeight.W700, lineHeight = 15.sp)
+        /** 次要说明文字 */
+        val Caption = TextStyle(fontSize = 11.sp, fontWeight = FontWeight.W500, lineHeight = 15.sp)
+        /** 最小注释（页脚版本号、单位等） */
+        val Micro = TextStyle(fontSize = 10.5.sp, fontWeight = FontWeight.W500, lineHeight = 14.sp)
+
+        /** 语义别名：顶栏标题 */
+        val TopBarTitle = Title1
+        /** 语义别名：卡片主标题 */
+        val CardTitle = Title2
+        /** 语义别名：列表行标题 */
+        val RowTitle = Title3
+    }
+
+    /**
+     * 圆角阶梯（Corner Radius）。
+     *
+     * 6 级，收敛原本散落的 15 种取值。**同心原则**：嵌套容器用
+     * `LiquidGlassTokens.nested(outer)` 递减，而不是随手写一个新数。
+     */
+    object Radius {
+        /** 大面板 / 抽屉（与 RadiusFloat 同级，用于非浮层的整块面板） */
+        val Panel: Dp = 24.dp
+        /** 内容卡（= 既有 RadiusCard，保持玻璃观感不变） */
+        val Card: Dp = GlassTokens.RadiusCard
+        /** 浮层胶囊 / 顶栏之外的大圆角 */
+        val Float: Dp = GlassTokens.RadiusFloat
+        /** 中卡 / 内嵌卡片 / 图表块 */
+        val Block: Dp = 20.dp
+        /** 标签 / 分段控件 / 缩略图 */
+        val Chip: Dp = 16.dp
+        /** 输入框 / 按钮 */
+        val Field: Dp = 14.dp
+        /** 小控件（图标底座、开关轨道） */
+        val Small: Dp = 12.dp
+        /** 图标方底座 */
+        val Icon: Dp = 10.dp
+        /** 胶囊（自动取一半高度） */
+        val Capsule: Dp = 999.dp
+    }
+
+    /**
+     * 骨架尺寸（Page Layout）。
+     *
+     * 二级/三级页共用的固定尺寸。**顶栏高 + 状态栏 = [PageTop]**，
+     * 内容区一律 `padding(top = Layout.PageTop, bottom = Layout.PageBottom)`，
+     * 顶栏层一律 `statusBarsPadding().padding(top = Layout.TopBarInset)`。
+     *
+     * ⚠️ 曾经 GlassPlaylistsScreen 单独写了 148.dp（比其他页多 44dp），
+     * 是「不同页面像不同 App」最直接的一条罪证——现已统一到本令牌。
+     */
+    object Layout {
+        /** 二级页内容起始（状态栏 + 顶栏 + 呼吸间距） */
+        val PageTop: Dp = 104.dp
+        /** 底部留白：给全局 MiniPlayer + 三 Tab 浮层让位 */
+        val PageBottom: Dp = 120.dp
+        /** 顶栏层距状态栏的内缩 */
+        val TopBarInset: Dp = 8.dp
+        /** 页面左右统一内边距 */
+        val PageHPad: Dp = 16.dp
+        /** 列表行内边距 */
+        val RowHPad: Dp = 14.dp
+        val RowVPad: Dp = 12.dp
+        /** 列表内行间距 */
+        val RowGap: Dp = 4.dp
+    }
+
+    // ---------------- 统一语义色（消除重复手抄的品牌紫/分隔线/轨道） ----------------
+
+    /**
+     * 分隔线。原本各页手写 `Color(0xFF7A63C4).copy(alpha = 0.09f)`，
+     * 品牌紫被抄了 5 次——此处收敛为唯一真源。
+     */
+    val Divider: Color = Color(0xFF7A63C4).copy(alpha = 0.09f)
+    /** 开关/进度条的未激活轨道 */
+    val TrackIdle: Color = Color(0xFF7A63C4).copy(alpha = 0.18f)
+    /** 进度条底色 */
+    val TrackSubtle: Color = Color(0xFF7A63C4).copy(alpha = 0.14f)
+    /** 幽灵按钮（次级动作）底色 */
+    val GhostSurface: Color = Color.White.copy(alpha = 0.32f)
+    /** 表单输入框底色（比幽灵按钮更实，保证文字可读） */
+    val FieldSurface: Color = Color.White.copy(alpha = 0.55f)
+    /** 封面上的极淡细白边（让封面在玻璃上读起来像独立实体） */
+    val CoverHairline: Color = Color.White.copy(alpha = 0.06f)
+    /** 品牌色的浅色承载面（chip / 选中态底） */
+    val BrandSurface: Color = Color(0xFF7A63C4).copy(alpha = 0.12f)
+    /** 状态色：成功 */
+    val Success: Color = Color(0xFF3CA45C)
+    /** 状态色：成功（青绿变体，用于缓存命中等轻量正反馈） */
+    val SuccessSoft: Color = Color(0xFF4CAF88)
+    /** 状态色：警示 */
+    val Warning: Color = Color(0xFFE0678E)
+    /** 状态色：危险 / 删除 */
+    val Danger: Color = Color(0xFFE05050)
+    /** 状态色：表单错误提示（偏玫红，比 Danger 柔和） */
+    val DangerSoft: Color = Color(0xFFD34F6E)
+
+    // ---------------- 头像渐变（抽屉用户卡 / 设置页登录卡共用） ----------------
+    /** 已登录头像渐变起 */
+    val AvatarFrom: Color = Color(0xFFB9A3FF)
+    /** 已登录头像渐变止 */
+    val AvatarTo: Color = Color(0xFFFFC2DC)
+    /** 未登录头像渐变起（去饱和） */
+    val AvatarIdleFrom: Color = Color(0xFFD8D2E8)
+    /** 未登录头像渐变止 */
+    val AvatarIdleTo: Color = Color(0xFFE8D8E0)
+
+    /**
+     * 数据可视化调色板。
+     * 用于存储占用构成、分类占比等图表——**同一语义永远用同一序位**，
+     * 避免同类图表在不同页用不同颜色。
+     */
+    object Chart {
+        /** 序位 1：主项（音频）——= 品牌紫 */
+        val Series1: Color = Brand
+        /** 序位 2：图片 */
+        val Series2: Color = Color(0xFF8FD9E8)
+        /** 序位 3：歌词 */
+        val Series3: Color = Color(0xFFFFC79E)
+        /** 序位 4 */
+        val Series4: Color = Color(0xFFFF9F5A)
+        /** 序位 5 */
+        val Series5: Color = Color(0xFFE0709A)
+    }
+
+    // ---------------- 渐变调色板 ----------------
+    /**
+     * 封面占位渐变（无封面图时的暖色三色）。
+     * 歌曲列表头图、电台头图、歌单缩略图共用——保证"缺封面"时的观感一致。
+     */
+    val CoverGradient: List<Color> = listOf(
+        Color(0xFFFFB27A), Color(0xFFFF8FB1), Color(0xFF9B8CFF)
+    )
+
+    /** 品牌渐变（深品牌紫 → 淡紫），用于播放页封面底、品牌强调块 */
+    val BrandGradient: List<Color> = listOf(Brand, Color(0xFF9B8CFF))
+
+    /**
+     * 功能标识色（首页快捷入口 / 各功能页主题色）。
+     *
+     * 每个功能固定一色，保证「听歌识曲永远是同一个紫」——
+     * 原本这 6 个色值直接散落在首页 `QuickItemSpec(...)` 里。
+     */
+    object Accent {
+        /** 听歌识曲 */
+        val Recognize: Color = Brand
+        /** 情绪电台 */
+        val Mood: Color = Color(0xFFE0709A)
+        /** 音乐星座 */
+        val Astrology: Color = Color(0xFF5B9BD5)
+        /** 音迹报告 */
+        val SoundTrail: Color = Color(0xFF3FA9A0)
+        /** 时光机 */
+        val TimeMachine: Color = Color(0xFF9B8CFF)
+        /** 听歌统计 */
+        val Stats: Color = Color(0xFFFF9F5A)
+    }
+
+    /**
+     * 玻璃边缘冷光（色散描边）。
+     * 玻璃断面那一圈冷色高光——玻璃"厚度感"的来源，由 `GlassSurface.GlassEdge` 消费。
+     */
+    object Rim {
+        /** 顶部镜面高光（最强的那道边） */
+        val Highlight: Color = Color(0xFFEAF2FF)
+        /** 色散渐变 0%：冷蓝 */
+        val Dispersion1: Color = Color(0xFFCFE0F5)
+        /** 色散渐变 30%：亮蓝 */
+        val Dispersion2: Color = Color(0xFFBEE8FF)
+        /** 色散渐变 62%：青 */
+        val Dispersion3: Color = Color(0xFFB8F0E8)
+        /** 色散渐变 100%：浅蓝 */
+        val Dispersion4: Color = Color(0xFFC8E8F8)
     }
 }

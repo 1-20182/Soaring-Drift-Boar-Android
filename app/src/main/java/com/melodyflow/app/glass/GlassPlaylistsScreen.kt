@@ -6,17 +6,13 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -26,12 +22,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.melodyflow.app.MelodyFlowApp
 import com.melodyflow.app.db.PlaylistEntity
 
@@ -99,120 +92,106 @@ fun GlassPlaylistsScreen(
         }
         coverMap = updated
     }
-    Box(modifier = Modifier.fillMaxSize()) {
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .verticalScroll(rememberPageScrollState())
-                .padding(horizontal = 16.dp)
-                .padding(top = 148.dp, bottom = 120.dp)
-        ) {
-            Text(
-                text = "共 ${filtered.size} 个歌单，按最近更新排序，点击进入歌单",
-                fontSize = 11.sp,
-                color = GlassTokens.InkSub,
-                modifier = Modifier.padding(horizontal = 2.dp)
-            )
-            if (filtered.isEmpty() && cloudPlaylists.isEmpty()) {
-                Box(
-                    Modifier
-                        .fillMaxWidth()
-                        .padding(vertical = 40.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        if (query.isBlank()) "暂无歌单 · 登录后可同步账号歌单，或用「导入歌单」创建" else "未找到「${query.trim()}」",
-                        fontSize = 12.sp, color = GlassTokens.Ink3,
-                        textAlign = TextAlign.Center,
-                        modifier = Modifier.padding(horizontal = 20.dp)
-                    )
-                }
-            }
-            // V25：登录账号的云端歌单（点歌单 → 打开歌曲列表）
-            if (cloudPlaylists.isNotEmpty()) {
-                Section(title = "账号歌单", more = "${cloudPlaylists.size} 个") {
-                    GlassCard(modifier = Modifier.fillMaxWidth()) {
-                        Column(modifier = Modifier.padding(vertical = 4.dp)) {
-                            cloudPlaylists.take(30).forEachIndexed { index, chart ->
-                                val platform = if (chart.server.contains("tencent") || chart.server.contains("qq")) "QQ 音乐" else "网易云"
-                                ListRow(
-                                    chart.name,
-                                    "$platform · 点按播放",
-                                    showDivider = index != cloudPlaylists.take(30).lastIndex,
-                                    onClick = { onOpenSongList?.invoke(chart) }
-                                )
+    PageScaffold(
+        title = "我的歌单",
+        onBack = onBack,
+        onSearch = { searchOpen = true },
+        topBarExtra = {
+            AnimatedVisibility(searchOpen) {
+                GlassCard(modifier = Modifier.fillMaxWidth().padding(top = 10.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        GlyphCanvas(
+                            glyph = Glyph.SEARCH,
+                            tint = GlassTokens.Brand,
+                            modifier = Modifier.size(16.dp),
+                            strokeWidth = 2f
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        BasicTextField(
+                            value = query,
+                            onValueChange = { query = it },
+                            singleLine = true,
+                            textStyle = androidx.compose.ui.text.TextStyle(
+                                fontSize = GlassTokens.Type.Title3.fontSize,
+                                color = GlassTokens.Ink,
+                                fontFamily = GlassGlobalFont.currentFamily() // V26 全局字体
+                            ),
+                            modifier = Modifier.weight(1f),
+                            decorationBox = { inner ->
+                                Box(Modifier.fillMaxWidth()) {
+                                    if (query.isEmpty()) {
+                                        Text("搜索歌单", style = GlassTokens.Type.RowTitle, color = GlassTokens.InkSub)
+                                    }
+                                    inner()
+                                }
+                            }
+                        )
+                        if (query.isNotEmpty()) {
+                            Box(
+                                Modifier
+                                    .size(22.dp)
+                                    .pressClick {
+                                        query = ""
+                                    },
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text("×", style = GlassTokens.Type.CardTitle, color = GlassTokens.InkSub)
                             }
                         }
                     }
-                }
-            }
-            if (filtered.isNotEmpty()) {
-                Section(title = "本地歌单", more = "${filtered.size} 个") {
-                    PlaylistGroup(
-                        playlists = filtered,
-                        coverMap = coverMap,
-                        onOpenPlaylist = {}
-                    )
                 }
             }
         }
-        Box(
-            modifier = Modifier
-                .align(Alignment.TopCenter)
-                .fillMaxWidth()
-                .statusBarsPadding() // V24：返回键移出状态栏范围
-                .padding(top = 8.dp)
-                .padding(horizontal = 16.dp)
-        ) {
-            Column {
-                SubTopBar(title = "我的歌单", onBack = onBack, onSearch = { searchOpen = true })
-                AnimatedVisibility(searchOpen) {
-                    GlassCard(modifier = Modifier.fillMaxWidth().padding(top = 10.dp)) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            GlyphCanvas(
-                                glyph = Glyph.SEARCH,
-                                tint = GlassTokens.Brand,
-                                modifier = Modifier.size(16.dp),
-                                strokeWidth = 2f
+    ) {
+        Text(
+            text = "共 ${filtered.size} 个歌单，按最近更新排序，点击进入歌单",
+            style = GlassTokens.Type.Caption,
+            color = GlassTokens.InkSub,
+            modifier = Modifier.padding(horizontal = 2.dp)
+        )
+        if (filtered.isEmpty() && cloudPlaylists.isEmpty()) {
+            Box(
+                Modifier
+                    .fillMaxWidth()
+                    .padding(vertical = 40.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    if (query.isBlank()) "暂无歌单 · 登录后可同步账号歌单，或用「导入歌单」创建" else "未找到「${query.trim()}」",
+                    style = GlassTokens.Type.Body, color = GlassTokens.Ink3,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.padding(horizontal = 20.dp)
+                )
+            }
+        }
+        // V25：登录账号的云端歌单（点歌单 → 打开歌曲列表）
+        if (cloudPlaylists.isNotEmpty()) {
+            Section(title = "账号歌单", more = "${cloudPlaylists.size} 个") {
+                GlassCard(modifier = Modifier.fillMaxWidth()) {
+                    Column(modifier = Modifier.padding(vertical = 4.dp)) {
+                        cloudPlaylists.take(30).forEachIndexed { index, chart ->
+                            val platform = if (chart.server.contains("tencent") || chart.server.contains("qq")) "QQ 音乐" else "网易云"
+                            ListRow(
+                                chart.name,
+                                "$platform · 点按播放",
+                                showDivider = index != cloudPlaylists.take(30).lastIndex,
+                                onClick = { onOpenSongList?.invoke(chart) }
                             )
-                            Spacer(Modifier.width(8.dp))
-                            BasicTextField(
-                                value = query,
-                                onValueChange = { query = it },
-                                singleLine = true,
-                                textStyle = androidx.compose.ui.text.TextStyle(
-                                    fontSize = 13.5.sp,
-                                    color = GlassTokens.Ink,
-                                    fontFamily = GlassGlobalFont.currentFamily() // V26 全局字体
-                                ),
-                                modifier = Modifier.weight(1f),
-                                decorationBox = { inner ->
-                                    Box(Modifier.fillMaxWidth()) {
-                                        if (query.isEmpty()) {
-                                            Text("搜索歌单", fontSize = 13.5.sp, color = GlassTokens.InkSub)
-                                        }
-                                        inner()
-                                    }
-                                }
-                            )
-                            if (query.isNotEmpty()) {
-                                Box(
-                                    Modifier
-                                        .size(22.dp)
-                                        .pressClick {
-                                            query = ""
-                                        },
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Text("×", fontSize = 15.sp, color = GlassTokens.InkSub)
-                                }
-                            }
                         }
                     }
                 }
+            }
+        }
+        if (filtered.isNotEmpty()) {
+            Section(title = "本地歌单", more = "${filtered.size} 个") {
+                PlaylistGroup(
+                    playlists = filtered,
+                    coverMap = coverMap,
+                    onOpenPlaylist = {}
+                )
             }
         }
     }
@@ -230,14 +209,17 @@ private fun PlaylistGroup(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 13.dp, vertical = 10.dp),
+                        .padding(
+                            horizontal = GlassTokens.Layout.RowHPad,
+                            vertical = GlassTokens.Layout.RowVPad
+                        ),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     val cover = coverMap[item.id]
                     if (cover.isNullOrBlank()) {
                         GradientCover(
                             modifier = Modifier.size(44.dp),
-                            corner = 13.dp,
+                            corner = GlassTokens.Radius.Small,
                             colors = coverColors(item.id.hashCode())
                         )
                     } else {
@@ -246,22 +228,21 @@ private fun PlaylistGroup(
                             url = cover,
                             colors = coverColors(item.id.hashCode()),
                             modifier = Modifier.size(44.dp),
-                            cornerShape = RoundedCornerShape(13.dp)
+                            cornerShape = RoundedCornerShape(GlassTokens.Radius.Small)
                         )
                     }
                     Spacer(Modifier.width(12.dp))
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
                             text = item.name,
-                            fontSize = 13.5.sp,
-                            fontWeight = FontWeight.W700,
+                            style = GlassTokens.Type.RowTitle,
                             color = GlassTokens.Ink,
                             maxLines = 1
                         )
                         Spacer(Modifier.height(2.dp))
                         Text(
                             text = "${item.songCount} 首",
-                            fontSize = 10.5.sp,
+                            style = GlassTokens.Type.Micro,
                             color = GlassTokens.InkSub
                         )
                     }
@@ -272,7 +253,7 @@ private fun PlaylistGroup(
                         Modifier
                             .fillMaxWidth()
                             .height(1.dp)
-                            .background(Color(0xFF7A63C4).copy(alpha = 0.09f))
+                            .background(GlassTokens.Divider)
                     )
                 }
             }

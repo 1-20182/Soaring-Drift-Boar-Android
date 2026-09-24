@@ -96,7 +96,15 @@ private fun FpsCard() {
                     // 过滤明显停顿帧，避免切走/卡顿污染均值
                     if (dtMs in 1f..200f) {
                         val f = 1000f / dtMs
-                        if (ringCount < ring.size) { ringSum += f; ringCount++ } else ringSum -= ring[idx]
+                        // 环形缓冲：满环时先扣除将被覆盖的那一帧，再统一计入新帧。
+                        // ⚠️ 曾经的写法只在满环时 `ringSum -= ring[idx]` 却漏掉 `+= f`，
+                        // 于是 sum 单边递减、FPS 逐步跑成负数（真机实测 -218 FPS）。
+                        if (ringCount < ring.size) {
+                            ringCount++
+                        } else {
+                            ringSum -= ring[idx]
+                        }
+                        ringSum += f
                         ring[idx] = f
                         idx = (idx + 1) % ring.size
                         fps = ringSum / ringCount
@@ -114,7 +122,7 @@ private fun FpsCard() {
 
     val ok = fps >= 55f
     val mid = fps >= 30f
-    val meterColor = if (ok) Color(0xFF3CA45C) else if (mid) GlassTokens.Brand else Color(0xFFE05050)
+    val meterColor = if (ok) GlassTokens.Success else if (mid) GlassTokens.Brand else GlassTokens.Danger
     Row(
         modifier = Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.Bottom,
@@ -123,12 +131,11 @@ private fun FpsCard() {
         Column {
             Text(
                 text = "%d FPS".format(fps.roundToInt()),
-                fontSize = 34.sp,
-                fontWeight = FontWeight.W800,
+                style = GlassTokens.Type.Hero,
                 color = meterColor
             )
             Spacer(Modifier.height(2.dp))
-            Text("最近 %d 帧平均".format(lastSamples.size), fontSize = 10.5.sp, color = GlassTokens.InkSub)
+            Text("最近 %d 帧平均".format(lastSamples.size), style = GlassTokens.Type.Micro, color = GlassTokens.InkSub)
         }
         Text(
             when {
@@ -137,7 +144,7 @@ private fun FpsCard() {
                 mid -> "一般"
                 else -> "卡顿"
             },
-            fontSize = 13.sp,
+            fontSize = GlassTokens.Type.Body.fontSize,
             fontWeight = FontWeight.W800,
             color = meterColor
         )
@@ -153,7 +160,7 @@ private fun FpsCard() {
             lastSamples.forEachIndexed { i, v ->
                 val bh = (v / 60f).coerceIn(0f, 1f) * baseH
                 if (bh > 0f) {
-                    val c = if (v >= 55f) Color(0xFF3CA45C) else if (v >= 30f) GlassTokens.Brand else Color(0xFFE05050)
+                    val c = if (v >= 55f) GlassTokens.Success else if (v >= 30f) GlassTokens.Brand else GlassTokens.Danger
                     drawRoundRect(
                         color = c,
                         topLeft = Offset(i * slot + slot * 0.2f, h - bh),
@@ -205,8 +212,8 @@ private fun SourceSpeedCard(ctx: Context) {
                     st.ok -> "连通 · ${st.elapsedMs}ms"
                     else -> "失败 · ${st.elapsedMs}ms"
                 }
-                val okColor = Color(0xFF3CA45C)
-                val badColor = Color(0xFFE05050)
+                val okColor = GlassTokens.Success
+                val badColor = GlassTokens.Danger
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -219,21 +226,21 @@ private fun SourceSpeedCard(ctx: Context) {
                 ) {
                     Text(
                         src.displayName,
-                        fontSize = 13.5.sp,
+                        fontSize = GlassTokens.Type.Title3.fontSize,
                         fontWeight = FontWeight.W700,
                         color = GlassTokens.Ink,
                         modifier = Modifier.weight(1f)
                     )
                     Spacer(Modifier.width(6.dp))
                     when {
-                        isTesting -> Text("测速中…", fontSize = 11.sp, fontWeight = FontWeight.W700, color = GlassTokens.Brand)
+                        isTesting -> Text("测速中…", fontSize = GlassTokens.Type.Caption.fontSize, fontWeight = FontWeight.W700, color = GlassTokens.Brand)
                         st == null -> PillButton("测速", ghost = true) { testOne(src) }
-                        else -> Text(statusText, fontSize = 11.5.sp, fontWeight = FontWeight.W800,
+                        else -> Text(statusText, fontSize = GlassTokens.Type.Label.fontSize, fontWeight = FontWeight.W800,
                             color = if (st.ok) okColor else badColor)
                     }
                 }
                 if (index != visible.lastIndex) {
-                    Spacer(Modifier.fillMaxWidth().height(1.dp).background(Color(0xFF7A63C4).copy(alpha = 0.09f)))
+                    Spacer(Modifier.fillMaxWidth().height(1.dp).background(GlassTokens.Divider))
                 }
             }
         }
@@ -244,7 +251,7 @@ private fun SourceSpeedCard(ctx: Context) {
         PillButton("清空", ghost = true) { statuses = emptyMap() }
     }
     Spacer(Modifier.height(6.dp))
-    Text("逐源真实「搜索 + 取可播地址」，测到即真能播；只在点击时才发起请求", fontSize = 10.5.sp, color = GlassTokens.InkSub)
+    Text("逐源真实「搜索 + 取可播地址」，测到即真能播；只在点击时才发起请求", fontSize = GlassTokens.Type.Micro.fontSize, color = GlassTokens.InkSub)
 }
 
 // ----------------------------------------------------------------
@@ -264,7 +271,7 @@ private fun DeviceInfoCard() {
     GlassCard(modifier = Modifier.fillMaxWidth()) {
         Column(modifier = Modifier.padding(vertical = 4.dp)) {
             info.forEachIndexed { index, (k, v) ->
-                InfoRow(k, v, if (index == info.lastIndex) null else Color(0xFF7A63C4).copy(alpha = 0.09f))
+                InfoRow(k, v, if (index == info.lastIndex) null else GlassTokens.Divider)
             }
         }
     }
@@ -296,7 +303,7 @@ private fun MemoryCard(ctx: Context) {
     GlassCard(modifier = Modifier.fillMaxWidth()) {
         Column(modifier = Modifier.padding(vertical = 4.dp)) {
             data.forEachIndexed { index, (k, v) ->
-                InfoRow(k, v, if (index == data.lastIndex) null else Color(0xFF7A63C4).copy(alpha = 0.09f))
+                InfoRow(k, v, if (index == data.lastIndex) null else GlassTokens.Divider)
             }
         }
     }
@@ -312,9 +319,9 @@ private fun InfoRow(label: String, value: String, divider: Color?) {
             .padding(horizontal = 14.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Text(label, fontSize = 12.5.sp, fontWeight = FontWeight.W700, color = GlassTokens.InkSub,
+        Text(label, fontSize = GlassTokens.Type.Body.fontSize, fontWeight = FontWeight.W700, color = GlassTokens.InkSub,
             modifier = Modifier.weight(0.42f))
-        Text(value, fontSize = 12.sp, color = GlassTokens.Ink, modifier = Modifier.weight(0.58f))
+        Text(value, fontSize = GlassTokens.Type.Body.fontSize, color = GlassTokens.Ink, modifier = Modifier.weight(0.58f))
     }
     if (divider != null) {
         Spacer(Modifier.fillMaxWidth().height(1.dp).background(divider))

@@ -115,8 +115,11 @@ fun GlassSongListScreen(
             state = listState,
             modifier = Modifier
                 .fillMaxSize()
-                .padding(horizontal = 16.dp)
-                .padding(top = 104.dp, bottom = 120.dp)
+                .padding(horizontal = GlassTokens.Layout.PageHPad)
+                .padding(
+                    top = GlassTokens.Layout.PageTop,
+                    bottom = GlassTokens.Layout.PageBottom
+                )
         ) {
             item(key = "header") {
                 HeaderCard(chart = chart, songCount = songs.size, onPlayAll = { playFrom(0) })
@@ -139,7 +142,7 @@ fun GlassSongListScreen(
                             } else {
                                 Text(
                                     "暂无歌曲",
-                                    fontSize = 12.sp,
+                                    fontSize = GlassTokens.Type.Body.fontSize,
                                     color = GlassTokens.Ink3
                                 )
                             }
@@ -176,7 +179,7 @@ fun GlassSongListScreen(
                                     cover = {
                                         NetCover(
                                             url = s.getCoverUrl(),
-                                            colors = listOf(Color(0xFFB9A3FF), Color(0xFFFFC2DC)),
+                                            colors = listOf(GlassTokens.AvatarFrom, GlassTokens.AvatarTo),
                                             modifier = Modifier
                                                 .size(36.dp)
                                                 .onGloballyPositioned { c ->
@@ -202,14 +205,14 @@ fun GlassSongListScreen(
                 if (loading && songs.isNotEmpty()) {
                     Text(
                         text = "正在加载更多…",
-                        fontSize = 10.5.sp,
+                        fontSize = GlassTokens.Type.Micro.fontSize,
                         color = GlassTokens.Ink3,
                         modifier = Modifier.padding(vertical = 10.dp)
                     )
                 } else if (songs.isNotEmpty()) {
                     Text(
                         text = "共 ${songs.size} 首 · 已全部加载",
-                        fontSize = 10.5.sp,
+                        fontSize = GlassTokens.Type.Micro.fontSize,
                         color = GlassTokens.Ink3,
                         modifier = Modifier.padding(vertical = 10.dp)
                     )
@@ -217,61 +220,8 @@ fun GlassSongListScreen(
             }
         }
 
-        Box(
-            modifier = Modifier
-                .align(Alignment.TopCenter)
-                .fillMaxWidth()
-                .statusBarsPadding()
-                .padding(top = 8.dp)
-                .padding(horizontal = 16.dp)
-        ) {
-            TopBar(title = chart?.name ?: "歌曲列表", onBack = onBack)
-        }
-    }
-}
-
-@Composable
-private fun TopBar(title: String, onBack: () -> Unit) {
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Box(
-            modifier = Modifier
-                .size(36.dp)
-                .pressClick { onBack() },
-            contentAlignment = Alignment.Center
-        ) {
-            GlyphCanvas(
-                glyph = Glyph.BACK,
-                tint = GlassTokens.Ink,
-                modifier = Modifier.size(18.dp),
-                strokeWidth = 2.2f
-            )
-        }
-        Spacer(Modifier.width(8.dp))
-        Text(
-            text = title,
-            fontSize = 15.sp,
-            fontWeight = FontWeight.W800,
-            color = GlassTokens.Ink,
-            modifier = Modifier.weight(1f),
-            maxLines = 1,
-            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
-        )
-        Box(
-            modifier = Modifier
-                .size(34.dp)
-                .background(Color.White.copy(alpha = 0.32f), RoundedCornerShape(50)),
-            contentAlignment = Alignment.Center
-        ) {
-            GlyphCanvas(
-                glyph = Glyph.SEARCH,
-                tint = GlassTokens.Brand,
-                modifier = Modifier.size(17.dp),
-                strokeWidth = 2f
-            )
-        }
+        // 顶栏：统一走 PageTopBarLayer（带玻璃背板、17sp 标题，与其余二级页一致）
+        PageTopBarLayer(title = chart?.name ?: "歌曲列表", onBack = onBack)
     }
 }
 
@@ -288,7 +238,7 @@ private fun HeaderCard(chart: Chart?, songCount: Int, onPlayAll: () -> Unit) {
             if (chart != null) {
                 ChartCover(
                     chart = chart,
-                    colors = listOf(Color(0xFFFFB27A), Color(0xFFFF8FB1), Color(0xFF9B8CFF)),
+                    colors = GlassTokens.CoverGradient,
                     modifier = Modifier.size(96.dp),
                     corner = 22.dp
                 )
@@ -296,13 +246,13 @@ private fun HeaderCard(chart: Chart?, songCount: Int, onPlayAll: () -> Unit) {
                 GradientCover(
                     modifier = Modifier.size(96.dp),
                     corner = 22.dp,
-                    colors = listOf(Color(0xFFFFB27A), Color(0xFFFF8FB1), Color(0xFF9B8CFF))
+                    colors = GlassTokens.CoverGradient
                 )
             }
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = chart?.name ?: "歌曲列表",
-                    fontSize = 17.sp,
+                    fontSize = GlassTokens.Type.Title1.fontSize,
                     fontWeight = FontWeight.W800,
                     color = GlassTokens.Ink,
                     maxLines = 1,
@@ -311,7 +261,7 @@ private fun HeaderCard(chart: Chart?, songCount: Int, onPlayAll: () -> Unit) {
                 Spacer(Modifier.height(4.dp))
                 Text(
                     text = if (songCount > 0) "共 $songCount 首" else "加载中…",
-                    fontSize = 11.sp,
+                    fontSize = GlassTokens.Type.Caption.fontSize,
                     color = GlassTokens.InkSub
                 )
                 Spacer(Modifier.height(11.dp))
@@ -350,7 +300,7 @@ private fun PlayAllPill(onClick: () -> Unit) {
             modifier = Modifier.size(11.dp),
             strokeWidth = 0f
         )
-        Text(text = "播放全部", fontSize = 11.5.sp, fontWeight = FontWeight.W800, color = Color.White)
+        Text(text = "播放全部", fontSize = GlassTokens.Type.Label.fontSize, fontWeight = FontWeight.W800, color = Color.White)
     }
 }
 
