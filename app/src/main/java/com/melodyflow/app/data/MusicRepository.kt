@@ -1955,6 +1955,9 @@ class MusicRepository private constructor(context: Context) {
     /** ponytail: 直接获取所有收藏（非 Flow），供 FavoriteSyncManager 使用 */
     suspend fun getAllFavoritesDirect(): List<FavoriteEntity> = libraryRepo.getAllFavoritesDirect()
 
+    /** 收藏条数（COUNT，不拉整表）。资料库计数请用它，勿再用 getAllFavoritesDirect().size。 */
+    suspend fun getFavoriteCount(): Int = libraryRepo.getFavoriteCount()
+
     // ============================================================
     // History（D1: 委托 LibraryRepository）
     // ============================================================
@@ -1962,6 +1965,9 @@ class MusicRepository private constructor(context: Context) {
     fun getHistory(): Flow<List<HistoryEntity>> = libraryRepo.getHistory()
     /** 一次性获取播放历史（非 Flow），供歌单添加等一次性场景使用 */
     suspend fun getHistoryOnce(): List<HistoryEntity> = libraryRepo.getHistoryOnce()
+
+    /** 播放历史条数（COUNT，不拉整表）。 */
+    suspend fun getHistoryCount(): Int = libraryRepo.getHistoryCount()
 
     /** 多端同步：把对端推来的收藏/历史按 id 合并落库（REPLACE / 忽略冲突） */
     suspend fun storeSyncedFavorites(items: List<FavoriteEntity>) = libraryRepo.upsertFavoritesFromSync(items)

@@ -46,6 +46,9 @@ class MelodyFlowApp : Application() {
         // v19 玻璃体系冷启动优化：后台预热官方背景三件套，glass 首页首帧即可透明。
         // SplashActivity 展示期间即可完成，避免首帧白色 fallback 卡片闪烁。
         GlassBackdropCache.preload(this, appScope)
+        // 资料库计数预热：收藏 / 历史两个 COUNT。原先由资料库页自己查（且以 0 为初始值），
+        // 冷启动进页必先看到「0 首」再跳成真实值。这里提前到 Splash 展示期算好。
+        com.melodyflow.app.data.LibraryStatsCache.prewarm(this, appScope)
         // ponytail: 液态玻璃设备能力分级——**必须在 Compose 树挂载之前**算好。
         // 延迟到 Composable 里再判断会让子节点先按高端路径进入合成、随后降级，
         // 白白多一次离屏图层的分配与回收。这里算一次，进程内只读缓存。

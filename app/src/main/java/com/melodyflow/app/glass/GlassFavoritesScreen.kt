@@ -33,6 +33,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.melodyflow.app.MelodyFlowApp
+import com.melodyflow.app.data.LibraryStatsCache
 import com.melodyflow.app.db.FavoriteEntity
 import com.melodyflow.app.model.Song
 
@@ -47,19 +48,28 @@ fun GlassFavoritesScreen(
     onTabSelected: (Int) -> Unit = {},
     onBack: () -> Unit = {}
 ) {
-    // 真实收藏：非 Flow 一次性读取，失败回退空态（不崩溃）
-    var favorites by remember { mutableStateOf<List<FavoriteEntity>>(emptyList()) }
+    // 真实收藏：非 Flow 一次性读取，失败回退空态（不崩溃）。
+    // 用 null 表示"还没读到"，**不能**用 emptyList() —— 那会让 CountCard 先显示「0 首」，
+    // 查完再跳成「55 首」（用户反馈的"先 0 首、过一会儿才 55 首"）。
+    var favorites by remember { mutableStateOf<List<FavoriteEntity>?>(null) }
     val ctx = LocalContext.current
     LaunchedEffect(Unit) {
-        favorites = runCatching {
+        val list = runCatching {
             (ctx.applicationContext as MelodyFlowApp).repository.getAllFavoritesDirect()
-        }.getOrDefault(emptyList())
+        }.getOrNull()
+        if (list != null) {
+            favorites = list
+            // 整表已在手，顺手把计数写回进程级缓存 —— 下次进本页 / 资料库页首帧即有正确数字
+            LibraryStatsCache.setFavoriteCount(list.size)
+        }
     }
+    // 计数优先用已加载的列表长度；列表未到时回落到缓存（冷启动已由 MelodyFlowApp 预热）
+    val favoriteCount = favorites?.size ?: LibraryStatsCache.favoriteOrNull
     PageScaffold(title = "我喜欢的音乐", onBack = onBack) {
         CountCard(
-            count = favorites.size,
-            lastAddedAt = favorites.maxOfOrNull { it.addedAt },
-            coverUrl = favorites.firstOrNull()?.pic
+            count = favoriteCount,
+            lastAddedAt = favorites?.maxOfOrNull { it.addedAt },
+            coverUrl = favorites?.firstOrNull()?.pic
         )
         Spacer(Modifier.height(4.dp))
         SongListCard(
@@ -70,8 +80,11 @@ fun GlassFavoritesScreen(
 }
 
 @Composable
-private fun CountCard(count: Int, lastAddedAt: Long?, coverUrl: String?) {
-    val cover = if (count > 0) coverColors(count)
+private fun CountCard(count: Int?, lastAddedAt: Long?, coverUrl: String?) {
+    // count == null = 数据未到：显示「…」而不是 0。0 是合法值（真的没有收藏），不能当占位，
+    // 否则"空库"与"还没读完"在界面上无法区分 —— 这正是「先 0 首后 55 首」的观感来源。
+    val known = count != null
+    val cover = if ((count ?: 0) > 0) coverColors(count!!)
         else listOf(GlassTokens.AvatarTo, GlassTokens.AvatarFrom)
     GlassCard(modifier = Modifier.fillMaxWidth()) {
         Row(
@@ -98,14 +111,15 @@ private fun CountCard(count: Int, lastAddedAt: Long?, coverUrl: String?) {
             Spacer(Modifier.width(13.dp))
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = "$count 首",
+                    text = if (known) "$count 首" else "… 首",
                     fontSize = GlassTokens.Type.Title2.fontSize,
                     fontWeight = FontWeight.W800,
                     color = GlassTokens.Ink
                 )
                 Spacer(Modifier.height(3.dp))
                 Text(
-                    text = lastAddedAt?.let { "上次更新 ${relTime(it)}" } ?: "还没有喜欢的歌",
+                    text = if (!known) "正在读取…"
+                        else lastAddedAt?.let { "上次更新 ${relTime(it)}" } ?: "还没有喜欢的歌",
                     fontSize = GlassTokens.Type.Caption.fontSize,
                     color = GlassTokens.InkSub
                 )
@@ -149,7 +163,16 @@ private fun PlayPill() {
 }
 
 @Composable
-private fun SongListCard(favorites: List<FavoriteEntity>, onPlay: (List<Song>, Int) -> Unit = { _, _ -> }) {
+private fun SongListCard(favorites: List<FavoriteEntity>?, onPlay: (List<Song>, Int) -> Unit = { _, _ -> }) {
+    if (favorites == null) {
+        // 读取中：给一张同尺寸的占位卡，既不说"没有歌"也不塌陷（避免 0 首那种错误信息）
+        GlassCard(modifier = Modifier.fillMaxWidth()) {
+            Box(Modifier.fillMaxWidth().padding(vertical = 26.dp), contentAlignment = Alignment.Center) {
+                Text("正在读取…", fontSize = GlassTokens.Type.Body.fontSize, color = GlassTokens.Ink3)
+            }
+        }
+        return
+    }
     if (favorites.isEmpty()) {
         // 空态：无收藏时占位，避免空白塌陷
         GlassCard(modifier = Modifier.fillMaxWidth()) {

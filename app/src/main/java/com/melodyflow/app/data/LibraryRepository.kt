@@ -61,6 +61,15 @@ class LibraryRepository(private val db: MusicDatabase) {
     /** 直接获取所有收藏（非 Flow），供 FavoriteSyncManager 使用 */
     suspend fun getAllFavoritesDirect(): List<FavoriteEntity> = favoriteDao.getAllOnce()
 
+    /**
+     * 收藏条数（`SELECT COUNT(*)`）。
+     *
+     * 与 [getAllFavoritesDirect]`.size` 的区别：后者要把整表实体拉出来再取长度，
+     * 资料库页只想要个数字时纯属浪费（收藏上千首时是主线程外的长查询 → 计数迟迟不出、
+     * 界面先闪一个 0）。计数请一律走本方法。
+     */
+    suspend fun getFavoriteCount(): Int = favoriteDao.getCount()
+
     // ============================================================
     // History（播放历史）
     // ============================================================
@@ -69,6 +78,9 @@ class LibraryRepository(private val db: MusicDatabase) {
 
     /** 一次性获取播放历史（非 Flow），供歌单添加等一次性场景使用 */
     suspend fun getHistoryOnce(): List<HistoryEntity> = historyDao.getAllOnce()
+
+    /** 播放历史条数。理由同 [getFavoriteCount]：只要数字就别拉整表。 */
+    suspend fun getHistoryCount(): Int = historyDao.getCount()
 
     /** 从历史记录恢复完整 Song（含 source/mid），首页点击最近播放时优先使用 */
     suspend fun getHistorySongById(songId: String): Song? = withContext(Dispatchers.IO) {

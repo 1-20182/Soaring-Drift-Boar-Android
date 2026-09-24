@@ -35,6 +35,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.melodyflow.app.MelodyFlowApp
+import com.melodyflow.app.data.LibraryStatsCache
 import com.melodyflow.app.db.PlaylistEntity
 
 /**
@@ -51,14 +52,18 @@ fun GlassLibraryScreen(
     onOpenDrawer: () -> Unit = {}
 ) {
     Box(modifier = Modifier.fillMaxSize()) {
-        // 真实计数：收藏数 / 历史记录数 / 本地音乐数（并行，失败各回退 0，不阻塞）
-        var favCount by remember { mutableStateOf(0) }
-        var histCount by remember { mutableStateOf(0) }
+        // 真实计数：收藏 / 历史。走进程级缓存 LibraryStatsCache，而**不是** `mutableStateOf(0)`：
+        //  ① 同会话内切 Tab 重建页面时能同步读到上次的值 → 不再重演「0 首 → 55 首」的闪现；
+        //  ② 冷启动已由 MelodyFlowApp 预热，通常进页即有值；
+        //  ③ UNKNOWN 与 0 严格分开：还不知道就不显示数字（0 是合法计数，当占位会误导）。
+        var favCount by remember { mutableStateOf(LibraryStatsCache.favoriteOrNull) }
+        var histCount by remember { mutableStateOf(LibraryStatsCache.historyOrNull) }
         val ctx = LocalContext.current
         LaunchedEffect(Unit) {
-            val repo = (ctx.applicationContext as MelodyFlowApp).repository
-            favCount = runCatching { repo.getAllFavoritesDirect().size }.getOrDefault(0)
-            histCount = runCatching { repo.getHistoryOnce().size }.getOrDefault(0)
+            // 查询在 LibraryStatsCache 内部 withContext(IO)，不占主线程、不阻塞首帧
+            LibraryStatsCache.refresh(ctx.applicationContext)
+            favCount = LibraryStatsCache.favoriteOrNull
+            histCount = LibraryStatsCache.historyOrNull
         }
         // 横屏批次：横屏双列排布（左列登录卡+我的音乐，右列自建歌库），消除大屏横向留白
         val landscape = isLandscape()
@@ -233,15 +238,17 @@ private fun LoginCard(onOpenSub: (String) -> Unit) {
 
 @Composable
 private fun LibraryGrid(
-    favCount: Int,
-    histCount: Int,
+    favCount: Int?,
+    histCount: Int?,
     onOpenSongList: () -> Unit,
     onOpenSub: (String) -> Unit
 ) {
+    // 计数未知（null）时**不显示数字**，只留描述文案 —— 比先摆一个「0 首」再跳成 55 更诚实。
+    // 数字一旦拿到就不会再变回未知（缓存不会被打回 UNKNOWN），故不存在"数字闪一下又消失"。
     val rows = listOf(
-        Triple("收藏", "$favCount 首 · 我喜欢的音乐", Glyph.HEART),
+        Triple("收藏", favCount?.let { "$it 首 · 我喜欢的音乐" } ?: "我喜欢的音乐", Glyph.HEART),
         Triple("歌单", "含导入与平台歌单", Glyph.LIST),
-        Triple("历史", "$histCount 次 · 最近播放记录", Glyph.CLOCK),
+        Triple("历史", histCount?.let { "$it 次 · 最近播放记录" } ?: "最近播放记录", Glyph.CLOCK),
         Triple("导入", "从其他平台导入歌单", Glyph.IMPORT),
         Triple("已缓存", "可离线播放", Glyph.CACHED),
         Triple("本地音乐", "扫描手机中的音频文件", Glyph.PHONE),
