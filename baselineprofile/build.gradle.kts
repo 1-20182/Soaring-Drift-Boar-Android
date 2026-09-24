@@ -13,7 +13,7 @@ plugins {
 // 当前基线使用手写规则；本模块保留供环境改善后生成更精确 profile。
 android {
     namespace = "com.melodyflow.baselineprofile"
-    compileSdk = 34
+    compileSdk = 36
 
     defaultConfig {
         minSdk = 24

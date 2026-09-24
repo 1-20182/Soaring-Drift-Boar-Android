@@ -1,8 +1,10 @@
 import java.util.Properties
+import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
+    id("org.jetbrains.kotlin.plugin.compose")
     id("org.jetbrains.kotlin.plugin.parcelize")
     id("com.google.devtools.ksp")
     id("io.gitlab.arturbosch.detekt")
@@ -10,19 +12,28 @@ plugins {
     id("androidx.baselineprofile")
 }
 
+// Kotlin 2.3.x：jvmTarget 改在顶层 kotlin {} 扩展的 compilerOptions DSL 配置（android {} 内的 kotlinOptions 已废弃）。
+kotlin {
+    compilerOptions {
+        jvmTarget.set(JvmTarget.JVM_17)
+    }
+}
+
 android {
     namespace = "com.melodyflow.app"
-    compileSdk = 34
+    // 2026-09-23：compileSdk 35 → 36。Haze 2.0.0 / Compose 1.10 依赖链要求 android-36 平台（Operit 同值）。
+    compileSdk = 36
 
     defaultConfig {
         applicationId = "com.melodyflow.app"
-        minSdk = 21
+        // 2026-09-23：minSdk 21 → 23。原因：升级工具链引入 Haze 2.0.0（Compose 1.10 兼容档）要求 minSdk 23。
+        // 属"跟 Operit / 改规矩"升级的连带影响；2026 年 API21-22（Android 5.0/5.1）设备占比 <0.1%，可忽略。
+        minSdk = 23
         targetSdk = 34
         // J3: androidTest 需要 JUnit4 runner（默认 android.test.InstrumentationTestRunner 不支持 BaselineProfileRule）
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
-        // PERF/SIZE：仅保留中/英资源限定符，剥离第三方依赖（ExoPlayer/Glide/Material 等）打包进来的
-        // 其他语言字符串与密度资源，减小 APK 体积。中文 App 以 zh 为主、en 兜底。
-        resourceConfigurations += setOf("zh", "en")
+        // PERF/SIZE：仅保留中/英资源限定符，剥离第三方依赖打包进来的其他语言/密度资源，减小 APK 体积。
+        // 实际配置见下方 android{} 层的 androidResources.localeFilters（AGP 8.13 已不支持在 defaultConfig 内设置）。
 
         // ponytail: A1 — versionCode 编码为 major*10000+minor*100+patch。
         // ⚠️ 版本体系（用户约定，2026-08-17 修正）：对外新版本从 v1.2.0 起算，3.9.0 及以前是旧体系。
@@ -204,8 +215,9 @@ android {
         isCoreLibraryDesugaringEnabled = true
     }
 
-    kotlinOptions {
-        jvmTarget = "17"
+    // AGP 8.13：resourceConfigurations 已废弃，资源限定符改在 androidResources 层配置。
+    androidResources {
+        localeFilters += listOf("zh", "en")
     }
 
     buildFeatures {
@@ -216,13 +228,10 @@ android {
         compose = true
     }
 
-    // ⚠️ 版本强绑定（不可单独升）：Kotlin 1.9.22 ⇄ Compose Compiler 1.5.8 ⇄ BOM 2024.01.00。
-    // Kotlin 1.9.x 只认 compose compiler 1.5.x；Kotlin 2.0 的 `org.jetbrains.kotlin.plugin.compose`
-    // 插件在本工程不可用（会报 "this version of the Compose Compiler requires Kotlin"）。
-    // 若将来升 Kotlin 2.x，需同时：①删除本块 ②根 build.gradle.kts 加 compose 插件 ③升 BOM。
-    composeOptions {
-        kotlinCompilerExtensionVersion = "1.5.15"
-    }
+    // 2026-09-23：工具链已升级 Kotlin 2.2.21 + compose 插件（org.jetbrains.kotlin.plugin.compose）。
+    // 原 composeOptions{ kotlinCompilerExtensionVersion } 块已删除——Kotlin 2.x 的 Compose 编译由
+    // 该插件统一管理，不再需要此字段（否则报 "this version of the Compose Compiler requires Kotlin"）。
+    // 此红线改动经用户明确授权（"改规矩是死的人是活的敢"），对应 Operit 同款工具链。
 
     // 分 ABI 出包（对齐 QingMusic 下载选择）：仅投放 ARM 系真机包；
     // arm64-v8a=现代64位ARM、armeabi-v7a=主流32位ARM。x86_64/x86 模拟器包在另一项目发布，
@@ -281,6 +290,9 @@ dependencies {
     // ponytail: 主播放引擎由 MediaPlayer 迁移到 media3 ExoPlayer——
     // 通过自定义 AudioProcessor 截取真实解码 PCM 喂给 PcmWaveformView（旧 MediaPlayer 不暴露 PCM 流）。
     implementation("androidx.media3:media3-exoplayer:1.4.1")
+    // 2026-09-23：AppBackgroundLayer(照搬 Operit)用 PlayerView 做视频背景，
+    // 其 layout 自定义属性(use_controller/resize_mode/surface_type/keep_content_on_player_reset)来自 media3-ui。
+    implementation("androidx.media3:media3-ui:1.4.1")
 
     // ponytail: AI 实时钢琴谱转录——Basic Pitch 设备端推理后端（多音检测 CNN）。
     // Basic Pitch 的 tflite 导出即用此运行时在本地跑，不依赖服务器。仅当 assets 存在
@@ -292,10 +304,12 @@ dependencies {
     // 13+ 安装时自动读取；规则在 app/src/main/baseline-prof.txt）
     implementation("androidx.profileinstaller:profileinstaller:1.3.1")
 
-    // Room Database
-    implementation("androidx.room:room-runtime:2.6.1")
-    implementation("androidx.room:room-ktx:2.6.1")
-    ksp("androidx.room:room-compiler:2.6.1")
+    // Room Database（2026-09-23：2.6.1 → 2.8.4。原因：2.6.1 的 KSP 处理器早于 Kotlin 2.1，
+    // 处理 @Query 时遇到 void/Unit(V) 签名抛 `unexpected jvm signature V`；2.8.4 与 Kotlin 2.1.21/KSP 2.1.21-2.0.2
+    // 兼容。minSdk 已抬到 23，满足 2.8.4 的 minSdk 约束。）
+    implementation("androidx.room:room-runtime:2.8.4")
+    implementation("androidx.room:room-ktx:2.8.4")
+    ksp("androidx.room:room-compiler:2.8.4")
 
     // Retrofit + OkHttp
     implementation("com.squareup.retrofit2:retrofit:2.11.0")
@@ -316,6 +330,12 @@ dependencies {
     // 零 GlideApp 生成 API 使用，编译器纯空转；未来若需自定义 Glide 模块再加回 compiler + 模块）
     implementation("com.github.bumptech.glide:glide:4.16.0")
     implementation("jp.wasabeef:glide-transformations:4.3.0")
+
+    // 2026-09-23：跟 Operit 玻璃/主题体系——补齐它用的两个库。
+    // coil: AppBackgroundLayer(照搬 Operit)用 rememberAsyncImagePainter 加载用户背景图/视频封面。
+    implementation("io.coil-kt:coil-compose:2.5.0")
+    // fletchmckee/liquid: Operit waterGlass(背景水玻璃)引擎；与 kyant 各管一层，互不冲突。
+    implementation("io.github.fletchmckee.liquid:liquid:1.1.1")
 
     // V4: Palette — 封面取色喂 galaxy/lyricStage
     implementation("androidx.palette:palette-ktx:1.0.0")
@@ -339,13 +359,15 @@ dependencies {
     }
 
     // Kotlin Coroutines
-    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.8.1")
-    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.8.1")
+    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.10.2")
+    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.10.2")
 
     // ---- v19 玻璃体系：Jetpack Compose（与 View/XML 共存，逐页迁移）----
     // 不引入 material3：v19 是完全自定义的设计体系，Material 默认样式会污染玻璃观感，
     // 且能省掉一份 APK 体积。文字/形状全部自建令牌。
-    implementation(platform("androidx.compose:compose-bom:2024.02.00"))
+    // compose-bom 2026.02.00 → Compose 1.10.3（满足 kyant/backdrop 1.0.6 的 ≥1.10.3 要求）；
+    // 不用 2026.02.01（→1.12.0 强要 AGP 9.1 + compileSdk 37，连锁升级无底洞）。
+    implementation(platform("androidx.compose:compose-bom:2026.02.00"))
     implementation("androidx.compose.ui:ui")
     implementation("androidx.compose.ui:ui-graphics")
     implementation("androidx.compose.ui:ui-tooling-preview")
@@ -361,11 +383,14 @@ dependencies {
     debugImplementation("androidx.compose.ui:ui-tooling")
     debugImplementation("androidx.compose.ui:ui-test-manifest")
 
-    // ponytail: Haze —— 液态玻璃的背景模糊实现（第三方成熟方案，非自研），
-    // 仅取 androidx Compose 1.6.0 + Kotlin 1.9.x 一档，以兼容本工程既有工具链：
-    // 更高版本(starting 0.9) 要求 Kotlin 2.x，会连根带起 AGP/Gradle/compileSdk 全链路升级。
-    // minSdk 21 不变：Haze 自身在无 RenderEffect 的设备上退化为半透明 scrim。
-    implementation("dev.chrisbanes.haze:haze-android:0.6.2")
+    // 2026-09-23：移除 Haze 依赖。原因：Haze 2.0.0 依赖 lifecycle-runtime-compose:2.11.0 且要求
+    // Compose 1.12（均逼 AGP 9.1 + compileSdk 37），与 kyant/backdrop 1.0.6 所在的 Compose 1.10.3
+    // 工具链互斥。Operit 本身也只用 kyant（drawBackdrop 真·背景采样），故全站玻璃改走 kyant，
+    // 与"全部跟 Operit 走"一致，同时消掉该版本冲突。
+
+    // 2026-09-23：引入 Operit 玻璃体系核心库 kyant/backdrop（liquidGlass：drawBackdrop 真·背景采样
+    // + lens 折射 + 色散 + vibrancy）。版本 1.0.6 与 Operit 完全一致，要求 Compose 1.10 / Kotlin 2.2。
+    implementation("io.github.kyant0:backdrop:1.0.6")
 
     // WorkManager
     implementation("androidx.work:work-runtime-ktx:2.9.0")
@@ -386,7 +411,7 @@ dependencies {
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.mockito:mockito-core:5.11.0")
     testImplementation("org.mockito.kotlin:mockito-kotlin:5.4.0")
-    testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.8.1")
+    testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.10.2")
 
     // J3: Baseline Profile 生成。
     // 主链路：:baselineprofile 模块（generateBaselineProfile 任务）；当前基线用手写
