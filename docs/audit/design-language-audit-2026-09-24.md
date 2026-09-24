@@ -551,3 +551,84 @@ Tab 项可点区 `y=1797..1881`，系统 `NavigationBar0` 窗口 `y=1837..1920` 
 
 横屏左侧 `LandscapeTabRail` 用的是 `statusBarsPadding()`，若设备横屏时导航栏在**右侧**，
 右缘抽屉把手（`LandscapeDrawerHandle`）与竖轨的底部仍可能被系统栏侵占 —— 本次未复现，登记待观察。
+
+---
+
+## 12. P1 #4 收口：环形可视化器绘制效率（`CoverRingView`）
+
+> spec `ui统一语言.md` P1 #4「Circular Audio Visualizer V1」：Elegant / Minimal / Lightweight / Modern，
+> **Avoid: Particles / 3D effects / Heavy shaders / GPU-intensive rendering**。
+> 清点后发现：**可视化器本体早已存在且工作正常**（封面外 40 根径向 Mel 频谱条，`computeBands` 纯函数 + JVM 单测），
+> 但实现方式与 spec 的 lightweight 要求相冲。本轮不动观感、只收实现。
+
+### 12.1 病灶（两条，均为确定性坏味道，无需 A/B 即成立）
+
+**① `onDraw` 每帧分配对象**
+
+| 对象 | 位置（改前） | 数量/帧 |
+|---|---|---|
+| `RadialGradient`（封面柔影） | 第 95 行 | 1 |
+| `Path().apply{addCircle}`（封面裁圆 clipPath） | 第 111 行 | 1 |
+| `Paint(ANTI_ALIAS_FLAG)`（顶光月牙） | 第 120 行 | 1 |
+| `LinearGradient`（谱条根→尾渐变） | 第 155 行 `drawRingBar` 内 | **每根有幅度的条 1 个，最多 40** |
+
+→ 60fps 下最多 **≈2580 个对象/秒**，全部是纯 GC/CPU 浪费。每一根谱条还各建一个 Skia 渐变对象，
+比复用模板昂贵得多（渐变对象创建含颜色表与采样参数构建）。
+
+**② 16ms 常驻重绘循环 vs 30fps 数据**
+
+`animator` = `ValueAnimator.ofFloat(0f,1f)` + `duration=16L` + `repeatCount=INFINITE`，只在
+`onAttachedToWindow` start、`onDetachedFromWindow` cancel，**没有任何"静止"停止条件**。
+而数据侧 `PlayerActivity.bindAudioFeeds()` 已把 PCM 节流到 **33ms（≈30fps）** 才喂进来。
+两个后果：
+- **一半重绘是冗余的**（60fps 重绘 / 30fps 数据）；
+- 播放暂停、静音、画面完全静止时，**依旧每 16ms 全量重绘**（封面位图 + clipPath + 柔影 + 月牙），
+  1 秒 60 次白画，纯耗电。
+
+### 12.2 改法（像素等价）
+
+**A. `onDraw` 归零分配**
+- `Paint` ×2（主 + 顶光）、`Path`、`Matrix`、`RectF` 全部提为字段；`Path` 用 `rewind()` 复用。
+- 封面柔影 `RadialGradient` **按 `(width, height)` 缓存** —— 它的几何只随 View 尺寸变，不随帧变。
+- 谱条渐变改为「**单位模板 shader（0→1）+ `setLocalMatrix`**」：
+  ```
+  世界点 = T(cx,cy) · R(ang) · T(inner,0) · S(outer-inner,1) · 单位点
+  ```
+  于是一个 shader 对象覆盖全部 40 根条，每帧只更新采样矩阵，**零分配**。
+  渐变透明度仍精确等价：模板为「不透明品牌紫 → 全透明」，原实现「起点 alpha = 0xB0×fade」改由
+  `paint.alpha = 0xB0×fade` 统一缩放（Skia 中 paint alpha 与 shader alpha 相乘）→
+  起点 `255×(176×fade)/255 = 176×fade`、终点 `0`，与原值逐位一致。
+
+**B. 静止不重绘**
+```kotlin
+addUpdateListener {
+    val live = hasLiveBars()
+    if (live || barsWereLive) invalidate()
+    barsWereLive = live          // 由动转静的那一帧补画一次定稿画面
+}
+```
+- 有能量条 → 每帧照常重绘（平滑动画不受影响）；
+- 全静止 → 停止 `invalidate()`，屏幕保留上一帧内容（View 内容不会自行消失）；
+- **循环本身保留**（不 `pause`/`cancel`）：这是刻意的，用以规避 MIUI 自绘失活，与 `PcmWaveformView` 同款手法；
+  空转一次回调的代价可忽略，真正的开销在"重绘"而非"回调"。
+
+### 12.3 验收
+
+- `BUILD SUCCESSFUL in 1m 23s`，零 Kotlin 错误/警告；`app-debug.apk` 覆盖安装 `120332d0` **Success**；
+  冷启动进 `GlassHomeActivity`，无 `FATAL` / `InflateException`。
+- `MOTION AUDIT: PASS`（`[该管] 0` / `[循环] 2` —— `CoverRingView.duration=16L` 仍计入 L4 节拍，未新增违规）；
+  `SKELETON AUDIT: PASS`。
+- `computeBands` 纯函数签名未动，`CoverRingBandsTest` 依赖不变。
+
+### 12.4 待用户实测
+
+`PlayerActivity` 的环形频谱（`exported=false`，shell 无法直启，AI 不代做点击探针）：
+**谱条数量/长度/紫色渐变/封面立体光影应与改前完全一致**；需确认的是动画连贯性（不应有卡顿或跳变）。
+另外可留意播放页静止（暂停）时的整机功耗是否下降。
+
+### 12.5 顺带登记：spec P1 #5 现状（待定夺）
+
+「Music-Reactive Background V1」当前为**完全关闭**状态：`GlassHomeActivity.kt:447` 调
+`MfDynamicBackground(coverUrl = null, enabled = false)`，且组件首行 `if (!enabled) return` → 组合期即返回、零绘制开销。
+这是 2026-09-22 性能大改的产物（当时 A/B：动态背景常绘 **Janky 42.97%** vs 完全关闭 **26.00%**）。
+即：**开启它会与"帧预算"红线直接冲突**，故 P1 #5 是否重做、以何种克制形态重做，需产品向决策。
