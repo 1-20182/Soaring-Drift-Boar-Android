@@ -95,6 +95,12 @@ object MfPageTransitions {
      */
     const val TRANSITION_NAME_COVER = "mf_cover_transition"
 
+    /**
+     * 启动播放页时携带的标记：表明本次是通过共享元素进入（封面连续 morph），
+     * 播放页据此跳过圆形扩散入场（否则封面会被"先缩放再 morph"双重动画打架）。
+     */
+    const val EXTRA_SHARED_ENTER = "shared_enter"
+
     /** 真·共享元素转场仅在 API 21+ 可用（本项目 minSdk 21，等价于恒 true；保留作显式语义）。 */
     @JvmStatic
     val sharedElementSupported: Boolean

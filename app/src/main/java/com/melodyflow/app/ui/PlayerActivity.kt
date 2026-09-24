@@ -437,16 +437,8 @@ class PlayerActivity : AppCompatActivity() {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
-        // 保留入口来源圆心：新 intent 若未带转场圆心，沿用旧值，
-        // 保证退出动画收缩回「被点封面」（最近播放等入口），而非漂移到别处
-        if (!intent.hasExtra(LgaTransitionController.KEY_REVEAL_CX)) {
-            val oldCx = this.intent.getIntExtra(LgaTransitionController.KEY_REVEAL_CX, -1)
-            val oldCy = this.intent.getIntExtra(LgaTransitionController.KEY_REVEAL_CY, -1)
-            if (oldCx >= 0 && oldCy >= 0) {
-                intent.putExtra(LgaTransitionController.KEY_REVEAL_CX, oldCx)
-                intent.putExtra(LgaTransitionController.KEY_REVEAL_CY, oldCy)
-            }
-        }
+        // 入口圆心已随圆形扩散转场移除（MD 合规：仅 Fade / Scale / Shared Element），
+        // 退出改用 Fade + Scale，无需再为"回缩到被点封面"保留圆心。
         setIntent(intent)
         val song = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             intent.getParcelableExtra("song", Song::class.java)
@@ -506,8 +498,9 @@ class PlayerActivity : AppCompatActivity() {
     }
 
     /**
-     * A1: 播放页退出转场——反向圆形收缩收拢回被点封面圆心（与入口同源 KEY_REVEAL_CX/CY）。
-     * 转场开关关闭或减少动效时直接 finish，无动画。
+     * A1: 播放页退出转场（MD 合规：Fade + Scale）。
+     * 原"反向圆形收缩"属被 MD 禁止的第 4 类转场，改为整页轻微缩小 + 淡出（与入场对称），
+     * 共享元素退场已在 onCreate 置 null，不叠回飞。转场开关关闭或减少动效时直接 finish。
      */
     private fun playExitAndFinish() {
         val root = rootLayout
@@ -515,13 +508,16 @@ class PlayerActivity : AppCompatActivity() {
             finish()
             return
         }
-        // 退出转场性能编排：同进入，隐藏视频 Surface 避免被 scale 每帧重采样；内容树硬件层合成，极致流畅。
         galaxyContainer?.visibility = View.INVISIBLE
         root.setLayerType(View.LAYER_TYPE_HARDWARE, null)
-        LgaTransitionController.playExitReveal(this, root) {
-            root.setLayerType(View.LAYER_TYPE_NONE, null)
-            finish()
-        }
+        root.alpha = 1f; root.scaleX = 1f; root.scaleY = 1f
+        root.animate().alpha(0f).scaleX(0.96f).scaleY(0.96f)
+            .setDuration(MfMotion.D_NORMAL.toLong())
+            .setInterpolator(LgaMotion.accelerate(this))
+            .withEndAction {
+                root.setLayerType(View.LAYER_TYPE_NONE, null)
+                finish()
+            }.start()
     }
 
     private fun setupPlayerUI() {
@@ -762,22 +758,46 @@ class PlayerActivity : AppCompatActivity() {
             }
         }
 
-        // A1: 播放页入口圆形扩散 + 水波纹转场（从被点封面圆心破屏展开）
+        // A1: 播放页入场（MD 合规：仅 Fade / Scale / Shared Element）。
+        // 移除原圆形扩散 + 水波纹涟漪（属被 MD 禁止的"第 4 类转场 + 粒子装饰"）。
+        // 封面连续性由系统共享元素 morph 负责（见 onCreate 的 sharedElementEnterTransition）；
+        // 此处只让"页面内容层"入场：共享元素入口只做 Fade（不缩放 rootView，避免与封面 morph 双缩放打架），
+        // 非共享元素入口（通知栏 / 深链）才用 Fade + Scale(0.96→1.0)。
         if (shouldPlayEnterReveal) {
             shouldPlayEnterReveal = false
             rootLayout?.post {
                 rootLayout?.let { rv ->
-                    // 转场性能编排：鸣潮视频背景转场期间暂停+INVISIBLE，避免 TextureView 被 scale 每帧重采样掉帧；
+                    val shared = intent.getBooleanExtra(MfPageTransitions.EXTRA_SHARED_ENTER, false)
+                    // 转场性能编排：鸣潮视频背景转场期间暂停解码，避免 TextureView 被重采样掉帧；
                     // onComplete 的 revealVideoAfterTransition 淡入恢复并续播。
                     (backgroundView as? com.melodyflow.app.ui.view.VideoBackgroundView)?.onActivityPause()
-                    galaxyContainer?.visibility = View.INVISIBLE
-                    // 内容树启用硬件层合成：scale/alpha 仅缩放单张 GPU 纹理，零 overdraw，极致流畅。
+                    galaxyContainer?.visibility = View.VISIBLE
+                    galaxyContainer?.alpha = 0f
+                    // 内容树启用硬件层合成：alpha/scale 仅合成单张 GPU 纹理，零 overdraw，极致流畅。
                     rv.setLayerType(View.LAYER_TYPE_HARDWARE, null)
-                    LgaTransitionController.playEnterReveal(this, rv, onComplete = {
-                        rv.setLayerType(View.LAYER_TYPE_NONE, null)
-                        (backgroundView as? com.melodyflow.app.ui.view.VideoBackgroundView)?.onActivityResume()
-                        revealVideoAfterTransition()
-                    })
+                    if (shared) {
+                        rv.alpha = 0f
+                        rv.animate().alpha(1f)
+                            .setDuration(MfMotion.D_REVEAL.toLong())
+                            .setInterpolator(LgaMotion.emphasized(this@PlayerActivity))
+                            .withEndAction {
+                                rv.setLayerType(View.LAYER_TYPE_NONE, null)
+                                (backgroundView as? com.melodyflow.app.ui.view.VideoBackgroundView)?.onActivityResume()
+                                revealVideoAfterTransition()
+                            }.start()
+                        staggerTextEntrance()
+                    } else {
+                        rv.alpha = 0f; rv.scaleX = 0.96f; rv.scaleY = 0.96f
+                        rv.animate().alpha(1f).scaleX(1f).scaleY(1f)
+                            .setDuration(MfMotion.D_REVEAL.toLong())
+                            .setInterpolator(LgaMotion.emphasized(this@PlayerActivity))
+                            .withEndAction {
+                                rv.setLayerType(View.LAYER_TYPE_NONE, null)
+                                (backgroundView as? com.melodyflow.app.ui.view.VideoBackgroundView)?.onActivityResume()
+                                revealVideoAfterTransition()
+                            }.start()
+                        staggerTextEntrance()
+                    }
                 }
             }
         }
@@ -810,6 +830,26 @@ class PlayerActivity : AppCompatActivity() {
         container.animate().alpha(1f).setDuration(LgaMotion.DUR_MEDIUM)
             .setInterpolator(LgaMotion.decelerate(this))
             .start()
+    }
+
+    /**
+     * 入场文字错峰淡入（MD §PLAYER TRANSITION：Text staggered fade）。
+     * 标题 / 歌手 / 来源依次轻微上移 + 淡入，营造"信息逐层浮现"的层次，而非整体硬切。
+     * 在 galaxyContainer 整体淡入之上叠加，三层文字各自错峰（间隔 70ms）。
+     */
+    private fun staggerTextEntrance() {
+        val targets = listOf(tvTitle, tvArtist, tvSource).mapNotNull { it }
+        if (targets.isEmpty()) return
+        val shift = 8f * resources.displayMetrics.density
+        targets.forEachIndexed { i, v ->
+            v.alpha = 0f
+            v.translationY = shift
+            v.animate().alpha(1f).translationY(0f)
+                .setStartDelay((i * 70L))
+                .setDuration(MfMotion.D_FAST.toLong())
+                .setInterpolator(LgaMotion.decelerate(this))
+                .start()
+        }
     }
 
     // F-01: 退到后台(完全不可见)时释放视频解码缓冲区，Native Heap 回落；回前台 onResume 自动重建续播。
@@ -1504,11 +1544,11 @@ class PlayerActivity : AppCompatActivity() {
                 if (isSwipeDownDismissTracking) {
                     val deltaY = ev.rawY - swipeDownStartY
                     if (deltaY > 0) {
-                        // Rubber-band: 移动量随距离递减
-                        val rubberBand = deltaY * 0.5f
-                        rootLayout?.translationY = swipeDownStartTranslationY + rubberBand
-                        // 同步降低 alpha
-                        val alphaRatio = 1f - (rubberBand / screenHeight) * 0.5f
+                        // 跟手：位移与手指 1:1（MD 明令禁止 Rubber band effects，移除 0.5 衰减）。
+                        val follow = deltaY
+                        rootLayout?.translationY = swipeDownStartTranslationY + follow
+                        // 同步降低 alpha（随下拉距离线性变淡，无衰减曲线）
+                        val alphaRatio = 1f - (follow / screenHeight) * 0.5f
                         rootLayout?.alpha = alphaRatio.coerceIn(0.3f, 1f)
                     }
                 }

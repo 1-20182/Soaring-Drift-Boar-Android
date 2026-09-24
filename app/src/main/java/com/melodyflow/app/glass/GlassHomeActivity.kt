@@ -302,6 +302,7 @@ class GlassHomeActivity : FragmentActivity() {
     private fun openPlayer(song: Song) {
         val intent = Intent(this, com.melodyflow.app.ui.PlayerActivity::class.java).apply {
             putExtra("song", song)
+            putExtra(MfPageTransitions.EXTRA_SHARED_ENTER, true)
             addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP)
         }
         val anchor = coverAnchor

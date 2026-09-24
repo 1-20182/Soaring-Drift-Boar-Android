@@ -19,6 +19,7 @@ import com.melodyflow.app.adapter.SongAdapter
 import com.melodyflow.app.data.SilentCacheManager
 import com.melodyflow.app.db.PlaylistSongEntity
 import com.melodyflow.app.model.Song
+import com.melodyflow.app.anim.MfPageTransitions
 import com.melodyflow.app.ui.anim.LgaTransitionController
 import com.melodyflow.app.util.MiniPlayerHelper
 import kotlinx.coroutines.launch
@@ -116,11 +117,18 @@ class CustomPlaylistDetailActivity : AppCompatActivity() {
             addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP)
         }
         if (coverView != null && LgaTransitionController.transitionAnimEnabled(this)) {
-            coverView.transitionName = "coverTransition"
-            LgaTransitionController.launch(this, coverView, intent)
-        } else {
-            startActivity(intent)
+            // MD §SHARED ELEMENT：详情里的封面作共享元素，morph 进播放页全屏封面，
+            // 绝不在两屏之间"消失再出现"。名字统一用 TRANSITION_NAME_COVER，
+            // 与 GlassHomeActivity 锚点、PlayerActivity.coverRingView 完全一致。
+            coverView.transitionName = MfPageTransitions.TRANSITION_NAME_COVER
+            intent.putExtra(MfPageTransitions.EXTRA_SHARED_ENTER, true)
+            try {
+                val options = MfPageTransitions.sceneOptions(this, coverView, MfPageTransitions.TRANSITION_NAME_COVER)
+                startActivity(intent, options.toBundle())
+                return
+            } catch (_: Exception) { /* 低版本/异常退化为普通启动 */ }
         }
+        startActivity(intent)
     }
 
     private fun setupDragAndSwipe() {
