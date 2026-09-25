@@ -42,7 +42,7 @@ import com.melodyflow.app.model.Chart
 import com.melodyflow.app.model.Song
 import com.melodyflow.app.anim.MfLoading
 import com.melodyflow.app.anim.MfLoadingVariant
-import android.graphics.Rect
+import com.melodyflow.app.anim.MfPageTransitions
 import com.melodyflow.app.anim.SharedCoverBridge
 
 /**
@@ -88,6 +88,11 @@ fun GlassSongListScreen(
             putExtra("song", songs[index.coerceIn(0, songs.lastIndex)])
             putExtra("clickIndex", index.coerceIn(0, songs.lastIndex))
             addFlags(android.content.Intent.FLAG_ACTIVITY_SINGLE_TOP)
+            // 点击行已把封面起点写入 SharedCoverBridge → 声明"本页自带上场动画"，
+            // 避免平台对进入窗口叠加默认交叉淡入把封面 morph 冲淡。
+            if (SharedCoverBridge.peek().first != null) {
+                putExtra(MfPageTransitions.EXTRA_SHARED_ENTER, true)
+            }
         }
         runCatching { ctx.startActivity(player) }
     }
@@ -167,44 +172,26 @@ fun GlassSongListScreen(
                                 key = { songs[it].id + "@" + it }
                             )                             { index ->
                                 val s = songs[index]
-                                // Phase 3：缓存本行封面在屏幕坐标系中的矩形，点击时交给 SharedCoverBridge 做飞入补间。
-                                // PERF(2026-09-24)：这里**绝不能**用 mutableStateOf —— 滚动时每行位置逐帧变化，
-                                // onGloballyPositioned 每帧回调，写 State 会触发该行重组 + 二次布局；千首列表里
-                                // 横向放大成"滚动一卡一卡"，并伴随每帧一个 Rect 分配（GC 抖动）。
-                                // 改用非 State 单元素数组：写入不触发任何重组，仅在点击时读一次。
-                                // （同一思路见 GlassSurface 里滚动期使用的 lastPos。）
-                                val coverRectHolder = remember { arrayOfNulls<Rect>(1) }
+                                // Phase 3：缓存本行封面矩形，点击时交给 SharedCoverBridge 做飞入补间。
+                                // 矩形缓存用 [CoverRectHolder]（非 State）：onGloballyPositioned 滚动期每帧回调，
+                                // 写 State 会触发该行重组 + 二次布局，千首列表里放大成"滚动一卡一卡"（同 GlassSurface）。
+                                val coverHolder = remember { CoverRectHolder() }
                                 SongRow(
                                     title = s.name,
                                     artist = s.artist,
                                     duration = fmtDuration(s.duration),
                                     index = index + 1,
                                     isLast = index == songs.lastIndex,
+                                    coverRectHolder = coverHolder,
                                     onClick = {
-                                        SharedCoverBridge.set(s.getCoverUrl(), coverRectHolder[0])
+                                        reportCoverMorphStart(s.getCoverUrl(), coverHolder.rect)
                                         playFrom(index)
                                     },
                                     cover = {
                                         NetCover(
                                             url = s.getCoverUrl(),
                                             colors = listOf(GlassTokens.AvatarFrom, GlassTokens.AvatarTo),
-                                            modifier = Modifier
-                                                .size(36.dp)
-                                                .onGloballyPositioned { c ->
-                                                    val tl = c.localToWindow(Offset.Zero)
-                                                    val br = c.localToWindow(
-                                                        Offset(c.size.width.toFloat(), c.size.height.toFloat())
-                                                    )
-                                                    // 复用同一 Rect 实例（set 原地改）：滚动期每帧回调也不再分配对象
-                                                    val r = coverRectHolder[0]
-                                                    if (r == null) {
-                                                        coverRectHolder[0] = Rect(
-                                                            tl.x.toInt(), tl.y.toInt(), br.x.toInt(), br.y.toInt()
-                                                        )
-                                                    } else {
-                                                        r.set(tl.x.toInt(), tl.y.toInt(), br.x.toInt(), br.y.toInt())
-                                                    }
-                                                },
+                                            modifier = Modifier.size(36.dp),
                                             cornerShape = RoundedCornerShape(GlassTokens.Radius.Small)
                                         )
                                     }

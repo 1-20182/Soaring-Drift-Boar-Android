@@ -192,6 +192,8 @@ private fun GhostPill(text: String, onClick: () -> Unit = {}) {
 
 @Composable
 private fun NowPlayingCard(song: Song?, onClick: () -> Unit) {
+    // 行封面矩形（非 State，滚动期零重组）：点击时交给播放页做"同一张封面"飞入补间
+    val coverHolder = remember { CoverRectHolder() }
     GlassCard(modifier = Modifier.fillMaxWidth()) {
         if (song == null) {
             Box(Modifier.fillMaxWidth().padding(vertical = 22.dp), contentAlignment = Alignment.Center) {
@@ -204,7 +206,8 @@ private fun NowPlayingCard(song: Song?, onClick: () -> Unit) {
                     artist = song.artist,
                     duration = fmtMs(song.duration),
                     isLast = true,
-                    onClick = onClick,
+                    coverRectHolder = coverHolder,
+                    onClick = { reportCoverMorphStart(song.getCoverUrl(), coverHolder.rect); onClick() },
                     cover = {
                         NetCover(
                             url = song.getCoverUrl(),
@@ -225,13 +228,19 @@ private fun UpNextCard(songs: List<Song>, onSongClick: (Int) -> Unit) {
     GlassCard(modifier = Modifier.fillMaxWidth()) {
         Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp)) {
             songs.take(5).forEachIndexed { index, s ->
+                // 行封面矩形（非 State）：点击时交给播放页做"同一张封面"飞入补间
+                val rowCoverHolder = remember { CoverRectHolder() }
                 SongRow(
                     title = s.name,
                     artist = s.artist,
                     duration = fmtMs(s.duration),
                     index = index + 1,
                     isLast = index == minOf(songs.size, 5) - 1,
-                    onClick = { onSongClick(index) },
+                    coverRectHolder = rowCoverHolder,
+                    onClick = {
+                        reportCoverMorphStart(s.getCoverUrl(), rowCoverHolder.rect)
+                        onSongClick(index)
+                    },
                     cover = {
                         NetCover(
                             url = s.getCoverUrl(),

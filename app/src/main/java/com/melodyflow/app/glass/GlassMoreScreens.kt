@@ -144,18 +144,20 @@ fun GlassHistoryScreen(
 /** 历史单行：真实封面 + 曲名/歌手 + 播放次数 */
 @Composable
 private fun HistoryRow(h: HistoryEntity, isLast: Boolean, onPlay: () -> Unit = {}) {
+    // 行封面矩形（非 State，滚动期零重组）：点击时交给播放页做"同一张封面"飞入补间
+    val coverHolder = remember { CoverRectHolder() }
     Column {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .pressClick(onPlay)
+                .pressClick { reportCoverMorphStart(h.pic, coverHolder.rect); onPlay() }
                 .padding(vertical = 13.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             NetCover(
                 url = h.pic,
                 colors = coverColors(h.dbId.hashCode().mod(8)),
-                modifier = Modifier.size(38.dp),
+                modifier = Modifier.coverRectReport(coverHolder).size(38.dp),
                 cornerShape = RoundedCornerShape(GlassTokens.Radius.Small)
             )
             Spacer(Modifier.width(12.dp))

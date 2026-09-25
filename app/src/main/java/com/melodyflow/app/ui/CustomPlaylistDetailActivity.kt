@@ -117,16 +117,15 @@ class CustomPlaylistDetailActivity : AppCompatActivity() {
             addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP)
         }
         if (coverView != null && LgaTransitionController.transitionAnimEnabled(this)) {
-            // MD §SHARED ELEMENT：详情里的封面作共享元素，morph 进播放页全屏封面，
-            // 绝不在两屏之间"消失再出现"。名字统一用 TRANSITION_NAME_COVER，
-            // 与 GlassHomeActivity 锚点、PlayerActivity.coverRingView 完全一致。
-            coverView.transitionName = MfPageTransitions.TRANSITION_NAME_COVER
+            // app 内封面补间（**不用系统共享元素**）：把详情封面的屏幕矩形交给 SharedCoverBridge，
+            // 由 PlayerActivity 用 ValueAnimator 播放 morph —— 不依赖设备的转场动画缩放设置。
+            val loc = IntArray(2)
+            coverView.getLocationOnScreen(loc)
+            com.melodyflow.app.anim.SharedCoverBridge.set(
+                song.getCoverUrl(),
+                android.graphics.Rect(loc[0], loc[1], loc[0] + coverView.width, loc[1] + coverView.height)
+            )
             intent.putExtra(MfPageTransitions.EXTRA_SHARED_ENTER, true)
-            try {
-                val options = MfPageTransitions.sceneOptions(this, coverView, MfPageTransitions.TRANSITION_NAME_COVER)
-                startActivity(intent, options.toBundle())
-                return
-            } catch (_: Exception) { /* 低版本/异常退化为普通启动 */ }
         }
         startActivity(intent)
     }

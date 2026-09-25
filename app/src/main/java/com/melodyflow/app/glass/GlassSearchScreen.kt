@@ -372,14 +372,18 @@ private fun SearchOverlay(
 
 @Composable
 private fun ResultRow(song: Song, onPlay: () -> Unit) {
+    // 行封面矩形（非 State，滚动期零重组）：点击时交给播放页做"同一张封面"飞入补间
+    val coverHolder = remember { CoverRectHolder() }
     Row(
-        modifier = Modifier.fillMaxWidth().pressClick(onPlay).padding(vertical = 9.dp),
+        modifier = Modifier.fillMaxWidth()
+            .pressClick { reportCoverMorphStart(song.getCoverUrl(), coverHolder.rect); onPlay() }
+            .padding(vertical = 9.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         NetCover(
             url = song.getCoverUrl().ifBlank { null },
             colors = coverColors(0),
-            modifier = Modifier.size(48.dp),
+            modifier = Modifier.coverRectReport(coverHolder).size(48.dp),
             cornerShape = RoundedCornerShape(GlassTokens.Radius.Small)
         )
         Spacer(Modifier.width(11.dp))

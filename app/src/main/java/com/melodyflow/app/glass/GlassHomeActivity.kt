@@ -314,21 +314,21 @@ class GlassHomeActivity : FragmentActivity() {
             addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP)
         }
         val anchor = coverAnchor
-        if (anchor != null && coverAnchorReady && anchor.width > 0 && anchor.height > 0) {
-            // 系统的退出转场协调器在 onPause 之后才快照共享元素 —— 此刻必须可见，
-            // 否则快照拿到的是全透明内容（表现为"封面凭空出现"）。
+        // app 内封面补间（**不用系统共享元素**）：把迷你条封面的屏幕矩形交给 SharedCoverBridge，
+        // 由 PlayerActivity 用 ValueAnimator 播放"同一张封面"飞入全屏的补间。
+        // 为什么弃用 makeSceneTransitionAnimation：系统转场由 Shell 执行、吃**设备**的 window/
+        // transition_animation_scale，设备一开「移除动画」整段消失；app 内补间不受设备设置影响。
+        if (anchor != null && coverAnchorReady && anchor.width > 0 && anchor.height > 0 &&
+            !coverAnchorUrl.isNullOrBlank()
+        ) {
+            // 需要真实坐标 —— 锚点平时 INVISIBLE 仍有布局，可直接取屏坐标。
             anchor.visibility = android.view.View.VISIBLE
-            try {
-                startActivity(
-                    intent,
-                    MfPageTransitions
-                        .sceneOptions(this, anchor, MfPageTransitions.TRANSITION_NAME_COVER)
-                        .toBundle()
-                )
-                return
-            } catch (_: Exception) {
-                anchor.visibility = android.view.View.INVISIBLE
-            }
+            val loc = IntArray(2)
+            anchor.getLocationOnScreen(loc)
+            com.melodyflow.app.anim.SharedCoverBridge.set(
+                coverAnchorUrl,
+                android.graphics.Rect(loc[0], loc[1], loc[0] + anchor.width, loc[1] + anchor.height)
+            )
         }
         startActivity(intent)
     }

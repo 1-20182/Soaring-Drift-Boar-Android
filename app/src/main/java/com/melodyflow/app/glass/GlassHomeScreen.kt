@@ -76,6 +76,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import com.melodyflow.app.anim.MfMotion
+import com.melodyflow.app.anim.MfPageTransitions
 import com.melodyflow.app.anim.MfSprings
 import com.melodyflow.app.musicintelligence.MusicIntelligenceEngine
 import com.melodyflow.app.ui.view.lga.LgaMotion
@@ -943,16 +944,24 @@ internal fun RadioCard(
 @Composable
 internal fun TodayCard(songs: List<Song> = emptyList(), onPlay: ((List<Song>, Int) -> Unit)? = null) {
     val song = songs.firstOrNull()
+    // 卡片封面矩形（非 State）：点击时作为播放页封面 morph 的起点。
+    // 桥在**本卡片内部**写入 —— 上层 onPlay 签名与各调用点因此无需感知 morph。
+    val holder = remember { CoverRectHolder() }
     GlassCard(
         modifier = Modifier.fillMaxWidth(),
-        onClick = onPlay?.let { { it(songs, 0) } }
+        onClick = if (onPlay == null) null else {
+            {
+                reportCoverMorphStart(song?.getCoverUrl(), holder.rect)
+                onPlay(songs, 0)
+            }
+        }
     ) {
         Column(Modifier.padding(15.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 NetCover(
                     url = song?.getCoverUrl(),
                     colors = coverColors(0),
-                    modifier = Modifier.size(88.dp),
+                    modifier = Modifier.coverRectReport(holder).size(88.dp),
                     cornerShape = RoundedCornerShape(GlassTokens.Radius.Block)
                 )
                 Spacer(Modifier.width(13.dp))
@@ -1333,7 +1342,11 @@ internal fun RecentCard(history: List<HistoryEntity> = emptyList(), onPlay: (His
         }
         Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp)) {
             shown.forEachIndexed { i, e ->
-                RecentRow(entity = e, isLast = i == shown.lastIndex, onPlay = onPlay)
+                RecentRow(
+                    entity = e,
+                    isLast = i == shown.lastIndex,
+                    onPlayRect = { rect -> reportCoverMorphStart(e.pic, rect); onPlay(e) }
+                )
             }
         }
     }
@@ -1341,19 +1354,25 @@ internal fun RecentCard(history: List<HistoryEntity> = emptyList(), onPlay: (His
 
 /** 最近播放单行：真实封面（NetCover 回调纯色）+ 曲名/歌手 + 播放次数 */
 @Composable
-internal fun RecentRow(entity: HistoryEntity, isLast: Boolean, onPlay: (HistoryEntity) -> Unit = {}) {
+internal fun RecentRow(
+    entity: HistoryEntity,
+    isLast: Boolean,
+    onPlayRect: (android.graphics.Rect?) -> Unit = {}
+) {
+    // 行封面矩形（非 State，滚动期零重组）——点击时交给播放页做"同一张封面"飞入补间
+    val holder = remember { CoverRectHolder() }
     Column {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .pressClick { onPlay(entity) }
+                .pressClick { onPlayRect(holder.rect) }
                 .padding(vertical = 13.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             NetCover(
                 url = entity.pic,
                 colors = coverColors(0),
-                modifier = Modifier.size(36.dp),
+                modifier = Modifier.coverRectReport(holder).size(36.dp),
                 cornerShape = RoundedCornerShape(GlassTokens.Radius.Small)
             )
             Spacer(Modifier.width(12.dp))
@@ -1400,6 +1419,7 @@ internal fun SongRow(
     index: Int? = null,
     isLast: Boolean = false,
     cover: (@Composable () -> Unit)? = null,
+    coverRectHolder: CoverRectHolder? = null,
     onClick: (() -> Unit)? = null
 ) {
     Column {
@@ -1423,10 +1443,10 @@ internal fun SongRow(
             }
             if (cover != null) {
                 // ponytail: 行封面可注入真实封面；不传时保留默认渐变占位，避免破坏既有调用点
-                cover()
+                Box(modifier = Modifier.coverRectReport(coverRectHolder)) { cover() }
             } else {
                 GradientCover(
-                    modifier = Modifier.size(36.dp),
+                    modifier = Modifier.coverRectReport(coverRectHolder).size(36.dp),
                     corner = 12.dp,
                     colors = listOf(GlassTokens.AvatarFrom, GlassTokens.AvatarTo)
                 )
@@ -2148,6 +2168,12 @@ internal fun playSongsAndOpenPlayer(context: android.content.Context, songs: Lis
         putExtra("song", songs[i])
         putExtra("clickIndex", i)
         addFlags(android.content.Intent.FLAG_ACTIVITY_SINGLE_TOP)
+        // 若点击的那一行已把封面起点写进 SharedCoverBridge（reportCoverMorphStart），
+        // 声明"本页自带上场动画" —— 否则平台会对进入窗口叠加默认交叉淡入，把封面 morph 冲淡。
+        // 同 openPlayer 的 EXTRA_SHARED_ENTER 语义。
+        if (com.melodyflow.app.anim.SharedCoverBridge.peek().first != null) {
+            putExtra(MfPageTransitions.EXTRA_SHARED_ENTER, true)
+        }
     }
     runCatching { context.startActivity(player) }
 }
@@ -2166,6 +2192,9 @@ internal fun playPrivateFmViaPlayer(context: android.content.Context, songs: Lis
         putExtra("clickIndex", 0)
         putExtra("radioSource", "netease")
         addFlags(android.content.Intent.FLAG_ACTIVITY_SINGLE_TOP)
+        if (com.melodyflow.app.anim.SharedCoverBridge.peek().first != null) {
+            putExtra(MfPageTransitions.EXTRA_SHARED_ENTER, true)
+        }
     }
     runCatching { context.startActivity(player) }
 }

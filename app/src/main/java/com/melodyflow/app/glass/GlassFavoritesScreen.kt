@@ -205,18 +205,20 @@ private fun SongListCard(favorites: List<FavoriteEntity>?, onPlay: (List<Song>, 
 /** 收藏单行：真实封面 + 序号 + 曲名/歌手 */
 @Composable
 private fun FavoriteRow(f: FavoriteEntity, isLast: Boolean, onPlay: () -> Unit) {
+    // 行封面矩形（非 State，滚动期零重组）：点击时交给播放页做"同一张封面"飞入补间
+    val coverHolder = remember { CoverRectHolder() }
     Column {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .pressClick(onPlay)
+                .pressClick { reportCoverMorphStart(f.pic, coverHolder.rect); onPlay() }
                 .padding(vertical = 13.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             NetCover(
                 url = f.pic,
                 colors = coverColors(f.id.hashCode().mod(8)),
-                modifier = Modifier.size(38.dp),
+                modifier = Modifier.coverRectReport(coverHolder).size(38.dp),
                 cornerShape = RoundedCornerShape(GlassTokens.Radius.Small)
             )
             Spacer(Modifier.width(12.dp))
