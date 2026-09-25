@@ -94,6 +94,20 @@ object MfMotion {
     const val SPRING_STIFF_PRESS_ICON = 1050f
     const val SPRING_DAMP_PRESS_ICON = 0.82f
 
+    // ================= 手势收尾（速度交接 / 动量投射） =================
+    /**
+     * 动量投射系数 —— 把松手速度折算成「还会继续滑多远」（px per (px/s)）。
+     *
+     * 出自 Apple 的 `project(initialVelocity, decelerationRate)`：
+     * `projected = (v / 1000) · d / (1 − d)`，取 `d = 0.998`（UIScrollView 标准减速率）
+     * → `0.998 / 0.002 = 499`，即 `projected ≈ v × 0.499`。
+     *
+     * 为什么需要：只按位移判断「拖过半屏才提交」，会让**快速轻扫**（位移小、速度大）
+     * 被判成取消 —— 手感上像"甩不动"。把松手速度先折算成投影落点，再和阈值比较，
+     * 轻扫也能提交；同时投影落点只用于判定，实际动画仍走弹簧，不引入新的时长常数。
+     */
+    const val MOMENTUM_PROJECTION = 0.499f
+
     // ================= 缩放 / 透明度令牌 =================
     /** 可点击卡按下缩放（MD 触感首选 0.98） */
     const val SCALE_PRESS = 0.98f

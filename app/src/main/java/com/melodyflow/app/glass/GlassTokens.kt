@@ -362,11 +362,33 @@ object GlassTokens {
         val TopBarInset: Dp = 8.dp
         /** 页面左右统一内边距 */
         val PageHPad: Dp = 16.dp
+        /**
+         * 横屏二级页内容最大宽度（超出则居中排布，两侧留背景）。
+         *
+         * 为什么需要：大屏（平板 / 展开态折叠屏）横屏时若让内容铺满，一行内
+         * "封面在最左、主操作按钮在最右"会相距上千 px —— 实测 1920px 屏上内容宽 1335px，
+         * 歌名与按钮隔着一整个屏幕，行被彻底拉散。限宽居中是 Spotify 平板版式的同思路做法。
+         *
+         * 只作用于**二级页**（[com.melodyflow.app.glass.PageScaffold] 内容与顶栏）：
+         * 主页 / 资料库横屏走 [com.melodyflow.app.glass.LandscapeTwoPane] 双栏，本就不需要限宽。
+         */
+        val LandscapeContentMaxW: Dp = 720.dp
         /** 列表行内边距 */
         val RowHPad: Dp = 14.dp
         val RowVPad: Dp = 12.dp
         /** 列表内行间距 */
         val RowGap: Dp = 4.dp
+        /**
+         * 方块网格 / 横滑方块行的块间距（快捷入口 3×2 与「为你推荐」横滑行共用）。
+         * 收口原因：两处若各写一个 11dp，改版时必然只改一处 → 两行方块左右不齐。
+         */
+        val BlockGap: Dp = 11.dp
+        /**
+         * 横滑方块行的单块宽度。
+         * 取 108dp 的依据：一屏（360dp 逻辑宽 - 两侧 16dp 页边）露出约 3 块，
+         * 与 Spotify 竖屏主页"一排露出 2.5~3 张"的密度一致。
+         */
+        val BlockWidth: Dp = 108.dp
     }
 
     // ---------------- 统一语义色（消除重复手抄的品牌紫/分隔线/轨道） ----------------
@@ -486,6 +508,18 @@ object GlassTokens {
         val TimeMachine: Color = Color(0xFF9B8CFF)
         /** 听歌统计 */
         val Stats: Color = Color(0xFFFF9F5A)
+
+        // ↓ 2026-09-25「我的音乐」入口行专用（与上面六个快捷入口刻意取不同色相，避免两行撞色）
+        /** 我喜欢 */
+        val Favorite: Color = Color(0xFFE8577D)
+        /** 我的歌单 */
+        val Playlist: Color = Color(0xFF5B9BD5)
+        /** 导入歌单 */
+        val Import: Color = Color(0xFF3FA9A0)
+        /** 播放历史 */
+        val History: Color = Color(0xFF7B93E8)
+        /** 本地音乐 */
+        val Local: Color = Color(0xFF4FB86A)
     }
 
     /**

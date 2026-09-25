@@ -27,14 +27,15 @@ import androidx.compose.ui.unit.dp
 import com.kyant.backdrop.Backdrop
 import com.kyant.backdrop.drawBackdrop
 import com.kyant.backdrop.effects.blur
-import com.kyant.backdrop.effects.lens
 import com.kyant.backdrop.effects.vibrancy
 import com.kyant.backdrop.highlight.Highlight
+import com.kyant.backdrop.highlight.HighlightStyle
 import com.kyant.backdrop.shadow.Shadow
 import com.melodyflow.app.glass.GlassTokens
 import com.melodyflow.app.anim.MfSprings
 import com.melodyflow.app.glass.LocalGlassShimmerFrozen
 import com.melodyflow.app.glass.LocalLiquidGlassBackdrop
+import com.melodyflow.app.glass.lensSafe
 import com.melodyflow.app.glass.liquid.gs.GlassLevel
 import java.util.concurrent.atomic.AtomicInteger
 
@@ -127,6 +128,12 @@ fun KTGlassSurface(
     active: Boolean = true,
     level: GlassLevel = GlassLevel.LEVEL_2,
     onClick: (() -> Unit)? = null,
+    /**
+     * 高光样式。默认 45° 定向高光（适合矩形/胶囊直边）。
+     * **正圆或大圆角控件须传 `GlassHighlightRound`**：定向高光在圆周上会退化出
+     * 两个亮斑 + 两个零点，边光断成两截。详见 `GlassHighlight.kt`。
+     */
+    highlightStyle: HighlightStyle = HighlightStyle.Default,
     content: @Composable BoxScope.() -> Unit
 ) {
     val env = LocalKTGlass.current
@@ -171,12 +178,9 @@ fun KTGlassSurface(
                             // 磨砂 blur：常驻，滚动期也不关（玻璃的身份）
                             blur(resolved.blurRadius.toPx())
                             // 折射/色散：仅静止期（滚动时观感无差，GPU 差别显著）
+                            // 带几何自适应：38dp 汉堡键这类小控件上收窄折射高度，避免中轴暗缝。
                             if (tier == GlassTier.FULL && !frozen) {
-                                lens(
-                                    refractionHeight = 12.dp.toPx(),
-                                    refractionAmount = 18.dp.toPx(),
-                                    chromaticAberration = true,
-                                )
+                                lensSafe()
                             }
                         },
                         highlight = {
@@ -184,6 +188,7 @@ fun KTGlassSurface(
                                 width = resolved.borderWidth,
                                 blurRadius = resolved.borderWidth * 2.4f,
                                 alpha = if (isLightGlass) 0.62f else 0.50f,
+                                style = highlightStyle,
                             )
                         },
                         shadow = {
@@ -262,6 +267,8 @@ fun KTGlassCapsule(
     spec: LiquidGlassSpec = LiquidGlassTokens.Regular,
     active: Boolean = true,
     onClick: (() -> Unit)? = null,
+    /** 短胶囊（两端半圆占主导）传 `GlassHighlightRound`；长胶囊保持默认定向高光。 */
+    highlightStyle: HighlightStyle = HighlightStyle.Default,
     content: @Composable BoxScope.() -> Unit
 ) = KTGlassSurface(
     modifier = modifier,
@@ -269,6 +276,7 @@ fun KTGlassCapsule(
     radius = LiquidGlassTokens.CapsuleRadius,
     active = active,
     onClick = onClick,
+    highlightStyle = highlightStyle,
     content = content
 )
 

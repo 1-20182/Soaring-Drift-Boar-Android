@@ -50,7 +50,6 @@ import kotlin.math.abs
 import kotlin.math.roundToInt
 import com.kyant.backdrop.drawBackdrop
 import com.kyant.backdrop.effects.blur
-import com.kyant.backdrop.effects.lens
 import com.kyant.backdrop.effects.vibrancy
 import com.kyant.backdrop.highlight.Highlight
 import com.kyant.backdrop.shadow.Shadow
@@ -347,12 +346,9 @@ private fun FrostedGlass(
                         // 同屏 10+ 张实时模糊把 90Hz 帧预算压垮（实测 janky 30%+）。
                         // 一次 CPU 模糊换全卡零成本磨砂 —— 观感一致，成本差一个数量级。
                         // 折射/色散：只保留最贵的透镜层，且仅静止期（滚动时观感无差）
+                        // 带几何自适应：小控件上收窄折射高度，避免上下折射带在中轴相遇出暗缝。
                         if (enableLens && refractPx > 0f && !frozen) {
-                            lens(
-                                refractionHeight = 12.dp.toPx(),
-                                refractionAmount = 18.dp.toPx(),
-                                chromaticAberration = true
-                            )
+                            lensSafe()
                         }
                     },
                     highlight = {

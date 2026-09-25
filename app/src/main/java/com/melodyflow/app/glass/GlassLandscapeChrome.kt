@@ -115,7 +115,9 @@ internal fun LandscapeDrawerHandle(onClick: () -> Unit) {
     KTGlassSurface(
         modifier = Modifier.size(LandscapeChrome.HandleSize),
         radius = LandscapeChrome.HandleSize / 2,
-        onClick = onClick
+        onClick = onClick,
+        // 正圆：定向高光在圆周上会退化出两个亮斑，改用环境光（见 GlassHighlight.kt）
+        highlightStyle = GlassHighlightRound
     ) {
         Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
             Canvas(modifier = Modifier.size(18.dp)) {

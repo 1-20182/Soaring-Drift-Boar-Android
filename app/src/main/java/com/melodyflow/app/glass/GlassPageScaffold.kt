@@ -19,12 +19,14 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -36,12 +38,36 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.melodyflow.app.MelodyFlowApp
 import com.melodyflow.app.glass.liquid.KTGlassSurface
 
 /** 全局迷你播放器点击导航：各页 MiniPlayerBar 默认通过它进入歌曲详情页 */
 internal val LocalOpenMiniPlayer = compositionLocalOf<() -> Unit> { {} }
+
+/**
+ * 二级页内容层修饰符：横屏居中 + 限宽，竖屏满宽满高。
+ *
+ * 抽在这里（公共件）是为了让走 [PageScaffold] 的二级页与自绘布局页（如榜单页）
+ * 共用**同一组**约束，不各写一份；竖屏恒等于 `fillMaxSize`，行为与改造前一致。
+ *
+ * 为什么限宽：大屏（平板 / 展开态折叠屏）横屏时若让内容铺满，一行内"封面在最左、
+ * 主操作按钮在最右"会相距上千 px —— 实测 1920px 屏上内容宽 1335px，行被彻底拉散。
+ * 限宽居中是 Spotify 平板版式的同思路做法。
+ *
+ * ⚠️ 修饰符顺序不能反：先 [widthIn] 再（仅竖屏）[fillMaxWidth]。
+ * 反过来 [fillMaxWidth] 会把 minWidth 钉成父容器满宽，[widthIn] 只降 max 不降 min，
+ * 最终仍被 min 钳成满宽（实测踩过：顶栏限宽**没有**生效）。
+ */
+internal fun BoxScope.landscapeContentBox(landscape: Boolean): Modifier =
+    Modifier
+        .align(Alignment.TopCenter)
+        .fillMaxHeight()
+        .widthIn(max = if (landscape) GlassTokens.Layout.LandscapeContentMaxW else Dp.Unspecified)
+        .then(if (landscape) Modifier else Modifier.fillMaxWidth())
 
 /**
  * 二级页通用骨架：SubTopBar + 滚动内容 + 顶部状态栏 + 底部浮层（MiniPlayer + 三 Tab）。
@@ -66,14 +92,16 @@ internal fun PageScaffold(
     topBarExtra: (@Composable () -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit
 ) {
+    // 横屏：内容限宽居中（见 [GlassTokens.Layout.LandscapeContentMaxW]）。
+    // 竖屏行为完全不变（fillMaxSize 等价式），只有大屏横屏才收窄。
+    val landscape = isLandscape()
     Box(modifier = Modifier.fillMaxSize()) {
         // 内容层：独立滚动，顶部让位给固定顶栏（状态栏 + 顶栏）不随之滚动
         // V27 性能优化：滚动期间冻结 shimmer
         val scaffoldScroll = rememberPageScrollState()
         FreezeShimmerWhileScrolling(scaffoldScroll) {
         Column(
-            modifier = Modifier
-                .fillMaxSize()
+            modifier = landscapeContentBox(landscape)
                 .verticalScroll(scaffoldScroll)
                 .padding(horizontal = GlassTokens.Layout.PageHPad)
                 .padding(
@@ -109,10 +137,17 @@ internal fun BoxScope.PageTopBarLayer(
     onSearch: (() -> Unit)? = null,
     extra: (@Composable ColumnScope.() -> Unit)? = null
 ) {
+    // 横屏与内容层同一上限，保证顶栏左缘与内容左缘对齐（否则标题贴屏幕边、内容居中）。
+    // ⚠️ 修饰符顺序有讲究：必须先 widthIn 再（竖屏）fillMaxWidth ——
+    // 反过来 fillMaxWidth 会把 minWidth 钉成父容器满宽，后面的 widthIn(max) 只降 max、不降 min，
+    // 最终仍被 min 钳成满宽（实测顶栏没生效就是踩了这个）。横屏因此**不加** fillMaxWidth，
+    // 由内部 SubTopBar 的 fillMaxWidth 在限宽后的父约束下撑开。
+    val landscape = isLandscape()
     Box(
         modifier = Modifier
             .align(Alignment.TopCenter)
-            .fillMaxWidth()
+            .widthIn(max = if (landscape) GlassTokens.Layout.LandscapeContentMaxW else Dp.Unspecified)
+            .then(if (landscape) Modifier else Modifier.fillMaxWidth())
             .statusBarsPadding()
             .padding(top = GlassTokens.Layout.TopBarInset)
             .padding(horizontal = GlassTokens.Layout.PageHPad)
@@ -437,7 +472,9 @@ internal fun HamburgerButton(onClick: () -> Unit) {
     KTGlassSurface(
         modifier = Modifier.size(38.dp),
         radius = 19.dp,
-        onClick = onClick
+        onClick = onClick,
+        // 正圆：定向高光在圆周上会退化出两个亮斑，改用环境光（见 GlassHighlight.kt）
+        highlightStyle = GlassHighlightRound
     ) {
         // V24 修复：内层 Box 必须 fillMaxSize 才能真正以 38dp 玻璃面为参考系居中，
         // 否则 wrap-content 的 Box 会让 18dp Canvas 贴左上角 → 图标不居中且线条被裁切
@@ -449,6 +486,136 @@ internal fun HamburgerButton(onClick: () -> Unit) {
                     val y = w * (0.2f + i * 0.3f)
                     drawLine(ink, Offset(w * 0.15f, y), Offset(w * 0.85f, y), strokeWidth = 2f.dp.toPx())
                 }
+            }
+        }
+    }
+}
+
+/**
+ * 打开自建歌单详情（玻璃体系内的统一入口，资料库 / 我的歌单页共用）。
+ *
+ * 当前落到既有的 [com.melodyflow.app.ui.CustomPlaylistDetailActivity]（View 体系，功能完整：
+ * 加歌 / 重命名 / 删除 / 拖拽排序）。此前这两个页面的本地歌单点击都是**空实现**，
+ * 点了完全没反应 —— 这里先恢复可用性；Compose 版详情页（内建搜索 / 排序 / 去重 / 多选）
+ * 是紧随其后的下一步，届时只改本函数一处，调用方零改动。
+ */
+internal fun openCustomPlaylistDetail(
+    ctx: android.content.Context,
+    playlistId: Long,
+    playlistName: String
+) {
+    runCatching {
+        ctx.startActivity(
+            android.content.Intent(ctx, com.melodyflow.app.ui.CustomPlaylistDetailActivity::class.java)
+                .putExtra("playlist_id", playlistId)
+                .putExtra("playlist_name", playlistName)
+        )
+    }
+}
+
+/**
+ * 「加入歌单」选择弹层（搜索页 / 歌单详情页共用）。
+ *
+ * [onCreateNew] 非空时额外提供「新建歌单并加入」—— 这是
+ * 「在别的平台搜到想听的歌 → 勾选 → 建一个新歌单收进去」这条链路的**最后一跳**；
+ * 少了它，用户得先退出搜索、去资料库建单、再回来重搜一遍，跨平台迁移的体验就断在这。
+ */
+@Composable
+internal fun AddToPlaylistSheet(
+    excludeId: Long = -1L,
+    subtitle: String = "已存在的歌曲会自动跳过",
+    onDismiss: () -> Unit,
+    onPick: (com.melodyflow.app.db.PlaylistEntity) -> Unit,
+    onCreateNew: ((String) -> Unit)? = null
+) {
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    var lists by remember { mutableStateOf<List<com.melodyflow.app.db.PlaylistEntity>?>(null) }
+    var newName by remember { mutableStateOf("") }
+    LaunchedEffect(excludeId) {
+        lists = runCatching {
+            (ctx.applicationContext as MelodyFlowApp).customPlaylistRepository.getPlaylistsOnce()
+        }.getOrNull()?.filter { it.id != excludeId }
+    }
+    androidx.compose.ui.window.Dialog(onDismissRequest = onDismiss) {
+        GlassCard(modifier = Modifier.fillMaxWidth()) {
+            Column(Modifier.fillMaxWidth().padding(20.dp)) {
+                Text(
+                    "加入歌单",
+                    fontSize = GlassTokens.Type.Title2.fontSize,
+                    fontWeight = FontWeight.W800,
+                    color = GlassTokens.Ink
+                )
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    subtitle,
+                    fontSize = GlassTokens.Type.Caption.fontSize,
+                    color = GlassTokens.InkSub
+                )
+                Spacer(Modifier.height(12.dp))
+
+                val current = lists
+                when {
+                    current == null -> Text("正在读取…", style = GlassTokens.Type.Body, color = GlassTokens.Ink3)
+                    current.isEmpty() && onCreateNew == null -> Text(
+                        "还没有歌单 · 到资料库「＋新建」建一个",
+                        style = GlassTokens.Type.Body,
+                        color = GlassTokens.Ink3
+                    )
+                    else -> Column {
+                        current.take(10).forEach { pl ->
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .pressClick { onPick(pl) }
+                                    .padding(vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = pl.name,
+                                    fontSize = GlassTokens.Type.Title3.fontSize,
+                                    fontWeight = FontWeight.W700,
+                                    color = GlassTokens.Ink,
+                                    maxLines = 1,
+                                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                Text(
+                                    text = "${pl.songCount} 首",
+                                    fontSize = GlassTokens.Type.Micro.fontSize,
+                                    color = GlassTokens.InkSub
+                                )
+                                Spacer(Modifier.width(8.dp))
+                                ArrowRight()
+                            }
+                        }
+                    }
+                }
+
+                if (onCreateNew != null) {
+                    Spacer(Modifier.height(14.dp))
+                    Text(
+                        "新建歌单并加入",
+                        fontSize = GlassTokens.Type.Label.fontSize,
+                        fontWeight = FontWeight.W700,
+                        color = GlassTokens.Brand
+                    )
+                    Spacer(Modifier.height(7.dp))
+                    GlassInputField(
+                        value = newName,
+                        onValueChange = { if (it.length <= 40) newName = it },
+                        placeholder = "新歌单名称"
+                    )
+                    Spacer(Modifier.height(9.dp))
+                    PillButton("创建并加入", ghost = false) {
+                        val n = newName.trim()
+                        if (n.isEmpty()) {
+                            android.widget.Toast.makeText(ctx, "请输入歌单名称", android.widget.Toast.LENGTH_SHORT).show()
+                        } else onCreateNew.invoke(n)
+                    }
+                }
+
+                Spacer(Modifier.height(12.dp))
+                PillButton("取消", ghost = true) { onDismiss() }
             }
         }
     }
@@ -471,4 +638,123 @@ internal fun QrBox(dim: androidx.compose.ui.unit.Dp) {
             }
         }
     }
+}
+
+// ==================================================================
+// 多选（列表页通用件）
+// ==================================================================
+
+/**
+ * 多选工具条：全选 / 取消 / 加入歌单 [＋ 可选的自定义动作]。
+ *
+ * 抽成公共件的原因：收藏、播放历史、本地音乐、歌单详情四处都要同一套动作，
+ * 而「加入歌单」正是用户跨平台迁移后的落地动作（导入 → 挑歌 → 建新歌单）。
+ * 各页自己写一份必然出现按钮文案/顺序漂移，这里统一。
+ *
+ * @param extraLabel 追加动作的文案（如歌单详情页的「移除」）；为 null 则不显示。
+ */
+@Composable
+internal fun BatchSelectBar(
+    selected: Int,
+    total: Int,
+    onSelectAll: () -> Unit,
+    onClear: () -> Unit,
+    onAddToPlaylist: () -> Unit,
+    busy: Boolean = false,
+    busyLabel: String = "处理中…",
+    extraLabel: String? = null,
+    onExtra: (() -> Unit)? = null
+) {
+    GlassCard(modifier = Modifier.fillMaxWidth()) {
+        Column(Modifier.fillMaxWidth().padding(13.dp)) {
+            Text(
+                text = "已选 $selected / $total 首",
+                fontSize = GlassTokens.Type.Label.fontSize,
+                fontWeight = FontWeight.W700,
+                color = GlassTokens.Ink
+            )
+            Spacer(Modifier.height(9.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                PillButton("全选", ghost = true) { onSelectAll() }
+                PillButton("取消", ghost = true) { onClear() }
+                PillButton(if (busy) busyLabel else "加入歌单", ghost = false) { onAddToPlaylist() }
+                if (extraLabel != null && onExtra != null) {
+                    PillButton(extraLabel, ghost = true) { onExtra() }
+                }
+            }
+        }
+    }
+}
+
+/** 多选勾选圈（选中填品牌色 + 白勾，未选中为空心描边）。 */
+@Composable
+internal fun SelectionTick(checked: Boolean) {
+    Box(
+        modifier = Modifier
+            .size(19.dp)
+            .background(
+                if (checked) GlassTokens.Brand else GlassTokens.GhostSurface,
+                RoundedCornerShape(GlassTokens.Radius.Field)
+            ),
+        contentAlignment = Alignment.Center
+    ) {
+        if (checked) {
+            GlyphCanvas(
+                glyph = Glyph.CHECK,
+                tint = GlassTokens.OnBrand,
+                modifier = Modifier.size(11.dp),
+                strokeWidth = 2f
+            )
+        }
+    }
+}
+
+/**
+ * 多选状态下的顶部标题文案。
+ * 未进入选择态时返回原页名，进入后统一显示「已选 N 首」——四处一致，不各写各的。
+ */
+internal fun selectTitle(selecting: Boolean, selected: Int, fallback: String): String =
+    if (selecting) "已选 $selected 首" else fallback
+
+/** 「N 首重复已跳过」的补充说明；没有重复时为空串，避免出现「（0 首重复）」。 */
+internal fun dupSuffix(picked: Int, added: Int): String =
+    if (picked > added) "（${picked - added} 首重复已跳过）" else ""
+
+/**
+ * 把一批歌加入指定歌单，返回**实际新增**条数（已存在的会被 [CustomPlaylistRepository.addSong] 跳过）。
+ *
+ * 抽公共的原因：收藏 / 播放历史 / 本地音乐 / 搜索 / 歌单详情五处都要做同一件事，
+ * 各写一遍必然出现「有的统计重复、有的不统计」的口径漂移。
+ */
+internal suspend fun addSongsToPlaylist(
+    repo: com.melodyflow.app.data.CustomPlaylistRepository,
+    target: com.melodyflow.app.db.PlaylistEntity,
+    songs: List<com.melodyflow.app.model.Song>
+): Int {
+    var added = 0
+    songs.forEach { s ->
+        if (runCatching { repo.addSong(target.id, s) }.getOrDefault(false)) added++
+    }
+    return added
+}
+
+/**
+ * 新建歌单并把一批歌塞进去。重名时**自动加时间戳后缀**而不是直接失败 ——
+ * 用户此刻的意图是"把选中的歌收起来"，为名字冲突打断他的选择是不划算的。
+ *
+ * @return (最终歌单名, 新增曲目数)；创建失败返回 null。
+ */
+internal suspend fun createPlaylistAndAdd(
+    repo: com.melodyflow.app.data.CustomPlaylistRepository,
+    rawName: String,
+    songs: List<com.melodyflow.app.model.Song>
+): Pair<String, Int>? {
+    var name = rawName.trim()
+    if (name.isEmpty()) return null
+    if (runCatching { repo.isNameTaken(name) }.getOrDefault(false)) {
+        name = ("$name ${System.currentTimeMillis() % 100000}").take(40)
+    }
+    val id = runCatching { repo.createPlaylist(name) }.getOrNull() ?: return null
+    val target = runCatching { repo.getPlaylist(id) }.getOrNull() ?: return null
+    return name to addSongsToPlaylist(repo, target, songs)
 }

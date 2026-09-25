@@ -17,7 +17,6 @@ import androidx.compose.ui.unit.dp
 import com.kyant.backdrop.Backdrop
 import com.kyant.backdrop.drawBackdrop
 import com.kyant.backdrop.effects.blur
-import com.kyant.backdrop.effects.lens
 import com.kyant.backdrop.effects.vibrancy
 import com.kyant.backdrop.highlight.Highlight
 import com.kyant.backdrop.shadow.Shadow
@@ -105,12 +104,9 @@ fun Modifier.liquidGlass(
         effects = {
             vibrancy()
             blur(blurRadius.toPx())
+            // 带几何自适应：按控件最小边收窄折射高度，小控件上不出中轴暗缝。
             if (enableLens) {
-                lens(
-                    refractionHeight = 12.dp.toPx(),
-                    refractionAmount = 18.dp.toPx(),
-                    chromaticAberration = true,
-                )
+                lensSafe()
             }
         },
         highlight = {
