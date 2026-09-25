@@ -301,8 +301,24 @@ class PlayerActivity : AppCompatActivity() {
         }
     }
 
-    // A1: 播放页入口圆形扩散 + 水波纹转场是否需播放（仅首次进入；旋转由 configChanges 接住不重建 → 不重播）
+    // A1: 播放页入场编排是否需播放（仅首次进入；旋转由 configChanges 接住不重建 → 不重播）
     private var shouldPlayEnterReveal = true
+    // B4: 共享元素进入时是否已 postpone 窗口转场（等封面位图就绪再放行）
+    private var sharedEnterPending = false
+    private var sharedEnterReleased = false
+
+    /**
+     * 放行被 [postponeEnterTransition] 推迟的窗口转场。
+     * 由封面位图上屏（[updateCoverView] 的 Glide 回调）或 600ms 兜底计时器触发，二者先到先得、幂等。
+     */
+    private fun releaseSharedEnterTransition() {
+        if (!sharedEnterPending || sharedEnterReleased) return
+        sharedEnterReleased = true
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
+            startPostponedEnterTransition()
+        }
+    }
+
     // V3.6: 当前视觉预设
     private var currentPreset: com.melodyflow.app.ui.view.VisualPreset = com.melodyflow.app.ui.view.VisualPreset.PRESETS[0]
 
@@ -358,26 +374,57 @@ class PlayerActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         // ponytail: 不再强制深色模式，跟随全局浅色模式
         super.onCreate(savedInstanceState)
-        // A1: 禁用框架默认窗口转场，改由 LGA 圆形扩散 + 水波纹独占进出场（避免双层动画、保证优雅）
-        window.enterTransition = null
-        window.returnTransition = null
-        window.exitTransition = null
-        window.reenterTransition = null
-        // B4 · L2 真·共享元素（mini 封面 → 全屏封面，展开方向）
+        // B4 · L2 真·共享元素（迷你/列表封面 ↔ 全屏封面，**进出双向**）
         // ------------------------------------------------------------------
-        // 只启用 **enter** 一个方向：
-        //   · enter  = res/transition/shared_cover.xml（changeBounds + changeTransform + changeImageTransform）
-        //              —— 与 MfMotion.D_REVEAL / 圆形扩散同为 640ms 签名档位；
-        //   · exit / return 显式置 null —— 本页退出身份是 LgaTransitionController 的**圆形收缩**
-        //     （playExitAndFinish），若再叠一条共享元素回程，封面会一边收缩一边飞回 mini 条，两套位移打架。
-        // 目标 View 是 coverRingView（initViews 里挂同名 transitionName）。
-        // 未通过 makeSceneTransitionAnimation 进入时（通知栏/深链/列表手写补间），共享元素为空 → 本转场静默不生效。
+        // 「让用户感觉到是同一张封面在连续变化」必须进出都 morph，只做单向会在返回时断掉：
+        //   · sharedElementEnterTransition  = res/transition/shared_cover.xml —— 展开：mini 圆封面 morph 成全屏封面；
+        //   · sharedElementReturnTransition = 同一资源 —— 返回：全屏封面 morph 回 mini 条（连续性闭环）；
+        //   · enter = 瞬时 Fade(1ms) —— 只为向平台声明"本页自带上场动画"，防止平台叠加默认窗口交叉淡入；
+        //   · exit  = Fade(OUT) 且**显式排除封面**（excludeTarget 用 transitionName）——
+        //     封面若同时被 Fade 与 morph 驱动会「一边淡出一边飞」，故内容层淡出只管非封面元素；
+        //   · return / reenter 置 null —— 下层主页不被二次推动（本页是「盖上去」的全屏层）。
+        // 未通过 makeSceneTransitionAnimation 进入时（通知栏/深链），共享元素为空 → 本组转场静默不生效，仅剩 Fade。
+        val sharedEnter = intent.getBooleanExtra(MfPageTransitions.EXTRA_SHARED_ENTER, false)
         try {
             val tInflater = android.transition.TransitionInflater.from(this)
-            window.sharedElementEnterTransition = tInflater.inflateTransition(R.transition.shared_cover)
-            window.sharedElementExitTransition = null
-            window.sharedElementReturnTransition = null
+            if (sharedEnter) {
+                // 共享元素入口：封面 morph（进出双向）+ 非封面内容 Fade（排除封面，避免双动画）
+                window.sharedElementEnterTransition = tInflater.inflateTransition(R.transition.shared_cover)
+                window.sharedElementReturnTransition = tInflater.inflateTransition(R.transition.shared_cover)
+                // enter 用**瞬时** Fade（duration=1）：不是真要淡，而是向平台**声明"本页自带上场动画"**。
+                // 实测（120332d0 / MIUI Shell Transition）：enter 为 null 时，平台会自行对整个进入窗口做
+                // 默认交叉淡入（日志 `animated by com.android.wm.shell.transition.DefaultTransitionHandler`），
+                // 连不透明根背景一起变半透明 → 转场期间"透视"到下层主页，把封面 morph 淹没成渐变。
+                // 给一个 ~0 时长的 enter 后，窗口立即以实底出现，封面 morph 才能独立可见。
+                window.enterTransition = android.transition.Fade(android.transition.Fade.IN).apply {
+                    duration = 1L
+                }
+                // exit 保留 Fade(OUT)（排除封面）：返回本来就要露出主页，交叉淡出自然；
+                // 封面仍由 sharedElementReturnTransition 独立 morph 回迷你条。
+                window.exitTransition = android.transition.Fade(android.transition.Fade.OUT).apply {
+                    duration = MfMotion.D_NORMAL.toLong()
+                    excludeTarget(MfPageTransitions.TRANSITION_NAME_COVER, true)
+                }
+            } else {
+                // 非共享元素入口（通知栏/深链）：无共享元素可用 → 框架层全部置 null，
+                // 窗口转场完全交给本页手写的 Fade+Scale 入场 / overridePendingTransition 退场，避免双层。
+                window.sharedElementEnterTransition = null
+                window.sharedElementReturnTransition = null
+                window.enterTransition = null
+                window.exitTransition = null
+            }
+            window.returnTransition = null
+            window.reenterTransition = null
         } catch (_: Exception) { /* 低版本 / 资源异常时退化为无共享元素，不影响正常进入 */ }
+        // 共享元素进入：**推迟窗口转场**，等封面位图真正上屏再放行。
+        // 根因：目标封面是 Glide 异步解码（galaxyCoverTarget.onResourceReady → coverRingView.setCoverBitmap），
+        // 转场若立刻开始，morph 起点/终点会落在「尚未解码」的占位封面上 → 表现为封面凭空闪现、不连续。
+        sharedEnterPending = sharedEnter && savedInstanceState == null && MfPageTransitions.sharedElementSupported
+        if (sharedEnterPending) {
+            postponeEnterTransition()
+            // 兜底：封面加载失败/超时也必须放行，绝不把用户卡在空白页（600ms 后无条件开门）。
+            window.decorView.postDelayed({ releaseSharedEnterTransition() }, 600L)
+        }
         // 入口转场仅首次进入播放（旋转由 configChanges 接住不重建 → 不重播）
         shouldPlayEnterReveal = (savedInstanceState == null)
         // ponytail: F2 — 注册歌词偏移变更广播（设置页微调时实时下发），在 onDestroy 注销
@@ -498,26 +545,25 @@ class PlayerActivity : AppCompatActivity() {
     }
 
     /**
-     * A1: 播放页退出转场（MD 合规：Fade + Scale）。
-     * 原"反向圆形收缩"属被 MD 禁止的第 4 类转场，改为整页轻微缩小 + 淡出（与入场对称），
-     * 共享元素退场已在 onCreate 置 null，不叠回飞。转场开关关闭或减少动效时直接 finish。
+     * A1: 播放页退出转场。
+     * 退出身份 = 系统共享元素**回程**（全屏封面 morph 回迷你条）+ window.exitTransition（非封面内容 Fade out）——
+     * 二者由框架在同一时间轴统一编排，故**不再手写 rootLayout 的 alpha/scale**：
+     * 否则封面会「一边被共享元素缩小飞回、一边被整页缩放淡出」，两套位移打架，永远看不清"同一张封面在连续变化"。
+     * 转场开关关闭 / 减少动效 / 非共享元素入口时，退化为直接 finish（走主题窗口动画）。
      */
     private fun playExitAndFinish() {
-        val root = rootLayout
-        if (root == null || !LgaTransitionController.transitionAnimEnabled(this) || LgaMotion.reducedMotion(this)) {
+        if (!LgaTransitionController.transitionAnimEnabled(this) || LgaMotion.reducedMotion(this)) {
             finish()
             return
         }
+        val sharedEnter = intent.getBooleanExtra(MfPageTransitions.EXTRA_SHARED_ENTER, false)
+        // 视频背景退出不做重采样（性能优先）；其"瞬间消失"由封面 morph 的视觉重心掩盖。
         galaxyContainer?.visibility = View.INVISIBLE
-        root.setLayerType(View.LAYER_TYPE_HARDWARE, null)
-        root.alpha = 1f; root.scaleX = 1f; root.scaleY = 1f
-        root.animate().alpha(0f).scaleX(0.96f).scaleY(0.96f)
-            .setDuration(MfMotion.D_NORMAL.toLong())
-            .setInterpolator(LgaMotion.accelerate(this))
-            .withEndAction {
-                root.setLayerType(View.LAYER_TYPE_NONE, null)
-                finish()
-            }.start()
+        if (sharedEnter && MfPageTransitions.sharedElementSupported) {
+            finishAfterTransition()
+        } else {
+            finish()
+        }
     }
 
     private fun setupPlayerUI() {
@@ -760,44 +806,38 @@ class PlayerActivity : AppCompatActivity() {
 
         // A1: 播放页入场（MD 合规：仅 Fade / Scale / Shared Element）。
         // 移除原圆形扩散 + 水波纹涟漪（属被 MD 禁止的"第 4 类转场 + 粒子装饰"）。
-        // 封面连续性由系统共享元素 morph 负责（见 onCreate 的 sharedElementEnterTransition）；
-        // 此处只让"页面内容层"入场：共享元素入口只做 Fade（不缩放 rootView，避免与封面 morph 双缩放打架），
-        // 非共享元素入口（通知栏 / 深链）才用 Fade + Scale(0.96→1.0)。
+        // 入场动画的**责任划分**（关键：三者若都作用于封面会叠加成三重动画）：
+        //   · 封面        → 系统共享元素 morph（onCreate 的 sharedElementEnterTransition）；
+        //   · 非封面内容   → 框架 window.enterTransition = Fade（已在 onCreate exclude 封面 transitionName）；
+        //   · 本处只负责   → 视频背景解码编排 + 文字错峰浮现。
+        // 因此**不再对 rootLayout 整体 alpha/scale**：共享元素入口若再整体淡入，封面会「一边 morph 一边淡出」。
+        // 仅非共享元素入口（通知栏/深链，无共享元素可用）才补一次 Fade + Scale(0.96→1.0) 作为页面身份。
         if (shouldPlayEnterReveal) {
             shouldPlayEnterReveal = false
+            val shared = intent.getBooleanExtra(MfPageTransitions.EXTRA_SHARED_ENTER, false)
             rootLayout?.post {
                 rootLayout?.let { rv ->
-                    val shared = intent.getBooleanExtra(MfPageTransitions.EXTRA_SHARED_ENTER, false)
                     // 转场性能编排：鸣潮视频背景转场期间暂停解码，避免 TextureView 被重采样掉帧；
-                    // onComplete 的 revealVideoAfterTransition 淡入恢复并续播。
+                    // 转场结束后 revealVideoAfterTransition 淡入恢复并续播。
                     (backgroundView as? com.melodyflow.app.ui.view.VideoBackgroundView)?.onActivityPause()
                     galaxyContainer?.visibility = View.VISIBLE
                     galaxyContainer?.alpha = 0f
-                    // 内容树启用硬件层合成：alpha/scale 仅合成单张 GPU 纹理，零 overdraw，极致流畅。
-                    rv.setLayerType(View.LAYER_TYPE_HARDWARE, null)
-                    if (shared) {
-                        rv.alpha = 0f
-                        rv.animate().alpha(1f)
-                            .setDuration(MfMotion.D_REVEAL.toLong())
-                            .setInterpolator(LgaMotion.emphasized(this@PlayerActivity))
-                            .withEndAction {
-                                rv.setLayerType(View.LAYER_TYPE_NONE, null)
-                                (backgroundView as? com.melodyflow.app.ui.view.VideoBackgroundView)?.onActivityResume()
-                                revealVideoAfterTransition()
-                            }.start()
-                        staggerTextEntrance()
-                    } else {
+                    if (!shared) {
+                        // 非共享元素入口：整页 Fade + Scale 入场（硬件层合成，alpha/scale 只做单张纹理合成）
+                        rv.setLayerType(View.LAYER_TYPE_HARDWARE, null)
                         rv.alpha = 0f; rv.scaleX = 0.96f; rv.scaleY = 0.96f
                         rv.animate().alpha(1f).scaleX(1f).scaleY(1f)
                             .setDuration(MfMotion.D_REVEAL.toLong())
                             .setInterpolator(LgaMotion.emphasized(this@PlayerActivity))
-                            .withEndAction {
-                                rv.setLayerType(View.LAYER_TYPE_NONE, null)
-                                (backgroundView as? com.melodyflow.app.ui.view.VideoBackgroundView)?.onActivityResume()
-                                revealVideoAfterTransition()
-                            }.start()
-                        staggerTextEntrance()
+                            .withEndAction { rv.setLayerType(View.LAYER_TYPE_NONE, null) }.start()
                     }
+                    staggerTextEntrance()
+                    // 视频恢复统一挂在转场时间轴末端（共享元素 morph 与框架 Fade 同为 D_REVEAL 档）
+                    rv.postDelayed({
+                        if (isFinishing || isDestroyed) return@postDelayed
+                        (backgroundView as? com.melodyflow.app.ui.view.VideoBackgroundView)?.onActivityResume()
+                        revealVideoAfterTransition()
+                    }, MfMotion.D_REVEAL.toLong())
                 }
             }
         }
@@ -1270,6 +1310,9 @@ class PlayerActivity : AppCompatActivity() {
                                 gv?.setCoverBitmapClear(null)
                                 coverRingView?.setCoverBitmap(bmp)
                             }
+                            // B4 共享元素：目标封面位图已就绪 → 放行被 postpone 的进入转场。
+                            // 放下一帧（post）确保位图真正完成绘制，否则 morph 起点仍可能是上一帧的空封面。
+                            coverRingView?.post { releaseSharedEnterTransition() }
                             // V28: 沉浸式左侧封面切片同步（横屏专属，竖屏为 null 跳过）
                             lifecycleScope.launch {
                                 val (primary, secondary) = com.melodyflow.app.util.CoverPalette.extract(bmp)
@@ -1564,8 +1607,10 @@ class PlayerActivity : AppCompatActivity() {
                             ?.setDuration(LgaMotion.DUR_SLOW)
                             ?.setInterpolator(LgaMotion.accelerate(this))
                             ?.withEndAction {
-                                finishAfterTransition()
-                                MfPageTransitions.dismissDown(this@PlayerActivity)
+                                // 退出走系统共享元素回程（封面 morph 回迷你条）+ exitTransition 内容淡出。
+                                // 不再调用 MfPageTransitions.dismissDown（overridePendingTransition 与 Activity Transitions
+                                // 是两套机制，同时开会互相覆盖，导致共享元素回程静默失效）。
+                                if (MfPageTransitions.sharedElementSupported) finishAfterTransition() else finish()
                             }
                             ?.start()
                     } else {

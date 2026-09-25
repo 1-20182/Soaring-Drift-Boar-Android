@@ -183,14 +183,22 @@ class GlassHomeActivity : FragmentActivity() {
         handleListenInvite(intent)
     }
 
+    /** 回程转场播完后收起共享元素锚点（延迟见 [onResume] 注释）。 */
+    private val hideCoverAnchor = Runnable { coverAnchor?.visibility = android.view.View.INVISIBLE }
+
     override fun onResume() {
         super.onResume()
         // 剪贴板兜底：好友复制链接后手动打开软件，自动检测并弹出一起听邀请
         checkClipboardForListenLink()
-        // B4：共享元素锚点只在「发起转场的那一刻」需要可见；回到本页即收起，
-        // 否则它会长期压在 Compose 迷你播放器之上（抽屉/浮层打开时会露出错误层级）。
-        // 说明：本页不做"回程"共享元素（播放页退出身份是圆形收缩），所以这里无需延迟等待动画。
-        coverAnchor?.visibility = android.view.View.INVISIBLE
+        // B4：共享元素锚点只在「发起转场的那一刻」与「回程 morph 播放期间」需要可见；
+        // 其余时间收起，否则它会长期压在 Compose 迷你播放器之上（抽屉/浮层打开时会露出错误层级）。
+        // **必须延迟收起**：从播放页返回时，系统要以本锚点为**目标**播放 sharedElementReturnTransition
+        // （全屏封面 morph 回迷你条）；若在 onResume 立刻置 INVISIBLE，morph 目标会消失 → 封面凭空不见。
+        // 延迟时长覆盖一次回程转场（MfMotion.D_REVEAL=400ms）+ 余量。
+        coverAnchor?.let { anchor ->
+            anchor.removeCallbacks(hideCoverAnchor)
+            anchor.postDelayed(hideCoverAnchor, 450L)
+        }
     }
 
     // 玻璃壳是「音乐驱动视觉」的前台消费者：迷你播放器真实频谱 + 动态渐变背景都读引擎数据。
