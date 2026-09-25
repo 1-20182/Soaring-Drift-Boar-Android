@@ -84,6 +84,10 @@ class MusicRepository private constructor(context: Context) {
     private val chartCache = java.util.concurrent.ConcurrentHashMap<String, Pair<List<Song>, Long>>()
     private val chartCacheValidityMs = 5 * 60 * 1000L
     private val CHART_CACHE_MAX = 200 // 有界 LRU：防止长时间运行 chartCache 无限增长导致内存压力（对齐桌面 METING_CACHE_MAX）
+    // 2026-09-25：封面专用缓存（"server:id" → 图片 URL）。空串也会写入，用于记录"取过但没拿到"，
+    // 避免失败项被反复重试；配合 [chartCoverInFlight] 把并发的同一 id 合流成一次真实请求。
+    private val chartCoverCache = java.util.concurrent.ConcurrentHashMap<String, String>()
+    private val chartCoverInFlight = java.util.concurrent.ConcurrentHashMap<String, CompletableDeferred<String?>>()
     private fun cachePlaylist(id: String, songs: List<Song>) {
         chartCache[id] = Pair(songs, System.currentTimeMillis())
         if (chartCache.size > CHART_CACHE_MAX) {
@@ -652,12 +656,23 @@ class MusicRepository private constructor(context: Context) {
     private val searchCacheLock = Any()
     private val SEARCH_CACHE_TTL_MS = 5 * 60 * 1000L
 
-    suspend fun search(keyword: String, source: MusicSource? = null): ApiResult<List<Song>> {
+    /**
+     * 搜索。
+     *
+     * @param bypassCache true = 跳过搜索结果缓存，强制真实网络往返。
+     *   **连通性探测必须传 true**：否则只要该关键词此前搜过，探测就连一个包都不发、
+     *   断网 / 端点挂掉照样报「连通」（2026-09-25 修，这是旧探测"鸡肋"的根因）。
+     */
+    suspend fun search(
+        keyword: String,
+        source: MusicSource? = null,
+        bypassCache: Boolean = false
+    ): ApiResult<List<Song>> {
         return withContext(Dispatchers.IO) {
             val currentSource = source ?: MusicSourceManager.getCurrentSource()
             // K6: 缓存键 = 音源 + 关键词。命中且未过期直接返回；过期则移除后重取。
             val cacheKey = "${currentSource.server}|$keyword"
-            synchronized(searchCacheLock) {
+            if (!bypassCache) synchronized(searchCacheLock) {
                 searchCache[cacheKey]?.let { entry ->
                     if (System.currentTimeMillis() - entry.timestamp < SEARCH_CACHE_TTL_MS) {
                         android.util.Log.i("MusicRepo", "Search cache hit for $cacheKey (${entry.results.size} results)")
@@ -711,6 +726,14 @@ class MusicRepository private constructor(context: Context) {
                         android.util.Log.i("MusicRepo", "${currentSource.displayName} search returned ${neteaseResults.size} results")
                         var results = neteaseResults.map { it.toSong(currentSource) }
                             .filter { seenIds.add(it.id) }
+                        // 2026-09-25：meting（api.qijieya.cn）返回空时兜到**官方免签名搜索**。
+                        // 只对纯网易云生效——汽水走同一分支但语义不同，不套用网易云搜索。
+                        if (results.isEmpty() && currentSource == MusicSource.NETEASE) {
+                            android.util.Log.w("MusicRepo", "Meting search empty for '$keyword', fallback to Netease official search")
+                            seenIds.clear()
+                            results = searchNeteaseOfficial(keyword).filter { seenIds.add(it.id) }
+                            android.util.Log.i("MusicRepo", "Netease official search returned ${results.size} results")
+                        }
                         if (currentSource == MusicSource.NETEASE) {
                             results = enrichAlbumData(results)
                         }
@@ -722,14 +745,88 @@ class MusicRepository private constructor(context: Context) {
                 android.util.Log.e("MusicRepo", "Search failed", e)
                 ApiResult.Error(e)
             }
-            // K6: 仅成功结果入缓存（失败不缓存，让下次重试）
-            if (result is ApiResult.Success) {
+            // K6: 仅成功结果入缓存（失败不缓存，让下次重试）；探测请求（bypassCache）不回写，
+            // 免得把探测结果塞进正常搜索路径的缓存。
+            if (result is ApiResult.Success && !bypassCache) {
                 synchronized(searchCacheLock) {
                     searchCache[cacheKey] = SearchCacheEntry(result.data, System.currentTimeMillis())
                 }
             }
             result
         }
+    }
+
+    /**
+     * 网易云**官方**搜索（免登录、免镜像、**免 eapi 加密**）：`music.163.com/api/search/get/web`。
+     *
+     * 来源：`E:\参考\qingmusic_extract\REVERSE_ENGINEERING.md` §4（青听音乐用的网易云官方接口族）。
+     * 逆向文档里的 eapi 版（§4.1）需要 AES-ECB + MD5 加密链，而这个 web 版**免签名**且实测
+     * 200 / 4981B，所以选它做 meting 搜索的兜底 —— 零加密实现成本，覆盖「镜像/聚合层全挂」的极端情况。
+     *
+     * 返回 `result.songs[]`：`id / name / artists[].name / album.name / album.picUrl / duration(ms)`。
+     * 业务码须为 200；任何异常返回空列表（让上层维持"搜索无结果"语义，不抛错）。
+     */
+    private suspend fun searchNeteaseOfficial(keyword: String, limit: Int = 30, offset: Int = 0): List<Song> =
+        withContext(Dispatchers.IO) {
+            runCatching {
+                val encoded = java.net.URLEncoder.encode(keyword, "UTF-8")
+                val req = okhttp3.Request.Builder()
+                    .url("https://music.163.com/api/search/get/web?s=$encoded&type=1&limit=$limit&offset=$offset")
+                    .header("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36")
+                    .header("Referer", "https://music.163.com")
+                    .build()
+                val body = neteaseOkClient.newCall(req).execute().use { it.body?.string() ?: "" }
+                if (body.isBlank()) return@runCatching emptyList<Song>()
+                val obj = gson.fromJson(body.trimStart('\uFEFF', '\uFFFD', ' '), com.google.gson.JsonObject::class.java)
+                val code = obj.get("code")?.takeIf { it.isJsonPrimitive }?.asInt ?: -1
+                if (code != 200) return@runCatching emptyList<Song>()
+                val arr = obj.get("result")?.takeIf { it.isJsonObject }?.asJsonObject
+                    ?.get("songs")?.takeIf { it.isJsonArray }?.asJsonArray
+                    ?: return@runCatching emptyList<Song>()
+                arr.mapNotNull { el ->
+                    val o = el.takeIf { it.isJsonObject }?.asJsonObject ?: return@mapNotNull null
+                    val id = o.get("id")?.takeIf { it.isJsonPrimitive }?.asString ?: return@mapNotNull null
+                    val name = o.get("name")?.takeIf { it.isJsonPrimitive }?.asString ?: return@mapNotNull null
+                    val artist = o.get("artists")?.takeIf { it.isJsonArray }?.asJsonArray
+                        ?.mapNotNull { a -> a.takeIf { it.isJsonObject }?.asJsonObject?.get("name")?.takeIf { it.isJsonPrimitive }?.asString }
+                        ?.joinToString("/")
+                        .orEmpty()
+                    val albumObj = o.get("album")?.takeIf { it.isJsonObject }?.asJsonObject
+                    Song(
+                        id = id,
+                        name = name,
+                        artist = artist,
+                        album = albumObj?.get("name")?.takeIf { it.isJsonPrimitive }?.asString ?: "",
+                        pic = (albumObj?.get("picUrl")?.takeIf { it.isJsonPrimitive }?.asString ?: "")
+                            .replace("http://", "https://"),
+                        duration = o.get("duration")?.takeIf { it.isJsonPrimitive }?.asLong ?: 0L,
+                        source = MusicSource.NETEASE.server
+                    )
+                }
+            }.getOrElse { emptyList() }
+        }
+
+    /**
+     * 网易云**官方**歌曲详情（免登录、免镜像）：`music.163.com/api/v3/song/detail`。
+     *
+     * 来源：`E:\参考\qingmusic_extract\REVERSE_ENGINEERING.md` §4.3。2026-09-25 实测 200 / 2203B。
+     * 返回体与镜像 `song/detail` **结构一致**（`songs[].al.name` / `al.picUrl` / `dt`），
+     * 所以本方法只回原始 JSON 字符串、不建模型 —— 调用方的解析逻辑可以原样复用。
+     *
+     * @param idsArg 形如 `[123,456]`（**含方括号**，与镜像接口同格式；内部做 URL 编码）
+     * @return 原始 JSON 字符串；失败/空响应返回 null
+     */
+    private suspend fun fetchNeteaseSongDetailOfficial(idsArg: String): String? = withContext(Dispatchers.IO) {
+        runCatching {
+            val encoded = java.net.URLEncoder.encode(idsArg, "UTF-8")
+            val req = okhttp3.Request.Builder()
+                .url("https://music.163.com/api/v3/song/detail?c=$encoded")
+                .header("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36")
+                .header("Referer", "https://music.163.com")
+                .build()
+            neteaseOkClient.newCall(req).execute().use { it.body?.string() ?: "" }
+                .takeIf { it.isNotBlank() }
+        }.getOrNull()
     }
 
     /**
@@ -742,8 +839,12 @@ class MusicRepository private constructor(context: Context) {
             val songIds = songs.map { it.id }.filter { it.isNotBlank() && !it.startsWith("song_") }
             if (songIds.isEmpty()) return songs
             val idsParam = songIds.take(50).joinToString(",")
-            val response = neteaseApi.getSongDetail("[$idsParam]")
-            val body = response.string().trimStart('\uFEFF', '\uFFFD', ' ')
+            // 2026-09-25：镜像 song/detail 已整站 502（日志 `enrichAlbumData failed` 的根因，搜索结果因此
+            // 长期缺专辑名/封面/时长）→ 改为**官方免签名接口优先**，失败才落镜像（保留以支持用户自填镜像域名）。
+            val idsArg = "[$idsParam]"
+            val body = (fetchNeteaseSongDetailOfficial(idsArg)
+                ?: neteaseApi.getSongDetail(idsArg).string())
+                .trimStart('\uFEFF', '\uFFFD', ' ')
             // ponytail: Gson 宽松解析
             val json = try { gson.fromJson(body, com.google.gson.JsonObject::class.java) } catch (_: Exception) { null } ?: return songs
             val songsArr = json.getAsJsonArray("songs") ?: return songs
@@ -877,6 +978,42 @@ class MusicRepository private constructor(context: Context) {
         null
     }
 
+    /**
+     * 网易云**官方**播放链接（免登录、免镜像）：`music.163.com/api/song/enhance/player/url`。
+     *
+     * 来源：`E:\参考\qingmusic_extract\REVERSE_ENGINEERING.md` §4「网易云 eapi 加密算法」同族的官方接口，
+     * 青听音乐在用。2026-09-25 实测：普通歌 200 / 1137B，VIP-only 歌 `code=-110` + `url=null`。
+     *
+     * 为什么必须放在镜像之前：镜像 `musicapi.qijieya.cn` 本机实测整站 521，旧顺序（镜像 song/url → Meting）
+     * 每次取播都要先白等一轮超时。官方接口不经任何第三方，是镜像挂掉时唯一可用的直连。
+     *
+     * 拒收规则（实测标定，非猜测）：
+     *  - `code != 200` → 拒（VIP-only 返回 -110）
+     *  - `url` 空 / 非 http → 拒
+     *  - `freeTrialInfo` 非 null → 拒（免费号拿 VIP 歌的试听片段）
+     * 实测 VIP-only 歌直接不给 url，因此不存在「试听当整曲」的风险面；此处仍保留三查作纵深防御。
+     *
+     * @param br 码率：320000 = 320k mp3（默认）。更高码率（999000 flac）需有版权/VIP，否则同样 code=-110。
+     */
+    suspend fun getOfficialNeteaseSongUrl(id: String, br: Int = 320000): String? = withContext(Dispatchers.IO) {
+        runCatching {
+            val req = okhttp3.Request.Builder()
+                .url("https://music.163.com/api/song/enhance/player/url?id=$id&ids=%5B$id%5D&br=$br")
+                .header("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36")
+                .header("Referer", "https://music.163.com")
+                .build()
+            val body = neteaseOkClient.newCall(req).execute().use { it.body?.string() ?: "" }
+            if (body.isBlank()) return@runCatching null
+            val obj = gson.fromJson(body.trimStart('\uFEFF', '\uFFFD', ' '), com.google.gson.JsonObject::class.java)
+            val d0 = obj.getAsJsonArray("data")?.firstOrNull()?.asJsonObject ?: return@runCatching null
+            val code = d0.get("code")?.takeIf { it.isJsonPrimitive }?.asInt ?: -1
+            if (code != 200) return@runCatching null
+            d0.get("freeTrialInfo")?.takeIf { !it.isJsonNull }?.let { return@runCatching null }
+            val url = d0.get("url")?.takeIf { it.isJsonPrimitive }?.asString?.trim()
+            url?.takeIf { it.startsWith("http", ignoreCase = true) }
+        }.getOrNull()
+    }
+
     suspend fun getSongUrl(id: String, source: MusicSource? = null, mid: String? = null): String? {
         return withContext(Dispatchers.IO) {
             // ponytail: 本地/URI 路径不解析——直接返回 null，避免 content:// 当 id 发向 meting
@@ -893,6 +1030,12 @@ class MusicRepository private constructor(context: Context) {
                 // Meting 对 VIP 只返回约 30s 试播片段（见 CacheManager 时长校验）。
                 // 163api 失败/返回空 URL 时回退下方 Meting 并发解析，零回归。
                 if (currentSource == MusicSource.NETEASE) {
+                    // 2026-09-25：**官方直连优先**。镜像 musicapi.qijieya.cn 本机整站 521，
+                    // 旧顺序每次取播都要先白等一轮镜像超时才落 Meting。官方接口不经第三方，应在最前。
+                    getOfficialNeteaseSongUrl(id)?.let {
+                        android.util.Log.i("MusicRepo", "Netease OFFICIAL full URL for $id: ${it.take(60)}")
+                        return@withContext it
+                    }
                     try {
                         val body = neteaseApi.getSongUrl(id = id, timestamp = System.currentTimeMillis())
                             .string().trimStart('\uFEFF', '\uFFFD', ' ')
@@ -1884,6 +2027,80 @@ class MusicRepository private constructor(context: Context) {
     }
 
     /**
+     * 封面专用**轻量**接口：只解析一张图，绝不拉整榜。
+     *
+     * 原链路（`ChartCover` → `getChart`/`getPlaylistTracksWithAuth` → `getPlaylist`）固定带
+     * `limit = 2000`，最终只为排序取 `firstOrNull()` 的封面。2026-09-25 logcat 实测：首页 8 张卡
+     * 并发时同一个 `id=3778678` 被请求 3 次、每次 `limit=2000`（上万首的无用流量；回退期内
+     * 排行榜与歌单墙同源，重复更严重）。这里做三件事：
+     *
+     *  1. `limit = 1` —— 请求体从数百 KB 降到 KB 级；
+     *  2. 结果按 `server:id` 做**进程级缓存**（含失败，避免反复重试）；
+     *  3. [chartCoverInFlight] 把**并发**的同一 id 合流成一次真实请求（缓存只解决"先后重复"）。
+     *
+     * 注意不复用 `getPlaylist`：它带 chartCache，若用 limit=1 的结果写进去，
+     * 会把"只有 1 首"的残缺列表当成完整歌单返回给播放链路。
+     */
+    suspend fun getChartCoverUrl(server: String, id: String): String? {
+        val key = "$server:$id"
+        chartCoverCache[key]?.let { return it.ifEmpty { null } }
+        val mine = CompletableDeferred<String?>()
+        val running = chartCoverInFlight.putIfAbsent(key, mine)
+        if (running != null) return running.await()
+        val url = runCatching { fetchChartCover(server, id) }.getOrNull().orEmpty()
+        chartCoverCache[key] = url
+        chartCoverInFlight.remove(key)
+        val result = url.ifEmpty { null }
+        mine.complete(result)
+        return result
+    }
+
+    /**
+     * 真正取封面的那一跳。分三种源：
+     *  - 汽水走自有详情；
+     *  - 网易优先走官方 v6 歌单详情（[fetchNeteasePlaylistCover]，38KB、不返回曲目、自带 coverImgUrl），
+     *    失败再退回 Meting；
+     *  - 其余源走 Meting `limit=1`。失败一律空串，由上层落占位图。
+     */
+    private suspend fun fetchChartCover(server: String, id: String): String {
+        if (server == "qishui") {
+            val r = getQishuiPlaylistDetail(id)
+            return (r as? ApiResult.Success)?.data?.firstOrNull()?.getCoverUrl().orEmpty()
+        }
+        if (server == "netease") {
+            fetchNeteasePlaylistCover(id)?.let { return it }
+        }
+        val source = MusicSource.entries.find { it.server == server } ?: MusicSource.NETEASE
+        val songs = withContext(Dispatchers.IO) {
+            runCatching { api.getPlaylist(server = source.metingServerTag, id = id, limit = 1) }
+                .getOrElse { emptyList() }
+                .map { it.toSong(source) }
+        }
+        return songs.firstOrNull()?.getCoverUrl().orEmpty()
+    }
+
+    /**
+     * 官方 v6 歌单详情取封面：`n=0` 表示不返回 trackIds/tracks，响应从 `n=1` 的 617KB 降到 38KB，
+     * 只需 `playlist.coverImgUrl` 一个字段。3s 超时（复用 neteaseOkClient）；任何异常返回 null，
+     * 由 [fetchChartCover] 继续回退到 Meting。
+     */
+    private suspend fun fetchNeteasePlaylistCover(id: String): String? = withContext(Dispatchers.IO) {
+        runCatching {
+            val req = okhttp3.Request.Builder()
+                .url("https://music.163.com/api/v6/playlist/detail?id=$id&n=0&s=0")
+                .header("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36")
+                .header("Referer", "https://music.163.com")
+                .build()
+            val body = neteaseOkClient.newCall(req).execute().use { it.body?.string() ?: "" }
+            if (body.isBlank()) return@runCatching null
+            val obj = gson.fromJson(body.trimStart('\uFEFF', '\uFFFD', ' '), com.google.gson.JsonObject::class.java)
+            obj.getAsJsonObject("playlist")
+                ?.get("coverImgUrl")?.asString
+                ?.replace("http://", "https://")
+        }.getOrNull()
+    }
+
+    /**
      * QQ 音乐歌单分页获取（统一处理"我喜欢"和普通歌单）。
      *
      * ponytail: 修复两个根因——
@@ -1965,6 +2182,9 @@ class MusicRepository private constructor(context: Context) {
     fun getHistory(): Flow<List<HistoryEntity>> = libraryRepo.getHistory()
     /** 一次性获取播放历史（非 Flow），供歌单添加等一次性场景使用 */
     suspend fun getHistoryOnce(): List<HistoryEntity> = libraryRepo.getHistoryOnce()
+
+    /** 本地曲库 Flow（首页「继续播放」行「本地音乐」方块订阅，实时反映扫描/删除结果） */
+    fun getLocalSongs(): Flow<List<com.melodyflow.app.db.LocalSongEntity>> = libraryRepo.getLocalSongs()
 
     /** 播放历史条数（COUNT，不拉整表）。 */
     suspend fun getHistoryCount(): Int = libraryRepo.getHistoryCount()
@@ -2077,16 +2297,42 @@ class MusicRepository private constructor(context: Context) {
     // Charts data
     // ============================================================
 
+    /**
+     * 网易云官方榜单封面（2026-09-25 用 `music.163.com/api/v6/playlist/detail?id=X&n=0&s=0` 实测抓取）。
+     *
+     * 为什么硬编码而不是运行时取：
+     *  - 这 6 个是**固定 ID 的官方榜单**，封面 URL 是内容寻址的 CDN 路径（p1.music.126.net/<hash>.jpg）；
+     *    歌单封面若更新，旧 URL 依然可解析，退化为「图略旧」而非「空白」，不会破图。
+     *  - 收益是首页 8 张榜单卡**零网络请求**出图，彻底消灭旧实现
+     *    `meting type=playlist&limit=2000`（每张卡拉整个榜单数千首仅为取首曲封面）。
+     *  - 需要最新封面时的升级路径：走 [fetchChartCover] 的 v6 详情接口（38KB/次），已实现但仅在
+     *    picUrl 为空时触发。
+     */
+    private val NETEASE_CHART_COVERS = mapOf(
+        "3778678" to "https://p1.music.126.net/0SUEG8yDACfx0Bw2MYFv4Q==/109951170048519512.jpg",
+        "3779629" to "https://p1.music.126.net/5guhqPBTcIrrhLBotgaT6w==/109951170048511751.jpg",
+        "19723756" to "https://p1.music.126.net/rIi7Qzy2i2Y_1QD7cd0MYA==/109951170048506929.jpg",
+        "2884035" to "https://p1.music.126.net/BaP9nrocNTL3gGThysv4eQ==/109951170091896587.jpg",
+        "60198" to "https://p1.music.126.net/rwRsVIJHQ68gglhA6TNEYA==/109951165611413732.jpg",
+        "180106" to "https://p1.music.126.net/fhAqiflLy3eU-ldmBQByrg==/109951165613082765.jpg"
+    )
+
+    /** 建一个已带封面的网易榜单条目；封面来自 [NETEASE_CHART_COVERS]，未登记则留空走运行时回退。 */
+    private fun neteaseChart(id: String, name: String): Chart =
+        Chart(id, name, "netease").apply { picUrl = NETEASE_CHART_COVERS[id] }
+
     suspend fun getCharts(): List<Chart> = withContext(Dispatchers.IO) {
         val currentSource = MusicSourceManager.getCurrentSource()
         when (currentSource) {
+            // 2026-09-25 修正两处 ID↔名称错配：60198 实际是「美国Billboard榜」、180106 实际是
+            // 「UK排行榜周榜」（旧文案写「说唱榜」「DJ榜」，与官方歌单对不上）。
             MusicSource.NETEASE -> listOf(
-                Chart("3778678", "热歌榜", "netease"),
-                Chart("3779629", "新歌榜", "netease"),
-                Chart("19723756", "飙升榜", "netease"),
-                Chart("2884035", "原创榜", "netease"),
-                Chart("60198", "说唱榜", "netease"),
-                Chart("180106", "DJ榜", "netease")
+                neteaseChart("3778678", "热歌榜"),
+                neteaseChart("3779629", "新歌榜"),
+                neteaseChart("19723756", "飙升榜"),
+                neteaseChart("2884035", "原创榜"),
+                neteaseChart("60198", "美国Billboard榜"),
+                neteaseChart("180106", "UK排行榜周榜")
             )
             MusicSource.QQ -> listOf(
                 Chart("4", "热歌榜", "tencent"),
@@ -2098,9 +2344,9 @@ class MusicRepository private constructor(context: Context) {
             )
             // Route2: 自定义源回网易云榜单（网易元标签），空则回退占位
             MusicSource.CUSTOM -> listOf(
-                Chart("3778678", "热歌榜", "netease"),
-                Chart("3779629", "新歌榜", "netease"),
-                Chart("19723756", "飙升榜", "netease")
+                neteaseChart("3778678", "热歌榜"),
+                neteaseChart("3779629", "新歌榜"),
+                neteaseChart("19723756", "飙升榜")
             )
             MusicSource.QISHUI -> {
                 // ponytail: 汽水音乐无固定榜单ID——从歌单广场拉真实歌单作为首页榜单。
@@ -2593,34 +2839,76 @@ class MusicRepository private constructor(context: Context) {
         }
     }
 
-    suspend fun getRecommendPlaylists(): ApiResult<List<com.melodyflow.app.model.Chart>> = withContext(Dispatchers.IO) {
-        // ponytail: discovery 端点需登录且偶发不可用；空/失败一律回退到公开 personalized（同源 top 歌单），
-        // 一处守卫修首页歌单墙 + 搜索热门歌单两处调用方。
-        try {
-            val json = neteaseApi.getRecommendPlaylists(System.currentTimeMillis()).string()
-            val obj = gson.fromJson(json.trimStart('\uFEFF', '\uFFFD', ' '), com.google.gson.JsonObject::class.java)
-            val arr = obj.getAsJsonArray("recommend")
-            if (arr != null && arr.size() > 0) {
-                val playlists = arr.mapNotNull { element ->
+    /**
+     * 网易云官方「推荐歌单」——`music.163.com/api/personalized/playlist`（**免登录**）。
+     *
+     * 为什么新增这条：原先唯一来源是 `163api.qijieya.cn` 镜像。该镜像 2026-09-25 实测**整站 502**
+     * （连根路径都挂，`/recommend/resource` 与 `/personalized` 全 502）→ 首页歌单墙 + 搜索热门歌单 100% 空。
+     * 网易云官方这个端点实测 200、无需 Cookie，且响应**直接带 picUrl** —— 顺带省掉下游
+     * 「为一张封面去拉整个歌单」的重请求（见 `ChartCover`）。
+     *
+     * 走 [neteaseOkClient]（3s 超时 + 强制 HTTP/1.1 + Cookie 注入），失败由上层级联兜底。
+     */
+    suspend fun getPersonalizedOfficial(limit: Int = 18): ApiResult<List<com.melodyflow.app.model.Chart>> =
+        withContext(Dispatchers.IO) {
+            try {
+                val req = okhttp3.Request.Builder()
+                    .url("https://music.163.com/api/personalized/playlist?limit=$limit")
+                    .header("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36")
+                    .header("Referer", "https://music.163.com")
+                    .build()
+                val body = neteaseOkClient.newCall(req).execute().use { it.body?.string() ?: "{}" }
+                val obj = gson.fromJson(body.trimStart('\uFEFF', '\uFFFD', ' '), com.google.gson.JsonObject::class.java)
+                val arr = obj.getAsJsonArray("result") ?: return@withContext ApiResult.Success(emptyList())
+                val charts = arr.mapNotNull { element ->
                     try {
                         val p = element.asJsonObject
                         val id = p.get("id")?.asString ?: return@mapNotNull null
-                        val name = p.get("name")?.asString ?: ""
-                        val chart = com.melodyflow.app.model.Chart(id, name, "netease")
-                        p.get("picUrl")?.asString?.let { chart.picUrl = it }
+                        val chart = com.melodyflow.app.model.Chart(id, p.get("name")?.asString ?: "", "netease")
+                        chart.isPlaylist = true
+                        p.get("picUrl")?.asString
+                            ?.replace("http://", "https://")
+                            ?.let { chart.picUrl = it }
                         chart
-                    } catch (_: Exception) { null }
+                    } catch (_: Exception) {
+                        null
+                    }
                 }
-                if (playlists.isNotEmpty()) return@withContext ApiResult.Success(playlists)
+                ApiResult.Success(charts)
+            } catch (e: Exception) {
+                ApiResult.Error(e)
             }
-        } catch (_: Exception) {
-            // discovery 失败（超时/源不可用），落到下方回退
         }
-        val personal = getPersonalized()
-        if (personal is ApiResult.Success && personal.data.isNotEmpty()) return@withContext personal
-        // ponytail: 163api（recommend/personalized）全挂时（2026-08-18 实测整体超时）最后退回内置榜单
-        // （meting 可播），避免首页歌单墙/搜索热门歌单留空白；天花板：降级内容为榜单而非用户歌单，
-        // 属源故障期可接受的展示退化。
+
+    suspend fun getRecommendPlaylists(): ApiResult<List<com.melodyflow.app.model.Chart>> = withContext(Dispatchers.IO) {
+        // 2026-09-25 重排级联顺序。原顺序 = 镜像 discovery → 镜像 personalized → 内置榜单，
+        // 前两级**同属同一镜像**，镜像一挂就是串行白等两轮，且第三级才轮到能用的（实测每次首屏
+        // 因此多花 ~1s 才出推荐歌单）。现按"实测可用性"排序，把能用的放最前：
+        //   ① 官方 music.163.com/api/personalized/playlist —— 免登录、实测 200/199ms、自带 picUrl。
+        //      直接从网络拿，不经任何第三方镜像，是当前唯一稳定可用的一级。
+        //   ② 镜像 personalized（用户 2026-09-25 换源到 musicapi.qijieya.cn）——尊重换源指令保留；
+        //      该域名本机实测全端点 521（Cloudflare 源站不可用），故不占首位以免每次白等。
+        //   ③ weapi 直连 music.163.com（需 Cookie；登录用户拿到的是"自己的"推荐）
+        //   ④ 内置榜单兜底（纯本地、零网络）
+        // 已删除原第 ④ 级「镜像 /recommend/resource」：与第 ② 级同主机同镜像，② 失败它必然也失败，
+        // 纯属多一轮串行等待。
+        getPersonalizedOfficial().let {
+            if (it is ApiResult.Success && it.data.isNotEmpty()) {
+                return@withContext ApiResult.Success(it.data.take(18))
+            }
+        }
+        getPersonalized().let {
+            if (it is ApiResult.Success && it.data.isNotEmpty()) {
+                return@withContext ApiResult.Success(it.data.take(18))
+            }
+        }
+        getRecommendPlaylistsWeapi().let {
+            if (it is ApiResult.Success && it.data.isNotEmpty()) {
+                return@withContext ApiResult.Success(it.data.take(18))
+            }
+        }
+        // ponytail: 全链路失败时最后退回内置榜单（meting 可播），避免首页歌单墙/搜索热门歌单留空白；
+        // 天花板：降级内容为榜单而非用户歌单，属源故障期可接受的展示退化。
         ApiResult.Success(runCatching { getCharts() }.getOrElse { emptyList() })
     }
 

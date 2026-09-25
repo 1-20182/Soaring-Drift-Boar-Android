@@ -25,9 +25,21 @@ class CustomPlaylistRepository(private val db: MusicDatabase) {
 
     suspend fun getPlaylist(id: Long): PlaylistEntity? = playlistDao.getById(id)
 
-    suspend fun createPlaylist(name: String): Long {
+    /**
+     * 新建歌单。
+     *
+     * [source] 区分「用户手动创建」与「平台导入」（2026-09-25 用户要求两者不要混在一起），
+     * 默认 [PlaylistEntity.SOURCE_MANUAL]；导入流程必须显式传 [PlaylistEntity.SOURCE_IMPORT]，
+     * 否则歌单会被归到「我创建的」区，与导入语义不符。
+     */
+    suspend fun createPlaylist(
+        name: String,
+        source: String = PlaylistEntity.SOURCE_MANUAL
+    ): Long {
         val now = System.currentTimeMillis()
-        return playlistDao.insert(PlaylistEntity(name = name, createdAt = now, updatedAt = now))
+        return playlistDao.insert(
+            PlaylistEntity(name = name, createdAt = now, updatedAt = now, source = source)
+        )
     }
 
     suspend fun renamePlaylist(id: Long, name: String) {
@@ -88,6 +100,45 @@ class CustomPlaylistRepository(private val db: MusicDatabase) {
         songDao.delete(entity)
         playlistDao.decrementCount(playlistId)
     }
+
+    /**
+     * 一键去重：同一 songId 只保留**最早添加**的那条（列表已按 orderIndex 升序），其余删除并校准 songCount。
+     *
+     * 跨平台导入最常见的脏数据就是重复曲目 —— 源歌单本身有重复，或同一歌单被导入两次叠加。
+     * 重复曲目会让"随机播放"反复撞到同一首、也让人工整理的歌单看起来比实际长。
+     *
+     * @return 实际删除的条数，0 表示本来就没有重复（调用方据此提示"没有重复"而不是"已清理 0 首"）。
+     */
+    suspend fun dedupe(playlistId: Long): Int {
+        val all = songDao.getSongs(playlistId)
+        if (all.size < 2) return 0
+        val seen = HashSet<String>(all.size)
+        val duplicates = all.filter { !seen.add(it.songId) }
+        if (duplicates.isEmpty()) return 0
+        duplicates.forEach { songDao.delete(it) }
+        playlistDao.setCount(playlistId, all.size - duplicates.size)
+        return duplicates.size
+    }
+
+    /**
+     * 批量移除（多选删除）。用 [PlaylistSongEntity.id] 而不是 songId 定位 ——
+     * 同一个 songId 在去重前可能出现多条，用 songId 会误删所有同名项。
+     *
+     * @return 实际删除的条数。
+     */
+    suspend fun removeSongs(playlistId: Long, entityIds: Collection<Long>): Int {
+        if (entityIds.isEmpty()) return 0
+        val idSet = entityIds.toHashSet()
+        val all = songDao.getSongs(playlistId)
+        val doomed = all.filter { it.id in idSet }
+        if (doomed.isEmpty()) return 0
+        doomed.forEach { songDao.delete(it) }
+        playlistDao.setCount(playlistId, all.size - doomed.size)
+        return doomed.size
+    }
+
+    /** 歌单曲目数（COUNT，不拉整表）。 */
+    suspend fun songCount(playlistId: Long): Int = songDao.getCount(playlistId)
 
     /** 拖拽排序：按传入顺序重写 orderIndex 并刷新歌单 updatedAt */
     suspend fun reorderSongs(playlistId: Long, ordered: List<PlaylistSongEntity>) {

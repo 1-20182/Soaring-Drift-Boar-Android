@@ -21,7 +21,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         PlaylistEntity::class,
         PlaylistSongEntity::class
     ],
-    version = 17,
+    version = 18,
     exportSchema = true
 )
 abstract class MusicDatabase : RoomDatabase() {
@@ -328,6 +328,19 @@ abstract class MusicDatabase : RoomDatabase() {
             }
         }
 
+        // ponytail: 2026-09-25 用户要求「自建歌单不要和平台导入的混」——playlists 加 source 列。
+        // 纯加列（带 NOT NULL DEFAULT）零数据风险；老歌单按导入流程的固定命名前缀回填，
+        // 其余一律视为用户手动创建，不会把用户的歌单误判成导入的。
+        val MIGRATION_17_18 = object : Migration(17, 18) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE playlists ADD COLUMN source TEXT NOT NULL DEFAULT 'manual'")
+                db.execSQL(
+                    "UPDATE playlists SET source = 'import' " +
+                        "WHERE name LIKE '导入歌单 %' OR name LIKE '文字导入 %'"
+                )
+            }
+        }
+
         fun getInstance(context: Context): MusicDatabase {
             return INSTANCE ?: synchronized(this) {
                 INSTANCE ?: Room.databaseBuilder(
@@ -339,7 +352,7 @@ abstract class MusicDatabase : RoomDatabase() {
                     MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10,
                     MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13,
                     MIGRATION_13_14, MIGRATION_14_15, MIGRATION_15_16,
-                    MIGRATION_16_17
+                    MIGRATION_16_17, MIGRATION_17_18
                 )
                     // ponytail: L2 — 不启用破坏式迁移兜底。v5→17 迁移链已完整，
                     // 所有合法升级走迁移保留数据；未知版本缺口会让 Room 抛 IllegalStateException

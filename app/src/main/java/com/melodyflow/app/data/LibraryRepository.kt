@@ -2,6 +2,7 @@ package com.melodyflow.app.data
 
 import com.melodyflow.app.db.FavoriteEntity
 import com.melodyflow.app.db.HistoryEntity
+import com.melodyflow.app.db.LocalSongEntity
 import com.melodyflow.app.db.MusicDatabase
 import com.melodyflow.app.model.Song
 import kotlinx.coroutines.Dispatchers
@@ -21,6 +22,7 @@ class LibraryRepository(private val db: MusicDatabase) {
 
     private val favoriteDao = db.favoriteDao()
     private val historyDao = db.historyDao()
+    private val localSongDao = db.localSongDao()
 
     // ============================================================
     // Favorites（收藏）
@@ -78,6 +80,16 @@ class LibraryRepository(private val db: MusicDatabase) {
 
     /** 一次性获取播放历史（非 Flow），供歌单添加等一次性场景使用 */
     suspend fun getHistoryOnce(): List<HistoryEntity> = historyDao.getAllOnce()
+
+    // ============================================================
+    // LocalSongs（本地音乐）
+    // ============================================================
+
+    /**
+     * 本地曲库全量 Flow。首页「继续播放」行的「本地音乐」方块订阅它 ——
+     * 扫描到新歌 / 本地文件被删都会即时反映到方块封面与曲目数，无需手动刷新。
+     */
+    fun getLocalSongs(): Flow<List<LocalSongEntity>> = localSongDao.getAll()
 
     /** 播放历史条数。理由同 [getFavoriteCount]：只要数字就别拉整表。 */
     suspend fun getHistoryCount(): Int = historyDao.getCount()

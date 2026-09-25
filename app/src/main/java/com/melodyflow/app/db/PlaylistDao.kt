@@ -40,4 +40,11 @@ interface PlaylistDao {
 
     @Query("UPDATE playlists SET updatedAt = :now WHERE id = :id")
     suspend fun touch(id: Long, now: Long = System.currentTimeMillis())
+
+    /**
+     * 把 songCount 直接置为指定值（去重 / 批量删除后一次性校准）。
+     * 批量场景下用 ±1 的 increment/decrement 会产生 N 次写放大，并发时还容易漂移。
+     */
+    @Query("UPDATE playlists SET songCount = :count, updatedAt = :now WHERE id = :id")
+    suspend fun setCount(id: Long, count: Int, now: Long = System.currentTimeMillis())
 }
