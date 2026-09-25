@@ -649,7 +649,10 @@
             android:paddingStart="16dp"
             android:paddingTop="6dp"
             android:paddingEnd="16dp"
-            android:paddingBottom="10dp">
+            android:paddingBottom="10dp"
+            android:translationX="-44dp"><!-- 2026-09-25 用户反馈：沉浸模式的播放键与标准底栏的播放键
+                 同锚"底部居中"（两者只在屏心左右差约 50dp，圆钮边缘互相压叠 → "重合，有点丑"）。
+                 整体左移 44dp 让两套按钮彻底错开。 -->
 
             <ImageButton
                 android:id="@+id/immPlayMode"
@@ -700,13 +703,15 @@
                 app:tint="@color/overlay_text_primary" />
         </LinearLayout>
 
+        <!-- 2026-09-25：marginEnd 由 14dp 改为 72dp —— 原值与标准布局右上角的「沉浸播放」药丸
+             （btnImmersive，marginEnd=8dp）只差 6dp，两个同形药丸几乎完全重叠（用户反馈"按钮重合"）。 -->
         <TextView
             android:id="@+id/btnExitImmersive"
             android:layout_width="wrap_content"
             android:layout_height="34dp"
             android:layout_gravity="top|end"
             android:layout_marginTop="10dp"
-            android:layout_marginEnd="14dp"
+            android:layout_marginEnd="72dp"
             android:background="@drawable/bg_glass_pill"
             android:clickable="true"
             android:focusable="true"

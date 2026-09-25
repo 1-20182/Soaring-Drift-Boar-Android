@@ -632,9 +632,11 @@ class PlayerActivity : AppCompatActivity() {
         if (url.isNullOrBlank() || src == null) return
         sharedCoverSrcRect = android.graphics.Rect(src)
         ring.post {
-            if (ring.width == 0 || ring.height == 0) return@post
-            val loc = IntArray(2); ring.getLocationOnScreen(loc)
-            val target = android.graphics.Rect(loc[0], loc[1], loc[0] + ring.width, loc[1] + ring.height)
+            // 终点取「封面圆」的精确矩形，而非整个 coverRingView：
+            // View 里封面只占中心 60%（外圈是波形环），用整 View 当终点会让飞入的封面大一圈、
+            // 落位瞬间"啪"地缩小 —— 这就是"进播放器那下不平滑"的来源。
+            val target = android.graphics.Rect()
+            if (!ring.coverCircleBounds(target)) return@post
             ring.alpha = 0f
             runCoverMorph(url, null, src, target) { ring.alpha = 1f }
         }
@@ -648,10 +650,10 @@ class PlayerActivity : AppCompatActivity() {
     private fun playSharedCoverReturnIfNeeded(): Boolean {
         val src = sharedCoverSrcRect ?: return false
         val ring = coverRingView ?: return false
-        if (ring.width == 0 || ring.height == 0) return false
         val bmp = ring.coverBitmap() ?: return false
-        val loc = IntArray(2); ring.getLocationOnScreen(loc)
-        val from = android.graphics.Rect(loc[0], loc[1], loc[0] + ring.width, loc[1] + ring.height)
+        // 起点同样取「封面圆」矩形（理由见 playSharedCoverTransitionIfNeeded 的注释）
+        val from = android.graphics.Rect()
+        if (!ring.coverCircleBounds(from)) return false
         ring.alpha = 0f
         runCoverMorph(null, bmp, from, src) {
             // ⚠️ 此处**不要**恢复 ring.alpha —— 封面已经"飞回"迷你条/列表原位，
@@ -896,6 +898,11 @@ class PlayerActivity : AppCompatActivity() {
                             .setDuration(MfMotion.D_REVEAL.toLong())
                             .setInterpolator(LgaMotion.emphasized(this@PlayerActivity))
                             .withEndAction { rv.setLayerType(View.LAYER_TYPE_NONE, null) }.start()
+                    } else {
+                        // 共享元素入口（迷你条 / 列表行 → 播放页）：非封面内容补一次与封面同档的缓入。
+                        // 不加这段的话，除封面外的一切都在 0ms 内"实底砸出"——用户观感即
+                        // "从迷你条进来特别快、很突兀"（2026-09-25 用户反馈）。
+                        revealSharedNonCoverContent()
                     }
                     staggerTextEntrance()
                     // 视频恢复统一挂在转场时间轴末端（共享元素 morph 与框架 Fade 同为 D_REVEAL 档）
@@ -953,6 +960,48 @@ class PlayerActivity : AppCompatActivity() {
             v.animate().alpha(1f).translationY(0f)
                 .setStartDelay((i * 70L))
                 .setDuration(MfMotion.D_FAST.toLong())
+                .setInterpolator(LgaMotion.decelerate(this))
+                .start()
+        }
+    }
+
+    /**
+     * 共享元素入口的**非封面内容缓入**（2026-09-25）。
+     *
+     * 背景：共享入口把 `window.enterTransition` 压成 **1ms** —— 那是为了向平台声明"本页自带上场动画"，
+     * 防止平台自行叠加默认窗口交叉淡入、把封面 morph 冲淡（见 onCreate 转场设置处的长注释）。
+     * 副作用是**除封面之外的一切**（底部控制条 / 歌词面板 / 顶部图标）都在 0ms 内"实底砸出"，
+     * 只有那一张封面在 400ms 里飞行 —— 用户观感就是"从迷你条进来特别快、很突兀"。
+     *
+     * 修法：给这些非封面元素补一次与封面**同档**（[MfMotion.D_REVEAL]）的淡入 + 轻微上移，并按 60ms
+     * 级错峰，让"封面飞行"与"内容浮现"落在同一条时间轴上。刻意**不碰** ivAlbumBg / scrim 这类
+     * 自带固定 alpha 的图层（对它们写 alpha=1 会破坏设计好的透明层次）。
+     */
+    private fun revealSharedNonCoverContent() {
+        val shift = 10f * resources.displayMetrics.density
+        // 主内容块：底部控制条 → 歌词面板（横屏 lyricsPreviewContainer / 竖屏 lyricViewX），依次 60ms 错峰
+        val blocks = listOfNotNull(
+            findViewById<View>(R.id.bottomBar),
+            findViewById<View>(R.id.lyricsPreviewContainer),
+            findViewById<View>(R.id.lyricViewX)
+        )
+        blocks.forEachIndexed { i, v ->
+            v.animate().cancel()
+            v.alpha = 0f
+            v.translationY = shift
+            v.animate().alpha(1f).translationY(0f)
+                .setStartDelay(i * 60L)
+                .setDuration(MfMotion.D_REVEAL.toLong())
+                .setInterpolator(LgaMotion.decelerate(this))
+                .start()
+        }
+        // 顶部图标行：稍早于内容块浮现，避免"图标已经在那、控制条还在往上浮"的割裂
+        listOfNotNull(btnClose, btnMore, btnLyrics, btnQuality).forEachIndexed { i, v ->
+            v.animate().cancel()
+            v.alpha = 0f
+            v.animate().alpha(1f)
+                .setStartDelay(40L + i * 40L)
+                .setDuration(MfMotion.D_REVEAL.toLong())
                 .setInterpolator(LgaMotion.decelerate(this))
                 .start()
         }
@@ -1961,6 +2010,9 @@ class PlayerActivity : AppCompatActivity() {
         val overlay = immersiveOverlay ?: return
         if (isImmersiveActive) return
         isImmersiveActive = true
+        // 沉浸态隐藏标准底栏：两者都锚「底部居中」，扫入动画期间会同屏出现两套播放键
+        //（用户反馈"沉浸模式和标准的按钮重合"）。与 exitImmersive 的恢复成对。
+        findViewById<View>(R.id.bottomBar)?.visibility = View.INVISIBLE
         overlay.visibility = View.VISIBLE
         overlay.alpha = 1f
         val w = rootLayout?.width?.takeIf { it > 0 } ?: resources.displayMetrics.widthPixels
@@ -1992,6 +2044,8 @@ class PlayerActivity : AppCompatActivity() {
             .withEndAction {
                 overlay.visibility = View.GONE
                 overlay.translationX = 0f
+                // 恢复标准底栏（与 enterImmersive 的隐藏成对，保证退出沉浸后控制条回来）
+                findViewById<View>(R.id.bottomBar)?.visibility = View.VISIBLE
             }
             .start()
         // 退出沉浸：汇点还原为仅封面环（coverRing 仍接）
