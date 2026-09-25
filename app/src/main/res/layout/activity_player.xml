@@ -33,8 +33,7 @@
         android:scaleType="centerCrop"
         android:alpha="0.32"
         android:scaleX="1.4"
-        android:scaleY="1.4"
-        android:transitionName="mf_cover_transition" />
+        android:scaleY="1.4" />
 
     <!-- 动态背景容器：鸣潮彩蛋视频塞入，普通歌曲运行时置空露出浅底 -->
     <FrameLayout

@@ -178,7 +178,14 @@ class CoverRingView @JvmOverloads constructor(
     }
 
     fun feedPcmData(data: ShortArray) {
-        lastFeedMs = SystemClock.uptimeMillis()
+        val now = SystemClock.uptimeMillis()
+        // 相位按真实到达间隔推进——不依赖动画器存活（动画器失效也要能转）。
+        if (lastFeedMs != 0L) {
+            val dt = (now - lastFeedMs).coerceIn(0L, 100L) / 1000f
+            phase += PHASE_PER_SEC * dt
+            if (phase >= POINTS) phase -= POINTS
+        }
+        lastFeedMs = now
         val bands = computeBands(data, BANDS)
         for (b in 0 until BANDS) {
             val target = min(1f, bands[b])
@@ -186,6 +193,8 @@ class CoverRingView @JvmOverloads constructor(
             displayMag[b] = displayMag[b] + (target - displayMag[b]) * s
             if (displayMag[b] < 0.002f) displayMag[b] = 0f
         }
+        // 数据到达即重绘：保证"采样实时刷新"，不再依赖 16ms 动画器 tick。
+        invalidate()
     }
 
     override fun onAttachedToWindow() {

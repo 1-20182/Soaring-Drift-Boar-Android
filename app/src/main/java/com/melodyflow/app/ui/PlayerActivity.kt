@@ -902,11 +902,8 @@ class PlayerActivity : AppCompatActivity() {
      * custom background is not hidden behind them.
      */
     private fun updateBackgroundOverlayVisibility() {
-        // V28.1：横屏纯色背景口径——封面模糊背景一律隐藏（视频/模糊背景仅竖屏）
-        if (resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE) {
-            bgBlurImage?.visibility = View.GONE
-            return
-        }
+        // 2026-09-25：横屏改回「封面取色 / 平铺模糊」背景（用户指令）；竖屏维持原观感。
+        // 仅当用户自定义了背景图/渐变时才隐藏，否则两向都展示封面模糊底。
         val custom = hasCustomBackground()
         bgBlurImage?.visibility = if (custom) View.GONE else View.VISIBLE
     }
@@ -1194,15 +1191,16 @@ class PlayerActivity : AppCompatActivity() {
                                         com.melodyflow.app.util.BlurUtil.blurCover(bmp, sampleSize = 8, brightness = 0.22f, saturation = 1.6f)
                                     }
                                     bgImage.setImageBitmap(blurred)
-                                    // V22: 背景 blur crossfade（极简白底：透明度压到很低，仅留一丝封面气息）
+                                    // 2026-09-25：竖屏保持极淡"封面气息"(0.16)；横屏改为可见的封面模糊底(0.45)。
+                                    val bgTargetAlpha = if (resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE) 0.45f else 0.16f
                                     ivAlbumBgPrev?.let { prev ->
                                         bgBlurImage?.drawable?.let { oldDrawable ->
                                             prev.setImageDrawable(oldDrawable)
                                             prev.visibility = View.VISIBLE
-                                            prev.alpha = 0.16f
+                                            prev.alpha = bgTargetAlpha
                                         }
                                         bgImage.alpha = 0f
-                                        bgImage.animate().alpha(0.16f).setDuration(MfMotion.D_CROSSFADE_LARGE.toLong()).setInterpolator(LgaMotion.decelerate(this@PlayerActivity)).start()
+                                        bgImage.animate().alpha(bgTargetAlpha).setDuration(MfMotion.D_CROSSFADE_LARGE.toLong()).setInterpolator(LgaMotion.decelerate(this@PlayerActivity)).start()
                                         prev.animate().alpha(0f).setDuration(MfMotion.D_CROSSFADE_LARGE.toLong()).setInterpolator(LgaMotion.decelerate(this@PlayerActivity)).withEndAction {
                                             prev.visibility = View.GONE
                                         }.start()
