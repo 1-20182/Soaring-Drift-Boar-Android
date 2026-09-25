@@ -654,7 +654,9 @@ class PlayerActivity : AppCompatActivity() {
         val from = android.graphics.Rect(loc[0], loc[1], loc[0] + ring.width, loc[1] + ring.height)
         ring.alpha = 0f
         runCoverMorph(null, bmp, from, src) {
-            ring.alpha = 1f
+            // ⚠️ 此处**不要**恢复 ring.alpha —— 封面已经"飞回"迷你条/列表原位，
+            // 若恢复可见，平台执行 exit 淡出的那 ~200ms 里封面会弹回全屏原位，
+            // 把"同一张封面连续飞回去"打断（实测：飞完约 200ms 内可见封面回到全屏位，再整体淡出）。
             if (!isFinishing) finish()
         }
         return true
