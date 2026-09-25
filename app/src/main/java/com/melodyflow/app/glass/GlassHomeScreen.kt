@@ -18,6 +18,8 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
@@ -38,6 +40,7 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -64,6 +67,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -217,7 +221,7 @@ fun GlassHomeScreen(
                     // Glass Music 2.0 六段骨架（规范 §七）：Header / Continue / Recommendation / Radio / Discover / MiniPlayerSpacer
                     // MiniPlayerSpacer = 底部 contentPadding 120dp 已提供，无需显式 item。
                     item(key = "header") {
-                        HomeHeaderSection(eggMode = eggActive, onEggClick = {
+                        HomeHeaderSection(eggMode = eggActive, includeQuickGrid = false, onEggClick = {
                             val detected = EggModeManager.getDetected(ctx)
                             if (detected != EggModeManager.EggMode.NONE && detected != eggActive) {
                                 vm.askEgg(detected)
@@ -226,22 +230,7 @@ fun GlassHomeScreen(
                             }
                         })
                     }
-                    item(key = "continue") {
-                        HomeContinuePlayingSection(history = recent, onPlay = { h ->
-                            playSongsAndOpenPlayer(ctx,
-                                listOf(
-                                    com.melodyflow.app.model.Song(
-                                        id = h.id, name = h.name, artist = h.artist, album = h.album,
-                                        pic = h.pic, url = h.url, source = h.source, vid = h.vid, mid = h.mid
-                                    )
-                                ),
-                                0
-                            )
-                        })
-                    }
-                    item(key = "recommend") {
-                        HomeRecommendationSection(dailySongs = dailySongs, onPlay = { songs, i -> playSongsAndOpenPlayer(ctx, songs, i) })
-                    }
+                    // 电台上提到快捷入口之上（2026-09-25 用户要求）。
                     item(key = "radio") {
                         HomeRadioSection(
                             reloadTick = radioTick,
@@ -249,6 +238,21 @@ fun GlassHomeScreen(
                             onOpenRadio = { onOpenSub("radio") },
                             onOpenPrivateRadio = { onOpenSub("radio_private") }
                         )
+                    }
+                    // 「继续播放」入口行（竖屏专用）：今日推荐 + 我喜欢/我的歌单/播放历史/本地音乐。
+                    // 2026-09-25 三次迭代：命名从「为你推荐」→「我的音乐」→「继续播放」；
+                    // 方块封面接真实数据（Room Flow 实时跟随收藏/历史/本地曲库变化）；
+                    // 「导入歌单」入口从主屏移除（用户判定多余，导入能力完整保留在资料库）。
+                    item(key = "continue") {
+                        HomeMineRow(
+                            dailySongs = dailySongs,
+                            onPlayDaily = { songs, i -> playSongsAndOpenPlayer(ctx, songs, i) },
+                            onOpenSub = onOpenSub
+                        )
+                    }
+                    // 快捷入口从 header 拆出，单独成 item（这样电台才能插到它上面）
+                    item(key = "quick") {
+                        Section("快捷入口") { QuickGrid() }
                     }
                     item(key = "discover") {
                         HomeDiscoverSection(charts = charts, wall = wall, onOpenSongList = onOpenSongList, onMoreWall = { wallTick++ })
@@ -293,11 +297,16 @@ fun GlassHomeScreen(
 @Composable
 private fun HomeHeaderSection(
     eggMode: EggModeManager.EggMode,
-    onEggClick: () -> Unit
+    onEggClick: () -> Unit,
+    /**
+     * 竖屏传 false：快捷入口拆成独立 item，好让「电台」插到标题卡与快捷入口之间。
+     * 横屏 TwoPane 仍走合并形态，不改动横向布局。
+     */
+    includeQuickGrid: Boolean = true
 ) {
     Column {
         HeroCard(eggMode = eggMode, onEggClick = onEggClick)
-        Section("快捷入口") { QuickGrid() }
+        if (includeQuickGrid) Section("快捷入口") { QuickGrid() }
     }
 }
 
@@ -308,6 +317,339 @@ private fun HomeContinuePlayingSection(
 ) {
     Section("继续播放", "全部") {
         RecentCard(history = history, onPlay = onPlay)
+    }
+}
+
+/**
+ * 「继续播放」入口行（**仅竖屏**）。
+ *
+ * 形态沿革：
+ *  - 首版（2026-09-25）：整宽 [RecentCard]「继续播放」占掉首页一整段 → 收成一排横滑方块，
+ *    第 1 张「今日推荐」+ 其后播放历史。
+ *  - 二次（2026-09-25，用户反馈）：① 区块名「为你推荐」与实际内容（几乎全是"我的"入口）不符 → 改名
+ *    「我的音乐」；② 方块外的 [GlassCardLight] 玻璃壳在照片背景上观感突兀 → **去掉外壳**改扁平磁贴；
+ *    ③ 补五个直达入口：我喜欢 / 我的歌单 / 导入歌单 / 播放历史 / 本地音乐。
+ *  - 三次（2026-09-25，用户反馈）：① 名「我的音乐」→「继续播放」（这一行的语义是"接着听你的库"）；
+ *    ② 方块封面接**真实数据**：我喜欢 / 播放历史 / 本地音乐取各自列表第一首封面，且用 Room Flow
+ *    持续订阅 → 新增收藏、新播放、扫到新歌都会**实时换封面**；「我的歌单」取歌单封面，≥4 个时拼
+ *    2×2 组合封面；③ 「导入歌单」入口从主屏**移除**（用户判定在主屏属多余，导入能力完整保留在资料库）。
+ *
+ * 封面直接用 Room Flow 订阅，不轮询、不手动刷新 —— 这不是破坏分层：既有
+ * [GlassLocalSongsScreen] / [GlassLibraryScreen] 同样直接持 DAO 引用。
+ *
+ * 横屏 TwoPane 仍走原来的整宽卡（[HomeContinuePlayingSection] / [HomeRecommendationSection]），
+ * 那两个函数因此必须保留 —— 不要因为"竖屏不用了"就删。
+ */
+@Composable
+private fun HomeMineRow(
+    dailySongs: List<Song>,
+    onPlayDaily: (List<Song>, Int) -> Unit,
+    onOpenSub: (String) -> Unit
+) {
+    val ctx = LocalContext.current
+    val app = ctx.applicationContext as MelodyFlowApp
+    // 四类封面各自订阅：Flow 一旦发新值，对应方块的封面即时更替（用户要求"实时更换"）
+    var favCover by remember { mutableStateOf<String?>(null) }
+    var histCover by remember { mutableStateOf<String?>(null) }
+    var localArt by remember { mutableStateOf<ImageBitmap?>(null) }
+    var playlistCovers by remember { mutableStateOf<List<String>>(emptyList()) }
+    // 本地曲目数：-1 = 未知（未扫描）。0 与"未知"分开，0 时留图标（用户：本地没歌显示图标就行）
+    var localCount by remember { mutableIntStateOf(-1) }
+
+    // 我喜欢：favorites 表按 addedAt DESC 第一首封面
+    LaunchedEffect(Unit) {
+        app.repository.getFavorites().collect { list ->
+            favCover = list.firstOrNull()?.pic?.takeIf { it.isNotBlank() }
+        }
+    }
+    // 播放历史：history 表按 playedAt DESC 第一首封面
+    LaunchedEffect(Unit) {
+        app.repository.getHistory().collect { list ->
+            histCover = list.firstOrNull()?.pic?.takeIf { it.isNotBlank() }
+        }
+    }
+    // 本地音乐：local_songs **不存封面字段**，只能从音频文件读内嵌图；提取在 IO 线程 + 进程级缓存
+    LaunchedEffect(Unit) {
+        app.repository.getLocalSongs().collect { list ->
+            localCount = list.size
+            val path = list.firstOrNull()?.filePath
+            localArt = if (path.isNullOrBlank()) null else localArtOf(path)
+        }
+    }
+    // 我的歌单：本地自建歌单前 4 个的封面（≥4 拼组合封面；不足则单图/空 → 图标）
+    LaunchedEffect(Unit) {
+        app.customPlaylistRepository.getPlaylists().collect { list ->
+            playlistCovers = list.take(4).mapNotNull { pl ->
+                runCatching { app.customPlaylistRepository.resolveCover(pl.id) }
+                    .getOrNull()?.takeIf { it.isNotBlank() }
+            }
+        }
+    }
+
+    Section("继续播放") {
+        LazyRow(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(GlassTokens.Layout.BlockGap)
+        ) {
+            item(key = "daily") {
+                TodayBlock(songs = dailySongs, onPlay = onPlayDaily)
+            }
+            // LazyRow：只合成可见块，横滑不付出"全量合成"的代价
+            item(key = "favorites") {
+                MineEntryBlock(
+                    label = "我喜欢",
+                    glyph = Glyph.HEART,
+                    tint = GlassTokens.Accent.Favorite,
+                    covers = listOfNotNull(favCover)
+                ) { onOpenSub("favorites") }
+            }
+            item(key = "playlists") {
+                MineEntryBlock(
+                    label = "我的歌单",
+                    glyph = Glyph.LIST,
+                    tint = GlassTokens.Accent.Playlist,
+                    covers = playlistCovers
+                ) { onOpenSub("playlists") }
+            }
+            item(key = "history") {
+                MineEntryBlock(
+                    label = "播放历史",
+                    glyph = Glyph.CLOCK,
+                    tint = GlassTokens.Accent.History,
+                    covers = listOfNotNull(histCover)
+                ) { onOpenSub("history") }
+            }
+            item(key = "localsongs") {
+                MineEntryBlock(
+                    label = "本地音乐",
+                    glyph = Glyph.PHONE,
+                    tint = GlassTokens.Accent.Local,
+                    covers = emptyList(),
+                    art = localArt,
+                    subtitle = if (localCount > 0) "$localCount 首" else null
+                ) { onOpenSub("localsongs") }
+            }
+        }
+    }
+}
+
+/** 今日推荐方块：1:1 封面 + 文案。**无玻璃外壳**（用户 2026-09-25 反馈壳体突兀）。 */
+@Composable
+private fun TodayBlock(songs: List<Song>, onPlay: (List<Song>, Int) -> Unit) {
+    val song = songs.firstOrNull()
+    // morph 起点必须由方块自己上报，上层 onPlay 签名无需感知（与旧整宽卡同一约定）
+    val holder = remember { CoverRectHolder() }
+    Column(
+        modifier = Modifier
+            .width(GlassTokens.Layout.BlockWidth)
+            .pressClick {
+                reportCoverMorphStart(song?.getCoverUrl(), holder.rect)
+                onPlay(songs, 0)
+            }
+    ) {
+        NetCover(
+            url = song?.getCoverUrl(),
+            colors = coverColors(0),
+            modifier = Modifier
+                .coverRectReport(holder)
+                .fillMaxWidth()
+                .aspectRatio(1f),
+            cornerShape = RoundedCornerShape(GlassTokens.Radius.Block)
+        )
+        BlockLabel(title = "今日推荐", subtitle = song?.name ?: "每日为你生成")
+    }
+}
+
+/**
+ * 「继续播放」入口方块：1:1 磁贴 + 文案。
+ *
+ * 封面优先级（用户 2026-09-25 要求：有数据就用真实封面，没数据留扁平图标）：
+ *  ① [art] 非空 → 本地音频内嵌图（「本地音乐」专用；文件里没有内嵌图时为 null）；
+ *  ② [covers] 恰好 1 张 → 单张真实封面（我喜欢 / 播放历史）；
+ *  ③ [covers] ≥2 张 → 2×2 组合封面（我的歌单）；
+ *  ④ 都没有 → 原来的扁平渐变磁贴 + 白色图标（与改造前观感完全一致，不是降级）。
+ */
+@Composable
+private fun MineEntryBlock(
+    label: String,
+    glyph: Glyph,
+    tint: Color,
+    covers: List<String>,
+    art: ImageBitmap? = null,
+    subtitle: String? = null,
+    onClick: () -> Unit
+) {
+    Column(
+        modifier = Modifier
+            .width(GlassTokens.Layout.BlockWidth)
+            .pressClick(onClick)
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .aspectRatio(1f)
+                .clip(RoundedCornerShape(GlassTokens.Radius.Block))
+        ) {
+            when {
+                art != null -> Image(
+                    bitmap = art,
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize()
+                )
+
+                covers.size == 1 -> NetCover(
+                    url = covers[0],
+                    colors = coverColors(0),
+                    modifier = Modifier.fillMaxSize(),
+                    cornerShape = RoundedCornerShape(GlassTokens.Radius.Block)
+                )
+
+                covers.size >= 2 -> ComboCover(covers)
+
+                else -> IconTile(glyph = glyph, tint = tint)
+            }
+        }
+        BlockLabel(title = label, subtitle = subtitle)
+    }
+}
+
+/** 无封面时的扁平渐变磁贴（改造前的观感，原样保留）。 */
+@Composable
+private fun IconTile(glyph: Glyph, tint: Color) {
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(
+                Brush.linearGradient(
+                    listOf(tint.copy(alpha = 0.62f), tint.copy(alpha = 0.34f))
+                ),
+                RoundedCornerShape(GlassTokens.Radius.Block)
+            ),
+        contentAlignment = Alignment.Center
+    ) {
+        GlyphCanvas(
+            glyph = glyph,
+            tint = Color.White,
+            modifier = Modifier.size(30.dp),
+            strokeWidth = 2f
+        )
+    }
+}
+
+/**
+ * 2×2 组合封面（「我的歌单」专用）：取前 4 个歌单封面拼一张。
+ * 不足 4 张时循环取用；圆角由外层 [MineEntryBlock] 统一裁切 —— 内部四格必须直角拼接，
+ * 否则相邻两格的圆角会在拼缝处露出背景，形成一条"虚线缝"。
+ */
+@Composable
+private fun ComboCover(urls: List<String>) {
+    val quad = (0 until 4).map { urls[it % urls.size] }
+    Column(Modifier.fillMaxSize()) {
+        Row(Modifier.weight(1f).fillMaxWidth()) {
+            quad.take(2).forEachIndexed { i, u ->
+                NetCover(
+                    url = u,
+                    colors = coverColors(i),
+                    modifier = Modifier.weight(1f).fillMaxSize(),
+                    cornerShape = RectangleShape
+                )
+            }
+        }
+        Row(Modifier.weight(1f).fillMaxWidth()) {
+            quad.drop(2).forEachIndexed { i, u ->
+                NetCover(
+                    url = u,
+                    colors = coverColors(i + 2),
+                    modifier = Modifier.weight(1f).fillMaxSize(),
+                    cornerShape = RectangleShape
+                )
+            }
+        }
+    }
+}
+
+/**
+ * 本地封面缓存容量。键含目标边长（见 [localArtOf]），因此同时容纳首页大图与列表小图：
+ * 96 条 × 小图 ≈ 20MB 量级，比"按曲库规模增长"可控得多，也不会一进列表就互相挤掉。
+ */
+private val localArtCache = object : LruCache<String, Any>(96) {
+    override fun sizeOf(key: String, value: Any): Int = 1
+}
+
+/** 否定缓存哨兵：标记"该文件确认没有内嵌图"，避免每次重组都重新解一遍文件。 */
+private val LOCAL_ART_NONE = Any()
+
+private fun localArtKey(filePath: String, maxSide: Int): String = "$maxSide:$filePath"
+
+/**
+ * 取本地音频的内嵌封面（进程级缓存）。
+ *
+ * 为什么需要它：`local_songs` 表**不存封面**（[com.melodyflow.app.db.LocalSongEntity] 只有
+ * filePath/title/artist/album 等文本字段），唯一来源是音频文件里的 ID3/APE 内嵌图，
+ * 必须用 [android.media.MediaMetadataRetriever] 解一次文件。
+ *
+ * 三条约束：
+ *  - 在 IO 线程解码，绝不占主线程（首页方块横滑时会频繁重组）；
+ *  - 结果按「目标边长 + 文件路径」缓存，**含否定结果**（无内嵌图也记一笔），否则同一文件会被反复解码；
+ *  - 默认长边缩到 600 —— 与 [NetCover] 的解码上限对齐（首页方块只有 108dp，
+ *    不解码直接持有 3000px 的原图会在横滑时制造 GC 尖峰）；**列表行只需传小 [maxSide]**，
+ *    否则一屏几十行的原尺寸位图会把缓存挤爆、也白占内存。
+ *
+ * 返回 null 表示"这个文件确实没封面"，由调用方回退成扁平图标（不是错误态）。
+ */
+internal suspend fun localArtOf(filePath: String, maxSide: Int = 600): ImageBitmap? = withContext(Dispatchers.IO) {
+    val key = localArtKey(filePath, maxSide)
+    localArtCache.get(key)?.let { return@withContext it as? ImageBitmap }
+    val raw = runCatching {
+        val retriever = android.media.MediaMetadataRetriever()
+        try {
+            retriever.setDataSource(filePath)
+            val bytes = retriever.embeddedPicture ?: return@runCatching null
+            android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
+        } finally {
+            runCatching { retriever.release() }
+        }
+    }.getOrNull()
+    val shrunk = raw?.let { src ->
+        val longSide = maxOf(src.width, src.height)
+        if (longSide <= maxSide || longSide <= 0) src
+        else android.graphics.Bitmap.createScaledBitmap(
+            src,
+            (src.width * maxSide.toFloat() / longSide).toInt().coerceAtLeast(1),
+            (src.height * maxSide.toFloat() / longSide).toInt().coerceAtLeast(1),
+            true
+        )
+    }
+    val result = shrunk?.asImageBitmap()
+    localArtCache.put(key, result ?: LOCAL_ART_NONE)
+    result
+}
+
+/**
+ * 方块下方文案（标题粗、可选副标题细，均单行省略）。
+ * 只在 [Column] 作用域内调用（依赖 Column 纵向堆叠）。
+ */
+@Composable
+private fun BlockLabel(title: String, subtitle: String?) {
+    Spacer(Modifier.height(7.dp))
+    Text(
+        text = title,
+        fontSize = GlassTokens.Type.Label.fontSize,
+        fontWeight = FontWeight.W800,
+        color = GlassTokens.Ink,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis
+    )
+    if (subtitle != null) {
+        Spacer(Modifier.height(1.dp))
+        Text(
+            text = subtitle,
+            fontSize = GlassTokens.Type.Micro.fontSize,
+            color = GlassTokens.InkSub,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
     }
 }
 
@@ -1038,7 +1380,7 @@ internal fun QuickGrid() {
             for (row in 0 until 2) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(11.dp)
+                    horizontalArrangement = Arrangement.spacedBy(GlassTokens.Layout.BlockGap)
                 ) {
                     for (col in 0 until 3) {
                         val spec = items[row * 3 + col]
@@ -1148,20 +1490,18 @@ internal fun ChartCover(
     modifier: Modifier = Modifier,
     corner: Dp = 12.dp
 ) {
-    var url by remember(chart) { mutableStateOf<String?>(null) }
+    // 数据源自带封面（网易云官方 personalized 接口直接返回 picUrl）→ 零请求直接用。
+    // 只有内置榜单这类没有 picUrl 的，才走 getChartCoverUrl（limit=1 + 进程级缓存 + 并发合流）。
+    val preset = chart.getCoverUrl()
+    var url by remember(chart) { mutableStateOf(preset.ifEmpty { null }) }
     val ctx = LocalContext.current
     LaunchedEffect(chart) {
+        // 已有现成封面 → 一个网络请求都不发
+        if (preset.isNotEmpty()) return@LaunchedEffect
         // 并发封面拉取错峰：按 id 抖 0–240ms，摊平首屏网络尖峰，减轻主线程 Looper 压力
         delay(chart.id.hashCode().mod(5) * 60L)
         val repo = (ctx.applicationContext as MelodyFlowApp).repository
-        url = runCatching {
-            val cover = if (chart.isPlaylist) {
-                (repo.getPlaylistTracksWithAuth(chart.server, chart.id) as? ApiResult.Success)?.data
-            } else {
-                repo.getChart(chart.server, chart.id)
-            }
-            cover?.firstOrNull()?.getCoverUrl()
-        }.getOrNull()
+        url = runCatching { repo.getChartCoverUrl(chart.server, chart.id) }.getOrNull()
     }
     NetCover(url = url, colors = colors, modifier = modifier, cornerShape = RoundedCornerShape(corner))
 }
@@ -1411,6 +1751,14 @@ internal fun RecentRow(
     }
 }
 
+/**
+ * 通用歌曲行（首页 / 榜单 / 平台歌单共用）。
+ *
+ * [onLongClick] 传值即开启长按多选：此时单击也不再"直接播放"，而是交给 [onClick] 由调用方
+ * 决定是勾选还是播放 —— 长按抬手常会连带触发一次单击，若两件事都做就会"勾着勾着跳播放页"。
+ * [selected] 为 true 时在最左侧显示勾选圈（与 [SelectionTick] 同一视觉）。
+ */
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 internal fun SongRow(
     title: String,
@@ -1420,16 +1768,33 @@ internal fun SongRow(
     isLast: Boolean = false,
     cover: (@Composable () -> Unit)? = null,
     coverRectHolder: CoverRectHolder? = null,
-    onClick: (() -> Unit)? = null
+    selected: Boolean = false,
+    onClick: (() -> Unit)? = null,
+    onLongClick: (() -> Unit)? = null
 ) {
     Column {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(vertical = 13.dp)
-                .let { if (onClick != null) it.pressClick { onClick() } else it },
+                .let { base ->
+                    when {
+                        onLongClick != null -> base.combinedClickable(
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = null,
+                            onClick = { onClick?.invoke() },
+                            onLongClick = onLongClick
+                        )
+                        onClick != null -> base.pressClick { onClick() }
+                        else -> base
+                    }
+                },
             verticalAlignment = Alignment.CenterVertically
         ) {
+            if (selected) {
+                SelectionTick(checked = true)
+                Spacer(Modifier.width(9.dp))
+            }
             if (index != null) {
                 Text(
                     text = index.toString(),
@@ -1859,7 +2224,7 @@ internal fun ArrowRight() {
 
 internal enum class Glyph {
     MIC, SPARK, STAR, REPORT, CLOCK, CHART, WAVE, HOME, SEARCH, LIBRARY, PLAY,
-    HEART, LIST, IMPORT, PHONE, DOWNLOAD, CLOUD, DISK, SOURCE, BACK, PLUS, CACHED, LOCK, PAUSE
+    HEART, LIST, IMPORT, PHONE, DOWNLOAD, CLOUD, DISK, SOURCE, BACK, PLUS, CACHED, LOCK, PAUSE, CHECK
 }
 
 /**
@@ -2130,6 +2495,11 @@ internal fun GlyphCanvas(
                     color = tint, topLeft = Offset(w * 0.6f, h * 0.2f),
                     size = Size(w * 0.2f, h * 0.6f), cornerRadius = CornerRadius(w * 0.06f)
                 )
+            }
+            Glyph.CHECK -> {
+                // 勾（多选选中态）
+                drawLine(tint, Offset(w * 0.16f, h * 0.52f), Offset(w * 0.40f, h * 0.76f), sw)
+                drawLine(tint, Offset(w * 0.40f, h * 0.76f), Offset(w * 0.86f, h * 0.24f), sw)
             }
             Glyph.LOCK -> {
                 // 锁体 + 锁梁（未登录占位图标）

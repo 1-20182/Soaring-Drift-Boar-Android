@@ -25,6 +25,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -40,6 +41,7 @@ import com.melodyflow.app.MelodyFlowApp
 import com.melodyflow.app.data.ApiResult
 import com.melodyflow.app.model.Chart
 import com.melodyflow.app.model.Song
+import kotlinx.coroutines.launch
 import com.melodyflow.app.anim.MfLoading
 import com.melodyflow.app.anim.MfLoadingVariant
 import com.melodyflow.app.anim.MfPageTransitions
@@ -71,6 +73,21 @@ fun GlassSongListScreen(
     val ctx = LocalContext.current
     val listState = rememberLazyListState()
     val svc = rememberMusicService()
+
+    // 多选（2026-09-25 补全）：榜单 / 平台歌单是"从别的平台搬歌过来"最常落地的页面，
+    // 缺了多选，用户只能一首一首点着听。selection 存**下标**而不是 song.id ——
+    // 同一首歌在榜单里可能出现多次（不同版本同 id），用下标才不会一起被勾上。
+    val scope = rememberCoroutineScope()
+    var selecting by remember { mutableStateOf(false) }
+    var selection by remember { mutableStateOf<Set<Int>>(emptySet()) }
+    var busy by remember { mutableStateOf(false) }
+    var showAddTo by remember { mutableStateOf(false) }
+    var addAllPending by remember { mutableStateOf(false) }
+
+    fun exitSelection() {
+        selecting = false
+        selection = emptySet()
+    }
 
     fun playFrom(index: Int) {
         if (songs.isEmpty()) return
@@ -119,14 +136,19 @@ fun GlassSongListScreen(
     val bottomPad = GlassTokens.Layout.PageBottom
 
     Box(modifier = Modifier.fillMaxSize()) {
+        // 横屏：背板与列表按同一上限限宽居中——与走 PageScaffold 的二级页保持一致，
+        // 否则大屏上"封面在左、操作在右"会被拉到相隔上千 px。竖屏行为完全不变。
+        // ⚠️ 顺序同 PageScaffold：先 widthIn 再（仅竖屏）fillMaxWidth，反了会被 min 钳成满宽。
+        val landscape = isLandscape()
+        val contentMod = landscapeContentBox(landscape)
+
         // 玻璃背板：**固定一屏高**，不随歌单长度增长。
         // 性能根因（2026-09-25）：原结构是「一张 GlassCard 包住全部歌曲行」，千首歌单时这张卡
         // 高达 6 万 dp —— 玻璃的圆角裁剪（clip 会建离屏层）/ 边缘高光 / 廉价取样路径全部在这个
         // 尺寸上逐帧栅格化，滚动时 GPU 直接过载（用户反馈「歌单滑动掉帧特别严重」）。
         // 现在背板只占一屏，歌曲行改由**单层** LazyColumn 直接虚拟化（不再嵌套第二层 LazyColumn）。
         Box(
-            Modifier
-                .fillMaxSize()
+            contentMod
                 .padding(horizontal = hPad)
                 .padding(top = topPad, bottom = bottomPad)
         ) {
@@ -135,14 +157,43 @@ fun GlassSongListScreen(
 
         LazyColumn(
             state = listState,
-            modifier = Modifier
-                .fillMaxSize()
+            modifier = contentMod
                 .padding(horizontal = hPad)
                 .padding(top = topPad, bottom = bottomPad)
         ) {
             item(key = "header") {
-                HeaderCard(chart = chart, songCount = songs.size, onPlayAll = { playFrom(0) })
+                HeaderCard(
+                    chart = chart,
+                    songCount = songs.size,
+                    onPlayAll = { playFrom(0) },
+                    // 「＋」此前是纯装饰（没有任何点击处理）。它的正确语义是
+                    // "把这一整张榜单 / 平台歌单搬进我的歌单" —— 正是跨平台迁移的落点。
+                    onAddAll = { if (songs.isNotEmpty()) { addAllPending = true } }
+                )
                 Spacer(Modifier.height(4.dp))
+            }
+
+            if (songs.isNotEmpty()) {
+                item(key = "selectbar") {
+                    Column(Modifier.padding(horizontal = rowPad)) {
+                        if (selecting) {
+                            BatchSelectBar(
+                                selected = selection.size,
+                                total = songs.size,
+                                busy = busy,
+                                onSelectAll = { selection = songs.indices.toSet() },
+                                onClear = { exitSelection() },
+                                onAddToPlaylist = { if (selection.isNotEmpty()) showAddTo = true }
+                            )
+                        } else {
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                // 长按也能进多选，但没有任何提示时用户发现不了 —— 给个显式入口
+                                PillButton("多选", ghost = true) { selecting = true }
+                            }
+                        }
+                        Spacer(Modifier.height(10.dp))
+                    }
+                }
             }
 
             if (songs.isEmpty()) {
@@ -184,9 +235,19 @@ fun GlassSongListScreen(
                             index = index + 1,
                             isLast = index == songs.lastIndex,
                             coverRectHolder = coverHolder,
+                            selected = selecting && index in selection,
                             onClick = {
-                                reportCoverMorphStart(s.getCoverUrl(), coverHolder.rect)
-                                playFrom(index)
+                                if (selecting) {
+                                    // 选择态单击 = 勾选，不再播放（长按抬手容易连带触发单击）
+                                    selection = if (index in selection) selection - index else selection + index
+                                } else {
+                                    reportCoverMorphStart(s.getCoverUrl(), coverHolder.rect)
+                                    playFrom(index)
+                                }
+                            },
+                            onLongClick = {
+                                selecting = true
+                                selection = selection + index
                             },
                             cover = {
                                 NetCover(
@@ -214,12 +275,95 @@ fun GlassSongListScreen(
         }
 
         // 顶栏：统一走 PageTopBarLayer（带玻璃背板、17sp 标题，与其余二级页一致）
-        PageTopBarLayer(title = chart?.name ?: "歌曲列表", onBack = onBack)
+        PageTopBarLayer(
+            title = selectTitle(selecting, selection.size, chart?.name ?: "歌曲列表"),
+            onBack = { if (selecting) exitSelection() else onBack() }
+        )
+    }
+
+    // 多选 → 加入歌单
+    if (showAddTo) {
+        val repo = (ctx.applicationContext as MelodyFlowApp).customPlaylistRepository
+        val picked = selection.sorted().mapNotNull { songs.getOrNull(it) }
+        AddToPlaylistSheet(
+            subtitle = "将加入 ${picked.size} 首 · 已存在的歌曲会自动跳过",
+            onDismiss = { showAddTo = false },
+            onPick = { target ->
+                if (busy) return@AddToPlaylistSheet
+                busy = true
+                scope.launch {
+                    val n = addSongsToPlaylist(repo, target, picked)
+                    busy = false
+                    showAddTo = false
+                    exitSelection()
+                    android.widget.Toast.makeText(
+                        ctx,
+                        "已加入「${target.name}」$n 首${dupSuffix(picked.size, n)}",
+                        android.widget.Toast.LENGTH_LONG
+                    ).show()
+                }
+            },
+            onCreateNew = { raw ->
+                scope.launch {
+                    val res = createPlaylistAndAdd(repo, raw, picked)
+                    if (res == null) {
+                        android.widget.Toast.makeText(ctx, "创建失败，请换个名字", android.widget.Toast.LENGTH_SHORT).show()
+                        return@launch
+                    }
+                    showAddTo = false
+                    exitSelection()
+                    android.widget.Toast.makeText(
+                        ctx,
+                        "已创建「${res.first}」并加入 ${res.second} 首",
+                        android.widget.Toast.LENGTH_LONG
+                    ).show()
+                }
+            }
+        )
+    }
+
+    // 「＋」= 整单搬入我的歌单（含新建）
+    if (addAllPending) {
+        val repo = (ctx.applicationContext as MelodyFlowApp).customPlaylistRepository
+        val all = songs.toList()
+        AddToPlaylistSheet(
+            subtitle = "把「${chart?.name ?: "本页"}」整单 ${all.size} 首加入",
+            onDismiss = { addAllPending = false },
+            onPick = { target ->
+                if (busy) return@AddToPlaylistSheet
+                busy = true
+                scope.launch {
+                    val n = addSongsToPlaylist(repo, target, all)
+                    busy = false
+                    addAllPending = false
+                    android.widget.Toast.makeText(
+                        ctx,
+                        "已加入「${target.name}」$n 首${dupSuffix(all.size, n)}",
+                        android.widget.Toast.LENGTH_LONG
+                    ).show()
+                }
+            },
+            onCreateNew = { raw ->
+                scope.launch {
+                    val res = createPlaylistAndAdd(repo, raw, all)
+                    if (res == null) {
+                        android.widget.Toast.makeText(ctx, "创建失败，请换个名字", android.widget.Toast.LENGTH_SHORT).show()
+                        return@launch
+                    }
+                    addAllPending = false
+                    android.widget.Toast.makeText(
+                        ctx,
+                        "已创建「${res.first}」并加入 ${res.second} 首",
+                        android.widget.Toast.LENGTH_LONG
+                    ).show()
+                }
+            }
+        )
     }
 }
 
 @Composable
-private fun HeaderCard(chart: Chart?, songCount: Int, onPlayAll: () -> Unit) {
+private fun HeaderCard(chart: Chart?, songCount: Int, onPlayAll: () -> Unit, onAddAll: () -> Unit) {
     GlassCard(modifier = Modifier.fillMaxWidth()) {
         Row(
             modifier = Modifier
@@ -260,7 +404,7 @@ private fun HeaderCard(chart: Chart?, songCount: Int, onPlayAll: () -> Unit) {
                 Spacer(Modifier.height(11.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     PlayAllPill(onClick = onPlayAll)
-                    PlusGhostPill()
+                    PlusGhostPill(onClick = onAddAll)
                 }
             }
         }
@@ -298,10 +442,11 @@ private fun PlayAllPill(onClick: () -> Unit) {
 }
 
 @Composable
-private fun PlusGhostPill() {
+private fun PlusGhostPill(onClick: () -> Unit) {
     Box(
         modifier = Modifier
             .background(GlassTokens.OnBrandVeil, RoundedCornerShape(GlassTokens.Radius.Field))
+            .pressClick { onClick() }
             .padding(horizontal = 11.dp, vertical = 7.dp),
         contentAlignment = Alignment.Center
     ) {

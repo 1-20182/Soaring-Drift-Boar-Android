@@ -22,6 +22,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -37,6 +38,7 @@ import androidx.compose.ui.unit.sp
 import com.melodyflow.app.MelodyFlowApp
 import com.melodyflow.app.data.LibraryStatsCache
 import com.melodyflow.app.db.PlaylistEntity
+import kotlinx.coroutines.launch
 
 /**
  * v19 资料库页（Compose 落地·批次 2）
@@ -49,6 +51,8 @@ fun GlassLibraryScreen(
     onTabSelected: (Int) -> Unit = {},
     onOpenSongList: () -> Unit = {},
     onOpenSub: (String) -> Unit = {},
+    /** 点自建歌单 → 打开 Compose 版歌单详情（由宿主路由承载）。为空时回退老的 View 详情页。 */
+    onOpenPlaylistRoute: ((PlaylistEntity) -> Unit)? = null,
     onOpenDrawer: () -> Unit = {}
 ) {
     Box(modifier = Modifier.fillMaxSize()) {
@@ -59,6 +63,9 @@ fun GlassLibraryScreen(
         var favCount by remember { mutableStateOf(LibraryStatsCache.favoriteOrNull) }
         var histCount by remember { mutableStateOf(LibraryStatsCache.historyOrNull) }
         val ctx = LocalContext.current
+        // 「＋新建」弹层开关；playlistTick 让新建成功后自建歌库区重查（该区只加载一次，不重查会看不到新歌单）
+        var createOpen by remember { mutableStateOf(false) }
+        var playlistTick by remember { mutableIntStateOf(0) }
         LaunchedEffect(Unit) {
             // 查询在 LibraryStatsCache 内部 withContext(IO)，不占主线程、不阻塞首帧
             LibraryStatsCache.refresh(ctx.applicationContext)
@@ -89,8 +96,16 @@ fun GlassLibraryScreen(
                         }
                     },
                     right = {
-                        Section(title = "自建歌库", more = "管理", onMore = { onOpenSub("playlists") }) {
-                            CustomPlaylists(onOpenSongList = onOpenSongList, onOpenSub = onOpenSub)
+                        Section(title = "自建歌库", more = "＋新建", onMore = { createOpen = true }) {
+                            CustomPlaylists(
+                                refreshKey = playlistTick,
+                                onOpenSongList = onOpenSongList,
+                                onOpenSub = onOpenSub,
+                                onOpenPlaylist = { pl ->
+                                val route = onOpenPlaylistRoute
+                                if (route != null) route(pl) else openCustomPlaylistDetail(ctx, pl.id, pl.name)
+                            }
+                            )
                         }
                     }
                 )
@@ -99,10 +114,30 @@ fun GlassLibraryScreen(
                 Section(title = "我的音乐") {
                     LibraryGrid(favCount = favCount, histCount = histCount, onOpenSongList = onOpenSongList, onOpenSub = onOpenSub)
                 }
-                Section(title = "自建歌库", more = "管理", onMore = { onOpenSub("playlists") }) {
-                    CustomPlaylists(onOpenSongList = onOpenSongList, onOpenSub = onOpenSub)
+                Section(title = "自建歌库", more = "＋新建", onMore = { createOpen = true }) {
+                    CustomPlaylists(
+                        refreshKey = playlistTick,
+                        onOpenSongList = onOpenSongList,
+                        onOpenSub = onOpenSub,
+                        onOpenPlaylist = { pl ->
+                                val route = onOpenPlaylistRoute
+                                if (route != null) route(pl) else openCustomPlaylistDetail(ctx, pl.id, pl.name)
+                            }
+                    )
                 }
             }
+        }
+
+        // 新建歌单弹层（用户 2026-09-25：创建入口只放资料库，与「导入歌单」彻底分开；
+        // 新建出来的歌单 source=manual，导入的 source=import，二者在下方分两区展示）
+        if (createOpen) {
+            CreatePlaylistDialog(
+                onDismiss = { createOpen = false },
+                onCreated = {
+                    playlistTick++
+                    createOpen = false
+                }
+            )
         }
 
         // 左上角圆形玻璃汉堡键：滑出左侧抽屉（横屏由右缘把手接管，不再显示）
@@ -340,15 +375,18 @@ private fun LibraryRow(
 
 @Composable
 private fun CustomPlaylists(
+    refreshKey: Int,
     onOpenSongList: () -> Unit,
-    onOpenSub: (String) -> Unit
+    onOpenSub: (String) -> Unit,
+    onOpenPlaylist: (PlaylistEntity) -> Unit
 ) {
     // ponytail: 自建歌库 = 真实自定义歌单（playlists 表），空库退化为提示，不造假歌单
     var playlists by remember { mutableStateOf<List<PlaylistEntity>>(emptyList()) }
     // 2026-09-13 用户反馈：占位色块 → 第一首歌曲真实封面（PlaylistCoverCache 持久缓存，即时显示后台刷新）
     var coverMap by remember { mutableStateOf<Map<Long, String>>(emptyMap()) }
     val ctx = LocalContext.current
-    LaunchedEffect(Unit) {
+    // refreshKey：资料库「＋新建」成功后 +1，强制本区重查（否则新建的歌单要退出重进才可见）
+    LaunchedEffect(refreshKey) {
         playlists = runCatching {
             (ctx.applicationContext as MelodyFlowApp).customPlaylistRepository.getPlaylistsOnce()
         }.getOrDefault(emptyList())
@@ -368,56 +406,69 @@ private fun CustomPlaylists(
         }
         coverMap = updated
     }
-    GlassCard(modifier = Modifier.fillMaxWidth()) {
-        if (playlists.isEmpty()) {
+
+    if (playlists.isEmpty()) {
+        GlassCard(modifier = Modifier.fillMaxWidth()) {
             Box(Modifier.fillMaxWidth().padding(vertical = 24.dp), contentAlignment = Alignment.Center) {
-                Text("暂无歌单 · 点击管理创建", fontSize = GlassTokens.Type.Body.fontSize, color = GlassTokens.Ink3)
+                Text(
+                    "暂无歌单 · 点右上「＋新建」创建，或用「导入歌单」搬入平台歌单",
+                    fontSize = GlassTokens.Type.Body.fontSize,
+                    color = GlassTokens.Ink3
+                )
             }
-        } else {
+        }
+        return
+    }
+
+    // 分两区（用户 2026-09-25：自建歌单不要和平台导入的混在一起）
+    val manual = playlists.filter { it.source != PlaylistEntity.SOURCE_IMPORT }
+    val imported = playlists.filter { it.source == PlaylistEntity.SOURCE_IMPORT }
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        if (manual.isNotEmpty()) {
+            PlaylistGroupBlock("我创建的", manual, coverMap, onOpenPlaylist)
+        }
+        if (imported.isNotEmpty()) {
+            PlaylistGroupBlock("平台导入的", imported, coverMap, onOpenPlaylist)
+        }
+    }
+}
+
+/**
+ * 自建歌库内的一个分组：小标题 + 玻璃卡列表。
+ *
+ * 显示**全部**歌单 —— 上一版这里是 `take(3)`，第 4 个之后的歌单在资料库直接"消失"，
+ * 而标题计数还是全量，用户会误以为歌单丢了。
+ */
+@Composable
+private fun PlaylistGroupBlock(
+    title: String,
+    items: List<PlaylistEntity>,
+    coverMap: Map<Long, String>,
+    onOpen: (PlaylistEntity) -> Unit
+) {
+    Column {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(start = 4.dp, end = 4.dp, bottom = 7.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = title,
+                fontSize = GlassTokens.Type.Label.fontSize,
+                fontWeight = FontWeight.W700,
+                color = GlassTokens.InkSub
+            )
+            Spacer(Modifier.weight(1f))
+            Text(
+                text = "${items.size} 个",
+                fontSize = GlassTokens.Type.Micro.fontSize,
+                color = GlassTokens.Ink3
+            )
+        }
+        GlassCard(modifier = Modifier.fillMaxWidth()) {
             Column(modifier = Modifier.padding(vertical = 4.dp)) {
-                playlists.take(3).forEachIndexed { index, item ->
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .pressClick { onOpenSub("playlists") }
-                            .padding(horizontal = 13.dp, vertical = 10.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        val plCover = coverMap[item.id]
-                        if (plCover.isNullOrBlank()) {
-                            GradientCover(
-                                modifier = Modifier.size(40.dp),
-                                corner = 12.dp,
-                                colors = coverColors(item.id.hashCode())
-                            )
-                        } else {
-                            // 2026-09-13：第一首歌曲真实封面（缓存），无封面回落色块
-                            NetCover(
-                                url = plCover,
-                                colors = coverColors(item.id.hashCode()),
-                                modifier = Modifier.size(40.dp),
-                                cornerShape = RoundedCornerShape(GlassTokens.Radius.Small)
-                            )
-                        }
-                        Spacer(Modifier.width(12.dp))
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = item.name,
-                                fontSize = GlassTokens.Type.Title3.fontSize,
-                                fontWeight = FontWeight.W700,
-                                color = GlassTokens.Ink,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                            Text(
-                                text = "${item.songCount} 首",
-                                fontSize = GlassTokens.Type.Micro.fontSize,
-                                color = GlassTokens.InkSub
-                            )
-                        }
-                        ArrowRight()
-                    }
-                    if (index != playlists.lastIndex) {
+                items.forEachIndexed { index, item ->
+                    PlaylistRow(item = item, cover = coverMap[item.id], onClick = { onOpen(item) })
+                    if (index != items.lastIndex) {
                         Spacer(
                             Modifier
                                 .fillMaxWidth()
@@ -425,6 +476,120 @@ private fun CustomPlaylists(
                                 .background(GlassTokens.Divider)
                         )
                     }
+                }
+            }
+        }
+    }
+}
+
+/** 分组内单行：40dp 封面（首曲真实封面，无则色块）+ 名称 + 曲目数 + 右箭头。 */
+@Composable
+private fun PlaylistRow(item: PlaylistEntity, cover: String?, onClick: () -> Unit) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .pressClick(onClick)
+            .padding(horizontal = 13.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        if (cover.isNullOrBlank()) {
+            GradientCover(
+                modifier = Modifier.size(40.dp),
+                corner = 12.dp,
+                colors = coverColors(item.id.hashCode())
+            )
+        } else {
+            NetCover(
+                url = cover,
+                colors = coverColors(item.id.hashCode()),
+                modifier = Modifier.size(40.dp),
+                cornerShape = RoundedCornerShape(GlassTokens.Radius.Small)
+            )
+        }
+        Spacer(Modifier.width(12.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = item.name,
+                fontSize = GlassTokens.Type.Title3.fontSize,
+                fontWeight = FontWeight.W700,
+                color = GlassTokens.Ink,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Text(
+                text = "${item.songCount} 首",
+                fontSize = GlassTokens.Type.Micro.fontSize,
+                color = GlassTokens.InkSub
+            )
+        }
+        ArrowRight()
+    }
+}
+
+/**
+ * 新建歌单弹层（资料库「＋新建」）。
+ *
+ * 走 [CustomPlaylistRepository.isNameTaken] 做**同名校验**而不是直接插入：
+ * 首页主题歌单按名字复用（`firstOrNull { it.name == ... }`），同名歌单会让那个假设失效；
+ * 导入流程的 uniqueName 也是同一套规则，两处行为必须一致。
+ */
+@Composable
+private fun CreatePlaylistDialog(onDismiss: () -> Unit, onCreated: () -> Unit) {
+    val ctx = LocalContext.current
+    var name by remember { mutableStateOf("") }
+    var busy by remember { mutableStateOf(false) }
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    androidx.compose.ui.window.Dialog(onDismissRequest = { if (!busy) onDismiss() }) {
+        GlassCard(modifier = Modifier.fillMaxWidth()) {
+            Column(modifier = Modifier.fillMaxWidth().padding(22.dp)) {
+                Text(
+                    "新建歌单",
+                    fontSize = GlassTokens.Type.Title2.fontSize,
+                    fontWeight = FontWeight.W800,
+                    color = GlassTokens.Ink
+                )
+                Spacer(Modifier.height(5.dp))
+                Text(
+                    "手动创建的歌单归入「我创建的」，与平台导入的歌单分开",
+                    fontSize = GlassTokens.Type.Caption.fontSize,
+                    color = GlassTokens.InkSub
+                )
+                Spacer(Modifier.height(14.dp))
+                GlassInputField(
+                    value = name,
+                    onValueChange = { if (it.length <= 40) name = it },
+                    placeholder = "歌单名称"
+                )
+                Spacer(Modifier.height(16.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(9.dp)) {
+                    PillButton(if (busy) "创建中…" else "创建", ghost = false) {
+                        if (busy) return@PillButton
+                        val trimmed = name.trim()
+                        if (trimmed.isEmpty()) {
+                            android.widget.Toast.makeText(ctx, "请输入歌单名称", android.widget.Toast.LENGTH_SHORT).show()
+                            return@PillButton
+                        }
+                        busy = true
+                        scope.launch {
+                            val repo = (ctx.applicationContext as MelodyFlowApp).customPlaylistRepository
+                            val taken = runCatching { repo.isNameTaken(trimmed) }.getOrDefault(false)
+                            if (taken) {
+                                busy = false
+                                android.widget.Toast.makeText(ctx, "已有同名歌单", android.widget.Toast.LENGTH_SHORT).show()
+                                return@launch
+                            }
+                            runCatching { repo.createPlaylist(trimmed) }
+                                .onSuccess {
+                                    android.widget.Toast.makeText(ctx, "已创建「$trimmed」", android.widget.Toast.LENGTH_SHORT).show()
+                                    onCreated()
+                                }
+                                .onFailure {
+                                    busy = false
+                                    android.widget.Toast.makeText(ctx, "创建失败：${it.message}", android.widget.Toast.LENGTH_SHORT).show()
+                                }
+                        }
+                    }
+                    PillButton("取消", ghost = true) { if (!busy) onDismiss() }
                 }
             }
         }

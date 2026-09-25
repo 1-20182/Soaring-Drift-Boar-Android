@@ -1,7 +1,9 @@
 package com.melodyflow.app.glass
 
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -30,6 +32,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -50,6 +53,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import com.melodyflow.app.MelodyFlowApp
@@ -222,6 +226,11 @@ private fun SearchOverlay(
     var query by remember { mutableStateOf(initialQuery) }
     var results by remember { mutableStateOf<List<Song>>(emptyList()) }
     var listening by remember { mutableStateOf(false) }
+    // 多选（2026-09-25）：在搜索结果里勾选想听的歌 → 一次性收进歌单（可顺手新建）。
+    // 这是「跨平台找歌 → 建自己的歌单」这条链路的**主入口**，没有它用户只能一首首加。
+    var selection by remember { mutableStateOf<Set<String>>(emptySet()) }
+    var showAddTo by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
     // 音源选择：null = 聚合全部，否则为 MusicSource.server（网易/QQ/酷我/酷狗/咪咕/B站）
     var selectedSource by remember { mutableStateOf<String?>(null) }
     val ctx = LocalContext.current
@@ -354,6 +363,26 @@ private fun SearchOverlay(
                 }
             }
             Spacer(Modifier.height(12.dp))
+            // 多选工具条：勾了才出现（未勾选时结果区保持原来的清爽观感）
+            if (selection.isNotEmpty()) {
+                GlassCard(modifier = Modifier.fillMaxWidth()) {
+                    Column(Modifier.fillMaxWidth().padding(12.dp)) {
+                        Text(
+                            "已选 ${selection.size} / ${results.size} 首",
+                            fontSize = GlassTokens.Type.Label.fontSize,
+                            fontWeight = FontWeight.W700,
+                            color = GlassTokens.Ink
+                        )
+                        Spacer(Modifier.height(9.dp))
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            PillButton("全选", ghost = true) { selection = results.map { it.id }.toSet() }
+                            PillButton("取消", ghost = true) { selection = emptySet() }
+                            PillButton("加入歌单", ghost = false) { showAddTo = true }
+                        }
+                    }
+                }
+                Spacer(Modifier.height(10.dp))
+            }
             // 结果列表
             if (results.isEmpty()) {
                 Box(Modifier.fillMaxWidth().padding(vertical = 30.dp), contentAlignment = Alignment.Center) {
@@ -362,21 +391,103 @@ private fun SearchOverlay(
             } else {
                 // ponytail: 修复 Bug2——点一首即把整份搜索结果设为队列（setPendingPlaylist 整表），
                 // 当前播放列表与展示的搜索结果一致；原先只传 listOf(song) 导致队列只有 1 首、与展示不匹配。
+                // 长按进多选；一旦处于选择态，单击改为勾选而不播放。
+                val selecting = selection.isNotEmpty()
                 results.forEachIndexed { idx, song ->
-                    ResultRow(song = song, onPlay = { playSongsAndOpenPlayer(ctx, results, idx) })
+                    ResultRow(
+                        song = song,
+                        selected = song.id in selection,
+                        selecting = selecting,
+                        onPlay = { playSongsAndOpenPlayer(ctx, results, idx) },
+                        onToggle = {
+                            selection = if (song.id in selection) selection - song.id else selection + song.id
+                        }
+                    )
                 }
             }
+        }
+
+        // 勾选后一次性收进歌单（可顺手新建）——「跨平台找歌 → 建自己的歌单」的落点
+        if (showAddTo) {
+            val plRepo = (ctx.applicationContext as MelodyFlowApp).customPlaylistRepository
+            val picked = results.filter { it.id in selection }
+            fun finishAdd(added: Int, name: String) {
+                showAddTo = false
+                selection = emptySet()
+                android.widget.Toast.makeText(
+                    ctx,
+                    "已加入「$name」$added 首${if (picked.size > added) "（${picked.size - added} 首已存在）" else ""}",
+                    android.widget.Toast.LENGTH_LONG
+                ).show()
+            }
+            AddToPlaylistSheet(
+                subtitle = "将把已选的 ${picked.size} 首加入，已存在的会自动跳过",
+                onDismiss = { showAddTo = false },
+                onPick = { target ->
+                    scope.launch {
+                        var added = 0
+                        picked.forEach { s ->
+                            if (runCatching { plRepo.addSong(target.id, s) }.getOrDefault(false)) added++
+                        }
+                        finishAdd(added, target.name)
+                    }
+                },
+                onCreateNew = { rawName ->
+                    scope.launch {
+                        val name = rawName.trim()
+                        // 同名校验：重名会让首页主题歌单的「按名复用」假设失效，补后缀而不是拒绝用户
+                        val taken = runCatching { plRepo.isNameTaken(name) }.getOrDefault(false)
+                        val finalName = if (taken) "$name ${System.currentTimeMillis() % 1000}" else name
+                        val pid = runCatching { plRepo.createPlaylist(finalName) }.getOrNull()
+                        if (pid == null) {
+                            android.widget.Toast.makeText(ctx, "创建失败", android.widget.Toast.LENGTH_SHORT).show()
+                            return@launch
+                        }
+                        var added = 0
+                        picked.forEach { s ->
+                            if (runCatching { plRepo.addSong(pid, s) }.getOrDefault(false)) added++
+                        }
+                        finishAdd(added, finalName)
+                    }
+                }
+            )
         }
     }
 }
 
+/**
+ * 搜索结果单行。
+ *
+ * - 非选择态：单击播放（并上报封面矩形给播放页做共享元素飞入）；
+ * - 选择态：单击 = 勾选 / 取消勾选，**不再触发播放**（否则勾歌时会被弹去播放器）；
+ * - 长按：任何时候都进入选择态（或在已选中时取消本行）。
+ */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun ResultRow(song: Song, onPlay: () -> Unit) {
+private fun ResultRow(
+    song: Song,
+    selected: Boolean = false,
+    selecting: Boolean = false,
+    onPlay: () -> Unit,
+    onToggle: () -> Unit = {}
+) {
     // 行封面矩形（非 State，滚动期零重组）：点击时交给播放页做"同一张封面"飞入补间
     val coverHolder = remember { CoverRectHolder() }
     Row(
         modifier = Modifier.fillMaxWidth()
-            .pressClick { reportCoverMorphStart(song.getCoverUrl(), coverHolder.rect); onPlay() }
+            .combinedClickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null,
+                onClick = {
+                    if (selecting) {
+                        onToggle()
+                    } else {
+                        reportCoverMorphStart(song.getCoverUrl(), coverHolder.rect)
+                        onPlay()
+                    }
+                },
+                onLongClick = onToggle
+            )
             .padding(vertical = 9.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
@@ -392,7 +503,24 @@ private fun ResultRow(song: Song, onPlay: () -> Unit) {
             Spacer(Modifier.height(2.dp))
             Text(song.artist.ifBlank { song.album }, fontSize = GlassTokens.Type.Label.fontSize, color = GlassTokens.Ink3, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
-        SourceBadge(source = song.source)
+        if (selected) {
+            // 选中态用勾替代源标记：源标记是"次要信息"，多选时位置让给确认反馈
+            Box(
+                modifier = Modifier
+                    .size(19.dp)
+                    .background(GlassTokens.Brand, RoundedCornerShape(GlassTokens.Radius.Field)),
+                contentAlignment = Alignment.Center
+            ) {
+                GlyphCanvas(
+                    glyph = Glyph.CHECK,
+                    tint = GlassTokens.OnBrand,
+                    modifier = Modifier.size(11.dp),
+                    strokeWidth = 2f
+                )
+            }
+        } else {
+            SourceBadge(source = song.source)
+        }
     }
 }
 

@@ -7,9 +7,11 @@ import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import com.melodyflow.app.anim.MfMotion
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -35,6 +37,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -97,6 +100,7 @@ import com.melodyflow.app.data.LxPluginManager
 // ============================================================
 // 歌曲列表（最近播放）
 // ============================================================
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 fun GlassHistoryScreen(
     selectedTab: Int = 0,
@@ -104,56 +108,185 @@ fun GlassHistoryScreen(
     onBack: () -> Unit = {}
 ) {
     // ponytail: 接真实播放历史（iOS 同源表），失败回退空态不崩溃
-    var history by remember { mutableStateOf<List<HistoryEntity>>(emptyList()) }
+    // null = 还没读到（与"暂无记录"严格区分，避免首帧闪一次空态）
+    var history by remember { mutableStateOf<List<HistoryEntity>?>(null) }
     val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
+
+    var selecting by remember { mutableStateOf(false) }
+    var selection by remember { mutableStateOf<Set<String>>(emptySet()) }
+    var busy by remember { mutableStateOf(false) }
+    var showAddTo by remember { mutableStateOf(false) }
+    var renderLimit by remember { mutableIntStateOf(LIST_RENDER_STEP) }
+
     LaunchedEffect(Unit) {
         history = runCatching {
             (ctx.applicationContext as MelodyFlowApp).repository.getHistoryOnce()
-        }.getOrDefault(emptyList())
+        }.getOrNull()
     }
-    PageScaffold(title = "最近播放", selectedTab = selectedTab, onTabSelected = onTabSelected, onBack = onBack) {
-        Section(title = "最近播放", more = if (history.isNotEmpty()) "共 ${history.size} 次" else "") {
-            GlassCard(modifier = Modifier.fillMaxWidth()) {
-                if (history.isEmpty()) {
+    val all = history.orEmpty()
+    val playable = remember(history) { all.map { it.toSong() } }
+
+    fun exitSelection() {
+        selecting = false
+        selection = emptySet()
+    }
+
+    PageScaffold(
+        title = selectTitle(selecting, selection.size, "最近播放"),
+        selectedTab = selectedTab,
+        onTabSelected = onTabSelected,
+        onBack = { if (selecting) exitSelection() else onBack() }
+    ) {
+        Section(title = "最近播放", more = if (all.isNotEmpty()) "共 ${all.size} 首" else "") {
+            when {
+                history == null -> GlassCard(modifier = Modifier.fillMaxWidth()) {
+                    Box(Modifier.fillMaxWidth().padding(vertical = 26.dp), contentAlignment = Alignment.Center) {
+                        Text("正在读取…", fontSize = GlassTokens.Type.Body.fontSize, color = GlassTokens.Ink3)
+                    }
+                }
+                all.isEmpty() -> GlassCard(modifier = Modifier.fillMaxWidth()) {
                     Box(Modifier.fillMaxWidth().padding(vertical = 26.dp), contentAlignment = Alignment.Center) {
                         Text("暂无播放记录", fontSize = GlassTokens.Type.Body.fontSize, color = GlassTokens.Ink3)
                     }
-                } else {
-                    Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp)) {
-                        // ponytail: 整个历史列表进播放页，点哪首从哪首播（构造真实 Song）
-                        val playable = history.map { h ->
-                            com.melodyflow.app.model.Song(
-                                id = h.id, name = h.name, artist = h.artist, album = h.album,
-                                pic = h.pic, url = h.url, source = h.source, vid = h.vid, mid = h.mid
-                            )
+                }
+                else -> {
+                    if (selecting) {
+                        BatchSelectBar(
+                            selected = selection.size,
+                            total = all.size,
+                            busy = busy,
+                            onSelectAll = { selection = all.map { it.id }.toSet() },
+                            onClear = { exitSelection() },
+                            onAddToPlaylist = { if (selection.isNotEmpty()) showAddTo = true }
+                        )
+                    } else {
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            PillButton("多选", ghost = true) { selecting = true }
                         }
-                        history.take(50).forEachIndexed { index, h ->
-                            HistoryRow(
-                                h = h,
-                                isLast = index == history.lastIndex,
-                                onPlay = { playSongsAndOpenPlayer(ctx, playable, index) }
-                            )
+                    }
+                    Spacer(Modifier.height(10.dp))
+
+                    // ponytail: 整个历史列表进播放页，点哪首从哪首播（构造真实 Song）。
+                    // 分批渲染：历史表已由 DAO 截到 200 条，但一次性合成 200 行仍会拖慢首次进入。
+                    val chunk = all.take(renderLimit)
+                    GlassCard(modifier = Modifier.fillMaxWidth()) {
+                        Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp)) {
+                            chunk.forEachIndexed { index, h ->
+                                HistoryRow(
+                                    h = h,
+                                    isLast = index == chunk.lastIndex,
+                                    selecting = selecting,
+                                    selected = h.id in selection,
+                                    onPlay = { if (playable.isNotEmpty()) playSongsAndOpenPlayer(ctx, playable, index) },
+                                    onToggle = {
+                                        selecting = true
+                                        selection = if (h.id in selection) selection - h.id else selection + h.id
+                                    }
+                                )
+                            }
+                        }
+                    }
+                    if (all.size > chunk.size) {
+                        Spacer(Modifier.height(10.dp))
+                        Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                            PillButton("显示更多（还有 ${all.size - chunk.size} 首）", ghost = true) {
+                                renderLimit += LIST_RENDER_STEP
+                            }
                         }
                     }
                 }
             }
         }
     }
+
+    if (showAddTo) {
+        val repo = (ctx.applicationContext as MelodyFlowApp).customPlaylistRepository
+        val picked = all.filter { it.id in selection }.map { it.toSong() }
+        AddToPlaylistSheet(
+            subtitle = "将加入 ${picked.size} 首 · 已存在的歌曲会自动跳过",
+            onDismiss = { showAddTo = false },
+            onPick = { target ->
+                if (busy) return@AddToPlaylistSheet
+                busy = true
+                scope.launch {
+                    val n = addSongsToPlaylist(repo, target, picked)
+                    busy = false
+                    showAddTo = false
+                    exitSelection()
+                    android.widget.Toast.makeText(
+                        ctx,
+                        "已加入「${target.name}」$n 首${dupSuffix(picked.size, n)}",
+                        android.widget.Toast.LENGTH_LONG
+                    ).show()
+                }
+            },
+            onCreateNew = { raw ->
+                scope.launch {
+                    val res = createPlaylistAndAdd(repo, raw, picked)
+                    if (res == null) {
+                        android.widget.Toast.makeText(ctx, "创建失败，请换个名字", android.widget.Toast.LENGTH_SHORT).show()
+                        return@launch
+                    }
+                    showAddTo = false
+                    exitSelection()
+                    android.widget.Toast.makeText(
+                        ctx,
+                        "已创建「${res.first}」并加入 ${res.second} 首",
+                        android.widget.Toast.LENGTH_LONG
+                    ).show()
+                }
+            }
+        )
+    }
 }
 
-/** 历史单行：真实封面 + 曲名/歌手 + 播放次数 */
+/** [HistoryEntity] → 可播放 [Song]（字段同构）。 */
+private fun HistoryEntity.toSong(): Song = Song(
+    id = id, name = name, artist = artist, album = album,
+    pic = pic, url = url, source = source, vid = vid, mid = mid
+)
+
+/**
+ * 历史单行：真实封面 + 曲名/歌手 + 播放次数。
+ *
+ * 单击 = 播放（普通态）/ 切换勾选（选择态）；长按 = 进选择态并勾选本行。
+ */
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
-private fun HistoryRow(h: HistoryEntity, isLast: Boolean, onPlay: () -> Unit = {}) {
+private fun HistoryRow(
+    h: HistoryEntity,
+    isLast: Boolean,
+    selecting: Boolean,
+    selected: Boolean,
+    onPlay: () -> Unit,
+    onToggle: () -> Unit
+) {
     // 行封面矩形（非 State，滚动期零重组）：点击时交给播放页做"同一张封面"飞入补间
     val coverHolder = remember { CoverRectHolder() }
     Column {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .pressClick { reportCoverMorphStart(h.pic, coverHolder.rect); onPlay() }
+                .combinedClickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null,
+                    onClick = {
+                        if (selecting) onToggle()
+                        else {
+                            reportCoverMorphStart(h.pic, coverHolder.rect)
+                            onPlay()
+                        }
+                    },
+                    onLongClick = onToggle
+                )
                 .padding(vertical = 13.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
+            if (selected) {
+                SelectionTick(checked = true)
+                Spacer(Modifier.width(10.dp))
+            }
             NetCover(
                 url = h.pic,
                 colors = coverColors(h.dbId.hashCode().mod(8)),
@@ -195,6 +328,9 @@ private fun HistoryRow(h: HistoryEntity, isLast: Boolean, onPlay: () -> Unit = {
         }
     }
 }
+
+/** 列表分批渲染步长（收藏 / 历史 / 本地音乐共用口径）。 */
+private const val LIST_RENDER_STEP = 150
 
 // ============================================================
 // 导入歌单
@@ -257,7 +393,7 @@ fun GlassImportScreen(
                     return@launch
                 }
                 val name = uniqueName("导入歌单 ${songs.size}首")
-                val pid = app.customPlaylistRepository.createPlaylist(name)
+                val pid = app.customPlaylistRepository.createPlaylist(name, com.melodyflow.app.db.PlaylistEntity.SOURCE_IMPORT)
                 var ok = 0
                 songs.forEach { s -> if (runCatching { kotlinx.coroutines.runBlocking { app.customPlaylistRepository.addSong(pid, s) } }.getOrDefault(false)) ok++ }
                 linkInput = ""; progressText = ""
@@ -294,7 +430,7 @@ fun GlassImportScreen(
                     return@launch
                 }
                 val name = uniqueName("文字导入 ${found.size}首")
-                val pid = app.customPlaylistRepository.createPlaylist(name)
+                val pid = app.customPlaylistRepository.createPlaylist(name, com.melodyflow.app.db.PlaylistEntity.SOURCE_IMPORT)
                 found.forEach { runCatching { kotlinx.coroutines.runBlocking { app.customPlaylistRepository.addSong(pid, it) } } }
                 textInput = ""; progressText = ""
                 val tip = "已导入「$name」（${found.size} 首${if (miss > 0) "，$miss 首未找到" else ""}）"
@@ -379,6 +515,7 @@ fun GlassImportScreen(
 // ============================================================
 // 本地音乐
 // ============================================================
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun GlassLocalSongsScreen(
     selectedTab: Int = 0,
@@ -389,11 +526,18 @@ fun GlassLocalSongsScreen(
     var local by remember { mutableStateOf<List<LocalSongEntity>>(emptyList()) }
     var count by remember { mutableStateOf(-1) }
     val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
     val db by remember {
         mutableStateOf(runCatching {
             com.melodyflow.app.db.MusicDatabase.getInstance(ctx.applicationContext)
         }.getOrNull())
     }
+    var selecting by remember { mutableStateOf(false) }
+    var selection by remember { mutableStateOf<Set<String>>(emptySet()) }  // key = filePath（表内唯一）
+    var busy by remember { mutableStateOf(false) }
+    var showAddTo by remember { mutableStateOf(false) }
+    var renderLimit by remember { mutableIntStateOf(LIST_RENDER_STEP) }
+
     fun reload() {
         val d = db ?: return
         // ponytail: Room suspend 查询在本地 fun 里用 runBlocking(IO) 包一层，
@@ -412,7 +556,19 @@ fun GlassLocalSongsScreen(
     val permResult = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission()
     ) { granted -> if (granted) doLocalScan(ctx, db) { reload() } }
-    PageScaffold(title = "本地音乐", selectedTab = selectedTab, onTabSelected = onTabSelected, onBack = onBack) {
+
+    val songs = remember(local) { local.map { it.toSong() } }
+    fun exitSelection() {
+        selecting = false
+        selection = emptySet()
+    }
+
+    PageScaffold(
+        title = selectTitle(selecting, selection.size, "本地音乐"),
+        selectedTab = selectedTab,
+        onTabSelected = onTabSelected,
+        onBack = { if (selecting) exitSelection() else onBack() }
+    ) {
         GlassCard(modifier = Modifier.fillMaxWidth()) {
             Row(
                 modifier = Modifier.fillMaxWidth().padding(15.dp),
@@ -441,27 +597,126 @@ fun GlassLocalSongsScreen(
                 }
             }
         }
+
+        if (local.isNotEmpty()) {
+            Spacer(Modifier.height(10.dp))
+            if (selecting) {
+                BatchSelectBar(
+                    selected = selection.size,
+                    total = local.size,
+                    busy = busy,
+                    onSelectAll = { selection = local.map { it.filePath }.toSet() },
+                    onClear = { exitSelection() },
+                    onAddToPlaylist = { if (selection.isNotEmpty()) showAddTo = true }
+                )
+            } else {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    PillButton("多选", ghost = true) { selecting = true }
+                }
+            }
+        }
+        Spacer(Modifier.height(10.dp))
+
         GlassCard(modifier = Modifier.fillMaxWidth()) {
             if (local.isEmpty()) {
                 Box(Modifier.fillMaxWidth().padding(vertical = 26.dp), contentAlignment = Alignment.Center) {
                     Text("暂无本地歌曲", fontSize = GlassTokens.Type.Body.fontSize, color = GlassTokens.Ink3)
                 }
             } else {
+                val chunk = local.take(renderLimit)
                 Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp)) {
-                    local.take(50).forEachIndexed { index, s ->
+                    chunk.forEachIndexed { index, s ->
                         LocalSongRow(
-                            title = s.title,
-                            tag = "本地",
-                            duration = formatMs(s.duration),
-                            ci = index,
-                            isLast = index == local.lastIndex
+                            entity = s,
+                            index = index,
+                            isLast = index == chunk.lastIndex,
+                            selecting = selecting,
+                            selected = s.filePath in selection,
+                            onClick = {
+                                if (selecting) {
+                                    selection = if (s.filePath in selection) selection - s.filePath else selection + s.filePath
+                                } else if (songs.isNotEmpty()) {
+                                    playSongsAndOpenPlayer(ctx, songs, index)
+                                }
+                            },
+                            onLongClick = {
+                                selecting = true
+                                selection = selection + s.filePath
+                            }
                         )
                     }
                 }
             }
         }
+        if (local.size > renderLimit) {
+            Spacer(Modifier.height(10.dp))
+            Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                PillButton("显示更多（还有 ${local.size - renderLimit} 首）", ghost = true) {
+                    renderLimit += LIST_RENDER_STEP
+                }
+            }
+        }
+    }
+
+    if (showAddTo) {
+        val repo = (ctx.applicationContext as MelodyFlowApp).customPlaylistRepository
+        val picked = local.filter { it.filePath in selection }.map { it.toSong() }
+        AddToPlaylistSheet(
+            subtitle = "将加入 ${picked.size} 首 · 已存在的歌曲会自动跳过",
+            onDismiss = { showAddTo = false },
+            onPick = { target ->
+                if (busy) return@AddToPlaylistSheet
+                busy = true
+                scope.launch {
+                    val n = addSongsToPlaylist(repo, target, picked)
+                    busy = false
+                    showAddTo = false
+                    exitSelection()
+                    android.widget.Toast.makeText(
+                        ctx,
+                        "已加入「${target.name}」$n 首${dupSuffix(picked.size, n)}",
+                        android.widget.Toast.LENGTH_LONG
+                    ).show()
+                }
+            },
+            onCreateNew = { raw ->
+                scope.launch {
+                    val res = createPlaylistAndAdd(repo, raw, picked)
+                    if (res == null) {
+                        android.widget.Toast.makeText(ctx, "创建失败，请换个名字", android.widget.Toast.LENGTH_SHORT).show()
+                        return@launch
+                    }
+                    showAddTo = false
+                    exitSelection()
+                    android.widget.Toast.makeText(
+                        ctx,
+                        "已创建「${res.first}」并加入 ${res.second} 首",
+                        android.widget.Toast.LENGTH_LONG
+                    ).show()
+                }
+            }
+        )
     }
 }
+
+/**
+ * [LocalSongEntity] → 可播放 [Song]。
+ *
+ * 关键约定：`url` 直接放**本地文件路径**、`source = "local"`。
+ * [com.melodyflow.app.service.MusicService] 的解析链里 `isLocalPlayablePath(song.url)`
+ * 在任何网络分支之前命中（非 http 开头即本地），因此不会再走在线解析 —
+ * 这也是「本地曲不该被误当成在线曲、再去搜一个官方版回来」的关键。
+ * id 加 `local:` 前缀是为了与平台 ID 空间隔离，避免与网易云数字 ID 撞号。
+ */
+private fun LocalSongEntity.toSong(): Song = Song(
+    id = "local:$filePath",
+    name = title.ifBlank { File(filePath).nameWithoutExtension },
+    artist = artist.ifBlank { "未知艺术家" },
+    album = album,
+    pic = "",
+    url = filePath,
+    source = "local"
+)
 
 /** 本地全量扫描 + 结果 Toast，完成后回调 reload 刷新列表。 */
 private fun doLocalScan(
@@ -505,21 +760,78 @@ private fun formatMs(ms: Long): String {
     return "%d:%02d".format(m, s)
 }
 
+/**
+ * 本地曲单行：真实内嵌封面 + 曲名/歌手 + 时长。
+ *
+ * 2026-09-25 重写：此前这一行**完全没有点击处理**（本地音乐页看得见、点不动），
+ * 且封面一律用扁平色块（`local_songs` 表不存封面，但音频文件里有 ID3/APE 内嵌图）。
+ * 现在封面走 [localArtOf]（IO 解码 + 进程级 LRU，含否定缓存，列表用 240px 小图），
+ * 单击播放 / 选择态单击勾选 / 长按进多选。
+ */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun LocalSongRow(title: String, tag: String, duration: String, ci: Int, isLast: Boolean = false) {
+private fun LocalSongRow(
+    entity: LocalSongEntity,
+    index: Int,
+    isLast: Boolean,
+    selecting: Boolean,
+    selected: Boolean,
+    onClick: () -> Unit,
+    onLongClick: () -> Unit
+) {
+    var art by remember(entity.filePath) { mutableStateOf<androidx.compose.ui.graphics.ImageBitmap?>(null) }
+    LaunchedEffect(entity.filePath) { art = localArtOf(entity.filePath, maxSide = 240) }
+
     Column {
         Row(
-            modifier = Modifier.fillMaxWidth().padding(vertical = 13.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .combinedClickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null,
+                    onClick = onClick,
+                    onLongClick = onLongClick
+                )
+                .padding(vertical = 13.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            CoveredCover(modifier = Modifier.size(36.dp), corner = 12.dp, colors = coverColors(ci))
+            if (selected) {
+                SelectionTick(checked = true)
+                Spacer(Modifier.width(10.dp))
+            }
+            val a = art
+            if (a != null) {
+                Image(
+                    bitmap = a,
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier
+                        .size(36.dp)
+                        .clip(RoundedCornerShape(GlassTokens.Radius.Small))
+                )
+            } else {
+                CoveredCover(modifier = Modifier.size(36.dp), corner = 12.dp, colors = coverColors(index))
+            }
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
-                Text(title, fontSize = GlassTokens.Type.Title3.fontSize, fontWeight = FontWeight.W700, color = GlassTokens.Ink)
+                Text(
+                    entity.title.ifBlank { File(entity.filePath).nameWithoutExtension },
+                    fontSize = GlassTokens.Type.Title3.fontSize,
+                    fontWeight = FontWeight.W700,
+                    color = GlassTokens.Ink,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
                 Spacer(Modifier.height(2.dp))
-                Text(tag, fontSize = GlassTokens.Type.Micro.fontSize, color = GlassTokens.InkSub)
+                Text(
+                    entity.artist.ifBlank { "未知艺术家" },
+                    fontSize = GlassTokens.Type.Micro.fontSize,
+                    color = GlassTokens.InkSub,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
             }
-            Text(duration, fontSize = GlassTokens.Type.Caption.fontSize, color = GlassTokens.Ink3)
+            Text(formatMs(entity.duration), fontSize = GlassTokens.Type.Caption.fontSize, color = GlassTokens.Ink3)
         }
         if (!isLast) Divider()
     }
@@ -1302,6 +1614,14 @@ fun GlassConnectivityScreen(
             !it.isSealed || com.melodyflow.app.model.MusicSourceManager.isPluginEnabled(it)
         }
     }
+    // 2026-09-25：进页面先读探测缓存（TTL 60s），重进不必从零转圈。
+    // 「测试」按钮走 forceRefresh=true 绕开缓存 —— 想强制重测就点它。
+    LaunchedEffect(Unit) {
+        val prefill = visible.mapNotNull { src ->
+            com.melodyflow.app.data.SourceConnectivityProbe.cached(src)?.let { src.server to it }
+        }.toMap()
+        if (prefill.isNotEmpty()) statuses = prefill
+    }
     fun testOne(src: com.melodyflow.app.model.MusicSource) {
         if (src.server in testing) return // 防重入
         testing = testing + src.server
@@ -1317,7 +1637,8 @@ fun GlassConnectivityScreen(
     }
     PageScaffold(title = "音源连通性", selectedTab = selectedTab, onTabSelected = onTabSelected, onBack = onBack) {
         Text(
-            "每个音源点击「测试」才发起真实请求（搜索 + 取可播放地址），据此判断能否真正播放",
+            "点击「测试」才发真实请求：先探端点可达，再搜索、再取播放地址。探测强制绕过缓存，" +
+                "所以结果反映的是此刻网络实况（网易云会额外单列官方端点与齐杰镜像各自的可达性）。",
             fontSize = GlassTokens.Type.Caption.fontSize,
             color = GlassTokens.InkSub,
             modifier = Modifier.padding(bottom = 8.dp)

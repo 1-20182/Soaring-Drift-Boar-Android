@@ -67,9 +67,11 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.ui.unit.dp
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
+import com.melodyflow.app.db.PlaylistEntity
 import com.melodyflow.app.model.Chart
 import com.melodyflow.app.model.Song
 import com.melodyflow.app.service.MusicService
@@ -496,6 +498,8 @@ class GlassHomeActivity : FragmentActivity() {
             var route by remember { mutableStateOf<GlassRoute>(GlassRoute.Home) }
             var inSongList by remember { mutableStateOf(false) }
             var pendingChart by remember { mutableStateOf<Chart?>(null) }
+            // 自建歌单详情（2026-09-25）：与 pendingChart 同构，但指向本地歌单（Compose 版详情页）
+            var pendingPlaylist by remember { mutableStateOf<PlaylistEntity?>(null) }
             // ponytail: 用真正的返回栈替代单层 subPage——settings/about 等子页再 push 时不再顶掉上级，
             // 硬件 BACK 逐级弹回，不会出现"退过头 / 多按几下突然退出"的说不清 bug。
             val backStack = remember { mutableStateListOf<String>() }
@@ -509,10 +513,13 @@ class GlassHomeActivity : FragmentActivity() {
 
             // ponytail: 系统返回键逐级弹栈（抽屉→二级页→歌单→回主页），而非一键退出整个 Activity；
             // 仅在"还能再退"时拦截返回键，退到主页后再按返回才走系统默认退出。
-            val canGoBack = drawerOpen || backStack.isNotEmpty() || inSongList || route != GlassRoute.Home
+            val canGoBack = drawerOpen || backStack.isNotEmpty() || inSongList || pendingPlaylist != null || route != GlassRoute.Home
             BackHandler(enabled = canGoBack) {
                 when {
                     drawerOpen -> drawerOpen = false
+                    // 自建歌单详情是**最上层**：先于二级页返回栈弹出，否则在「我的歌单」里点歌单后
+                    // 返回键会把二级页弹掉、详情反被留下（与下面 songlist 同一个坑）。
+                    pendingPlaylist != null -> pendingPlaylist = null
                     // BUGFIX-2(2026-09-13)：歌单详情必须先于二级页返回栈——否则在「我的歌单」等
                     // 二级页内点歌单时返回键先弹二级页、详情被吞，出现"点按卡住、退出后才进详情"。
                     inSongList -> { inSongList = false; pendingChart = null }
@@ -605,6 +612,7 @@ class GlassHomeActivity : FragmentActivity() {
                 }
                 inSongList = false
                 pendingChart = null
+                pendingPlaylist = null
                 backStack.clear()
             }
 
@@ -628,6 +636,8 @@ class GlassHomeActivity : FragmentActivity() {
             // 页面 key：切换动画由它驱动；页面内容也由它决定，
             // 保证"正在淡出的旧页面"仍然渲染旧内容，而不是瞬间变成新页面。
             val pageKey: String = when {
+                // 自建歌单详情优先级最高：同样叠在二级页之上，且必须能在「我的歌单」页内被打开。
+                pendingPlaylist != null -> "playlistdetail"
                 // BUGFIX-2(2026-09-13)：inSongList 优先于 backStack——二级页（如「我的歌单」）内
                 // 点歌单行时，若 backStack 优先则 pageKey 仍是 sub:xxx，点击被吞（卡住），
                 // 按返回弹掉二级页后才突然进详情。歌单详情是叠在二级页之上的最上层页面。
@@ -713,7 +723,8 @@ class GlassHomeActivity : FragmentActivity() {
                         selectedTab = route.tabIndex,
                         onTabSelected = tabSelected,
                         onBack = { popSub() },
-                        onOpenSongList = { pendingChart = it; inSongList = true }
+                        onOpenSongList = { pendingChart = it; inSongList = true },
+                        onOpenPlaylistRoute = { pendingPlaylist = it }
                     )
                     "history" -> GlassHistoryScreen(
                         selectedTab = route.tabIndex,
@@ -808,6 +819,18 @@ class GlassHomeActivity : FragmentActivity() {
                         onOpenSub = { pushSub(it) }
                     )
                 }
+                key == "playlistdetail" -> {
+                    // pageKey 已保证 pendingPlaylist 非空；这里取对象本身（需要 id / name）
+                    pendingPlaylist?.let { pl ->
+                        GlassPlaylistDetailScreen(
+                            playlistId = pl.id,
+                            playlistTitle = pl.name,
+                            selectedTab = route.tabIndex,
+                            onTabSelected = tabSelected,
+                            onBack = { pendingPlaylist = null }
+                        )
+                    }
+                }
                 key == "songlist" -> GlassSongListScreen(
                     chart = pendingChart,
                     selectedTab = route.tabIndex,
@@ -831,6 +854,7 @@ class GlassHomeActivity : FragmentActivity() {
                     onTabSelected = tabSelected,
                     onOpenSongList = { pendingChart = null; inSongList = true },
                     onOpenSub = { pushSub(it) },
+                    onOpenPlaylistRoute = { pendingPlaylist = it },
                     onOpenDrawer = { drawerOpen = true }
                 )
                 }
@@ -857,25 +881,44 @@ class GlassHomeActivity : FragmentActivity() {
                     Box(
                         modifier = Modifier
                             .pointerInput(Unit) {
+                                // 量纲：540dp 拖满 → progress = 1（只算一次，避免每帧 toPx）
+                                val distancePx = 540.dp.toPx()
+                                // 松手速度追踪。此前项目里没有任何 VelocityTracker，收尾只能看位移，
+                                // 快速轻扫（位移小、速度大）会被判成取消 —— 手感上就是"甩不动"。
+                                val velocityTracker = VelocityTracker()
                                 detectDragGestures(
                                     onDragStart = { isExpanding = true; overlayVisible = true },
                                     onDragEnd = {
                                         isExpanding = false
-                                        if (expandProgress >= 0.5f) {
+                                        // 松手速度（px/s）：向上拖为负，正是展开方向
+                                        val vy = velocityTracker.calculateVelocity().y
+                                        // 动量投射：把「速度还能带走的那一段」折算进判定，
+                                        // 等效 Apple project(v, d)（系数见 MfMotion.MOMENTUM_PROJECTION）。
+                                        // vy 为负（向上）时 -vy×k/distancePx 为正 → 进度变大。
+                                        val projectedProgress =
+                                            (expandProgress - vy * MfMotion.MOMENTUM_PROJECTION / distancePx)
+                                                .coerceIn(0f, 1f)
+                                        if (projectedProgress >= 0.5f) {
                                             // 提交：跳真实播放器（全屏态无缝）
                                             launchPlayer()
                                             expandProgress = 0f
                                             overlayVisible = false
                                         } else {
-                                            // 回弹到 MiniPlayer，回弹结束再撤下 overlay
+                                            // 回弹到 MiniPlayer。把手上速度交给弹簧（速度交接），
+                                            // 向上甩动会先继续走一点再回，不会在松手那一刻被硬掐断。
                                             scope.launch {
-                                                animate(expandProgress, 0f, animationSpec = MfSprings.Lumber) { v, _ -> expandProgress = v }
+                                                animate(
+                                                    expandProgress,
+                                                    0f,
+                                                    initialVelocity = vy,
+                                                    animationSpec = MfSprings.Lumber
+                                                ) { v, _ -> expandProgress = v }
                                                 overlayVisible = false
                                             }
                                         }
                                     },
                                     onDrag = { change, dragAmount ->
-                                        val distancePx = with(density) { 540.dp.toPx() }
+                                        velocityTracker.addPosition(change.uptimeMillis, change.position)
                                         val delta = (-dragAmount.y / distancePx).coerceIn(-1f, 1f)
                                         expandProgress = (expandProgress + delta).coerceIn(0f, 1f)
                                     }

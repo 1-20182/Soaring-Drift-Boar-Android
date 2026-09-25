@@ -38,7 +38,9 @@ fun GlassPlaylistsScreen(
     selectedTab: Int = 0,
     onTabSelected: (Int) -> Unit = {},
     onBack: () -> Unit = {},
-    onOpenSongList: ((com.melodyflow.app.model.Chart) -> Unit)? = null
+    onOpenSongList: ((com.melodyflow.app.model.Chart) -> Unit)? = null,
+    /** 点本地歌单 → 打开 Compose 版歌单详情（由宿主路由承载）。为空时回退老的 View 详情页。 */
+    onOpenPlaylistRoute: ((com.melodyflow.app.db.PlaylistEntity) -> Unit)? = null
 ) {
     var playlists by remember { mutableStateOf<List<PlaylistEntity>>(emptyList()) }
     val ctx = LocalContext.current
@@ -160,7 +162,7 @@ fun GlassPlaylistsScreen(
                 contentAlignment = Alignment.Center
             ) {
                 Text(
-                    if (query.isBlank()) "暂无歌单 · 登录后可同步账号歌单，或用「导入歌单」创建" else "未找到「${query.trim()}」",
+                    if (query.isBlank()) "暂无歌单 · 到资料库「＋新建」创建，或登录后同步账号歌单" else "未找到「${query.trim()}」",
                     style = GlassTokens.Type.Body, color = GlassTokens.Ink3,
                     textAlign = TextAlign.Center,
                     modifier = Modifier.padding(horizontal = 20.dp)
@@ -185,12 +187,30 @@ fun GlassPlaylistsScreen(
                 }
             }
         }
-        if (filtered.isNotEmpty()) {
-            Section(title = "本地歌单", more = "${filtered.size} 个") {
+        // 本地歌单分两区展示（用户 2026-09-25：自建歌单不要和平台导入的混在一起）
+        val manual = filtered.filter { it.source != com.melodyflow.app.db.PlaylistEntity.SOURCE_IMPORT }
+        val imported = filtered.filter { it.source == com.melodyflow.app.db.PlaylistEntity.SOURCE_IMPORT }
+        if (manual.isNotEmpty()) {
+            Section(title = "我创建的", more = "${manual.size} 个") {
                 PlaylistGroup(
-                    playlists = filtered,
+                    playlists = manual,
                     coverMap = coverMap,
-                    onOpenPlaylist = {}
+                    onOpenPlaylist = { pl ->
+                        val route = onOpenPlaylistRoute
+                        if (route != null) route(pl) else openCustomPlaylistDetail(ctx, pl.id, pl.name)
+                    }
+                )
+            }
+        }
+        if (imported.isNotEmpty()) {
+            Section(title = "平台导入的", more = "${imported.size} 个") {
+                PlaylistGroup(
+                    playlists = imported,
+                    coverMap = coverMap,
+                    onOpenPlaylist = { pl ->
+                        val route = onOpenPlaylistRoute
+                        if (route != null) route(pl) else openCustomPlaylistDetail(ctx, pl.id, pl.name)
+                    }
                 )
             }
         }
@@ -209,6 +229,8 @@ private fun PlaylistGroup(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
+                        // 此前这里没有点击 handler（上层传的 onOpenPlaylist 是空实现）→ 点歌单完全没反应。
+                        .pressClick { onOpenPlaylist(item) }
                         .padding(
                             horizontal = GlassTokens.Layout.RowHPad,
                             vertical = GlassTokens.Layout.RowVPad
