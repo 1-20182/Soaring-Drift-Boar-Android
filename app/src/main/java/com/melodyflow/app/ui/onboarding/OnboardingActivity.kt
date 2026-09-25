@@ -7,6 +7,7 @@ import android.os.Bundle
 import android.view.View
 import android.widget.TextView
 import android.widget.Toast
+import androidx.activity.OnBackPressedCallback
 import androidx.appcompat.app.AppCompatActivity
 import com.melodyflow.app.R
 import com.melodyflow.app.anim.MfPageTransitions
@@ -109,6 +110,15 @@ class OnboardingActivity : AppCompatActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // 分步向导的「返回 = 回退一步」必须走 onBackPressedDispatcher：
+        // manifest 的 android:enableOnBackInvokedCallback="true" 会让 API 33+ 框架**绕过**
+        // onBackPressed() 覆写，原先的覆写已成死代码（返回键会直接退出引导）。
+        onBackPressedDispatcher.addCallback(
+            this,
+            object : OnBackPressedCallback(true) {
+                override fun handleOnBackPressed() = handleBackNavigation()
+            }
+        )
         binding = ActivityOnboardingBinding.inflate(layoutInflater)
         setContentView(binding.root)
 
@@ -521,9 +531,10 @@ class OnboardingActivity : AppCompatActivity() {
         MfPageTransitions.fade(this)
     }
 
-    // ponytail: 分步向导——返回按步骤回退，全接管无默认返回，故不调 super
-    @android.annotation.SuppressLint("MissingSuperCall")
-    override fun onBackPressed() {
+    // ponytail: 分步向导——返回按步骤回退，全接管无默认返回。
+    // ⚠️ 不要改回覆写 onBackPressed()（enableOnBackInvokedCallback=true 会让框架绕过它）；
+    // 注册见 onCreate 的 onBackPressedDispatcher.addCallback。
+    private fun handleBackNavigation() {
         when (currentStep) {
             STEP_WELCOME -> finishOnboarding()
             STEP_TERMS -> goToStep(STEP_WELCOME, false)

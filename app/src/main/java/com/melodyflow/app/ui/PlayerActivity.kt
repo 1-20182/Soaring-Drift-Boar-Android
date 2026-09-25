@@ -35,6 +35,7 @@ import androidx.core.content.ContextCompat
 import java.io.File
 import androidx.fragment.app.Fragment
 import androidx.fragment.app.FragmentActivity
+import androidx.activity.OnBackPressedCallback
 import androidx.activity.viewModels
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.lifecycleScope
@@ -374,6 +375,15 @@ class PlayerActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         // ponytail: 不再强制深色模式，跟随全局浅色模式
         super.onCreate(savedInstanceState)
+        // B4 · 返回键统一入口（P0 修复）
+        // ------------------------------------------------------------------
+        // manifest 的 android:enableOnBackInvokedCallback="true"（挂在 <application>）生效后，
+        // API 33+ 框架**不再调用 onBackPressed()**，改走 OnBackInvokedDispatcher；
+        // 于是本类原先覆写并全接管的 onBackPressed() 成了长期无人调用的死代码。
+        // 实测症状：返回键退出播放页耗时 185ms，远小于回程补间 D_REVEAL=400ms → 补间从未执行。
+        // 修法不自研：注册到 AndroidX 官方的 onBackPressedDispatcher（ComponentActivity 在 API 33+
+        // 自动桥接 OnBackInvokedDispatcher，<33 走传统 onBackPressed 分发），一套回调覆盖全版本。
+        registerBackHandling()
         // B4 · L2 真·共享元素（迷你/列表封面 ↔ 全屏封面，**进出双向**）
         // ------------------------------------------------------------------
         // 「让用户感觉到是同一张封面在连续变化」必须进出都 morph，只做单向会在返回时断掉：
@@ -399,12 +409,10 @@ class PlayerActivity : AppCompatActivity() {
                 window.enterTransition = android.transition.Fade(android.transition.Fade.IN).apply {
                     duration = 1L
                 }
-                // exit 保留 Fade(OUT)（排除封面）：返回本来就要露出主页，交叉淡出自然；
-                // 封面仍由 sharedElementReturnTransition 独立 morph 回迷你条。
-                window.exitTransition = android.transition.Fade(android.transition.Fade.OUT).apply {
-                    duration = MfMotion.D_NORMAL.toLong()
-                    excludeTarget(MfPageTransitions.TRANSITION_NAME_COVER, true)
-                }
+                // exit **置 null**：退出身份改为 app 内回程补间（全屏封面飞回迷你条，见 playSharedCoverReturnIfNeeded）。
+                // 若保留整页 Fade(OUT)，封面 overlay 作为 rootLayout 的子节点会被一起淡掉 →
+                // 回程变成"半透明淡出"，看不出"同一张封面飞回去"。
+                window.exitTransition = null
             } else {
                 // 非共享元素入口（通知栏/深链）：无共享元素可用 → 框架层全部置 null，
                 // 窗口转场完全交给本页手写的 Fade+Scale 入场 / overridePendingTransition 退场，避免双层。
@@ -528,10 +536,27 @@ class PlayerActivity : AppCompatActivity() {
         playSharedCoverTransitionIfNeeded()
     }
 
-    @Deprecated("Deprecated in Java")
-    // ponytail: 全接管返回——逐层收起 overlay/focus 后走自定义转场退出，非默认返回，故不调 super
-    @android.annotation.SuppressLint("MissingSuperCall")
-    override fun onBackPressed() {
+    /**
+     * 返回键统一注册。
+     * 走 AndroidX `onBackPressedDispatcher`：ComponentActivity 在 API 33+ 会自动把框架的
+     * `OnBackInvokedDispatcher` 桥接到此处，<33 走传统 `onBackPressed` 分发，
+     * 因此**一套回调覆盖全版本**，无需手写 `registerOnBackInvokedCallback` 与版本分支。
+     */
+    private fun registerBackHandling() {
+        onBackPressedDispatcher.addCallback(
+            this,
+            object : OnBackPressedCallback(true) {
+                override fun handleOnBackPressed() = handleBackNavigation()
+            }
+        )
+    }
+
+    /**
+     * 分层返回：逐层收起 overlay / 聚焦态，最后才走自定义转场退出。
+     * ⚠️ 不要改回「覆写 onBackPressed()」——manifest 的
+     * `android:enableOnBackInvokedCallback="true"` 会让 API 33+ 框架绕过该覆写。
+     */
+    private fun handleBackNavigation() {
         when {
             // V28: 沉浸式最上层——返回键先退出沉浸，再走原退出链
             isImmersiveActive -> exitImmersive()
@@ -544,26 +569,26 @@ class PlayerActivity : AppCompatActivity() {
         }
     }
 
+    @Deprecated("Deprecated in Java")
+    // 兜底：个别 OEM / 三方路径仍可能直接触发 onBackPressed，转发到统一入口，避免行为分叉。
+    @android.annotation.SuppressLint("MissingSuperCall")
+    override fun onBackPressed() = handleBackNavigation()
+
     /**
-     * A1: 播放页退出转场。
-     * 退出身份 = 系统共享元素**回程**（全屏封面 morph 回迷你条）+ window.exitTransition（非封面内容 Fade out）——
-     * 二者由框架在同一时间轴统一编排，故**不再手写 rootLayout 的 alpha/scale**：
-     * 否则封面会「一边被共享元素缩小飞回、一边被整页缩放淡出」，两套位移打架，永远看不清"同一张封面在连续变化"。
-     * 转场开关关闭 / 减少动效 / 非共享元素入口时，退化为直接 finish（走主题窗口动画）。
+     * 播放页退出转场。
+     * 退出身份 = **app 内回程封面补间**（全屏封面 morph 回迷你条 / 列表原位），与入场完全对称，
+     * 且不依赖系统转场设置（见 [playSharedCoverReturnIfNeeded]）。
+     * 补间播完自行 finish；无补间可用（非封面入口 / 位图未就绪 / 减少动效）时直接 finish。
      */
     private fun playExitAndFinish() {
         if (!LgaTransitionController.transitionAnimEnabled(this) || LgaMotion.reducedMotion(this)) {
             finish()
             return
         }
-        val sharedEnter = intent.getBooleanExtra(MfPageTransitions.EXTRA_SHARED_ENTER, false)
         // 视频背景退出不做重采样（性能优先）；其"瞬间消失"由封面 morph 的视觉重心掩盖。
         galaxyContainer?.visibility = View.INVISIBLE
-        if (sharedEnter && MfPageTransitions.sharedElementSupported) {
-            finishAfterTransition()
-        } else {
-            finish()
-        }
+        if (playSharedCoverReturnIfNeeded()) return
+        finish()
     }
 
     private fun setupPlayerUI() {
@@ -586,85 +611,124 @@ class PlayerActivity : AppCompatActivity() {
     }
 
     /**
-     * Phase 3 · 列表封面 → 播放器 Shared Element 补间。
+     * 列表 / 迷你封面 → 全屏封面 **app 内补间**（不依赖系统转场）。
      *
-     * 从 [com.melodyflow.app.anim.SharedCoverBridge] 消费列表封面的屏幕坐标 + URL，
-     * 播放一张瞬时封面从列表位置飞入并放大到英雄封面（coverRingView）的 640ms 补间，
-     * 缓动对齐 [com.melodyflow.app.anim.MfMotion.D_REVEAL] / EmphasizedIn 签名转场。
-     * 补间期间隐藏真实 coverRingView，结束即还原；桥为空（非列表入口）时静默跳过。
+     * 为什么不用系统共享元素（`makeSceneTransitionAnimation`）：系统转场由 Shell 执行，
+     * 吃的是**设备**的 `window/transition_animation_scale`；设备一开「移除动画」就整段消失。
+     * app 内补间走 `ValueAnimator`（进程内已被强制缩放=1，见 [com.melodyflow.app.MelodyFlowApp]），
+     * **不受设备设置影响**，"同一张封面在连续变化"恒可见。
+     *
+     * 起点矩形来自 [com.melodyflow.app.anim.SharedCoverBridge]（列表行 / 迷你条在点击瞬间上报的屏幕坐标），
+     * 终点是英雄封面 coverRingView 的在屏矩形。补间期间隐藏真实封面，结束还原。
      */
     private fun lerp(a: Float, b: Float, p: Float) = a + (b - a) * p
+
+    /** 进入补间的起点（**屏幕坐标**）。退出时作为回程终点，保证"同一张封面"飞回原位。 */
+    private var sharedCoverSrcRect: android.graphics.Rect? = null
 
     private fun playSharedCoverTransitionIfNeeded() {
         val (url, src) = com.melodyflow.app.anim.SharedCoverBridge.consume()
         val ring = coverRingView ?: return
         if (url.isNullOrBlank() || src == null) return
+        sharedCoverSrcRect = android.graphics.Rect(src)
         ring.post {
             if (ring.width == 0 || ring.height == 0) return@post
-            val root = rootLayout as? ViewGroup ?: return@post
-            val rootLoc = IntArray(2); root.getLocationOnScreen(rootLoc)
-            val ringLoc = IntArray(2); ring.getLocationOnScreen(ringLoc)
-            val tx = ring.width.toFloat(); val ty = ring.height.toFloat()
-            val targetLeft = ringLoc[0]; val targetTop = ringLoc[1]
-            android.util.Log.d("MfSharedCover", "start src=$src target=$targetLeft,$targetTop ${tx.toInt()}x${ty.toInt()} url=$url")
-            // 瞬时封面：布局在目标位置，初始缩放/位移回到列表封面，再用属性动画插值到 1.0
-            val iv = android.widget.ImageView(this@PlayerActivity)
-            iv.scaleType = android.widget.ImageView.ScaleType.CENTER_CROP
-            iv.clipToOutline = true
-            iv.outlineProvider = object : android.view.ViewOutlineProvider() {
-                override fun getOutline(view: android.view.View, outline: android.graphics.Outline) {
-                    outline.setOval(0, 0, view.width, view.height)
-                }
-            }
-            // 用 ViewGroup.LayoutParams（无 margin）——rootLayout 是 ConstraintLayout，
-            // FrameLayout.LayoutParams 的 margin 会被丢弃；位置完全由 pivot + translation 决定。
-            val lp = android.view.ViewGroup.LayoutParams(tx.toInt(), ty.toInt())
-            root.addView(iv, lp)
+            val loc = IntArray(2); ring.getLocationOnScreen(loc)
+            val target = android.graphics.Rect(loc[0], loc[1], loc[0] + ring.width, loc[1] + ring.height)
             ring.alpha = 0f
-            com.bumptech.glide.Glide.with(this@PlayerActivity)
+            runCoverMorph(url, null, src, target) { ring.alpha = 1f }
+        }
+    }
+
+    /**
+     * 退出**回程**补间：全屏封面 morph 回进入时的起点（迷你条 / 列表行原位）。
+     * 起点位图直接取 [CoverRingView.coverBitmap]（已在屏的那张），不重新联网、不依赖 URL 有效期。
+     * @return 是否已接管退出（true 表示调用方不要再 finish，动画结束会自行 finish）。
+     */
+    private fun playSharedCoverReturnIfNeeded(): Boolean {
+        val src = sharedCoverSrcRect ?: return false
+        val ring = coverRingView ?: return false
+        if (ring.width == 0 || ring.height == 0) return false
+        val bmp = ring.coverBitmap() ?: return false
+        val loc = IntArray(2); ring.getLocationOnScreen(loc)
+        val from = android.graphics.Rect(loc[0], loc[1], loc[0] + ring.width, loc[1] + ring.height)
+        ring.alpha = 0f
+        runCoverMorph(null, bmp, from, src) {
+            ring.alpha = 1f
+            if (!isFinishing) finish()
+        }
+        return true
+    }
+
+    /**
+     * 通用封面补间：一张瞬时圆形封面从 [startRect] 插值到 [endRect]（均为**屏幕坐标**）。
+     * IV 基准尺寸取两端较大者 —— 避免小图被放大成糊图。
+     */
+    private fun runCoverMorph(
+        url: String?,
+        bmp: android.graphics.Bitmap?,
+        startRect: android.graphics.Rect,
+        endRect: android.graphics.Rect,
+        onEnd: (() -> Unit)? = null
+    ) {
+        val root = rootLayout as? ViewGroup ?: run { onEnd?.invoke(); return }
+        val bw = maxOf(startRect.width(), endRect.width()).coerceAtLeast(1)
+        val bh = maxOf(startRect.height(), endRect.height()).coerceAtLeast(1)
+        val rootLoc = IntArray(2); root.getLocationOnScreen(rootLoc)
+        val iv = android.widget.ImageView(this)
+        iv.scaleType = android.widget.ImageView.ScaleType.CENTER_CROP
+        iv.clipToOutline = true
+        iv.outlineProvider = object : android.view.ViewOutlineProvider() {
+            override fun getOutline(view: android.view.View, outline: android.graphics.Outline) {
+                outline.setOval(0, 0, view.width, view.height)
+            }
+        }
+        // 用 ViewGroup.LayoutParams（无 margin）——rootLayout 是 ConstraintLayout，
+        // FrameLayout.LayoutParams 的 margin 会被丢弃；位置完全由 pivot + translation 决定。
+        root.addView(iv, android.view.ViewGroup.LayoutParams(bw, bh))
+        if (bmp != null) {
+            iv.setImageBitmap(bmp)
+        } else if (!url.isNullOrBlank()) {
+            com.bumptech.glide.Glide.with(this)
                 .load(url)
                 .placeholder(R.drawable.ic_music_note)
                 .error(R.drawable.ic_music_note)
                 .centerCrop()
                 .into(iv)
-            val sx = src.width().toFloat(); val sy = src.height().toFloat()
-            val scale0 = (sx / tx).coerceAtMost(sy / ty)
-            val cx0 = (src.left - rootLoc[0]) + sx / 2f
-            val cy0 = (src.top - rootLoc[1]) + sy / 2f
-            val cx1 = (targetLeft - rootLoc[0]) + tx / 2f
-            val cy1 = (targetTop - rootLoc[1]) + ty / 2f
-            val pivotX = tx / 2f; val pivotY = ty / 2f
-            iv.pivotX = pivotX; iv.pivotY = pivotY
-            // 终点/起点 translation（view 布局基准在父容器 0,0，中心 = pivot + translation）
-            val t0x = cx0 - pivotX; val t0y = cy0 - pivotY
-            val t1x = cx1 - pivotX; val t1y = cy1 - pivotY
-            iv.scaleX = scale0; iv.scaleY = scale0
-            iv.translationX = t0x; iv.translationY = t0y
-            val anim = android.animation.ValueAnimator.ofFloat(0f, 1f)
-            anim.duration = com.melodyflow.app.anim.MfMotion.D_REVEAL.toLong()
-            // 曲线走统一令牌（= res/interpolator/lga_ease_decelerate，cubic-bezier(.05,.7,.1,1)），
-            // 不再就地 new 一个 PathInterpolator —— 原地字面量正是"第 N 套平行动效源"的来源。
-            anim.interpolator = LgaMotion.decelerate(this)
-            anim.addUpdateListener { a ->
-                val p = a.animatedValue as Float
-                val sc = lerp(scale0, 1f, p)
-                iv.scaleX = sc; iv.scaleY = sc
-                iv.translationX = lerp(t0x, t1x, p)
-                iv.translationY = lerp(t0y, t1y, p)
-            }
-            anim.addListener(object : android.animation.Animator.AnimatorListener {
-                override fun onAnimationStart(animation: android.animation.Animator) {}
-                override fun onAnimationEnd(animation: android.animation.Animator) {
-                    root.removeView(iv); ring.alpha = 1f
-                    android.util.Log.d("MfSharedCover", "done")
-                }
-                override fun onAnimationCancel(animation: android.animation.Animator) {
-                    root.removeView(iv); ring.alpha = 1f
-                }
-                override fun onAnimationRepeat(animation: android.animation.Animator) {}
-            })
-            anim.start()
         }
+        val pivotX = bw / 2f; val pivotY = bh / 2f
+        iv.pivotX = pivotX; iv.pivotY = pivotY
+        // 等比缩放以"覆盖"目标矩形（min 取法 → 短边贴合，长边溢出被圆裁切吃掉）
+        fun scaleOf(r: android.graphics.Rect) =
+            (r.width().toFloat() / bw).coerceAtMost(r.height().toFloat() / bh)
+        fun transX(r: android.graphics.Rect) = ((r.left - rootLoc[0]) + r.width() / 2f) - pivotX
+        fun transY(r: android.graphics.Rect) = ((r.top - rootLoc[1]) + r.height() / 2f) - pivotY
+        val s0 = scaleOf(startRect); val s1 = scaleOf(endRect)
+        val x0 = transX(startRect); val x1 = transX(endRect)
+        val y0 = transY(startRect); val y1 = transY(endRect)
+        iv.scaleX = s0; iv.scaleY = s0
+        iv.translationX = x0; iv.translationY = y0
+        val anim = android.animation.ValueAnimator.ofFloat(0f, 1f)
+        anim.duration = MfMotion.D_REVEAL.toLong()
+        // 曲线走统一令牌（= res/interpolator/lga_ease_decelerate，cubic-bezier(.05,.7,.1,1)），
+        // 不再就地 new 一个 PathInterpolator —— 原地字面量正是"第 N 套平行动效源"的来源。
+        anim.interpolator = LgaMotion.decelerate(this)
+        anim.addUpdateListener { a ->
+            val p = a.animatedValue as Float
+            val sc = lerp(s0, s1, p)
+            iv.scaleX = sc; iv.scaleY = sc
+            iv.translationX = lerp(x0, x1, p)
+            iv.translationY = lerp(y0, y1, p)
+        }
+        anim.addListener(object : android.animation.AnimatorListenerAdapter() {
+            override fun onAnimationEnd(animation: android.animation.Animator) {
+                root.removeView(iv); onEnd?.invoke()
+            }
+            override fun onAnimationCancel(animation: android.animation.Animator) {
+                root.removeView(iv); onEnd?.invoke()
+            }
+        })
+        anim.start()
     }
 
     override fun onConfigurationChanged(newConfig: Configuration) {
@@ -1607,10 +1671,10 @@ class PlayerActivity : AppCompatActivity() {
                             ?.setDuration(LgaMotion.DUR_SLOW)
                             ?.setInterpolator(LgaMotion.accelerate(this))
                             ?.withEndAction {
-                                // 退出走系统共享元素回程（封面 morph 回迷你条）+ exitTransition 内容淡出。
-                                // 不再调用 MfPageTransitions.dismissDown（overridePendingTransition 与 Activity Transitions
-                                // 是两套机制，同时开会互相覆盖，导致共享元素回程静默失效）。
-                                if (MfPageTransitions.sharedElementSupported) finishAfterTransition() else finish()
+                                // 下滑退场本身已把整页滑出+淡出，故不再叠**回程**封面补间
+                                // （此刻 rootLayout 已透明/离屏，overlay 也会跟着不可见）。
+                                // 返回键退出的回程 morph 见 playExitAndFinish / playSharedCoverReturnIfNeeded。
+                                finish()
                             }
                             ?.start()
                     } else {

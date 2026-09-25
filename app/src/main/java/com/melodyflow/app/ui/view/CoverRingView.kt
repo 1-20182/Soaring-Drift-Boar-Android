@@ -169,6 +169,9 @@ class CoverRingView @JvmOverloads constructor(
         invalidate()
     }
 
+    /** 当前封面位图。退出回程补间直接复用它，避免重新联网 / URL 过期导致回程封面不符。 */
+    fun coverBitmap(): Bitmap? = coverBmp
+
     fun setAccent(color: Int) {
         if (color != Color.TRANSPARENT) {
             accent = color

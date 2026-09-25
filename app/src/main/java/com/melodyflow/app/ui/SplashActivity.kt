@@ -6,6 +6,7 @@ import com.melodyflow.app.R
 import com.melodyflow.app.anim.MfPageTransitions
 import com.melodyflow.app.glass.GlassHomeActivity
 import android.widget.TextView
+import androidx.activity.OnBackPressedCallback
 import androidx.appcompat.app.AppCompatActivity
 
 /**
@@ -31,6 +32,15 @@ class SplashActivity : AppCompatActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // 开屏期间屏蔽返回键（原 onBackPressed(){} 空实现）。
+        // 注意：manifest 的 android:enableOnBackInvokedCallback="true" 会让 API 33+ 框架
+        // 绕过 onBackPressed() 覆写 → 必须注册到 onBackPressedDispatcher 才能真正拦住。
+        onBackPressedDispatcher.addCallback(
+            this,
+            object : OnBackPressedCallback(true) {
+                override fun handleOnBackPressed() { /* 刻意吞掉：开屏停留期内不允许返回 */ }
+            }
+        )
 
         // 后台恢复：让系统还原已有 Task 栈，不重走启动流程
         if (!isTaskRoot) {
@@ -240,6 +250,4 @@ class SplashActivity : AppCompatActivity() {
         MfPageTransitions.fade(this)
         finish()
     }
-
-    override fun onBackPressed() {}
 }
