@@ -70,9 +70,6 @@ fun GlassSongListScreen(
     var loading by remember { mutableStateOf(true) }
     val ctx = LocalContext.current
     val listState = rememberLazyListState()
-    // ponytail: 内层歌单卡固定高度（每行约 60dp），让外层只需组合一个固定高度 item，
-    // 内层 LazyColumn 自行虚拟化——这是「千首不卡」的关键。
-    val rowHeightDp = 60
     val svc = rememberMusicService()
 
     fun playFrom(index: Int) {
@@ -115,16 +112,33 @@ fun GlassSongListScreen(
         loading = false
     }
 
+    // 统一的页面内边距：背板与列表**必须用同一组 padding**，否则行会与背板错位。
+    val hPad = GlassTokens.Layout.PageHPad
+    val rowPad = GlassTokens.Layout.RowHPad
+    val topPad = GlassTokens.Layout.PageTop
+    val bottomPad = GlassTokens.Layout.PageBottom
+
     Box(modifier = Modifier.fillMaxSize()) {
+        // 玻璃背板：**固定一屏高**，不随歌单长度增长。
+        // 性能根因（2026-09-25）：原结构是「一张 GlassCard 包住全部歌曲行」，千首歌单时这张卡
+        // 高达 6 万 dp —— 玻璃的圆角裁剪（clip 会建离屏层）/ 边缘高光 / 廉价取样路径全部在这个
+        // 尺寸上逐帧栅格化，滚动时 GPU 直接过载（用户反馈「歌单滑动掉帧特别严重」）。
+        // 现在背板只占一屏，歌曲行改由**单层** LazyColumn 直接虚拟化（不再嵌套第二层 LazyColumn）。
+        Box(
+            Modifier
+                .fillMaxSize()
+                .padding(horizontal = hPad)
+                .padding(top = topPad, bottom = bottomPad)
+        ) {
+            GlassCard(modifier = Modifier.fillMaxSize(), cheap = true) { }
+        }
+
         LazyColumn(
             state = listState,
             modifier = Modifier
                 .fillMaxSize()
-                .padding(horizontal = GlassTokens.Layout.PageHPad)
-                .padding(
-                    top = GlassTokens.Layout.PageTop,
-                    bottom = GlassTokens.Layout.PageBottom
-                )
+                .padding(horizontal = hPad)
+                .padding(top = topPad, bottom = bottomPad)
         ) {
             item(key = "header") {
                 HeaderCard(chart = chart, songCount = songs.size, onPlayAll = { playFrom(0) })
@@ -133,89 +147,67 @@ fun GlassSongListScreen(
 
             if (songs.isEmpty()) {
                 item(key = "empty") {
-                    GlassCard(modifier = Modifier.fillMaxWidth()) {
-                        Box(
-                            Modifier.fillMaxWidth().padding(vertical = 26.dp),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            if (loading) {
-                                MfLoading(
-                                    variant = MfLoadingVariant.VINYL,
-                                    size = 34.dp,
-                                    modifier = Modifier.padding(vertical = 6.dp)
-                                )
-                            } else {
-                                Text(
-                                    "暂无歌曲",
-                                    fontSize = GlassTokens.Type.Body.fontSize,
-                                    color = GlassTokens.Ink3
-                                )
-                            }
+                    Box(
+                        Modifier.fillMaxWidth().padding(horizontal = rowPad, vertical = 26.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        if (loading) {
+                            MfLoading(
+                                variant = MfLoadingVariant.VINYL,
+                                size = 34.dp,
+                                modifier = Modifier.padding(vertical = 6.dp)
+                            )
+                        } else {
+                            Text(
+                                "暂无歌曲",
+                                fontSize = GlassTokens.Type.Body.fontSize,
+                                color = GlassTokens.Ink3
+                            )
                         }
                     }
                 }
             } else {
-                item(key = "songlist") {
-                    // PERF(2026-09-24)：这张卡包住全部歌曲行，节点高度 = 歌曲数 × 60dp，
-                    // 千首级歌单可达成万级 dp。改走 cheap（预模糊位图直采样，零离屏、零 RenderEffect）
-                    // 而非 kyant 图层合成 —— 这是「歌单滑动一卡一卡」的结构性根因修复。
-                    GlassCard(modifier = Modifier.fillMaxWidth(), cheap = true) {
-                        // 固定高度歌单卡：内层 LazyColumn 自行虚拟化，外层只组合一个 item
-                        LazyColumn(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height((songs.size * rowHeightDp).dp)
-                                .padding(horizontal = GlassTokens.Layout.RowHPad, vertical = 6.dp)
-                        ) {
-                            items(
-                                count = songs.size,
-                                key = { songs[it].id + "@" + it }
-                            )                             { index ->
-                                val s = songs[index]
-                                // Phase 3：缓存本行封面矩形，点击时交给 SharedCoverBridge 做飞入补间。
-                                // 矩形缓存用 [CoverRectHolder]（非 State）：onGloballyPositioned 滚动期每帧回调，
-                                // 写 State 会触发该行重组 + 二次布局，千首列表里放大成"滚动一卡一卡"（同 GlassSurface）。
-                                val coverHolder = remember { CoverRectHolder() }
-                                SongRow(
-                                    title = s.name,
-                                    artist = s.artist,
-                                    duration = fmtDuration(s.duration),
-                                    index = index + 1,
-                                    isLast = index == songs.lastIndex,
-                                    coverRectHolder = coverHolder,
-                                    onClick = {
-                                        reportCoverMorphStart(s.getCoverUrl(), coverHolder.rect)
-                                        playFrom(index)
-                                    },
-                                    cover = {
-                                        NetCover(
-                                            url = s.getCoverUrl(),
-                                            colors = listOf(GlassTokens.AvatarFrom, GlassTokens.AvatarTo),
-                                            modifier = Modifier.size(36.dp),
-                                            cornerShape = RoundedCornerShape(GlassTokens.Radius.Small)
-                                        )
-                                    }
+                items(
+                    count = songs.size,
+                    key = { songs[it].id + "@" + it }
+                ) { index ->
+                    val s = songs[index]
+                    // Phase 3：缓存本行封面矩形，点击时交给 SharedCoverBridge 做飞入补间。
+                    // 矩形缓存用 [CoverRectHolder]（非 State）：onGloballyPositioned 滚动期每帧回调，
+                    // 写 State 会触发该行重组 + 二次布局，千首列表里放大成"滚动一卡一卡"（同 GlassSurface）。
+                    val coverHolder = remember { CoverRectHolder() }
+                    Box(Modifier.padding(horizontal = rowPad)) {
+                        SongRow(
+                            title = s.name,
+                            artist = s.artist,
+                            duration = fmtDuration(s.duration),
+                            index = index + 1,
+                            isLast = index == songs.lastIndex,
+                            coverRectHolder = coverHolder,
+                            onClick = {
+                                reportCoverMorphStart(s.getCoverUrl(), coverHolder.rect)
+                                playFrom(index)
+                            },
+                            cover = {
+                                NetCover(
+                                    url = s.getCoverUrl(),
+                                    colors = listOf(GlassTokens.AvatarFrom, GlassTokens.AvatarTo),
+                                    modifier = Modifier.size(36.dp),
+                                    cornerShape = RoundedCornerShape(GlassTokens.Radius.Small)
                                 )
                             }
-                        }
+                        )
                     }
                 }
             }
 
             item(key = "footer") {
-                if (loading && songs.isNotEmpty()) {
+                if (songs.isNotEmpty()) {
                     Text(
-                        text = "正在加载更多…",
+                        text = if (loading) "正在加载更多…" else "共 ${songs.size} 首 · 已全部加载",
                         fontSize = GlassTokens.Type.Micro.fontSize,
                         color = GlassTokens.Ink3,
-                        modifier = Modifier.padding(vertical = 10.dp)
-                    )
-                } else if (songs.isNotEmpty()) {
-                    Text(
-                        text = "共 ${songs.size} 首 · 已全部加载",
-                        fontSize = GlassTokens.Type.Micro.fontSize,
-                        color = GlassTokens.Ink3,
-                        modifier = Modifier.padding(vertical = 10.dp)
+                        modifier = Modifier.padding(horizontal = rowPad, vertical = 10.dp)
                     )
                 }
             }
