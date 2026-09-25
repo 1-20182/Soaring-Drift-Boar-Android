@@ -17,6 +17,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import com.melodyflow.app.R
+import kotlinx.coroutines.launch
 
 /**
  * 当前屏幕的玻璃背景三件套（清晰 / 6px / 40px）。
@@ -121,12 +122,27 @@ fun rememberGlassBackdrop(source: Bitmap? = null, vibrant: Boolean = false, blur
  * 保证两处的壁纸与玻璃取样色调完全一致。解码只做一次（`remember`）；失败返回 null，
  * 调用方回落资源内的官方光斑渐变。
  */
-@Composable
-internal fun rememberDefaultWallpaper(): Bitmap? {
-    val ctx = LocalContext.current
-    return remember {
-        runCatching {
-            val res = ctx.resources
+/**
+ * 默认壁纸的**进程级单例**解码（2026-09-25 冷启动闪屏修复）。
+ *
+ * 为什么必须是单例：`GlassBackdropCache` 的缓存 key 用 `System.identityHashCode(source)`
+ * 比对 Bitmap **实例**。旧实现放在 `remember {}` 里 —— 每次 Activity 组合都解码出一张新 Bitmap，
+ * identity 每次不同 → 缓存**必然 miss** → `rememberGlassBackdrop` 首帧拿到 null →
+ * 屏幕只剩 `GlassTokens.BackdropFallback` 纯色。用户观感就是"开屏壁纸 → 纯色 → 壁纸"的闪屏。
+ *
+ * 现在全局只解码一张、identity 恒定，于是 [com.melodyflow.app.MelodyFlowApp] 在启动时预热的那份
+ * 能被主页首帧**直接命中**，纯色 fallback 再无暴露窗口。
+ */
+@Volatile
+private var defaultWallpaperSingleton: Bitmap? = null
+private val defaultWallpaperLock = Any()
+
+internal fun defaultWallpaper(context: android.content.Context): Bitmap? {
+    defaultWallpaperSingleton?.let { return it }
+    return synchronized(defaultWallpaperLock) {
+        defaultWallpaperSingleton?.let { return it }
+        val bmp = runCatching {
+            val res = context.resources
             val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
             BitmapFactory.decodeResource(res, R.drawable.bg_default_night, bounds)
             // 最长边降采样到 ≥1600px：够 centerCrop 铺满且不浪费内存
@@ -141,7 +157,15 @@ internal fun rememberDefaultWallpaper(): Bitmap? {
                 }
             )
         }.getOrNull()
+        defaultWallpaperSingleton = bmp
+        bmp
     }
+}
+
+@Composable
+internal fun rememberDefaultWallpaper(): Bitmap? {
+    val ctx = LocalContext.current
+    return remember { defaultWallpaper(ctx) }
 }
 
 // ==================================================================
@@ -240,17 +264,29 @@ fun restoreBackgroundPreset(context: android.content.Context) {
     if (name == null) return
     when (name) {
         "自定义图片" -> {
-            // 恢复自定义背景图（存于应用私有目录）
-            val img = runCatching {
-                val f = android.graphics.BitmapFactory.decodeFile(
-                    context.filesDir?.resolve(CUSTOM_BG_FILE)?.absolutePath
-                )
-                f
-            }.getOrNull()
-            if (img != null) {
-                GlassHomeActivity.pendingCustomBackground = img
-                GlassHomeActivity.onPendingCustomBackgroundChanged?.invoke()
+            // 恢复自定义背景图（存于应用私有目录）。
+            // ⚠️ 必须异步解码：这段在 GlassHomeActivity.onCreate 里被**同步**调用，而自定义背景多为
+            //   1600px 级大图 —— 主线程解码会把「开屏 → 主页」的首帧硬生生拖长数十~上百 ms，
+            //   期间屏幕上只有 windowBackground / fallback 纯色。这就是「自定义背景用户更容易看到闪屏」的原因。
+            //   异步后首帧先由默认壁纸兜底（见 GlassHomeActivity.GlassThemeRoot 的两级 backdrop），
+            //   解码完成再切到自定义图，全程不露纯色。
+            val decode = {
+                val img = runCatching {
+                    android.graphics.BitmapFactory.decodeFile(
+                        context.filesDir?.resolve(CUSTOM_BG_FILE)?.absolutePath
+                    )
+                }.getOrNull()
+                if (img != null) {
+                    GlassHomeActivity.pendingCustomBackground = img
+                    // 回调必须在主线程触发（它写 Compose 状态）；且此时 setContent 已注册完回调
+                    //（onCreate 主线程串行：restore 启动后才会跑到 setContent），无竞态。
+                    android.os.Handler(android.os.Looper.getMainLooper()).post {
+                        GlassHomeActivity.onPendingCustomBackgroundChanged?.invoke()
+                    }
+                }
             }
+            val app = context.applicationContext as? com.melodyflow.app.MelodyFlowApp
+            if (app != null) app.appCoroutineScope().launch { decode() } else Thread(decode).start()
         }
         else -> {
             val colors = BACKGROUND_PRESETS[name] ?: return

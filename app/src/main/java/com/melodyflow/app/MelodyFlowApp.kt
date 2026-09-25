@@ -43,9 +43,15 @@ class MelodyFlowApp : Application() {
     override fun onCreate() {
         super.onCreate()
         instance = this
-        // v19 玻璃体系冷启动优化：后台预热官方背景三件套，glass 首页首帧即可透明。
-        // SplashActivity 展示期间即可完成，避免首帧白色 fallback 卡片闪烁。
-        GlassBackdropCache.preload(this, appScope)
+        // v19 玻璃体系冷启动优化：后台预热背景三件套，glass 首页首帧即可透明。
+        // SplashActivity 展示期间即可完成，避免首帧纯色 fallback 闪烁。
+        //
+        // ⚠️ 必须传**与主页同源的默认壁纸单例**，不能传 null：GlassBackdropCache 的缓存 key 用
+        // `System.identityHashCode(source)` 区分不同背景源；传 null 生成的是「官方光斑渐变」那一份，
+        // 与主页 `source = 默认壁纸` 的 key **不匹配** → 缓存恒 miss → 主页首帧仍是纯色 fallback。
+        // 这正是「开屏壁纸之后闪一下纯色再出壁纸」的根因。
+        val bootWallpaper = com.melodyflow.app.glass.defaultWallpaper(this)
+        GlassBackdropCache.preload(this, appScope, bootWallpaper, vibrant = bootWallpaper != null)
         // 资料库计数预热：收藏 / 历史两个 COUNT。原先由资料库页自己查（且以 0 为初始值），
         // 冷启动进页必先看到「0 首」再跳成真实值。这里提前到 Splash 展示期算好。
         com.melodyflow.app.data.LibraryStatsCache.prewarm(this, appScope)

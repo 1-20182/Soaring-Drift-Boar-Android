@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    冷启动窗口背景（替代原纯色 @drawable/bg_app_gradient）。
+
+    为什么必须换成壁纸：冷启动时系统会在**应用首帧之前**先画一帧窗口背景（API 31+ 的系统启动画面
+    同样取这个值）。原实现是纯色 #0B1430 —— 用户先看到一帧纯色，再看到 SplashActivity 的壁纸，
+    形成「纯色闪屏」；用户自定义背景后这种跳变尤其刺眼。
+    现在直接铺同一张蓝夜壁纸：系统启动画面 → 开屏页 → 主页 三处背景同源，全程没有纯色帧。
+
+    底线：第一层仍是 @color/mf_window_bg 深底色（保留原「深色兜底、杜绝开机白闪」红线），
+    壁纸只叠在它之上 —— 万一位图解码失败，看到的仍是深色而不是白色。
+-->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:drawable="@color/mf_window_bg" />
+    <item>
+        <!-- gravity 的合法值里没有 centerCrop（那是 ImageView scaleType 的概念）；
+             窗口背景本身就会拉伸铺满整个窗口，故用 fill —— 壁纸 940×1672 → 1200×1920
+             的拉伸比例相近，深色夜景图上肉眼不可辨。 -->
+        <bitmap
+            android:gravity="fill"
+            android:src="@drawable/bg_default_night" />
+    </item>
+</layer-list>

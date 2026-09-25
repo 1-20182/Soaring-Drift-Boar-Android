@@ -21,11 +21,14 @@
     <style name="Theme.MelodyFlow.Splash" parent="Theme.MelodyFlow.NoActionBar">
         <!-- ↓ 与 values/themes.xml 的 Splash 定义保持同步（同名资源整体替换，不是叠加） -->
         <item name="android:windowIsTranslucent">false</item>
-        <item name="android:windowBackground">@drawable/bg_app_gradient</item>
-        <item name="android:windowDisablePreview">true</item>
+        <item name="android:windowBackground">@drawable/bg_window_boot</item>
+        <item name="android:windowDisablePreview">false</item>
 
-        <!-- ↓ API 31+ 系统启动画面：压成蓝夜兜底色，消除"每次开屏一瞬白" -->
-        <item name="android:windowSplashScreenBackground">@color/mf_window_bg</item>
+        <!-- ↓ API 31+ 系统启动画面：2026-09-25 由纯色 @color/mf_window_bg 改为壁纸 bg_window_boot。
+             系统启动画面是**应用首帧之前**画的第一帧，用纯色时用户会先看到一帧纯色再看到壁纸 —— 即"冷启动闪屏"。
+             换成壁纸后，启动画面 → 开屏页 → 主页三处背景同源，全程无纯色帧。
+             bg_window_boot 底层仍保留 #0B1430 深色兜底，不违背"禁改浅防白闪"红线。 -->
+        <item name="android:windowSplashScreenBackground">@drawable/bg_window_boot</item>
         <!-- 让系统图标淡出得快一点，尽快露出 SplashActivity 的壁纸 -->
         <item name="android:windowSplashScreenAnimationDuration">120</item>
     </style>

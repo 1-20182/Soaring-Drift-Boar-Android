@@ -434,11 +434,23 @@ class GlassHomeActivity : FragmentActivity() {
         // 背景三件套：清晰底图 + 6px 模糊（内容卡取样）+ 40px 模糊（浮层取样）。
         // 默认（未选自定义图/鲜艳预设时）：内置蓝夜壁纸鲜艳源，走 blur + 折射管线不被冲淡。
         val defaultNight = rememberDefaultWallpaper()
-        val backdrop = rememberGlassBackdrop(
-            source = customVibrant ?: custom ?: defaultNight,
-            vibrant = customVibrant != null || defaultNight != null,
+        // ① 首帧兜底 backdrop = 默认壁纸那份。它已被 MelodyFlowApp 启动时预热 → 命中缓存 → **同步就有值**，
+        //    因此 Compose 第一帧就能画出真实壁纸，不会露出 fallbackBaseColor 纯色。
+        val baseBackdrop = rememberGlassBackdrop(
+            source = defaultNight,
+            vibrant = defaultNight != null,
             blurPx = bgBlurPx
         )
+        // ② 用户实际想要的背景（自定义图 / 鲜艳预设 / 默认壁纸）。自定义源的三件套是**异步**生成的。
+        val wantedSource = customVibrant ?: custom ?: defaultNight
+        val activeBackdrop = rememberGlassBackdrop(
+            source = wantedSource,
+            vibrant = customVibrant != null || (custom == null && defaultNight != null),
+            blurPx = bgBlurPx
+        )
+        // ③ 异步未就绪时先用兜底那份顶住 —— 否则自定义/预设背景用户会看到
+        //    「开屏壁纸 → 纯色 → 自定义背景」的闪屏（用户明确反馈"自定义背景后频繁闪屏"）。
+        val backdrop = activeBackdrop ?: baseBackdrop
         CompositionLocalProvider(LocalGlassBackdrop provides backdrop) {
             com.melodyflow.app.glass.operit.OperitTheme(
                 // 兜底色：冷启动 backdrop 位图未就绪时留在屏幕上的底色。
