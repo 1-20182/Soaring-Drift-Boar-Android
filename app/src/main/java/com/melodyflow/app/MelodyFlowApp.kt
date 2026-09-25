@@ -56,20 +56,23 @@ class MelodyFlowApp : Application() {
         // 主线程：仅保留轻量且 UI 强依赖的初始化，绝不阻塞首帧
         // 全局字体注入（设置 → 外观 → 字体）：工厂 + 视图树遍历双保险，覆盖所有 Activity/Fragment/列表项
         FontManager.init(this)
-        // ⑥ 强制本进程动画时长缩放=1，绕过系统「移除动画」(ANIMATOR_DURATION_SCALE=0)。
-        // 根因：Android 框架层会按全局缩放系数把所有 ValueAnimator/ObjectAnimator 的时长乘到 0，
-        // 导致系统动画缩放=0 的设备上 LGA 转场/入场/按压全部瞬发、肉眼不可见。
-        // 仅当 App 内「减少动效」开关关闭时才强制，尊重用户无障碍选择（开关开启则不强制）。
-        // setDurationScale 在公开 SDK 中不可见（隐藏 API），用反射调用；失败则降级为不强制。
-        // 原「减少动效」开关闸门在 ui.view.lga.LgaMotion（前端重建已移除）。
-        // 空白壳阶段：尊重系统「移除动画」(ANIMATOR_DURATION_SCALE=0) 开关，否则强制本进程动画时长缩放=1；
-        // v13 前端重建后由 LgaMotion 恢复 App 内「减少动效」开关判断。
-        val animScale = try {
+        // ⑥ 无条件强制本进程动画时长缩放=1 —— 让动画在「系统移除动画」的设备上也能播。
+        // 根因：Android 框架层按 ANIMATOR_DURATION_SCALE 把所有 ValueAnimator/ObjectAnimator 的时长乘到 0；
+        // 一旦该值为 0，转场 / 共享元素 / 手写补间 / 按压弹簧全部瞬发，
+        // 用户观感就是「整个 App 没有任何动效」——与动画代码质量无关。
+        //
+        // 历史写法是 `if (animScale != 0f) 才强制`（尊重系统开关）——那等于把「动画总闸」交给设备，
+        // 系统一关就全站无动画。产品定调（2026-09-25 用户明确要求「要能感觉到动画」）：
+        // 动画质量是本 App 的核心体验，**不再让设备设置决定有无动画**，始终强制为 1。
+        // 无障碍仍保留：App 内「我的 → 减少动效」(pref_reduced_motion) 由 LgaMotion 自行跳过动画。
+        // setDurationScale 属隐藏 API，用反射调用；失败则降级并打日志（见 forceAnimatorDurationScaleOne）。
+        val sysAnimScale = try {
             android.provider.Settings.Global.getFloat(
                 contentResolver, android.provider.Settings.Global.ANIMATOR_DURATION_SCALE, 1f
             )
         } catch (_: Exception) { 1f }
-        if (animScale != 0f) forceAnimatorDurationScaleOne()
+        Log.i(TAG, "系统动画缩放=$sysAnimScale；无论其值，本进程强制为 1 以保证动画可见")
+        forceAnimatorDurationScaleOne()
         // 强制浅色红线（用户拍板 2026-09-03：不启用暗色玻璃变体，MODE_NIGHT_NO 恒成立）。
         AppCompatDelegate.setDefaultNightMode(AppCompatDelegate.MODE_NIGHT_NO)
         // v13 品牌色红线：禁用 Material You 动态取色——壁纸色会顶掉 colorPrimary（滑块/开关
