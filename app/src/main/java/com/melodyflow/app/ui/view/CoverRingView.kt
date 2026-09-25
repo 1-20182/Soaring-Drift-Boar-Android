@@ -138,6 +138,15 @@ class CoverRingView @JvmOverloads constructor(
         style = Paint.Style.STROKE
         strokeCap = Paint.Cap.ROUND
     }
+    /** 播放态增强①：棱镜色散描边（波形外侧一圈冷光，制造"玻璃断面"的色散感） */
+    private val dispersionPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeCap = Paint.Cap.ROUND
+    }
+    /** 播放态增强②：峰值高光点（波形最突出的几处点亮，让"有音乐"在环上被看见） */
+    private val peakPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
+    /** 峰值索引缓存（预建复用，onDraw 零分配） */
+    private val peakIdx = IntArray(PEAK_COUNT)
     private val coverPath = Path()
     private val wavePath = Path()
     private val coverRect = RectF()
@@ -171,6 +180,29 @@ class CoverRingView @JvmOverloads constructor(
 
     /** 当前封面位图。退出回程补间直接复用它，避免重新联网 / URL 过期导致回程封面不符。 */
     fun coverBitmap(): Bitmap? = coverBmp
+
+    /**
+     * 把「封面圆」在屏幕上的精确矩形写入 [out]，返回是否有效。
+     *
+     * 为什么需要它：本 View 里封面只占中心的 [COVER_R_RATIO]（外圈留给波形环），
+     * 因此**不能**拿整个 View 的矩形当共享元素补间的终点/起点 —— 那样"飞入的封面"会比真实封面
+     * 大一圈，落位瞬间"啪"地缩小（用户所说"进播放器那下不平滑"的来源）。
+     */
+    fun coverCircleBounds(out: android.graphics.Rect): Boolean {
+        if (width == 0 || height == 0) return false
+        val outerR = min(width, height) / 2f - dp(10f)
+        if (outerR <= 4f) return false
+        val coverR = outerR * COVER_R_RATIO
+        val loc = IntArray(2)
+        getLocationOnScreen(loc)
+        val cx = loc[0] + width / 2f
+        val cy = loc[1] + height / 2f
+        out.set(
+            (cx - coverR).toInt(), (cy - coverR).toInt(),
+            (cx + coverR).toInt(), (cy + coverR).toInt()
+        )
+        return true
+    }
 
     fun setAccent(color: Int) {
         if (color != Color.TRANSPARENT) {
@@ -222,7 +254,7 @@ class CoverRingView @JvmOverloads constructor(
         // 多留 10dp 给波形峰值 + 外发光，避免贴边被裁
         val outerR = min(width, height) / 2f - dp(10f)
         if (outerR <= 4f) return
-        val coverR = outerR * 0.60f
+        val coverR = outerR * COVER_R_RATIO
         val ringBand = outerR - coverR
         // 波形内侧贴住封面外沿（1.04×），全程不与封面重叠，视觉上像"环住"而非"压住"
         val innerR = coverR * 1.04f
@@ -291,6 +323,58 @@ class CoverRingView @JvmOverloads constructor(
         tracePaint.shader = ensureTraceShader()
         canvas.drawPath(wavePath, tracePaint)
         tracePaint.shader = null
+
+        // ⑥ 播放态增强（2026-09-25 用户要求"更酷炫"，且约定"静止不变、只增强播放态"）：
+        //    静止时 loud==0 / deviation 全 0 → 整段自然不进入，保持"静止不重绘"的省电纪律；
+        //    有音乐时才浮出「棱镜色散描边 + 峰值高光点」这两层表现。
+        if (loud > ENERGY_GATE) {
+            // 棱镜色散：波形外侧一圈更亮更冷的描边，叠在实体带外沿，形成"玻璃断面"的色散边缘
+            dispersionPaint.strokeWidth = dp(3.4f)
+            dispersionPaint.color = withAlpha(mixWhite(accent, 0.88f), 0x46)
+            canvas.drawPath(wavePath, dispersionPaint)
+
+            // 峰值高光：取 deviation 中最突出的 PEAK_COUNT 个正峰，在其半径处点亮（外圈柔光 + 内核亮点）
+            val found = findPeaks(deviation, peakIdx)
+            for (k in 0 until found) {
+                val j = peakIdx[k]
+                val dev = deviation[j]
+                if (dev <= PEAK_MIN_DEV) continue
+                val r = baseR + amp * dev
+                val x = cx + r * cosTab[j]
+                val y = cy + r * sinTab[j]
+                peakPaint.color = withAlpha(mixWhite(accent, 0.90f), 0x34)
+                canvas.drawCircle(x, y, dp(5.5f), peakPaint)
+                peakPaint.color = withAlpha(mixWhite(accent, 0.96f), 0xE6)
+                canvas.drawCircle(x, y, dp(1.7f), peakPaint)
+            }
+        }
+    }
+
+    /**
+     * 找出 [dev] 中最突出的若干正峰索引写入 [out]，返回实际写入数量。
+     * 单趟扫描 + 定长 top-K（K = out.size）—— O(POINTS·K)、零分配，可在 onDraw 内安全调用。
+     */
+    private fun findPeaks(dev: FloatArray, out: IntArray): Int {
+        var filled = 0
+        var worst = 0f
+        var worstSlot = 0
+        for (i in dev.indices) {
+            val v = dev[i]
+            if (v <= 0f) continue
+            if (filled < out.size) {
+                out[filled] = i
+                filled++
+                if (filled == out.size) {
+                    worst = Float.MAX_VALUE
+                    for (k in out.indices) if (dev[out[k]] < worst) { worst = dev[out[k]]; worstSlot = k }
+                }
+            } else if (v > worst) {
+                out[worstSlot] = i
+                worst = Float.MAX_VALUE
+                for (k in out.indices) if (dev[out[k]] < worst) { worst = dev[out[k]]; worstSlot = k }
+            }
+        }
+        return filled
     }
 
     /**
@@ -393,6 +477,19 @@ class CoverRingView @JvmOverloads constructor(
 
         /** 低于此峰值视为静音 → 波形归零成规整圆环（不放大底噪） */
         private const val SILENT_EPS = 0.06f
+
+        /** 播放态增强门槛：平均能量低于此值不画峰值高光/色散。
+         *  静止时 deviation 恒为 0、loud 恒为 0，因此这一段天然不进入，不影响"静止不重绘"。 */
+        private const val ENERGY_GATE = 0.045f
+
+        /** 峰值高光点个数（环上"点睛"数量，多了反而糊成一圈） */
+        private const val PEAK_COUNT = 4
+
+        /** 峰值高光的最小偏移量：低于此值的"峰"其实是平坦段，不点亮 */
+        private const val PEAK_MIN_DEV = 0.42f
+
+        /** 封面圆半径 / 外圈半径。共享元素补间用它换算出「封面圆」的精确矩形（见 [coverCircleBounds]）。 */
+        private const val COVER_R_RATIO = 0.60f
 
         private fun withAlpha(color: Int, alpha: Int): Int =
             (color and 0x00FFFFFF) or ((alpha and 0xFF) shl 24)
