@@ -177,6 +177,16 @@ interface NeteaseApiService {
     ): ResponseBody
 
     companion object {
-        const val BASE_URL = "https://163api.qijieya.cn/"
+        /**
+         * 163api 聚合服务基地址。
+         *
+         * 2026-09-25 换源：齐杰已把 163api 迁到新域名。旧域名 `163api.qijieya.cn`
+         * 实测**整站 502**（openresty 网关活着、后端全挂，连根路径都 502）→
+         * 首页推荐歌单 100% 取不到。现统一指向新域名。
+         *
+         * 兜底：即使此源再次挂掉，`MusicRepository.getRecommendPlaylists()` 也会级联到
+         * 官方 `music.163.com/api/personalized/playlist`（免登录、实测可用），不会留白。
+         */
+        const val BASE_URL = "https://musicapi.qijieya.cn/"
     }
 }
