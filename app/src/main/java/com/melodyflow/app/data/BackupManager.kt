@@ -124,26 +124,37 @@ class BackupManager private constructor(context: Context) {
     suspend fun autoBackup(): Boolean = withContext(Dispatchers.IO) {
         try {
             // ponytail: auto_backup_enabled 存在 melodyflow_settings（SettingsViewModel 管理），
-            // last_auto_backup 存在 melodyflow_backup（本类管理时间戳）
+            // last_backup_fingerprint / last_auto_backup 存在 melodyflow_backup（本类管理）
             val settingsPrefs = appContext.getSharedPreferences("melodyflow_settings", 0)
             if (!settingsPrefs.getBoolean("auto_backup_enabled", true)) return@withContext false
             val prefs = appContext.getSharedPreferences("melodyflow_backup", 0)
-            val lastBackup = prefs.getLong("last_auto_backup", 0)
-            // Only auto-backup if more than 5 minutes since last backup
-            if (System.currentTimeMillis() - lastBackup < 5 * 60 * 1000L) return@withContext true
 
+            // 每次启动核对 —— 有新增才重写备份，无新增直接跳过（不产生多余备份）。
             val data = collectBackupData()
-            val json = gson.toJson(data)
+            // exportDate 是每次生成都变的时间戳，归一化到 0 后才作内容指纹，
+            // 否则指纹永远不同 → 永远误判"有新增" → 每次启动都重写备份。
+            val fp = fingerprint(gson.toJson(data.copy(exportDate = 0L)))
+            if (fp == prefs.getString("last_backup_fingerprint", null)) return@withContext true
 
             BACKUP_DIR.mkdirs()
-            val file = File(BACKUP_DIR, AUTO_BACKUP_FILE)
-            file.writeText(json)
+            File(BACKUP_DIR, AUTO_BACKUP_FILE).writeText(gson.toJson(data))
 
-            prefs.edit().putLong("last_auto_backup", System.currentTimeMillis()).apply()
+            prefs.edit()
+                .putString("last_backup_fingerprint", fp)
+                .putLong("last_auto_backup", System.currentTimeMillis())
+                .apply()
             true
         } catch (e: Exception) {
             false
         }
+    }
+
+    /** MD5 十六进制，作为一份备份内容的稳定指纹（不变则不重写）。 */
+    private fun fingerprint(s: String): String {
+        return try {
+            val md = java.security.MessageDigest.getInstance("MD5")
+            md.digest(s.toByteArray()).joinToString("") { "%02x".format(it) }
+        } catch (_: Exception) { s.hashCode().toString() }
     }
 
     private suspend fun collectBackupData(): BackupData {

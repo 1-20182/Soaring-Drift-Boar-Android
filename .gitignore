@@ -186,3 +186,6 @@ releases/
 /build_result.txt
 /*.xml
 /parse_ui*.py
+
+# release 构建临时目录（.relbuild-<version>/），产物与探针，不入库
+/.relbuild-*/

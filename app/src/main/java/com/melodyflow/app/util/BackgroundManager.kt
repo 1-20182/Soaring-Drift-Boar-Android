@@ -109,10 +109,16 @@ object BackgroundManager {
 
         // ponytail: 延迟执行——onCreate 时 Fragment/ViewPager 子 View 尚未创建，
         // 必须等 post 回调里再跑一次清除（保证渐变不被父布局不透明背景挡住）+ 文字对比度
-        // 只在 post 中执行一次，避免同步+异步双重调用导致文字闪烁
+        // 只在 post 中执行一次，避免同步+异步双重调用导致文字闪烁。
+        // 2026-09-26：默认态保护播放页根背景（bg_player_portrait 位图资产）——
+        // 位图不是 GradientDrawable，会被下方的「中间容器清底」误杀，导致播放页永远只剩
+        // 主题兜底 #0C0A14（用户看到的"黑黑的"）。有自定义背景时仍清（自定义图在 content 层）。
         content.post {
             if (content.childCount > 0) {
-                clearIntermediateBackgrounds(content.getChildAt(0), isDark)
+                clearIntermediateBackgrounds(
+                    content.getChildAt(0), isDark,
+                    protectedRootId = if (isDefault) R.id.rootLayout else View.NO_ID
+                )
             }
             applyContrastToAllTexts(content)
         }
@@ -130,7 +136,9 @@ object BackgroundManager {
      * 毛玻璃双层功效：(1) 视觉层次——卡片浮在背景上而非消失 (2) 文字可读——
      * 半透明色底比直接在花哨背景上写文字对比度高得多。
      */
-    private fun clearIntermediateBackgrounds(view: View, isDark: Boolean) {
+    private fun clearIntermediateBackgrounds(view: View, isDark: Boolean, protectedRootId: Int = View.NO_ID) {
+        // 受保护的根节点（播放页 rootLayout）：其背景是刻意的资产底图，绝不清空
+        if (protectedRootId != View.NO_ID && view.id == protectedRootId) return
         // ⑥ 关键修复：二级页宿主（R.id.secondaryHost）及其整棵子树（SecondaryFragment 视图）
         // 背景由「宿主 opaquePreset + 根 applyTo」显式注入不透明渐变，绝不能参与「中间容器清背景」逻辑，
         // 否则二级页会变透明、透出一级界面（「二级混一级」重叠）。直接跳过该子树，保留其不透明背景。
@@ -151,7 +159,7 @@ object BackgroundManager {
             val glassColor = if (isDark) ContextCompat.getColor(view.context, R.color.bg_glass_dark) else ContextCompat.getColor(view.context, R.color.bg_glass_light)
             view.setCardBackgroundColor(glassColor)
             for (i in 0 until view.childCount) {
-                clearIntermediateBackgrounds(view.getChildAt(i), isDark)
+                clearIntermediateBackgrounds(view.getChildAt(i), isDark, protectedRootId)
             }
             return
         }
@@ -161,7 +169,7 @@ object BackgroundManager {
             val glassColor = if (isDark) ContextCompat.getColor(view.context, R.color.bg_glass_dark) else ContextCompat.getColor(view.context, R.color.bg_glass_light)
             view.setBackgroundColor(glassColor)
             for (i in 0 until view.childCount) {
-                clearIntermediateBackgrounds(view.getChildAt(i), isDark)
+                clearIntermediateBackgrounds(view.getChildAt(i), isDark, protectedRootId)
             }
             return
         }
@@ -187,7 +195,7 @@ object BackgroundManager {
 
         // 递归子 View
         for (i in 0 until view.childCount) {
-            clearIntermediateBackgrounds(view.getChildAt(i), isDark)
+            clearIntermediateBackgrounds(view.getChildAt(i), isDark, protectedRootId)
         }
     }
 
@@ -326,7 +334,11 @@ object BackgroundManager {
         val isDark = isNightMode(activity)
         content.post {
             if (content.childCount > 0) {
-                clearIntermediateBackgrounds(content.getChildAt(0), isDark)
+                // 与 applyToActivity 同规则：无自定义背景时保护播放页根底图
+                clearIntermediateBackgrounds(
+                    content.getChildAt(0), isDark,
+                    protectedRootId = if (!hasCustomBg) R.id.rootLayout else View.NO_ID
+                )
             }
             applyContrastToAllTexts(content)
         }

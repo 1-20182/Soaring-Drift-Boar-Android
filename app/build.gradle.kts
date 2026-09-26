@@ -130,8 +130,8 @@ android {
         //   31034：V30 性能大改 + 背景固定化——删除全部旧音乐驱动动画，MfDynamicBackground 静态化并
         //     disabled，滚动期冻结看穿取样，首页滚动 50th 17ms / Janky ~11%，≤20ms 达成；
         //     全局默认背景固定为蓝夜钢琴壁纸，去启动闪烁、去强制模糊、横竖屏 centerCrop 适配。
-        versionCode = 31034
-        versionName = "2.0.20"
+        versionCode = 31043
+        versionName = "2.0.28"
 
         // ponytail: 一起听歌异地模式 Supabase Realtime 配置（开发者填一次，终端用户开箱即用）
         // 创建步骤：https://supabase.com/ → 新建项目 → Settings → API → 复制 URL 和 anon key 填下方

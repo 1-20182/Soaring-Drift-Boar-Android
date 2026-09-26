@@ -23,6 +23,22 @@ import kotlin.math.sin
  */
 class CoverRingBandsTest {
 
+    @Test
+    fun fakeBaseShape_spansWholeRing_butSmoothAndSubtle() {
+        val shape = CoverRingView.buildBaseShape(96)
+        var mn = Float.MAX_VALUE
+        var mx = Float.MIN_VALUE
+        for (v in shape) { if (v < mn) mn = v; if (v > mx) mx = v }
+        // 低幅基底：值域 [0.30, 0.55] —— 弱区有可见柱又不夸张（避免派大星尖刺）
+        assertTrue("min should be >= 0.30, got $mn", mn >= 0.30f - 1e-3f)
+        assertTrue("max should be <= 0.55, got $mx", mx <= 0.55f + 1e-3f)
+        // 仍有起伏让弱区不像是平谱
+        assertTrue("should retain some subtle variation, got range ${mx - mn}", mx - mn > 0.08f)
+        // 有多处低洼（垫底），但幅度很小 —— 不足以抖出夸张尖刺
+        val valleys = shape.count { it < 0.40f }
+        assertTrue("should have several subtle dips, got $valleys", valleys >= 6)
+    }
+
     private fun sine(freqHz: Double, sr: Int = 44100, n: Int = 2048): ShortArray {
         return ShortArray(n) { (sin(2.0 * PI * freqHz * it / sr) * 12000).toInt().toShort() }
     }

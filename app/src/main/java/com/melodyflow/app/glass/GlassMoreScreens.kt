@@ -1072,6 +1072,8 @@ fun GlassCloudDriveScreen(
     var filterQuery by remember { mutableStateOf("") }
     var viewing by remember { mutableStateOf<Bk?>(null) }
     var viewError by remember { mutableStateOf<String?>(null) }
+    // 网盘页「快速删除旧备份」：选中待删备份 → 确认弹窗 → 删文件 → 刷新列表
+    var confirmDelete by remember { mutableStateOf<Bk?>(null) }
     val shownBackups = remember(backups, filterQuery) {
         if (filterQuery.isBlank()) backups
         else backups.filter { it.name.contains(filterQuery.trim(), ignoreCase = true) }
@@ -1183,9 +1185,30 @@ fun GlassCloudDriveScreen(
                     Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp)) {
                         shownBackups.forEachIndexed { index, b ->
                             // V25：备份行可点击——打开内容查看器（文本预览 JSON）
-                            ListRow(b.name, "${b.size} · ${b.date} · 点击查看", showDivider = index != shownBackups.lastIndex) {
-                                viewing = b
-                            }
+                            // V25b：行尾垃圾桶——快速删除旧备份（delete 图标拦截自己的点击，不触发查看）
+                            ListRow(
+                                b.name,
+                                "${b.size} · ${b.date} · 点击查看",
+                                showDivider = index != shownBackups.lastIndex,
+                                trailing = {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(30.dp)
+                                            .clip(RoundedCornerShape(GlassTokens.Radius.Small))
+                                            .clickable { confirmDelete = b }
+                                            .padding(5.dp),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        GlyphIcon(
+                                            glyph = Glyph.DELETE,
+                                            tint = GlassTokens.DangerSoft,
+                                            size = 22.dp,
+                                            corner = 7.dp,
+                                            iconSize = 15.dp
+                                        )
+                                    }
+                                }
+                            ) { viewing = b }
                         }
                     }
                 }
@@ -1216,6 +1239,35 @@ fun GlassCloudDriveScreen(
                         Text(err, fontSize = GlassTokens.Type.Label.fontSize, color = GlassTokens.InkSub, textAlign = TextAlign.Center)
                         Spacer(Modifier.height(14.dp))
                         PillButton("知道了", ghost = true) { viewError = null }
+                    }
+                }
+            }
+        }
+        // V25b：确认删除旧备份（删文件 → 更新本地备份列表）
+        confirmDelete?.let { bk ->
+            val scope = rememberCoroutineScope()
+            androidx.compose.ui.window.Dialog(onDismissRequest = { confirmDelete = null }) {
+                GlassCard(modifier = Modifier.fillMaxWidth()) {
+                    Column(modifier = Modifier.fillMaxWidth().padding(20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text("删除备份", fontSize = GlassTokens.Type.Title2.fontSize, fontWeight = FontWeight.W800, color = GlassTokens.Ink)
+                        Spacer(Modifier.height(6.dp))
+                        Text(bk.name, fontSize = GlassTokens.Type.Body.fontSize, color = GlassTokens.InkSub, textAlign = TextAlign.Center)
+                        Spacer(Modifier.height(4.dp))
+                        Text("此操作不可恢复，确定删除这份旧备份？",
+                            fontSize = GlassTokens.Type.Label.fontSize, color = GlassTokens.Danger, textAlign = TextAlign.Center)
+                        Spacer(Modifier.height(16.dp))
+                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            PillButton("取消", ghost = true) { confirmDelete = null }
+                            PillButton("删除") {
+                                scope.launch {
+                                    val removed = withContext(Dispatchers.IO) {
+                                        runCatching { java.io.File(bk.path).delete() }.getOrDefault(false)
+                                    }
+                                    if (removed) backups = backups.filterNot { it.path == bk.path }
+                                    confirmDelete = null
+                                }
+                            }
+                        }
                     }
                 }
             }

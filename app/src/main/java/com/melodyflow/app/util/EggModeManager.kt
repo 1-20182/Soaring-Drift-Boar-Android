@@ -105,24 +105,37 @@ object EggModeManager {
     }
 
     /**
-     * 切换桌面图标：默认 SplashActivity 与两个彩蛋 alias 三选一启用。
-     * alias 均默认 disabled，切换后桌面图标/名称对应变化。
+     * 切换桌面图标：三个 LAUNCHER alias（默认/喵娘/鸣潮）三选一启用。
+     * 2026-09-26 结构修复：原实现运行时禁用 SplashActivity 本体 —— MIUI 桌面会缓存被禁
+     * 入口的旧图标，叠加新 alias 图标 = 桌面双图标。现 SplashActivity 本体恒 enabled 且
+     * 不带 LAUNCHER（manifest），只有 alias 参与启停；且**先禁用其余两个、再启用目标**，
+     * 保证任意时刻不存在两个 enabled 的 LAUNCHER 组件（双图标的必要条件）。
      */
     fun applyLauncherIcon(ctx: Context, mode: EggMode) {
         val pm = ctx.packageManager
         val pkg = ctx.packageName
         val comps = listOf(
-            Triple("$pkg.ui.SplashActivity", EggMode.NONE, "默认"),
-            Triple("$pkg.ui.SplashCalabiyau", EggMode.CALABIYAU, "喵娘"),
-            Triple("$pkg.ui.SplashWuwa", EggMode.WUWA, "鸣潮")
+            Pair("$pkg.ui.SplashDefault", EggMode.NONE),
+            Pair("$pkg.ui.SplashCalabiyau", EggMode.CALABIYAU),
+            Pair("$pkg.ui.SplashWuwa", EggMode.WUWA)
         )
-        comps.forEach { (name, target, _) ->
-            val state = if (target == mode)
-                PackageManager.COMPONENT_ENABLED_STATE_ENABLED
-            else
-                PackageManager.COMPONENT_ENABLED_STATE_DISABLED
+        // 先禁用所有非目标 alias（避免中间态双入口），再启用目标
+        comps.forEach { (name, target) ->
+            if (target != mode) runCatching {
+                pm.setComponentEnabledSetting(
+                    ComponentName(pkg, name),
+                    PackageManager.COMPONENT_ENABLED_STATE_DISABLED,
+                    PackageManager.DONT_KILL_APP
+                )
+            }
+        }
+        comps.first { it.second == mode }.let { (name, _) ->
             runCatching {
-                pm.setComponentEnabledSetting(ComponentName(pkg, name), state, PackageManager.DONT_KILL_APP)
+                pm.setComponentEnabledSetting(
+                    ComponentName(pkg, name),
+                    PackageManager.COMPONENT_ENABLED_STATE_ENABLED,
+                    PackageManager.DONT_KILL_APP
+                )
             }
         }
     }

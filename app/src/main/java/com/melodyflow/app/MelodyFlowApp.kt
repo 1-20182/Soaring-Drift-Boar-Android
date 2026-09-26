@@ -135,8 +135,22 @@ class MelodyFlowApp : Application() {
         // ponytail: 启动时异步校验缓存一致性——清扫 ghost entry + 孤立文件
         appScope.launch { cacheManager.verifyCacheConsistency() }
 
+        // ponytail: 每次启动核对备份——有新增才重写，无新增跳过（连上次 5min 节流也省掉，
+        // 指纹即闸门，无新数据时 collect 后比对直达 return，开销仅为一次轻量查库）。
+        val backupManager = com.melodyflow.app.data.BackupManager.getInstance(this)
+        appScope.launch { backupManager.autoBackup() }
+
         // ponytail: 特殊日期管理器初始化（生日/纪念日祝福系统）
         com.melodyflow.app.data.SpecialDateManager.init(this)
+
+        // V24 彩蛋：启动时重断言桌面图标三选一（2026-09-26）。覆盖安装后系统保留各组件
+        // 用户启停状态，旧版本可能残留「两个 enabled LAUNCHER」→ 桌面双图标；此处按
+        // 已激活彩蛋模式归一（仅操作 alias，开销为 3 次 PM 调用，不触发进程重启）。
+        runCatching {
+            com.melodyflow.app.util.EggModeManager.applyLauncherIcon(
+                this, com.melodyflow.app.util.EggModeManager.getActive(this)
+            )
+        }
 
         Log.i(TAG, "MelodyFlow 异步初始化完成")
     }

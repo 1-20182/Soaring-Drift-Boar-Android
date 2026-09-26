@@ -19,6 +19,10 @@ object CoverPaletteExtractor {
 
     suspend fun extract(bitmap: Bitmap): Pair<Int, Int> {
         val (primary, secondary) = CoverPalette.extract(bitmap)
-        return if (primary == COVER_FALLBACK) MF_FALLBACK else primary to secondary
+        // 2026-09-26：取色失败兜底 mf_primary 是品牌紫 → 播放页紫底上同样无对比，过一遍 avoidPurple
+        return if (primary == COVER_FALLBACK) {
+            val (fp, fs) = MF_FALLBACK
+            CoverPalette.avoidPurple(fp) to CoverPalette.avoidPurple(fs)
+        } else primary to secondary
     }
 }

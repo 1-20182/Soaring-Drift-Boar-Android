@@ -2224,7 +2224,7 @@ internal fun ArrowRight() {
 
 internal enum class Glyph {
     MIC, SPARK, STAR, REPORT, CLOCK, CHART, WAVE, HOME, SEARCH, LIBRARY, PLAY,
-    HEART, LIST, IMPORT, PHONE, DOWNLOAD, CLOUD, DISK, SOURCE, BACK, PLUS, CACHED, LOCK, PAUSE, CHECK
+    HEART, LIST, IMPORT, PHONE, DOWNLOAD, CLOUD, DISK, SOURCE, BACK, PLUS, CACHED, LOCK, PAUSE, CHECK, DELETE
 }
 
 /**
@@ -2500,6 +2500,27 @@ internal fun GlyphCanvas(
                 // 勾（多选选中态）
                 drawLine(tint, Offset(w * 0.16f, h * 0.52f), Offset(w * 0.40f, h * 0.76f), sw)
                 drawLine(tint, Offset(w * 0.40f, h * 0.76f), Offset(w * 0.86f, h * 0.24f), sw)
+            }
+            Glyph.DELETE -> {
+                // 垃圾桶（删除旧备份）：盖 + 桶身 + 划痕，描边风格与其他线标一致
+                // 桶盖
+                drawLine(tint, Offset(w * 0.16f, h * 0.26f), Offset(w * 0.84f, h * 0.26f), sw)
+                // 桶身（两斜边 + 底）
+                drawRoundRect(
+                    color = tint,
+                    topLeft = Offset(w * 0.28f, h * 0.30f),
+                    size = Size(w * 0.44f, h * 0.52f),
+                    cornerRadius = CornerRadius(w * 0.06f),
+                    style = style
+                )
+                // 提手
+                drawArc(
+                    color = tint, startAngle = 180f, sweepAngle = 180f, useCenter = false,
+                    topLeft = Offset(w * 0.34f, h * 0.18f), size = Size(w * 0.32f, h * 0.16f), style = style
+                )
+                // 桶身划痕（突出"删除"）
+                drawLine(tint, Offset(w * 0.42f, h * 0.44f), Offset(w * 0.42f, h * 0.68f), sw)
+                drawLine(tint, Offset(w * 0.58f, h * 0.44f), Offset(w * 0.58f, h * 0.68f), sw)
             }
             Glyph.LOCK -> {
                 // 锁体 + 锁梁（未登录占位图标）

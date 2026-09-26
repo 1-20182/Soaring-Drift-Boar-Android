@@ -48,15 +48,14 @@
         android:networkSecurityConfig="@xml/network_security_config"
         tools:targetApi="34">
 
-        <!-- v13 欢迎开屏（问候与首页 C1 文案同池联动；deep link 转发） -->
+        <!-- v13 欢迎开屏（问候与首页 C1 文案同池联动；deep link 转发）
+             ⚠️ 2026-09-26：MAIN/LAUNCHER 移交 .ui.SplashDefault alias —— MIUI 桌面对
+             「运行时禁用原始 LAUNCHER Activity + 启用 alias」会缓存旧条目 → 桌面双图标。
+             改为「三个 alias 三选一、本体永不切状态」的标准结构（EggModeManager 配套）。 -->
         <activity
             android:name=".ui.SplashActivity"
             android:exported="true"
             android:theme="@style/Theme.MelodyFlow.Splash">
-            <intent-filter>
-                <action android:name="android.intent.action.MAIN" />
-                <category android:name="android.intent.category.LAUNCHER" />
-            </intent-filter>
             <!-- 链接式一起听：melodyflow://listen?... 深链，点击即在软件内弹出邀请 -->
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
@@ -65,6 +64,23 @@
                 <data android:scheme="melodyflow" />
             </intent-filter>
         </activity>
+
+        <!-- 桌面入口三选一（默认/卡拉彼丘/鸣潮），由 EggModeManager.applyLauncherIcon 切换。
+             只有 alias 参与运行时启停，SplashActivity 本体恒为 enabled，避免桌面缓存双图标。 -->
+        <activity-alias
+            android:name=".ui.SplashDefault"
+            android:enabled="true"
+            android:exported="true"
+            android:icon="@drawable/app_icon"
+            android:roundIcon="@drawable/app_icon"
+            android:label="@string/app_name"
+            android:targetActivity=".ui.SplashActivity"
+            android:theme="@style/Theme.MelodyFlow.Splash">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
 
         <!-- V24 彩蛋：模式桌面图标 alias（默认 disabled，由 EggModeManager.applyLauncherIcon 三选一切换） -->
         <activity-alias

@@ -80,8 +80,9 @@
         <item name="android:windowFullscreen">false</item>
         <item name="android:windowTranslucentStatus">false</item>
         <item name="android:windowTranslucentNavigation">false</item>
-        <!-- 播放器兜底暗底 #0C0A14（视频背景未就绪时不露纯白根） -->
-        <item name="android:windowBackground">@color/mf_player_fallback</item>
+        <!-- 播放页兜底底图（2026-09-26 用户指定紫蓝玻璃图；有自定义背景时 BackgroundManager 会清窗口底）。
+             横屏由 values-land/themes.xml 覆盖为 bg_player_landscape -->
+        <item name="android:windowBackground">@drawable/bg_player_portrait</item>
         <item name="android:statusBarColor">@android:color/transparent</item>
         <item name="android:navigationBarColor">@android:color/transparent</item>
     </style>
