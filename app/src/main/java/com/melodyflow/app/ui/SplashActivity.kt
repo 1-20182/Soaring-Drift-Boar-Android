@@ -86,7 +86,8 @@ class SplashActivity : AppCompatActivity() {
                 finish()
             }, 900L)
         } else {
-            launchMainDelayed()
+            // 升级开屏（更新日志卡片可见）时延长停留到 4.5s，保证日志可读完；普通启动仍 900ms
+            launchMainDelayed(if (isUpgrade) 4500L else 900L)
         }
     }
 
@@ -227,11 +228,11 @@ class SplashActivity : AppCompatActivity() {
         }
     }
 
-    private fun launchMainDelayed() {
-        // 短停留展示品牌与问候，不拖慢可用性
+    private fun launchMainDelayed(dwell: Long = 900L) {
+        // 短停留展示品牌与问候，不拖慢可用性；升级开屏由调用方传入更长停留
         android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({
             launchMain()
-        }, 900L)
+        }, dwell)
     }
 
     private fun launchMain() {

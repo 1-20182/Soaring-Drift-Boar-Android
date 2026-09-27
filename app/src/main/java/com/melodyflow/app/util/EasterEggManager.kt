@@ -10,8 +10,10 @@ object EasterEggManager {
 
     data class AimisiEgg(val matchedReason: String)
 
-    private const val EGG_DIR = "E:\\彩蛋\\鸣潮\\飞行雪绒"
-    private val VIDEO_FILES = listOf("aemeath wallpaper.mp4", "aimisi (2).mp4")
+    // 2026-09-27：删除原先的 EGG_DIR = "E:\\彩蛋\\鸣潮\\飞行雪绒" 与 pickVideoPath()。
+    // 那是**桌面端（Windows）遗留路径**，Android 上 E:\ 根本不存在；且 pickVideoPath 全仓零调用。
+    // 视频源早已改为打包资源 res/raw/bg_mingchao_1.mp4 / bg_mingchao_2.mp4，
+    // 由 PlayerActivity.createSpecialBackground() 直接读 raw 资源——留着这条路径只会误导排查。
 
     // ponytail: 进程内 Map 做 24h 去重；ceiling——进程重启后状态丢失，会重新提示一次。
     // 升级路径：迁到 SharedPreferences 持久化 lastNotifyTime。
@@ -29,11 +31,23 @@ object EasterEggManager {
     /**
      * 任一条件命中即返回 AimisiEgg，否则 null（spec Requirement「彩蛋匹配条件判断」）。
      * 匹配维度：歌名 / 专辑名 / 歌手名，覆盖鸣潮原声带全部已知艺人与角色。
+     *
+     * 2026-09-27 修复（"鸣潮视频背景无法触发"）：第一层改为**直接复用 [EggModeManager] 的宽关键词**
+     * （鸣潮 / wuthering / wuwa / 库洛 / kuro）。此前本类只维护一份**更窄**的艺人白名单，
+     * 于是同一首歌会出现"彩蛋模式认得出、视频背景认不出"的分裂——用户观感就是视频背景触发不了。
+     * 现在两套判定共用同一套宽关键词真源，后面的专属曲名/专辑/艺人白名单作为**补充**维度保留。
+     *
+     * 注意必须判 `== WUWA` 而非 `!= NONE`：卡拉彼丘命中时**不能**触发鸣潮视频背景。
      */
     fun match(song: Song): AimisiEgg? {
         val name = song.name
         val album = song.album
         val artist = song.artist
+        // ① 宽关键词层（与 EggModeManager 同源）：明确判定为鸣潮
+        if (EggModeManager.detectSong(name, artist) == EggModeManager.EggMode.WUWA) {
+            return AimisiEgg("命中鸣潮宽关键词（与彩蛋模式同一真源）")
+        }
+        // ② 补充层：专属曲名 / 专辑 / 艺人白名单
         return when {
             // 歌名命中鸣潮专属曲名
             name.contains("飞行雪绒") -> AimisiEgg("歌曲名命中「飞行雪绒」")
@@ -49,9 +63,6 @@ object EasterEggManager {
             else -> null
         }
     }
-
-    /** 从 EGG_DIR 随机选一个 MP4，返回完整路径。 */
-    fun pickVideoPath(): String = "$EGG_DIR\\${VIDEO_FILES.random()}"
 
     /** 该 songId 从未通知过 或 上次通知距今 > 24h 时返回 true。 */
     fun shouldNotify(songId: String): Boolean {

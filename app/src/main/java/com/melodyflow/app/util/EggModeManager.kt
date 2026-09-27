@@ -24,6 +24,9 @@ object EggModeManager {
     private const val KEY_ACTIVE = "active_mode"    // 已确认进入的模式
     private const val KEY_DETECTED = "detected_mode" // 最近检测到的模式
     private const val KEY_ASKED = "asked_mode"       // 已询问过的模式（避免重复打扰）
+    private const val KEY_ASKED_TS = "asked_ts"      // 上次询问时间戳（配合冷却期判定）
+    /** 询问冷却：拒绝后 N 天内不再自动打扰；超时后允许再问一次（避免"拒绝一次 = 永久锁死"）。 */
+    private const val ASK_COOLDOWN_MS = 3L * 24 * 60 * 60 * 1000
 
     /** 卡拉彼丘命中关键词（歌名/歌手任一包含即命中） */
     private val CALABIYAU_KEYWORDS = listOf("卡拉彼丘", "卡丘", "calabiyau", "calabiyo")
@@ -44,12 +47,26 @@ object EggModeManager {
         ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(KEY_DETECTED, mode.name).apply()
     }
 
-    /** 本次安装是否已就该模式询问过用户（拒绝后不重复弹） */
-    fun hasAsked(ctx: Context, mode: EggMode): Boolean =
-        ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY_ASKED, null) == mode.name
+    /**
+     * 是否处于"已询问过"的冷却期（拒绝后不重复弹）。
+     *
+     * 2026-09-27：原实现只比对模式名、**永不过期**，于是"拒绝一次 = 永久不再自动弹"。
+     * 现在叠加时间戳：冷却期内保持静默，超期后允许再问一次。
+     * 旧数据（KEY_ASKED 有值但没有时间戳 → 时间戳按 0 处理）会自然判定为"早已过期"，
+     * 因此**历史上被永久锁死的设备会在升级后立刻恢复自动询问**，无需清数据。
+     */
+    fun hasAsked(ctx: Context, mode: EggMode): Boolean {
+        val sp = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        if (sp.getString(KEY_ASKED, null) != mode.name) return false
+        val ts = sp.getLong(KEY_ASKED_TS, 0L)
+        return System.currentTimeMillis() - ts < ASK_COOLDOWN_MS
+    }
 
     fun markAsked(ctx: Context, mode: EggMode) {
-        ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(KEY_ASKED, mode.name).apply()
+        ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+            .putString(KEY_ASKED, mode.name)
+            .putLong(KEY_ASKED_TS, System.currentTimeMillis())
+            .apply()
     }
 
     private fun fromStored(s: String?): EggMode = when (s) {
@@ -102,6 +119,15 @@ object EggModeManager {
     fun exitMode(ctx: Context) {
         setActive(ctx, EggMode.NONE)
         applyLauncherIcon(ctx, EggMode.NONE)
+        // 2026-09-27 修复"彩蛋无法被正常触发"的自动路锁死：
+        //   KEY_ASKED 原本**一旦写入永不清除**，且这是**单值槽**（只存最后一个被询问的模式）。
+        //   用户拒绝过一次之后，冷启动自动弹窗就永久失效；加上覆盖安装保留数据，
+        //   等于"自动不弹、手动又点不动"（HeroCard 未激活时曾是不可点的 GradientOrb）→ 双保险锁死。
+        //   退出彩蛋即复位闸门：用户主动退出说明态度可能变了，下次检测到仍值得再问一次。
+        //   手动入口（HeroCard 点击）另有 ViewModel.onEggTap 那条**无视闸门**的路径，两条路都不再死。
+        ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+            .remove(KEY_ASKED)
+            .apply()
     }
 
     /**
