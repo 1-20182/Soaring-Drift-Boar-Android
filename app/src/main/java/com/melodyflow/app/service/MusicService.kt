@@ -83,13 +83,10 @@ class MusicService : MediaBrowserServiceCompat() {
                 .getBoolean("offline_mode", false)
 
         /**
-         * 省流量模式（默认开）：开启时优先播放已缓存/预缓存的歌曲，降低流量消耗；
-         * 关闭时忽略本地音频，始终从网络拉流（本地文件仍本地播，本就不耗流量）。
-         * 设置项位于 SettingsActivity「省流量模式」开关。
+         * 省流量模式已收归 [com.melodyflow.app.util.DataSaver] 统一裁决（2026-09-26）。
+         * 原 `data_saver_enabled` 键全仓库只有「读」没有「写」，UI 早已随旧 SettingsActivity 删除，
+         * 默认 true 长期静默生效且语义反了（"省流量"却在整曲下载）。切勿再在本地新增开关读取。
          */
-        fun isDataSaverEnabled(context: android.content.Context): Boolean =
-            context.getSharedPreferences("MelodyFlow", android.content.Context.MODE_PRIVATE)
-                .getBoolean("data_saver_enabled", true)
     }
 
     enum class SleepTimerMode {
@@ -484,9 +481,13 @@ class MusicService : MediaBrowserServiceCompat() {
                 if (urls.isNotEmpty() && urls.any { it.isNotBlank() }) {
                     prefetchedUrls[nextSong.id] = urls
                     android.util.Log.d("MusicService", "Preloaded ${urls.size} URLs for next song ${nextSong.id}")
-                    // 省流量模式（默认开）才做整曲落盘预缓存；关闭时仅解析 URL（轻量），
-                    // 不下载完整音频，避免「下载了却走网络播」的矛盾，真正按开关走网络流。
-                    if (isDataSaverEnabled(applicationContext)) {
+                    // 2026-09-26 流量修复：整曲落盘预缓存是本 App 头号流量来源——它会把下一首
+                    // **完整音频**（无损可达 30MB+）提前下载到本地，用户一旦跳过就白烧。
+                    // 旧实现挂在 default=true 且**无任何 UI 可写**的 `data_saver_enabled` 上，
+                    // 等于永久开启。现改由 DataSaver 统一裁决：
+                    //   省流量模式开 → 一律不预缓存整曲；
+                    //   省流量模式关 → 仅 Wi-Fi 下预缓存，蜂窝网只解析 URL（轻量）。
+                    if (com.melodyflow.app.util.DataSaver.allowFullTrackPreload(applicationContext)) {
                         // ponytail: 顺带做整曲落盘预缓存——URL 已解析，喂给 preloader 下载完整音频，
                         // 切歌时优先取本地文件秒开，不再等网络首包缓冲。
                         nextPreloader.plan(nextSong, cachedPath) { urls }
@@ -1018,9 +1019,9 @@ class MusicService : MediaBrowserServiceCompat() {
                 return false
             }
             try {
-                // 省流量模式（默认开）：优先吃本地缓存/预缓存，降低流量；
-                // 关闭时跳过本地音频分支，直接走网络拉流（本地文件仍本地播，不耗流量）。
-                if (isDataSaverEnabled(applicationContext)) {
+                // 本地缓存永远优先（2026-09-26）：本地文件不耗流量，没有任何理由在有本地副本时
+                // 还去拉网络流。原实现把这层挂在"省流量开关"上，关掉反而强制走网络——纯属自找流量。
+                run {
                     // First check if song is already cached
                     val cachedPath = cacheManager.getCachePath(song.id)
                     if (cachedPath != null && java.io.File(cachedPath).exists()) {

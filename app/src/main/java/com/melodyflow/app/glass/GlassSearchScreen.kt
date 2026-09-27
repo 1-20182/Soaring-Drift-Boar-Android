@@ -299,8 +299,7 @@ private fun SearchOverlay(
         delay(350)
         if (q != query.trim()) return@LaunchedEffect
         val repo = (ctx.applicationContext as MelodyFlowApp).repository
-        results = if (selectedSource == null) aggregateSearch(repo, q)
-                  else singleSearch(repo, q, selectedSource!!)
+        results = searchWithPolicy(repo, q, selectedSource)
         if (results.isNotEmpty()) SearchHistoryManager(ctx).addQuery(q)
     }
 
@@ -316,24 +315,30 @@ private fun SearchOverlay(
         ) {
             // 与统一顶栏层同构：状态栏内缩 + TopBarInset，故搜索结果页头部与二级页顶栏对齐
             Spacer(Modifier.height(GlassTokens.Layout.TopBarInset))
+            // 2026-09-27「字体像素级采样自动对比色」：搜索结果层根是**裸 Box**（无玻璃背板），
+            // 顶部返回键 / 输入文字 / 占位符 / 麦克风都直接压在花壁纸上 → 与主页同一机制，
+            // 各元素按**自己所在位置**采样背景亮度+饱和度，自动在深/浅两端取对比更强的一侧。
+            val navInk = rememberBackdropInk(InkRole.Primary)
+            val placeholderInk = rememberBackdropInk(InkRole.Tertiary)
+            val micInk = rememberBackdropInk(InkRole.Brand)
             Row(verticalAlignment = Alignment.CenterVertically) {
-                GlyphCanvas(glyph = Glyph.BACK, tint = GlassTokens.Ink, modifier = Modifier.size(22.dp).pressClick { onBack() }, strokeWidth = 2f)
+                GlyphCanvas(glyph = Glyph.BACK, tint = navInk.color, modifier = Modifier.size(22.dp).then(navInk.modifier).pressClick { onBack() }, strokeWidth = 2f)
                 BasicTextField(
                     value = query,
                     onValueChange = { query = it },
                     modifier = Modifier.weight(1f).padding(horizontal = 10.dp).focusRequester(focusRequester),
-                    textStyle = androidx.compose.ui.text.TextStyle(fontSize = GlassTokens.Type.Title2.fontSize, color = GlassTokens.Ink, fontWeight = FontWeight.W700, fontFamily = GlassGlobalFont.currentFamily()), // V26 全局字体
+                    textStyle = androidx.compose.ui.text.TextStyle(fontSize = GlassTokens.Type.Title2.fontSize, color = navInk.color, fontWeight = FontWeight.W700, fontFamily = GlassGlobalFont.currentFamily()), // V26 全局字体
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                     keyboardActions = KeyboardActions(onSearch = { }),
                     decorationBox = { inner ->
                         Box {
-                            if (query.isEmpty()) Text("搜索歌曲 / 歌手 / 专辑", fontSize = GlassTokens.Type.Title3.fontSize, color = GlassTokens.Ink3)
+                            if (query.isEmpty()) Text("搜索歌曲 / 歌手 / 专辑", fontSize = GlassTokens.Type.Title3.fontSize, color = placeholderInk.color, modifier = placeholderInk.modifier)
                             inner()
                         }
                     }
                 )
-                GlyphCanvas(glyph = Glyph.MIC, tint = if (listening) GlassTokens.Brand else GlassTokens.Brand, modifier = Modifier.size(18.dp).pressClick { requestVoice() }, strokeWidth = 2f)
+                GlyphCanvas(glyph = Glyph.MIC, tint = micInk.color, modifier = Modifier.size(18.dp).then(micInk.modifier).pressClick { requestVoice() }, strokeWidth = 2f)
             }
             // 音源选择：聚合全部（默认）或指定单源；聚合结果带彩色简称标记
             Row(
@@ -386,7 +391,9 @@ private fun SearchOverlay(
             // 结果列表
             if (results.isEmpty()) {
                 Box(Modifier.fillMaxWidth().padding(vertical = 30.dp), contentAlignment = Alignment.Center) {
-                    Text(if (query.isBlank()) "输入关键词开始搜索" else if (listening) "正在聆听…" else "无结果", fontSize = GlassTokens.Type.Body.fontSize, color = GlassTokens.Ink3)
+                    // 空态文字同样裸压壁纸（结果层无玻璃背板）
+                    val emptyInk = rememberBackdropInk(InkRole.Tertiary)
+                    Text(if (query.isBlank()) "输入关键词开始搜索" else if (listening) "正在聆听…" else "无结果", fontSize = GlassTokens.Type.Body.fontSize, color = emptyInk.color, modifier = emptyInk.modifier)
                 }
             } else {
                 // ponytail: 修复 Bug2——点一首即把整份搜索结果设为队列（setPendingPlaylist 整表），
@@ -565,11 +572,31 @@ private suspend fun singleSearch(repo: MusicRepository, q: String, server: Strin
         }
     }
 
-/** 聚合 6 源：并行搜索 → 原唱优先排序 → 按(歌名+歌手)去重。每源 6s 超时兜底，避免单源拖垮整体。 */
+/**
+ * 搜索策略（2026-09-26 流量治理）：
+ *  - 用户点选了具体渠道 → 只查该渠道（本来就该这样）；
+ *  - 省流量模式开 → 即使选了「聚合全部」也只查主源，不再 6 源齐发；
+ *  - 否则 → 按「一次性请求几个源」设置并行聚合（默认 3 源，原为固定 6 源）。
+ */
+private suspend fun searchWithPolicy(
+    repo: MusicRepository,
+    q: String,
+    selectedServer: String?
+): List<Song> {
+    if (selectedServer != null) return singleSearch(repo, q, selectedServer)
+    if (com.melodyflow.app.util.DataSaver.isOn()) {
+        return singleSearch(repo, q, ACROSS_SOURCES.first().server)
+    }
+    return aggregateSearch(repo, q)
+}
+
+/** 聚合 N 源：并行搜索 → 原唱优先排序 → 按(歌名+歌手)去重。每源 6s 超时兜底，避免单源拖垮整体。 */
 private suspend fun aggregateSearch(repo: MusicRepository, q: String): List<Song> {
     val normQ = srcNorm(q)
+    // 2026-09-26：源数量改为用户可配（设置 → 聚合搜索源数量），不再无脑 6 源齐发。
+    val want = com.melodyflow.app.util.DataSaver.sourceCount().coerceIn(1, ACROSS_SOURCES.size)
     val merged = coroutineScope {
-        ACROSS_SOURCES.map { src ->
+        ACROSS_SOURCES.take(want).map { src ->
             async(Dispatchers.IO) {
                 try {
                     withTimeoutOrNull(6000) { repo.search(q, src) }
