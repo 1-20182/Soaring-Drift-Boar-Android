@@ -1674,7 +1674,19 @@ fun GlassConnectivityScreen(
         }.toMap()
         if (prefill.isNotEmpty()) statuses = prefill
     }
+    // 2026-09-26：省流量模式下测速类功能不可用（探测会为每个源真发一轮搜索+取址请求，很费流量）
+    var saverOn by remember { mutableStateOf(com.melodyflow.app.util.DataSaver.isOn(ctx)) }
+    fun blockedBySaver(): Boolean {
+        if (!saverOn) return false
+        android.widget.Toast.makeText(
+            ctx,
+            "测速不可用，请关闭省流量模式后再试",
+            android.widget.Toast.LENGTH_SHORT
+        ).show()
+        return true
+    }
     fun testOne(src: com.melodyflow.app.model.MusicSource) {
+        if (blockedBySaver()) return
         if (src.server in testing) return // 防重入
         testing = testing + src.server
         scope.launch {
@@ -1685,9 +1697,31 @@ fun GlassConnectivityScreen(
         }
     }
     fun testAll(list: List<com.melodyflow.app.model.MusicSource>) {
+        if (blockedBySaver()) return
         list.forEach { testOne(it) }
     }
     PageScaffold(title = "音源连通性", selectedTab = selectedTab, onTabSelected = onTabSelected, onBack = onBack) {
+        if (saverOn) {
+            GlassCard(modifier = Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(13.dp)) {
+                    Text(
+                        "⛔ 省流量模式下不可用",
+                        fontSize = GlassTokens.Type.Title3.fontSize,
+                        fontWeight = FontWeight.W800,
+                        color = GlassTokens.Warning
+                    )
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        "测速会为每个音源真发一轮「探端点 → 搜索 → 取播放地址」的请求，很费流量。" +
+                            "请到「设置 → 流量与网络」关闭省流量模式后再试。",
+                        fontSize = GlassTokens.Type.Caption.fontSize,
+                        color = GlassTokens.InkSub,
+                        lineHeight = GlassTokens.Leading.Desc
+                    )
+                }
+            }
+            Spacer(Modifier.height(10.dp))
+        }
         Text(
             "点击「测试」才发真实请求：先探端点可达，再搜索、再取播放地址。探测强制绕过缓存，" +
                 "所以结果反映的是此刻网络实况（网易云会额外单列官方端点与齐杰镜像各自的可达性）。",
@@ -1963,6 +1997,14 @@ fun GlassSettingsScreen(
     }
     var showIconPicker by remember { mutableStateOf(false) }
     var showPromoFreq by remember { mutableStateOf(false) }
+    // 2026-09-26 流量治理：省流量模式 + 聚合搜索源数量
+    var showSrcCount by remember { mutableStateOf(false) }
+    var searchSrcCount by remember { mutableStateOf(com.melodyflow.app.util.DataSaver.sourceCount(ctx)) }
+    var dataSaverOn by remember { mutableStateOf(com.melodyflow.app.util.DataSaver.isOn(ctx)) }
+    // 2026-09-26 字体拆分：全局字体 / 歌词字体 两个独立弹窗
+    var showGlobalFont by remember { mutableStateOf(false) }
+    var showLyricFont by remember { mutableStateOf(false) }
+    var fontTick by remember { mutableStateOf(0) }
     // 扫描目录计数走 IO（File.exists 校验），且在弹窗增删后随 showScanDirs 关闭重算
     val scope = rememberCoroutineScope()
     LaunchedEffect(showScanDirs) {
@@ -2074,14 +2116,74 @@ fun GlassSettingsScreen(
                     ListRow("个人纪念日", "$memorialCount 个纪念日", glyph = Glyph.STAR, showDivider = true) {
                         showMemorials = true
                     }
-                    // F-03/V26：字体弹窗——切换后全 App 生效（歌词 + 玻璃 UI 全部文本 + View 页）。
-                    // desc 读 GlassGlobalFont.familyKey（状态），切换即时重算不滞后。
-                    ListRow("字体", "${com.melodyflow.app.util.LyricStyleManager.getFontLabel(GlassGlobalFont.familyKey)} · ${com.melodyflow.app.util.LyricStyleManager.FONTS.size} 款可选 · 全局生效", glyph = Glyph.REPORT, showDivider = false) {
-                        com.melodyflow.app.ui.LyricFontDialog(
-                            ctx,
-                            onStyleChanged = { GlassGlobalFont.refresh() }
-                        ).show()
+                    // F-03/V26 → 2026-09-26 拆分：全局字体 / 歌词字体两套独立配置，互不串味。
+                    // desc 读状态（fontTick）实现切换即时重算，不等重启。
+                    val gFamilyLabel = remember(fontTick) {
+                        com.melodyflow.app.util.LyricStyleManager.getFontLabel(
+                            com.melodyflow.app.util.LyricStyleManager.getGlobalFamily()
+                        )
                     }
+                    val gScaleLabel = remember(fontTick) {
+                        ((com.melodyflow.app.util.LyricStyleManager.getGlobalScale() * 100).toInt()).toString() + "%"
+                    }
+                    val lFamilyLabel = remember(fontTick) {
+                        com.melodyflow.app.util.LyricStyleManager.getFontLabel(
+                            com.melodyflow.app.util.LyricStyleManager.getLyricFamily()
+                        )
+                    }
+                    val lScaleLabel = remember(fontTick) {
+                        ((com.melodyflow.app.util.LyricStyleManager.getScale() * 100).toInt()).toString() + "%"
+                    }
+                    val lColorLabel = remember(fontTick) {
+                        val c = com.melodyflow.app.util.LyricStyleManager.getLyricColor()
+                        com.melodyflow.app.util.LyricStyleManager.LYRIC_COLORS
+                            .firstOrNull { it.second == c }?.first ?: "自定义色"
+                    }
+                    ListRow(
+                        "全局字体",
+                        "$gFamilyLabel · 字号 $gScaleLabel · 全 App 生效",
+                        glyph = Glyph.REPORT,
+                        showDivider = true
+                    ) { showGlobalFont = true }
+                    ListRow(
+                        "歌词字体",
+                        "$lFamilyLabel · 字号 $lScaleLabel · $lColorLabel · 仅播放页歌词",
+                        glyph = Glyph.WAVE,
+                        showDivider = false
+                    ) { showLyricFont = true }
+                }
+            }
+        }
+        // ===== 2026-09-26 流量治理 =====
+        // 背景：MusicService 读的 data_saver_enabled 全仓库只有「读」没有「写」（旧 SettingsActivity
+        // 已被玻璃 UI 替换、开关一起消失），默认 true 长期生效，而它挂的行为是「进度 25% 就整曲
+        // 落盘预缓存下一首」——名字叫省流量、干的却是最耗流量的事。这里把开关与语义重新落地。
+        Section(title = "流量与网络") {
+            GlassCard(modifier = Modifier.fillMaxWidth()) {
+                Column(modifier = Modifier.padding(vertical = 4.dp)) {
+                    PrefSwitchRow(
+                        "省流量模式",
+                        if (dataSaverOn) "已开启 · 搜索只查所选渠道 · 不预缓存整曲 · 测速不可用"
+                        else "开启后搜索只查所选渠道、不预缓存整曲、测速类功能不可用",
+                        glyph = Glyph.WAVE,
+                        prefsKey = "data_saver_mode",
+                        defaultOn = false,
+                        showDivider = true,
+                        onChange = { on ->
+                            dataSaverOn = on
+                            android.widget.Toast.makeText(
+                                ctx,
+                                if (on) "已开启省流量模式：不再预缓存整曲，搜索只查所选渠道" else "已关闭省流量模式",
+                                android.widget.Toast.LENGTH_SHORT
+                            ).show()
+                        }
+                    )
+                    ListRow(
+                        "聚合搜索源数量",
+                        "$searchSrcCount 个源" + if (dataSaverOn) " · 省流量模式下仅查所选渠道" else " · 同时并行请求",
+                        glyph = Glyph.SOURCE,
+                        showDivider = false
+                    ) { showSrcCount = true }
                 }
             }
         }
@@ -2131,7 +2233,7 @@ fun GlassSettingsScreen(
                     }
                     SwitchRow("强制最高背景质量", "可能增加耗电", glyph = Glyph.STAR, initialOn = false, showDivider = true)
                     SwitchRow("悬浮歌词", "桌面歌词浮窗", glyph = Glyph.CACHED, initialOn = true, showDivider = true)
-                    SwitchRow("脱机模式", "仅播放已缓存", glyph = Glyph.SOURCE, initialOn = false, showDivider = true)
+                    PrefSwitchRow("脱机模式", "仅播放已缓存", glyph = Glyph.SOURCE, prefsKey = "offline_mode", defaultOn = false, showDivider = true)
                     // V25-补：接 EggModeManager.applyLauncherIcon 真实桌面图标三选一
                     ListRow("自定义图标", iconLabel, glyph = Glyph.CACHED, showDivider = true) {
                         showIconPicker = true
@@ -2227,6 +2329,28 @@ fun GlassSettingsScreen(
         }
         if (showPromoFreq) {
             PromoFreqDialog(onDismiss = { showPromoFreq = false })
+        }
+        if (showSrcCount) {
+            SourceCountDialog(
+                current = searchSrcCount,
+                onPicked = { n ->
+                    com.melodyflow.app.util.DataSaver.setSourceCount(ctx, n)
+                    searchSrcCount = n
+                },
+                onDismiss = { showSrcCount = false }
+            )
+        }
+        if (showGlobalFont) {
+            GlobalFontDialog(
+                onChanged = { fontTick++; GlassGlobalFont.refresh() },
+                onDismiss = { showGlobalFont = false }
+            )
+        }
+        if (showLyricFont) {
+            LyricsFontDialog(
+                onChanged = { fontTick++ },
+                onDismiss = { showLyricFont = false }
+            )
         }
     }
 }
@@ -2569,7 +2693,24 @@ private fun LyricOffsetDialog(
 /** 下载线路：诚实说明——自动测速已内置于每次解析链，不做假开关 */
 @Composable
 private fun DownloadRouteDialog(onDismiss: () -> Unit) {
+    val dctx = LocalContext.current
+    val saverOn = com.melodyflow.app.util.DataSaver.isOn(dctx)
     GlassInfoDialog(title = "下载线路选择", onDismiss = onDismiss) {
+        if (saverOn) {
+            Text(
+                "⛔ 省流量模式下不可用",
+                fontSize = GlassTokens.Type.Title3.fontSize, fontWeight = FontWeight.W800, color = GlassTokens.Warning
+            )
+            Spacer(Modifier.height(4.dp))
+            Text(
+                "线路测速会为同一首歌的多个镜像各发一轮探测请求，省流量模式下已停用。" +
+                    "请到「设置 → 流量与网络」关闭省流量模式后再试。",
+                fontSize = GlassTokens.Type.Caption.fontSize, color = GlassTokens.InkSub, lineHeight = GlassTokens.Leading.Desc
+            )
+            Spacer(Modifier.height(12.dp))
+            PillButton("知道了") { onDismiss() }
+            return@GlassInfoDialog
+        }
         Text(
             "当前为「自动」线路：每次播放或下载时，会按音源的多个镜像实时测速，自动选用最快的完整曲线路，无需手动指定。",
             fontSize = GlassTokens.Type.Body.fontSize, color = GlassTokens.Ink, lineHeight = GlassTokens.Leading.Body
@@ -2593,6 +2734,297 @@ private fun PromoFreqDialog(onDismiss: () -> Unit) {
         Text("自定义频次将在后续版本提供。", fontSize = GlassTokens.Type.Micro.fontSize, color = GlassTokens.InkSub)
         Spacer(Modifier.height(12.dp))
         PillButton("知道了") { onDismiss() }
+    }
+}
+
+// ==================================================================
+// 2026-09-26 字体拆分：全局字体 / 歌词字体 两个独立设置弹窗
+// ==================================================================
+
+/** 以自身字体渲染的字体 chip —— 用户诉求里的「附上例子」，一眼看出字形差异。 */
+@Composable
+private fun FontChip(
+    label: String,
+    typeface: android.graphics.Typeface,
+    selected: Boolean,
+    onClick: () -> Unit
+) {
+    Box(
+        modifier = Modifier
+            .padding(end = 8.dp, bottom = 8.dp)
+            .background(
+                if (selected) GlassTokens.Brand else GlassTokens.OnBrandVeil,
+                RoundedCornerShape(GlassTokens.Radius.Chip)
+            )
+            .pressClick { onClick() }
+            .padding(horizontal = 13.dp, vertical = 7.dp)
+    ) {
+        Text(
+            text = label,
+            fontSize = 15.sp,
+            fontWeight = FontWeight.W600,
+            color = if (selected) GlassTokens.OnBrand else GlassTokens.Ink,
+            fontFamily = androidx.compose.ui.text.font.FontFamily(typeface)
+        )
+    }
+}
+
+/** 普通选项 chip（字号 / 颜色 / 字重）。[dotColor] 非 0 时在文字前画一个色点。 */
+@Composable
+private fun OptionChip(label: String, selected: Boolean, dotColor: Int = 0, onClick: () -> Unit) {
+    Box(
+        modifier = Modifier
+            .padding(end = 8.dp, bottom = 8.dp)
+            .background(
+                if (selected) GlassTokens.Brand else GlassTokens.OnBrandVeil,
+                RoundedCornerShape(GlassTokens.Radius.Chip)
+            )
+            .pressClick { onClick() }
+            .padding(horizontal = 13.dp, vertical = 7.dp)
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            if (dotColor != 0) {
+                Box(
+                    Modifier
+                        .size(12.dp)
+                        .background(Color(dotColor), RoundedCornerShape(50))
+                )
+                Spacer(Modifier.width(6.dp))
+            }
+            Text(
+                label,
+                fontSize = 14.sp,
+                fontWeight = FontWeight.W600,
+                color = if (selected) GlassTokens.OnBrand else GlassTokens.Ink
+            )
+        }
+    }
+}
+
+/** 字体族选择区块（每行 3 枚，避免超宽溢出）。 */
+@Composable
+private fun FontFamilyPicker(selectedKey: String, onPick: (String) -> Unit) {
+    com.melodyflow.app.util.LyricStyleManager.FONTS.chunked(3).forEach { rowFonts ->
+        Row(Modifier.fillMaxWidth()) {
+            rowFonts.forEach { font ->
+                FontChip(
+                    label = font.label,
+                    typeface = runCatching { font.loader() }.getOrDefault(android.graphics.Typeface.DEFAULT),
+                    selected = font.key == selectedKey
+                ) { onPick(font.key) }
+            }
+        }
+    }
+}
+
+/**
+ * 全局字体弹窗：字体族 + 全局字号。
+ * 预览区靠着色器外的 LocalDensity 缩放自动跟随——改字号后预览「立刻」变大变小，不用等确认。
+ */
+@Composable
+private fun GlobalFontDialog(onChanged: () -> Unit, onDismiss: () -> Unit) {
+    val lsm = com.melodyflow.app.util.LyricStyleManager
+    var familyKey by remember { mutableStateOf(lsm.getGlobalFamily()) }
+    var scale by remember { mutableStateOf(lsm.getGlobalScale()) }
+
+    GlassInfoDialog(
+        title = "全局字体",
+        subtitle = "作用于整个 App 的文字（主页 / 搜索 / 设置 / 播放页）。歌词请到「歌词字体」单独设置",
+        onDismiss = onDismiss
+    ) {
+        // ---- 预览示例：三档字号同屏，直观回答"最小的字显示有多大" ----
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .background(GlassTokens.OnBrandVeil, RoundedCornerShape(GlassTokens.Radius.Card))
+                .padding(12.dp)
+        ) {
+            Text("最小字号 · 11sp（最容易被忽略的一档）", fontSize = 11.sp, color = GlassTokens.InkSub)
+            Spacer(Modifier.height(5.dp))
+            Text("正文示例 · 15sp · 悠音流", fontSize = 15.sp, color = GlassTokens.Ink)
+            Spacer(Modifier.height(5.dp))
+            Text("标题示例 · 22sp", fontSize = 22.sp, fontWeight = FontWeight.W800, color = GlassTokens.Ink)
+            Spacer(Modifier.height(7.dp))
+            Text("↑ 预览会随下方「全局字号」实时缩放", fontSize = 10.sp, color = GlassTokens.Ink3)
+        }
+        Spacer(Modifier.height(12.dp))
+
+        Text("全局字号", fontSize = GlassTokens.Type.Title3.fontSize, fontWeight = FontWeight.W700, color = GlassTokens.Ink)
+        Spacer(Modifier.height(6.dp))
+        Row(Modifier.fillMaxWidth()) {
+            listOf(0.85f, 1.0f, 1.15f, 1.30f).forEach { v ->
+                OptionChip("${(v * 100).toInt()}%", kotlin.math.abs(scale - v) < 0.001f) {
+                    scale = v
+                    lsm.setGlobalScale(v)
+                    onChanged()
+                }
+            }
+        }
+        Spacer(Modifier.height(6.dp))
+
+        Text("字体族", fontSize = GlassTokens.Type.Title3.fontSize, fontWeight = FontWeight.W700, color = GlassTokens.Ink)
+        Spacer(Modifier.height(6.dp))
+        FontFamilyPicker(familyKey) { key ->
+            familyKey = key
+            lsm.setGlobalFamily(key)
+            onChanged()
+        }
+        Spacer(Modifier.height(6.dp))
+        PillButton("完成") { onDismiss() }
+    }
+}
+
+/** 歌词字体弹窗：字体族 + 字号 + 颜色 + 显示形式（字重），全部只作用于播放页歌词。 */
+@Composable
+private fun LyricsFontDialog(onChanged: () -> Unit, onDismiss: () -> Unit) {
+    val lsm = com.melodyflow.app.util.LyricStyleManager
+    var familyKey by remember { mutableStateOf(lsm.getLyricFamily()) }
+    var scale by remember { mutableStateOf(lsm.getScale()) }
+    var color by remember { mutableStateOf(lsm.getLyricColor()) }
+    var weight by remember { mutableStateOf(lsm.getLyricWeight()) }
+    val typeface = remember(familyKey) {
+        lsm.FONTS.firstOrNull { it.key == familyKey }?.let { runCatching { it.loader() }.getOrNull() }
+            ?: android.graphics.Typeface.DEFAULT
+    }
+
+    GlassInfoDialog(
+        title = "歌词字体",
+        subtitle = "只改播放页的歌词，不影响 App 其它文字",
+        onDismiss = onDismiss
+    ) {
+        // ---- 歌词预览：深底 + 当前字体/字号/颜色/字重，所见即所得 ----
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .background(androidx.compose.ui.graphics.Color(0xFF12101A), RoundedCornerShape(GlassTokens.Radius.Card))
+                .padding(14.dp)
+        ) {
+            Text(
+                "上一句歌词",
+                fontSize = (13 * scale).sp,
+                color = if (color != 0) Color(color).copy(alpha = 0.35f) else GlassTokens.Ink3,
+                fontFamily = androidx.compose.ui.text.font.FontFamily(typeface)
+            )
+            Spacer(Modifier.height(5.dp))
+            Text(
+                "就算世界与我为敌",
+                fontSize = (20 * scale).sp,
+                fontWeight = if (weight == 1) FontWeight.W800 else FontWeight.W400,
+                color = if (color != 0) Color(color) else GlassTokens.Ink,
+                fontFamily = androidx.compose.ui.text.font.FontFamily(typeface)
+            )
+            Spacer(Modifier.height(5.dp))
+            Text(
+                "下一句歌词",
+                fontSize = (13 * scale).sp,
+                color = if (color != 0) Color(color).copy(alpha = 0.35f) else GlassTokens.Ink3,
+                fontFamily = androidx.compose.ui.text.font.FontFamily(typeface)
+            )
+        }
+        Spacer(Modifier.height(12.dp))
+
+        Text("字号", fontSize = GlassTokens.Type.Title3.fontSize, fontWeight = FontWeight.W700, color = GlassTokens.Ink)
+        Spacer(Modifier.height(6.dp))
+        Row(Modifier.fillMaxWidth()) {
+            listOf(0.8f, 1.0f, 1.3f, 1.6f, 2.0f).forEach { v ->
+                OptionChip("${(v * 100).toInt()}%", kotlin.math.abs(scale - v) < 0.001f) {
+                    scale = v
+                    lsm.setScale(v)
+                    onChanged()
+                }
+            }
+        }
+        Spacer(Modifier.height(6.dp))
+
+        Text("颜色", fontSize = GlassTokens.Type.Title3.fontSize, fontWeight = FontWeight.W700, color = GlassTokens.Ink)
+        Spacer(Modifier.height(2.dp))
+        Text(
+            "「跟随封面」= 按当前封面自动取色（原行为）；指定颜色可解决紫底紫字看不清",
+            fontSize = GlassTokens.Type.Micro.fontSize, color = GlassTokens.InkSub
+        )
+        Spacer(Modifier.height(6.dp))
+        lsm.LYRIC_COLORS.chunked(3).forEach { rowColors ->
+            Row(Modifier.fillMaxWidth()) {
+                rowColors.forEach { (label, value, dot) ->
+                    OptionChip(label, color == value, dotColor = dot) {
+                        color = value
+                        lsm.setLyricColor(value)
+                        onChanged()
+                    }
+                }
+            }
+        }
+        Spacer(Modifier.height(6.dp))
+
+        Text("显示形式", fontSize = GlassTokens.Type.Title3.fontSize, fontWeight = FontWeight.W700, color = GlassTokens.Ink)
+        Spacer(Modifier.height(6.dp))
+        Row(Modifier.fillMaxWidth()) {
+            lsm.LYRIC_WEIGHTS.forEach { (label, value) ->
+                OptionChip(label, weight == value) {
+                    weight = value
+                    lsm.setLyricWeight(value)
+                    onChanged()
+                }
+            }
+        }
+        Spacer(Modifier.height(6.dp))
+
+        Text("字体族", fontSize = GlassTokens.Type.Title3.fontSize, fontWeight = FontWeight.W700, color = GlassTokens.Ink)
+        Spacer(Modifier.height(6.dp))
+        FontFamilyPicker(familyKey) { key ->
+            familyKey = key
+            lsm.setLyricFamily(key)
+            onChanged()
+        }
+        Spacer(Modifier.height(6.dp))
+        PillButton("完成") { onDismiss() }
+    }
+}
+
+/** 聚合搜索：一次性并行请求几个源（2026-09-26）。原实现固定 6 源齐发，是流量的第二大头。 */
+@Composable
+private fun SourceCountDialog(
+    current: Int,
+    onPicked: (Int) -> Unit,
+    onDismiss: () -> Unit
+) {
+    GlassInfoDialog(
+        title = "聚合搜索源数量",
+        subtitle = "搜索「聚合全部」时同时并行请求的渠道数；越大越全、也越费流量",
+        onDismiss = onDismiss
+    ) {
+        com.melodyflow.app.util.DataSaver.SOURCE_COUNT_OPTIONS.forEach { n ->
+            val label = when (n) {
+                1 -> "1 个源 · 最省流量"
+                6 -> "6 个源 · 最全（网易云/QQ/酷狗/酷我/咪咕/B站）"
+                else -> "$n 个源"
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        label,
+                        fontSize = GlassTokens.Type.Title3.fontSize,
+                        fontWeight = FontWeight.W700,
+                        color = if (n == current) GlassTokens.Brand else GlassTokens.Ink
+                    )
+                }
+                if (n == current) {
+                    Text("当前", fontSize = GlassTokens.Type.Micro.fontSize, color = GlassTokens.Brand)
+                } else {
+                    PillButton("使用") { onPicked(n) }
+                }
+            }
+        }
+        Spacer(Modifier.height(6.dp))
+        Text(
+            "提示：开启「省流量模式」后，即使这里是 6 个源，也会退化为只查你点选的单个渠道。",
+            fontSize = GlassTokens.Type.Micro.fontSize, color = GlassTokens.InkSub
+        )
+        Spacer(Modifier.height(12.dp))
+        PillButton("完成") { onDismiss() }
     }
 }
 
@@ -3173,12 +3605,16 @@ fun GlassDrawer(
                     IntOffset(x = x.roundToInt(), y = 0)
                 }
         ) {
-            // V25：一体化白色背板——用户口径"弹出来直接就是整体一块白色背板"。
-            // 原 GlassPanel(blurLarge) 会透出主页粉金底色，与条目高光形成两种颜色；改近实心白。
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(GlassTokens.SurfaceSolid, RoundedCornerShape(cornerDp))
+            // 2026-09-27（用户新口径，覆盖 V25 的"近实心白背板"）：
+            //   原先这里是 SurfaceSolid（纯白）写死背板 —— 用户反馈"呼出侧边栏永远是白色，
+            //   而主页背景是实时变化的（默认花底图 / 用户自定义图），侧边栏应该跟着变"。
+            //   现改回上层设计早已预留的 [GlassPanel]：tintAlpha=PanelTint(0.72) + PanelFrostBlur(32dp)，
+            //   内部走 kyant `drawBackdrop`，**GPU 每帧从根层背景实时采样并模糊** ——
+            //   背景一换，侧边栏立刻跟着换，且不产生任何 Compose 重组。
+            //   0.72 体色是为了让抽屉内深色条目文字 100% 可读（挡住后面主页内容）。
+            GlassPanel(
+                modifier = Modifier.fillMaxSize(),
+                radius = cornerDp,
             ) {
                 Column(
                     Modifier

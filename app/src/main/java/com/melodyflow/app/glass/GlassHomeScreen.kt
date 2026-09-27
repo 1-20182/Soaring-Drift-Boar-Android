@@ -146,6 +146,8 @@ fun GlassHomeScreen(
         // V24 彩蛋：eggActive/eggAsk 的检测与读写全在 ViewModel，UI 只读状态 + 派发动作
         val eggActive = vm.eggActive
         val eggAsk = vm.eggAsk
+        // 2026-09-27：检测到但未激活的模式——驱动头像露出表情包（手动入口可见性）
+        val eggDetected = vm.eggDetected
         LaunchedEffect(wallTick) { vm.reloadWall() }
 
         // V28 性能优化：竖屏改用 LazyColumn 只合成可见项，Column 一次性全量合成是 70% jank 主因。
@@ -168,13 +170,11 @@ fun GlassHomeScreen(
                         )
                 ) {
                     LandscapeTwoPane(left = {
-                            HomeHeaderSection(eggMode = eggActive, onEggClick = {
-                                val detected = EggModeManager.getDetected(ctx)
-                                if (detected != EggModeManager.EggMode.NONE && detected != eggActive) {
-                                    vm.askEgg(detected)
-                                } else if (eggActive != EggModeManager.EggMode.NONE) {
-                                    vm.askEgg(eggActive) // 已激活 → 弹层变退出管理
-                                }
+                            HomeHeaderSection(eggMode = eggActive, eggDetected = eggDetected, onEggClick = {
+                                // 2026-09-27：统一交给 ViewModel.onEggTap()——点击时**现场重扫历史**，
+                                // 命中即弹询问层（无视 hasAsked 闸门，因为是用户主动要求），
+                                // 未命中则给 Toast。根除"两者皆空 → 点了没反应"的死区。
+                                vm.onEggTap()
                             })
                             HomeRecommendationSection(dailySongs = dailySongs, onPlay = { songs, i -> playSongsAndOpenPlayer(ctx, songs, i) })
                             // QA 回归：排行榜无独立列表页，「更多」为假入口 → 移除（诚实降级）
@@ -221,13 +221,9 @@ fun GlassHomeScreen(
                     // Glass Music 2.0 六段骨架（规范 §七）：Header / Continue / Recommendation / Radio / Discover / MiniPlayerSpacer
                     // MiniPlayerSpacer = 底部 contentPadding 120dp 已提供，无需显式 item。
                     item(key = "header") {
-                        HomeHeaderSection(eggMode = eggActive, includeQuickGrid = false, onEggClick = {
-                            val detected = EggModeManager.getDetected(ctx)
-                            if (detected != EggModeManager.EggMode.NONE && detected != eggActive) {
-                                vm.askEgg(detected)
-                            } else if (eggActive != EggModeManager.EggMode.NONE) {
-                                vm.askEgg(eggActive) // 已激活 → 弹层变退出管理
-                            }
+                        HomeHeaderSection(eggMode = eggActive, eggDetected = eggDetected, includeQuickGrid = false, onEggClick = {
+                            // 同上：统一走 ViewModel.onEggTap()（现场重扫历史 + 未命中 Toast 反馈）
+                            vm.onEggTap()
                         })
                     }
                     // 电台上提到快捷入口之上（2026-09-25 用户要求）。
@@ -297,6 +293,8 @@ fun GlassHomeScreen(
 @Composable
 private fun HomeHeaderSection(
     eggMode: EggModeManager.EggMode,
+    /** 2026-09-27：把"检测到但未激活"的模式透传给 HeroCard，让头像提前露出表情包（手动入口）。 */
+    eggDetected: EggModeManager.EggMode = EggModeManager.EggMode.NONE,
     onEggClick: () -> Unit,
     /**
      * 竖屏传 false：快捷入口拆成独立 item，好让「电台」插到标题卡与快捷入口之间。
@@ -305,7 +303,7 @@ private fun HomeHeaderSection(
     includeQuickGrid: Boolean = true
 ) {
     Column {
-        HeroCard(eggMode = eggMode, onEggClick = onEggClick)
+        HeroCard(eggMode = eggMode, eggDetected = eggDetected, onEggClick = onEggClick)
         if (includeQuickGrid) Section("快捷入口") { QuickGrid() }
     }
 }
@@ -633,20 +631,27 @@ internal suspend fun localArtOf(filePath: String, maxSide: Int = 600): ImageBitm
 @Composable
 private fun BlockLabel(title: String, subtitle: String?) {
     Spacer(Modifier.height(7.dp))
+    // 2026-09-27：磁贴文案**没有玻璃外壳**（见 TodayBlock / MineEntryBlock 的注释），
+    // 直接压在花壁纸上 → 与区块标题同一处理：按各自位置采样背景，自动取对比色。
+    // 接入点选在这里而不是逐个磁贴：一处覆盖「今日推荐 + 我的音乐 5 个入口」的全部标题。
+    val titleInk = rememberBackdropInk(InkRole.Primary)
     Text(
         text = title,
         fontSize = GlassTokens.Type.Label.fontSize,
         fontWeight = FontWeight.W800,
-        color = GlassTokens.Ink,
+        color = titleInk.color,
+        modifier = titleInk.modifier,
         maxLines = 1,
         overflow = TextOverflow.Ellipsis
     )
     if (subtitle != null) {
         Spacer(Modifier.height(1.dp))
+        val subInk = rememberBackdropInk(InkRole.Secondary)
         Text(
             text = subtitle,
             fontSize = GlassTokens.Type.Micro.fontSize,
-            color = GlassTokens.InkSub,
+            color = subInk.color,
+            modifier = subInk.modifier,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
         )
@@ -771,6 +776,10 @@ internal fun Section(
 ) {
     // 原型 .sec{margin:20px 2px 10px}
     Spacer(Modifier.height(20.dp))
+    // 2026-09-27「字体像素级采样自动对比色」：区块标题是**直接压在壁纸上**的文字，
+    // 背景偏紫/偏暗时写死的深墨色对比度不足（黑字压紫底尤其糊）。
+    // 这里按标题自身位置采样背景亮度，自动在「深墨 / 白系」之间取对比更强的一侧。
+    val titleInk = rememberBackdropInk(InkRole.Primary)
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -781,18 +790,21 @@ internal fun Section(
             text = title,
             fontSize = GlassTokens.Type.Title2.fontSize,
             fontWeight = FontWeight.W800,
-            color = GlassTokens.Ink
+            color = titleInk.color,
+            modifier = titleInk.modifier
         )
         Spacer(Modifier.weight(1f))
         if (more != null) {
             // ponytail: more 文案可点击（修"换一批/清空"点了没反应），传 onMore 才可点
             val moreMod = if (onMore != null) Modifier.pressClick { onMore() } else Modifier
+            // 2026-09-27：原本写死品牌紫 —— 紫字压紫底比黑字更糊，同样按位置自适应（暗底退白）
+            val moreInk = rememberBackdropInk(InkRole.Brand)
             Text(
                 text = more,
                 fontSize = GlassTokens.Type.Label.fontSize,
                 fontWeight = FontWeight.W700,
-                color = GlassTokens.Brand,
-                modifier = moreMod
+                color = moreInk.color,
+                modifier = moreInk.modifier.then(moreMod)
             )
         }
     }
@@ -807,36 +819,45 @@ internal fun Section(
 @Composable
 internal fun HeroCard(
     eggMode: EggModeManager.EggMode = EggModeManager.EggMode.NONE,
+    /** 最近**检测到**的模式（未必已激活）。检测到即露出表情包，给用户一个可见的手动入口。 */
+    eggDetected: EggModeManager.EggMode = EggModeManager.EggMode.NONE,
     onEggClick: () -> Unit = {}
 ) {
+    // 显示哪个表情包：已激活优先，其次"检测到但没进"
+    val displayMode = if (eggMode != EggModeManager.EggMode.NONE) eggMode else eggDetected
     GlassCard(modifier = Modifier.fillMaxWidth()) {
         Row(
             modifier = Modifier.padding(15.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            if (eggMode != EggModeManager.EggMode.NONE) {
-                // V24 彩蛋：占位色块 → 对应表情包（点击呼出管理弹层）
-                Box(
-                    modifier = Modifier
-                        .size(52.dp)
-                        .clip(CircleShape)
-                        .clickable(
-                            interactionSource = remember { MutableInteractionSource() },
-                            indication = null
-                        ) { onEggClick() }
-                ) {
+            // V24 彩蛋：占位色块 → 对应表情包（点击呼出管理/询问弹层）
+            // 2026-09-27 修复"彩蛋无法被正常触发"：
+            //   原实现只在**已激活**时给表情包挂 clickable，未激活时是个**不可点击**的 GradientOrb。
+            //   而唯一另一条入口（冷启动自动弹窗）被 EggModeManager.hasAsked 永久闸门压制
+            //   （KEY_ASKED 一旦写入永不清除 + 覆盖安装保留数据）→ 自动不弹、手动点不动，双保险锁死。
+            //   现在无论激活与否，头像都是一块可点区域：激活→管理模式；检测到未激活→发起询问。
+            Box(
+                modifier = Modifier
+                    .size(52.dp)
+                    .clip(CircleShape)
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null
+                    ) { onEggClick() }
+            ) {
+                if (displayMode != EggModeManager.EggMode.NONE) {
                     Image(
-                        painter = painterResource(EggModeManager.memeRes(eggMode)),
+                        painter = painterResource(EggModeManager.memeRes(displayMode)),
                         contentDescription = null,
                         modifier = Modifier.fillMaxSize(),
                         contentScale = ContentScale.Crop
                     )
+                } else {
+                    GradientOrb(
+                        modifier = Modifier.fillMaxSize(),
+                        colors = listOf(GlassTokens.AvatarFrom, GlassTokens.AvatarTo)
+                    )
                 }
-            } else {
-                GradientOrb(
-                    modifier = Modifier.size(52.dp),
-                    colors = listOf(GlassTokens.AvatarFrom, GlassTokens.AvatarTo)
-                )
             }
             Spacer(Modifier.width(13.dp))
             Column {

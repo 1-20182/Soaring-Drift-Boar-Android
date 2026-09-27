@@ -306,6 +306,67 @@ internal fun SwitchRow(
     )
 }
 
+/**
+ * 真·持久化开关行（2026-09-26）。
+ *
+ * 原 [SwitchRow] 只 `remember { mutableStateOf(initialOn) }`，**离开页面即还原**——
+ * 设置页里那一排开关（脱机模式 / 自动备份 / 收藏反向同步 …）全是"看起来能点、其实不生效"的假开关。
+ * 本行把状态直接落到 SharedPreferences，重进页面读回真实值；[onChange] 供调用方做即时生效的联动。
+ *
+ * 新代码请优先用本行；旧 [SwitchRow] 待逐项迁移（改动大，避免一次性动所有开关引入回归）。
+ */
+@Composable
+internal fun PrefSwitchRow(
+    title: String,
+    desc: String? = null,
+    glyph: Glyph? = null,
+    prefsName: String = "MelodyFlow",
+    prefsKey: String,
+    defaultOn: Boolean = false,
+    showDivider: Boolean = true,
+    onChange: (Boolean) -> Unit = {}
+) {
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    val prefs = remember(ctx) { ctx.applicationContext.getSharedPreferences(prefsName, 0) }
+    var on by remember { mutableStateOf(prefs.getBoolean(prefsKey, defaultOn)) }
+    ListRow(
+        title = title,
+        desc = desc,
+        glyph = glyph,
+        showDivider = showDivider,
+        trailing = {
+            val track = if (on) GlassTokens.Brand else GlassTokens.TrackIdle
+            Box(
+                modifier = Modifier
+                    .width(40.dp)
+                    .height(22.dp)
+                    .background(track, RoundedCornerShape(percent = 50))
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null
+                    ) {
+                        on = !on
+                        prefs.edit().putBoolean(prefsKey, on).apply()
+                        onChange(on)
+                    }
+                    .padding(2.dp),
+                contentAlignment = if (on) Alignment.CenterEnd else Alignment.CenterStart
+            ) {
+                Box(
+                    Modifier
+                        .size(18.dp)
+                        .background(GlassTokens.OnBrand, RoundedCornerShape(percent = 50))
+                )
+            }
+        },
+        onClick = {
+            on = !on
+            prefs.edit().putBoolean(prefsKey, on).apply()
+            onChange(on)
+        }
+    )
+}
+
 @Composable
 internal fun ChipRow(
     chips: List<String>,
