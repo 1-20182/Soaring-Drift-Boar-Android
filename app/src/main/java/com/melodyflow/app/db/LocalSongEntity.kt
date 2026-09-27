@@ -15,5 +15,9 @@ data class LocalSongEntity(
     val duration: Long = 0,
     val fileSize: Long = 0,
     val lastModified: Long = 0,
-    val dateAdded: Long = System.currentTimeMillis()
+    val dateAdded: Long = System.currentTimeMillis(),
+    /** FEAT-B：端侧 BPM 检测结果（次/分钟），0 = 未分析。分析管线见 util/BpmAnalyzer */
+    val bpm: Int = 0,
+    /** FEAT-E：Camelot 调性记号（如 "8A"），null = 未分析。预留列，KeyDetector 后续接入 */
+    val musicKey: String? = null
 )

@@ -68,7 +68,8 @@ data class Song(
     val isCached: Boolean = false,
     val source: String = "netease",
     val vid: String? = null, // ponytail: 汽水音乐 video_id
-    val mid: String? = null // ponytail: QQ音乐 songmid，getSongUrl 需要 mid 而非数字 id
+    val mid: String? = null, // ponytail: QQ音乐 songmid，getSongUrl 需要 mid 而非数字 id
+    val authHeader: String? = null // 计划③ 网盘(WebDAV) 在线播放：Basic 鉴权头，仅 source=="webdav" 使用
 ) : Parcelable {
     fun getCoverUrl(): String {
         // ponytail: Android 9+ 禁止明文 HTTP，网易云等 API 返回 http:// 封面统一转 https
@@ -129,7 +130,8 @@ object UnplayableSongsHolder {
 
     fun init(context: android.content.Context) {
         prefs = context.getSharedPreferences("unplayable_songs", android.content.Context.MODE_PRIVATE)
-        unplayableIds.clear()
+        // ponytail: KeySetView.clear() 是 API24+；用迭代删除规避老设备 NoSuchMethodError
+        unplayableIds.removeAll(unplayableIds.toMutableSet())
         
         val allPrefs = prefs?.all ?: emptyMap()
         val now = System.currentTimeMillis()
@@ -190,7 +192,8 @@ object UnplayableSongsHolder {
     fun contains(songId: String): Boolean = unplayableIds.contains(songId)
 
     fun clear() {
-        unplayableIds.clear()
+        // ponytail: KeySetView.clear() 是 API24+；用迭代删除规避老设备 NoSuchMethodError
+        unplayableIds.removeAll(unplayableIds.toMutableSet())
         prefs?.edit()?.clear()?.apply()
         notifyChanged()
     }

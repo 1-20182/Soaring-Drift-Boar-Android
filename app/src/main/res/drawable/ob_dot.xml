@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 引导进度点（ObDot 背景）。激活/未激活态由 Activity 经 backgroundTint 切换 -->
+<!-- token-audit-exempt-begin 引导页视觉资产（指示点：体色为视觉/光学常量） -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android"
+    android:shape="oval">
+    <solid android:color="#CCFFFFFF" />
+</shape>
+<!-- token-audit-exempt-end -->

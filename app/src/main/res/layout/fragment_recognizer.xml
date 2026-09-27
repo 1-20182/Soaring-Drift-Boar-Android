@@ -1,0 +1,170 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:id="@+id/recognizerContainer"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content">
+
+    <com.google.android.material.card.MaterialCardView
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_margin="16dp"
+        app:cardBackgroundColor="@color/mf_glass_bg"
+        app:cardCornerRadius="24dp"
+        app:cardElevation="0dp"
+        app:strokeColor="@color/mf_glass_brd"
+        app:strokeWidth="1dp">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:gravity="center"
+            android:orientation="vertical"
+            android:padding="24dp">
+
+            <com.google.android.material.textview.MaterialTextView
+                android:id="@+id/tvTitle"
+                style="@style/TextAppearance.Material3.HeadlineSmall"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="歌曲识别"
+                android:textColor="@color/mf_text_primary" />
+
+            <com.google.android.material.textview.MaterialTextView
+                android:id="@+id/tvStatus"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="12dp"
+                android:text="点击下方按钮开始识别"
+                android:textColor="@color/mf_text_secondary"
+                android:textSize="14sp"
+                android:visibility="visible" />
+
+            <!-- 录音进度（音乐主题加载：黑胶旋转） -->
+            <com.melodyflow.app.ui.view.VinylLoadingView
+                android:id="@+id/progressIndicator"
+                android:layout_width="48dp"
+                android:layout_height="48dp"
+                android:layout_marginTop="20dp"
+                android:visibility="gone"
+                app:vlv_indeterminate="true"
+                app:vlv_color="@color/mf_primary" />
+
+            <!-- 倒计时 -->
+            <com.google.android.material.textview.MaterialTextView
+                android:id="@+id/tvCountdown"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:textColor="@color/mf_primary"
+                android:textSize="32sp"
+                android:textStyle="bold"
+                android:visibility="gone" />
+
+            <!-- 识别结果区域 -->
+            <LinearLayout
+                android:id="@+id/layoutResult"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="20dp"
+                android:gravity="center"
+                android:orientation="vertical"
+                android:visibility="gone">
+
+                <com.google.android.material.textview.MaterialTextView
+                    android:id="@+id/tvSongTitle"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:gravity="center"
+                    android:textColor="@color/mf_text_primary"
+                    android:textSize="20sp"
+                    android:textStyle="bold" />
+
+                <com.google.android.material.textview.MaterialTextView
+                    android:id="@+id/tvSongArtist"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="4dp"
+                    android:textColor="@color/mf_text_secondary"
+                    android:textSize="14sp" />
+
+                <com.google.android.material.textview.MaterialTextView
+                    android:id="@+id/tvConfidence"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="4dp"
+                    android:textColor="@color/mf_text_tertiary"
+                    android:textSize="12sp" />
+
+                <!-- 播放状态：正在播放 / 正在搜索播放 / 未找到可播放版本 -->
+                <com.google.android.material.textview.MaterialTextView
+                    android:id="@+id/tvPlayingState"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    android:paddingHorizontal="12dp"
+                    android:paddingVertical="4dp"
+                    android:textColor="@color/mf_text_primary"
+                    android:textSize="13sp"
+                    android:background="@drawable/bg_recognizer_state_pill"
+                    android:text="已识别 · 即将自动播放最高分版本" />
+
+                <!-- 更多识别结果标题（仅当存在多个候选时显示） -->
+                <com.google.android.material.textview.MaterialTextView
+                    android:id="@+id/tvCandidateHeader"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="20dp"
+                    android:text="更多识别结果（点击播放对应版本）"
+                    android:textColor="@color/mf_text_tertiary"
+                    android:textSize="14sp"
+                    android:visibility="gone" />
+
+                <!-- 多个识别候选（点击播放对应版本） -->
+                <androidx.recyclerview.widget.RecyclerView
+                    android:id="@+id/rvCandidates"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="12dp"
+                    android:overScrollMode="never"
+                    android:visibility="gone" />
+            </LinearLayout>
+
+            <!-- 按钮组 -->
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="20dp"
+                android:gravity="center"
+                android:orientation="horizontal">
+
+                <com.google.android.material.button.MaterialButton
+                android:id="@+id/btnRecognize"
+                style="@style/Widget.MelodyFlow.Button.Primary"
+                android:layout_width="wrap_content"
+                android:layout_height="48dp"
+                android:text="识别歌曲" />
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/btnRetry"
+                style="@style/Widget.MelodyFlow.Button.Outline"
+                android:layout_width="wrap_content"
+                android:layout_height="48dp"
+                android:layout_marginStart="12dp"
+                android:text="再试一次"
+                android:visibility="gone" />
+            </LinearLayout>
+
+            <!-- API 用量显示（ACRCloud 真实请求次数） -->
+            <com.google.android.material.textview.MaterialTextView
+                android:id="@+id/tvUsage"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="12dp"
+                android:textColor="@color/mf_text_tertiary"
+                android:textSize="11sp"
+                android:visibility="gone" />
+
+        </LinearLayout>
+    </com.google.android.material.card.MaterialCardView>
+</FrameLayout>

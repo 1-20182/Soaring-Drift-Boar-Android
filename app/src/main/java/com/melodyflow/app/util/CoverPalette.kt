@@ -6,6 +6,8 @@ import androidx.palette.graphics.Palette
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
+// token-audit-exempt-begin 内容数据：封面取色兜底色（vibrant/muted 缺失时的青色回退），非设计令牌
+
 /**
  * ponytail: 封面取色，提取 vibrant/muted/dominant 多档兜底。
  * 返回 (primaryColor, secondaryColor) 两个独立色，用于歌词/标题渐变。
@@ -15,6 +17,29 @@ import kotlinx.coroutines.withContext
 object CoverPalette {
     private const val MIN_VALUE = 0.45f
 
+    // ===== 2026-09-26 紫色规避（用户指令）=====
+    // 播放页底图是蓝紫玻璃图（bg_player_portrait / bg_player_landscape），封面取色若
+    // 也是紫色系，紫字叠紫底无任何可读性 → 命中紫色色相带即替换为暖金色。
+    private const val PURPLE_HUE_MIN = 250f   // 蓝紫
+    private const val PURPLE_HUE_MAX = 320f   // 紫红
+    private const val SAFE_HUE = 45f          // 替换目标：琥珀暖金（对蓝紫底对比最强）
+    private const val SAFE_SAT_MAX = 0.75f    // 防荧光感
+
+    /**
+     * 紫色系→暖金替换。非紫色原样返回；替换保留原 V（ensureReadable 的亮度下限仍成立），
+     * 仅改 hue、并收敛 S。公开供 CoverPaletteExtractor 兜底色复用。
+     */
+    fun avoidPurple(argb: Int): Int {
+        val hsv = FloatArray(3)
+        Color.colorToHSV(argb, hsv)
+        if (hsv[0] in PURPLE_HUE_MIN..PURPLE_HUE_MAX) {
+            hsv[0] = SAFE_HUE
+            if (hsv[1] > SAFE_SAT_MAX) hsv[1] = SAFE_SAT_MAX
+            return Color.HSVToColor(argb ushr 24, hsv)
+        }
+        return argb
+    }
+
     suspend fun extract(bitmap: Bitmap): Pair<Int, Int> = withContext(Dispatchers.Default) {
         val palette = Palette.from(bitmap).generate()
         val rawPrimary = (palette.vibrantSwatch ?: palette.dominantSwatch)?.rgb
@@ -23,7 +48,7 @@ object CoverPalette {
             ?: palette.darkVibrantSwatch
             ?: palette.lightVibrantSwatch)?.rgb
             ?: hueShift(rawPrimary, 0.08f)
-        ensureReadable(rawPrimary) to ensureReadable(rawSecondary)
+        avoidPurple(ensureReadable(rawPrimary)) to avoidPurple(ensureReadable(rawSecondary))
     }
 
     /** ponytail: 暗色背景上最低亮度保障。天花板：极暗封面可能过亮，但可读性优先。 */
@@ -67,12 +92,13 @@ object CoverPalette {
             ?: hueShift(rawPrimary, -0.12f)
 
         CoverColorScheme(
-            primary = ensureReadable(rawPrimary),
-            secondary = ensureReadable(rawSecondary),
+            primary = avoidPurple(ensureReadable(rawPrimary)),
+            secondary = avoidPurple(ensureReadable(rawSecondary)),
             background = rawBackground,
-            accent = ensureReadable(rawAccent),
-            textPrimary = ensureReadable(rawPrimary),
-            textSecondary = ensureReadable(rawSecondary)
+            accent = avoidPurple(ensureReadable(rawAccent)),
+            textPrimary = avoidPurple(ensureReadable(rawPrimary)),
+            textSecondary = avoidPurple(ensureReadable(rawSecondary))
         )
     }
 }
+// token-audit-exempt-end

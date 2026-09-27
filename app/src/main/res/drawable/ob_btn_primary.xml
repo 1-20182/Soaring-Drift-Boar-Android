@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 主按钮渐变（CTA）：亮紫→品牌紫→蓝，120°，对齐 lga_grad_cta -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android"
+    android:shape="rectangle">
+    <gradient
+        android:angle="120"
+        android:startColor="#8B6FE8"
+        android:centerColor="@color/mf_primary"
+        android:endColor="#3D7BFF" />
+    <corners android:radius="30dp" />
+</shape>

@@ -19,6 +19,7 @@ import com.google.android.material.appbar.MaterialToolbar
 import com.google.android.material.button.MaterialButton
 import com.melodyflow.app.MelodyFlowApp
 import com.melodyflow.app.R
+import com.melodyflow.app.ui.view.lga.LgaMotion
 import com.melodyflow.app.data.QqAuthManager
 import com.melodyflow.app.data.QqMusicApi
 import kotlinx.coroutines.Dispatchers
@@ -73,11 +74,11 @@ class QqLoginActivity : androidx.appcompat.app.AppCompatActivity() {
                 if (expandedCards.contains(headerId)) {
                     expandedCards.remove(headerId)
                     content.visibility = View.GONE
-                    arrow.animate().rotation(0f).setDuration(200).start()
+                    arrow.animate().rotation(0f).setDuration(LgaMotion.DUR_FAST).start()
                 } else {
                     expandedCards.add(headerId)
                     content.visibility = View.VISIBLE
-                    arrow.animate().rotation(180f).setDuration(200).start()
+                    arrow.animate().rotation(180f).setDuration(LgaMotion.DUR_FAST).start()
                 }
             }
         }
@@ -172,7 +173,7 @@ class QqLoginActivity : androidx.appcompat.app.AppCompatActivity() {
                         pendingCallbackUrl = status.callbackUrl
                         cookieExchangeDone = false
                         cookieRetryCount = 0  // 新 callbackUrl 重置重试计数
-                        val cookie = QqMusicApi.exchangeForCookie(repository.getOkClient(), status.callbackUrl)
+                        val cookie = QqMusicApi.authorizeQqLogin(repository.getOkClient(), status.callbackUrl)
                         withContext(Dispatchers.Main) {
                             if (cookie != null) {
                                 cookieExchangeDone = true
@@ -395,7 +396,7 @@ class QqLoginActivity : androidx.appcompat.app.AppCompatActivity() {
         val tvTip = findViewById<TextView>(R.id.tvQrTip)
         val tvError = findViewById<TextView>(R.id.tvErrorQr)
         lifecycleScope.launch {
-            val cookie = QqMusicApi.exchangeForCookie(repository.getOkClient(), url)
+            val cookie = QqMusicApi.authorizeQqLogin(repository.getOkClient(), url)
             withContext(Dispatchers.Main) {
                 if (cookie != null) {
                     cookieExchangeDone = true

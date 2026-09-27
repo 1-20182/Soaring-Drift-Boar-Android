@@ -2,12 +2,19 @@ package com.melodyflow.app.ui.soundtrail
 
 import android.animation.ValueAnimator
 import android.view.View
-import android.view.animation.AccelerateDecelerateInterpolator
-import android.view.animation.OvershootInterpolator
+import com.melodyflow.app.ui.view.lga.LgaMotion
 import java.util.Locale
 
 /**
  * 瀑布流卡片入场动画辅助 — 翻开动效 + 数字计数 + staggered reveal。
+ *
+ * B 动效重建（消除第 5 套平行动效源）：本文件**只统一曲线来源** ——
+ * 裸 `OvershootInterpolator(0.8f)` / `AccelerateDecelerateInterpolator()` 全部改取
+ * [LgaMotion.springBouncy] / [LgaMotion.standard]（= DESIGN.md §6 的 lga_ease_* 资源）。
+ *
+ * 时长：**入场**（flipIn / staggerReveal）已并入 [LgaMotion.DUR_SLOW] 档位；
+ * 而 **数据动画**（countUp 计数、progressBar 回填，默认 800~1200ms）刻意保留字面量 ——
+ * 它们表达"数值推进"而非"交互反馈"，套 240/400 档令牌反而会让计数看起来像动画卡住。
  */
 object CardFlipAnimator {
 
@@ -29,9 +36,9 @@ object CardFlipAnimator {
             .scaleY(1f)
             .alpha(1f)
             .translationY(0f)
-            .setDuration(550)
+            .setDuration(LgaMotion.DUR_SLOW)
             .setStartDelay(delay)
-            .setInterpolator(OvershootInterpolator(0.8f))
+            .setInterpolator(LgaMotion.springBouncy(view.context))
             .start()
     }
 
@@ -43,9 +50,9 @@ object CardFlipAnimator {
             v.animate()
                 .alpha(1f)
                 .translationY(0f)
-                .setDuration(500)
+                .setDuration(LgaMotion.DUR_SLOW)
                 .setStartDelay(baseDelay + i * stepDelay)
-                .setInterpolator(AccelerateDecelerateInterpolator())
+                .setInterpolator(LgaMotion.standard(v.context))
                 .start()
         }
     }
@@ -54,7 +61,7 @@ object CardFlipAnimator {
         val animator = ValueAnimator.ofInt(0, target)
         animator.duration = duration
         animator.startDelay = delay
-        animator.interpolator = AccelerateDecelerateInterpolator()
+        animator.interpolator = LgaMotion.standard(textView.context)
         animator.addUpdateListener { anim ->
             textView.text = anim.animatedValue.toString()
         }
@@ -65,7 +72,7 @@ object CardFlipAnimator {
         val animator = ValueAnimator.ofFloat(0f, target)
         animator.duration = duration
         animator.startDelay = delay
-        animator.interpolator = AccelerateDecelerateInterpolator()
+        animator.interpolator = LgaMotion.standard(textView.context)
         animator.addUpdateListener { anim ->
             textView.text = String.format(Locale.getDefault(), "%.1f", anim.animatedValue)
         }
@@ -80,7 +87,7 @@ object CardFlipAnimator {
         val animator = ValueAnimator.ofInt(0, target)
         animator.duration = duration
         animator.startDelay = delay
-        animator.interpolator = AccelerateDecelerateInterpolator()
+        animator.interpolator = LgaMotion.standard(progressBar.context)
         animator.addUpdateListener { anim ->
             progressBar.progress = anim.animatedValue as Int
         }

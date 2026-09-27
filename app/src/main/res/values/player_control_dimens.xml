@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 播放页底部控制栏自适应尺寸（窄屏档）。
+     默认档=窄屏（smallest-width < 420dp，如 384dp 宽的 16:9/20:9 手机）：
+     竖屏 6 键内容 40*2+44*2+56+ 边距(3/6) ≈ 318dp，可在 384dp 屏的 340dp 容器内
+     完整放下不切割；平板/大屏由 values-sw420dp 同名覆盖为标准档。 -->
+<resources>
+    <!-- 竖屏控制栏 -->
+    <dimen name="player_ctrl_btn_small">36dp</dimen>
+    <dimen name="player_ctrl_btn_mid">40dp</dimen>
+    <dimen name="player_ctrl_fab">50dp</dimen>
+    <dimen name="player_ctrl_gap_narrow">2dp</dimen>
+    <dimen name="player_ctrl_gap_wide">3dp</dimen>
+    <!-- 横屏控制栏（横屏宽度恒为长边，两档同值，仅统一收口便于维护） -->
+    <dimen name="player_ctrl_land_btn_small">42dp</dimen>
+    <dimen name="player_ctrl_land_btn_mid">46dp</dimen>
+    <dimen name="player_ctrl_land_fab">60dp</dimen>
+</resources>

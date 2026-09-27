@@ -5,7 +5,9 @@ import android.content.Context
 import android.graphics.*
 import android.util.AttributeSet
 import android.view.View
-import android.view.animation.AccelerateDecelerateInterpolator
+import androidx.core.content.ContextCompat
+import com.melodyflow.app.R
+import com.melodyflow.app.ui.view.lga.LgaMotion
 import java.util.Locale
 import kotlin.math.cos
 import kotlin.math.min
@@ -17,7 +19,7 @@ class GlowView @JvmOverloads constructor(
     context: Context, attrs: AttributeSet? = null
 ) : View(context, attrs) {
 
-    var accentColor: Int = Color.parseColor("#00F5D4")
+    var accentColor: Int = ContextCompat.getColor(context, R.color.mf_st_cyan)
         set(value) { field = value; invalidate() }
 
     private var animProgress = 0f
@@ -46,7 +48,7 @@ class GlowView @JvmOverloads constructor(
     fun startAnim() {
         val anim = ValueAnimator.ofFloat(0f, 1f)
         anim.duration = 600
-        anim.interpolator = AccelerateDecelerateInterpolator()
+        anim.interpolator = LgaMotion.standard(context)
         anim.addUpdateListener { a -> animProgress = a.animatedValue as Float; invalidate() }
         anim.start()
     }
@@ -60,7 +62,7 @@ class SparklineView @JvmOverloads constructor(
 
     var data: List<Float> = emptyList()
         set(value) { field = value; invalidate() }
-    var lineColor: Int = Color.parseColor("#D4A853")
+    var lineColor: Int = ContextCompat.getColor(context, R.color.mf_st_champagne)
     private var animProgress = 0f
 
     override fun onDraw(canvas: Canvas) {
@@ -105,7 +107,7 @@ class SparklineView @JvmOverloads constructor(
         val anim = ValueAnimator.ofFloat(0f, 1f)
         anim.duration = 800
         anim.startDelay = 300
-        anim.interpolator = AccelerateDecelerateInterpolator()
+        anim.interpolator = LgaMotion.standard(context)
         anim.addUpdateListener { a -> animProgress = a.animatedValue as Float; invalidate() }
         anim.start()
     }
@@ -119,7 +121,7 @@ class HeatmapView @JvmOverloads constructor(
 
     var hourlyData: List<Int> = List(168) { 0 }
         set(value) { field = value; invalidate() }
-    var accentColor: Int = Color.parseColor("#00F5D4")
+    var accentColor: Int = ContextCompat.getColor(context, R.color.mf_st_cyan)
     private var animProgress = 0f
 
     override fun onDraw(canvas: Canvas) {
@@ -158,7 +160,7 @@ class HeatmapView @JvmOverloads constructor(
         val anim = ValueAnimator.ofFloat(0f, 1.5f)
         anim.duration = 1000
         anim.startDelay = 200
-        anim.interpolator = AccelerateDecelerateInterpolator()
+        anim.interpolator = LgaMotion.standard(context)
         anim.addUpdateListener { a -> animProgress = a.animatedValue as Float; invalidate() }
         anim.start()
     }
@@ -177,11 +179,11 @@ class DonutView @JvmOverloads constructor(
     private var animProgress = 0f
 
     private val colors = intArrayOf(
-        Color.parseColor("#00F5D4"),
-        Color.parseColor("#D4A853"),
-        Color.parseColor("#CDB6E8"),
-        Color.parseColor("#5B9FD4"),
-        Color.parseColor("#9A95A8")
+        ContextCompat.getColor(context, R.color.mf_st_cyan),
+        ContextCompat.getColor(context, R.color.mf_st_champagne),
+        ContextCompat.getColor(context, R.color.mf_st_purple),
+        ContextCompat.getColor(context, R.color.mf_st_blue),
+        ContextCompat.getColor(context, R.color.overlay_text_dim)
     )
 
     override fun onDraw(canvas: Canvas) {
@@ -215,7 +217,7 @@ class DonutView @JvmOverloads constructor(
         if (animProgress > 0.8f && segments.isNotEmpty()) {
             val topPct = (segments[0].value.toFloat() / total * 100).toInt()
             val textAlpha = ((animProgress - 0.8f) / 0.2f * 255).toInt().coerceIn(0, 255)
-            paint.color = Color.parseColor("#D4A853")
+            paint.color = ContextCompat.getColor(context, R.color.mf_st_champagne)
             paint.alpha = textAlpha
             paint.textSize = 14f
             paint.textAlign = Paint.Align.CENTER
@@ -232,7 +234,7 @@ class DonutView @JvmOverloads constructor(
         val anim = ValueAnimator.ofFloat(0f, 1f)
         anim.duration = 900
         anim.startDelay = 300
-        anim.interpolator = AccelerateDecelerateInterpolator()
+        anim.interpolator = LgaMotion.standard(context)
         anim.addUpdateListener { a -> animProgress = a.animatedValue as Float; invalidate() }
         anim.start()
     }
@@ -248,7 +250,7 @@ class HourCircleView @JvmOverloads constructor(
         set(value) { field = value; invalidate() }
     var peakMinute: Int = 24
         set(value) { field = value; invalidate() }
-    var accentColor: Int = Color.parseColor("#CDB6E8")
+    var accentColor: Int = ContextCompat.getColor(context, R.color.mf_st_purple)
     private var animProgress = 0f
 
     override fun onDraw(canvas: Canvas) {
@@ -274,14 +276,14 @@ class HourCircleView @JvmOverloads constructor(
         canvas.drawArc(rect, arcStart * animProgress, (arcEnd - arcStart) * animProgress, true, paint)
 
         // inner circle (cutout)
-        paint.color = Color.parseColor("#0E0E14")
+        paint.color = ContextCompat.getColor(context, R.color.mf_surface_dark)
         paint.alpha = 255
         val innerR = r * 0.75f
         canvas.drawCircle(cx, cy, innerR, paint)
 
         // markers
         paint.textSize = 10f
-        paint.color = Color.parseColor("#9A95A8")
+        paint.color = ContextCompat.getColor(context, R.color.overlay_text_dim)
         paint.textAlign = Paint.Align.CENTER
         val markers = arrayOf("0", "6", "12", "18")
         val markerAngles = floatArrayOf(0f, 90f, 180f, 270f)
@@ -308,7 +310,7 @@ class HourCircleView @JvmOverloads constructor(
         val anim = ValueAnimator.ofFloat(0f, 1f)
         anim.duration = 800
         anim.startDelay = 200
-        anim.interpolator = AccelerateDecelerateInterpolator()
+        anim.interpolator = LgaMotion.standard(context)
         anim.addUpdateListener { a -> animProgress = a.animatedValue as Float; invalidate() }
         anim.start()
     }
@@ -363,7 +365,7 @@ class RadarView @JvmOverloads constructor(
 
         // labels
         paint.textSize = 11f
-        paint.color = Color.parseColor("#9A95A8")
+        paint.color = ContextCompat.getColor(context, R.color.overlay_text_dim)
         paint.textAlign = Paint.Align.CENTER
         for (i in 0 until n) {
             val angle = Math.toRadians(angles[i].toDouble())
@@ -395,7 +397,7 @@ class RadarView @JvmOverloads constructor(
 
             // stroke
             paint.style = Paint.Style.STROKE
-            paint.color = Color.parseColor("#00F5D4")
+            paint.color = ContextCompat.getColor(context, R.color.mf_st_cyan)
             paint.strokeWidth = 2f
             canvas.drawPath(fillPath, paint)
 
@@ -413,7 +415,7 @@ class RadarView @JvmOverloads constructor(
         val anim = ValueAnimator.ofFloat(0f, 1f)
         anim.duration = 800
         anim.startDelay = 300
-        anim.interpolator = AccelerateDecelerateInterpolator()
+        anim.interpolator = LgaMotion.standard(context)
         anim.addUpdateListener { a -> animProgress = a.animatedValue as Float; invalidate() }
         anim.start()
     }
@@ -431,7 +433,7 @@ class DailyChartView @JvmOverloads constructor(
         set(value) { field = value; invalidate() }
     var peakIdx: Int = 0
         set(value) { field = value; invalidate() }
-    var accentColor: Int = Color.parseColor("#00F5D4")
+    var accentColor: Int = ContextCompat.getColor(context, R.color.mf_st_cyan)
         set(value) { field = value; invalidate() }
     private var animProgress = 0f
 
@@ -492,13 +494,13 @@ class DailyChartView @JvmOverloads constructor(
             // labels
             val lbls = labels
             if (lbls != null && i < lbls.size) {
-                paint.color = if (isPeak) Color.WHITE else Color.parseColor("#9A95A8")
+                paint.color = if (isPeak) Color.WHITE else ContextCompat.getColor(context, R.color.overlay_text_dim)
                 paint.textSize = 9f
                 paint.textAlign = Paint.Align.CENTER
                 paint.alpha = if (isPeak) 255 else 140
                 canvas.drawText(lbls[i], x + barW / 2f, h - 4f, paint)
             } else if (n <= 31 && (i % 5 == 0 || i == n - 1)) {
-                paint.color = Color.parseColor("#9A95A8")
+                paint.color = ContextCompat.getColor(context, R.color.overlay_text_dim)
                 paint.textSize = 8f
                 paint.textAlign = Paint.Align.CENTER
                 canvas.drawText("${i + 1}", x + barW / 2f, h - 4f, paint)
@@ -511,7 +513,7 @@ class DailyChartView @JvmOverloads constructor(
         val anim = ValueAnimator.ofFloat(0f, 1f)
         anim.duration = 1200
         anim.startDelay = 200
-        anim.interpolator = AccelerateDecelerateInterpolator()
+        anim.interpolator = LgaMotion.standard(context)
         anim.addUpdateListener { a -> animProgress = a.animatedValue as Float; invalidate() }
         anim.start()
     }
@@ -536,9 +538,9 @@ class AmbientParticleView @JvmOverloads constructor(
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
 
     private val particleColors = intArrayOf(
-        Color.parseColor("#00F5D4"),
-        Color.parseColor("#CDB6E8"),
-        Color.parseColor("#D4A853")
+        ContextCompat.getColor(context, R.color.mf_st_cyan),
+        ContextCompat.getColor(context, R.color.mf_st_purple),
+        ContextCompat.getColor(context, R.color.mf_st_champagne)
     )
 
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {

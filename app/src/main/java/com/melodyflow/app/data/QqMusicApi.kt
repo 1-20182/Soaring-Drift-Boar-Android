@@ -31,10 +31,12 @@ object QqMusicApi {
             val url = "https://c.y.qq.com/soso/fcgi-bin/client_search_cp?format=json&n=$num&p=$page&w=${java.net.URLEncoder.encode(keyword, "UTF-8")}&cr=1&g_tk=5381&t=0"
             val request = buildGetRequest(url, "https://y.qq.com")
             try {
-                val resp = client.newCall(request).execute()
-                val body = resp.body?.string() ?: "{}"
-                android.util.Log.i(TAG, "search '$keyword' -> code=${resp.code}, len=${body.length}, preview=${body.take(200)}")
-                body
+                // CQ-7: execute().use{} 自动关闭响应，连接回流连接池，消除连接泄漏
+                client.newCall(request).execute().use { resp ->
+                    val body = resp.body?.string() ?: "{}"
+                    android.util.Log.i(TAG, "search '$keyword' -> code=${resp.code}, len=${body.length}, preview=${body.take(200)}")
+                    body
+                }
             } catch (e: Exception) {
                 android.util.Log.e(TAG, "search '$keyword' failed: ${e.message}", e)
                 "{}"
@@ -93,7 +95,7 @@ object QqMusicApi {
         return withContext(Dispatchers.IO) {
             val url = "https://c.y.qq.com/lyric/fcgi-bin/fcg_query_lyric_new.fcg?songmid=$mid&pcachetime=${System.currentTimeMillis()}&g_tk=5381&loginUin=0&hostUin=0&inCharset=utf8&outCharset=utf-8&notice=0&platform=yqq&needNewCode=0&format=json"
             val request = buildGetRequest(url, "https://y.qq.com")
-            client.newCall(request).execute().body?.string() ?: "{}"
+            client.newCall(request).execute().use { it.body?.string() } ?: "{}"
         }
     }
 
@@ -220,8 +222,9 @@ object QqMusicApi {
                 .header("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36")
                 .header("Content-Type", "application/x-www-form-urlencoded")
                 .build()
-            val response = client.newCall(request).execute()
-            val raw = response.body?.string() ?: ""
+            val raw = client.newCall(request).execute().use { response ->
+                response.body?.string() ?: ""
+            }
             android.util.Log.d(TAG, "createPlaylist fcg raw: ${raw.take(500)}")
             val jsonStr = extractJsonFromScript(raw)
             val json = gson.fromJson(jsonStr, JsonObject::class.java)
@@ -390,7 +393,9 @@ object QqMusicApi {
             })
             add("comm", buildComm(uin, authst))
         }
-        return musicuGet(client, data)
+        // ponytail: 必须带 Cookie——账号查询是鉴权请求，musicuGet（GET 无 Cookie）会一直挂起不响应。
+        // 根因：登录成功后卡在"正在获取登录信息"，原因即此请求没带刚换到的 cookie。
+        return musicuGetWithAuth(client, data, cookie, "https://y.qq.com")
     }
 
     // ===== 个性电台 =====
@@ -451,7 +456,7 @@ object QqMusicApi {
         val encodedData = java.net.URLEncoder.encode(jsonStr, "UTF-8")
         val url = "$MUSICU_URL?g_tk=5381&format=json&inCharset=utf8&outCharset=utf-8&data=$encodedData"
         val request = buildGetRequest(url, "https://y.qq.com")
-        client.newCall(request).execute().body?.string() ?: "{}"
+        client.newCall(request).execute().use { it.body?.string() } ?: "{}"
     }
 
     // ponytail: 带认证的歌单请求，需要 Cookie 才能拉取用户歌单内容
@@ -461,7 +466,7 @@ object QqMusicApi {
         val gtk = computeGtkFromCookie(cookie)
         val url = "$MUSICU_URL?g_tk=$gtk&format=json&inCharset=utf8&outCharset=utf-8&data=$encodedData"
         val request = buildGetRequest(url, referer, cookie.ifBlank { null })
-        client.newCall(request).execute().body?.string() ?: "{}"
+        client.newCall(request).execute().use { it.body?.string() } ?: "{}"
     }
 
     private fun buildGetRequest(url: String, referer: String, cookie: String? = null): Request {
@@ -485,7 +490,7 @@ object QqMusicApi {
             .header("Cookie", cookie)
             .post(body)
             .build()
-        client.newCall(request).execute().body?.string() ?: "{}"
+        client.newCall(request).execute().use { it.body?.string() } ?: "{}"
     }
 
     private fun buildComm(uin: String? = null, authst: String? = null): JsonObject {
@@ -547,9 +552,10 @@ object QqMusicApi {
     suspend fun requestQrCode(client: OkHttpClient): Pair<ByteArray, String>? {
         return withContext(Dispatchers.IO) {
             try {
-                // ponytail: 不带 pt_3rd_aid——走 QQ 音乐直接登录（非 QQ 互联），
-                // 否则 redirect 到 graph.qq.com 而非 y.qq.com，拿不到 uin/qqmusic_key cookie
-                val url = "https://ssl.ptlogin2.qq.com/ptqrshow?appid=716027609&e=2&l=M&s=3&d=72&v=4&t=${java.util.Random().nextInt() and 0x7fffffff}&daid=383"
+                // ponytail: pt_3rd_aid=100497308 必须带——这是 QQ 音乐电脑版网站快捷登录同款参数，
+                // 缺它扫出来的码是『QQ 互联』通用授权而非 QQ 音乐登录码（curl 抓 href 比对确认）。
+                // 出码带 pta 后，轮询必须同带 pta 且 u1 指向 graph.qq.com（见 pollQrStatus），否则 403。
+                val url = "https://ssl.ptlogin2.qq.com/ptqrshow?appid=716027609&e=2&l=M&s=3&d=72&v=4&t=${java.util.Random().nextInt() and 0x7fffffff}&daid=383&pt_3rd_aid=100497308"
                 val request = Request.Builder().url(url)
                     .header("Referer", "https://y.qq.com/")
                     .header("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36")
@@ -575,17 +581,22 @@ object QqMusicApi {
             try {
                 val ptqrtoken = hash33(qrsig)
                 val ts = System.currentTimeMillis() / 1000
-                // ponytail: u1 指向 y.qq.com 而非 graph.qq.com——让 check_sig 重定向到 QQ 音乐域，
-                // 在 y.qq.com 上设置 uin/qqmusic_key cookie（而非 QQ 互联的 OAuth token）
-                val u1 = java.net.URLEncoder.encode("https://y.qq.com/", "UTF-8")
-                val url = "https://ssl.ptlogin2.qq.com/ptqrlogin?ptqrtoken=$ptqrtoken&login_sig=&u1=$u1&ptredirect=0&h=1&t=1&g=1&from_ui=1&ptlang=2052&aid=716027609&daid=383&action=0-0-$ts&js_ver=21010623&js_type=1&pt_uistyle=40"
+                // ponytail: u1 指向 graph.qq.com/oauth2.0/login_jump（QQ 互联回调），而非 y.qq.com。
+                // 腾讯已服务端封禁 u1=y.qq.com 的 ptqrlogin（一律 403），互联路线实测 200。
+                // 扫码确认后走 QQ 互联授权，后续用 authorizeQqLogin 的 code 换 QQ 音乐正式 cookie。
+                // u1=graph 时成功回调 URL 里含 ptsigx+uin（authorizeQqLogin 用它们走 check_sig）。
+                val u1 = java.net.URLEncoder.encode("https://graph.qq.com/oauth2.0/login_jump", "UTF-8")
+                val url = "https://ssl.ptlogin2.qq.com/ptqrlogin?ptqrtoken=$ptqrtoken&login_sig=&u1=$u1&ptredirect=0&h=1&t=1&g=1&from_ui=1&ptlang=2052&aid=716027609&daid=383&pt_3rd_aid=100497308&action=0-0-$ts&js_ver=21010623&js_type=1&pt_uistyle=40"
                 val request = Request.Builder().url(url)
-                    .header("Referer", "https://y.qq.com/")
+                    .header("Referer", "https://xui.ptlogin2.qq.com/")
                     .header("Cookie", "qrsig=$qrsig")
                     .header("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36")
                     .build()
                 client.newCall(request).execute().use { resp ->
                     val body = resp.body?.string() ?: return@use QrStatus.WAITING
+                    // ponytail: 每次打印 ptqrlogin 原始响应——定位「扫码后仍 WAITING」时服务器到底回了什么
+                    //（6x=等待/65=过期/67=已扫/0=成功/其它=未知分支会落到 else→WAITING 且无日志）。短截避免刷屏
+                    android.util.Log.i(TAG, "pollQrStatus raw http=${resp.code} len=${body.length} body=${body.take(110).replace("\"", "'")}")
                     // ptuiCB('66','0',...) 未扫 / ('67',...) 已扫待确认 / ('0',...,url) 成功
                     when {
                         body.contains("'66'") -> QrStatus.WAITING
@@ -611,93 +622,176 @@ object QqMusicApi {
     }
 
     /**
-     * 用回调 URL 换取 QQ 登录 cookie。返回完整 cookie 字符串或 null。
+     * QQ 互联授权链换正式 QQ 音乐 cookie（纯 HTTP，无 WebView）。扫码确认后调用。
      *
-     * ponytail: ptlogin2 的 check_sig URL 带 ptredirect=100，会 302 多跳重定向，
-     * cookie 在重定向链中逐步设置。OkHttp 默认自动跟随重定向但不保留中间 cookie
-     * （无 CookieJar 时），导致 resp.headers("Set-Cookie") 为空。
-     * 修复：用 followRedirects=false 的 client 手动跟随每一跳，累积所有 Set-Cookie。
+     * 四步：
+     * 1. check_sig：手动跟随 callbackUrl（含 ptsigx+uin）重定向链，收集 Set-Cookie（主要是 p_skey）。
+     * 2. authorize：POST graph.qq.com/oauth2.0/authorize，302 Location 里拿授权 code。
+     * 3. QQLogin：POST u6.y.qq.com/cgi-bin/musics.fcg（QQConnectLogin.LoginServer/QQLogin）用 code 换 musickey/musicid。
+     * 4. 拼装正式 cookie 字符串返回。
+     *
+     * ponytail: 老路线把 cookie 落在 y.qq.com 域，腾讯已服务端封禁 u1=y.qq.com 的 ptqrshow/ptqrlogin（一律 403）。
+     * 互联路线 u1=graph.qq.com/oauth2.0/login_jump 实测 200，扫码确认走 QQ 互联授权，再用 code 换音乐 cookie，登录完成即刻返回。
+     * Ceiling: callbackUrl 有 TTL，失效需重扫；升级路径：接 QQ 音乐开放平台 SDK。
      */
-    suspend fun exchangeForCookie(client: OkHttpClient, callbackUrl: String): String? {
+    suspend fun authorizeQqLogin(client: OkHttpClient, callbackUrl: String): String? {
         return withContext(Dispatchers.IO) {
             try {
-                val cleanUrl = callbackUrl.trim().trim('\uFEFF', '\uFFFD', '\u200B', '\u00A0')
-                val startUrl = cleanUrl.toHttpUrlOrNull()
-                    ?: run {
-                        android.util.Log.e(TAG, "exchangeForCookie: invalid URL, len=${cleanUrl.length}")
-                        return@withContext null
-                    }
-
-                // 不自动跟随重定向的 client——手动处理每一跳以收集中间 cookie
+                val ua = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
                 val noRedirectClient = client.newBuilder()
                     .followRedirects(false)
                     .followSslRedirects(false)
                     .build()
+                val cleanUrl = callbackUrl.trim().trim('\uFEFF', '\uFFFD', '\u200B', '\u00A0')
 
+                // ---- Step 1: check_sig —— 手动跟随重定向链收集 p_skey/uin ----
+                // 出码带 pt_3rd_aid 且 u1=graph 时，ptqrlogin 成功回调即 check_sig 入口 URL。
                 val collectedCookies = mutableMapOf<String, String>()
-                var currentUrl: okhttp3.HttpUrl = startUrl
-                val ua = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
-
-                // 最多跟随 10 跳，防止无限循环
+                var currentUrl = cleanUrl.toHttpUrlOrNull()
+                    ?: run { android.util.Log.e(TAG, "authorizeQqLogin: invalid callback URL"); return@withContext null }
                 var done = false
                 for (hop in 0 until 10) {
                     if (done) break
-                    val cookieHeader = collectedCookies.entries.joinToString("; ") { "${it.key}=${it.value}" }
-                    val request = Request.Builder().url(currentUrl)
-                        .header("Referer", "https://y.qq.com/")
+                    val ck = collectedCookies.entries.joinToString("; ") { "${it.key}=${it.value}" }
+                    val req = Request.Builder().url(currentUrl)
+                        .header("Referer", "https://xui.ptlogin2.qq.com/")
                         .header("User-Agent", ua)
-                        .apply { if (cookieHeader.isNotEmpty()) header("Cookie", cookieHeader) }
+                        .apply { if (ck.isNotEmpty()) header("Cookie", ck) }
                         .build()
-
-                    noRedirectClient.newCall(request).execute().use { r ->
-                        // 收集本跳的 Set-Cookie
-                        // ponytail: 跳过空值——ptlogin2 在 QQ Connect 流程中会先设 p_uin 再清空它（过期删除），
-                        // 覆盖成空值会导致 extractUinFromCookie 正则失配。只接受非空值。
+                    noRedirectClient.newCall(req).execute().use { r ->
+                        // ponytail: 只收非空值——ptlogin2 会先设 p_uin 再清空（过期删除），空值覆盖会失配 extractUinFromCookie
                         r.headers("Set-Cookie").forEach { c ->
                             val kv = c.substringBefore(";")
                             val eqIdx = kv.indexOf('=')
                             if (eqIdx > 0) {
                                 val value = kv.substring(eqIdx + 1)
-                                if (value.isNotEmpty()) {
-                                    collectedCookies[kv.substring(0, eqIdx)] = value
-                                }
+                                if (value.isNotEmpty()) collectedCookies[kv.substring(0, eqIdx)] = value
                             }
                         }
-                        android.util.Log.i(TAG, "exchangeForCookie hop$hop: code=${r.code}, setCookies=${r.headers("Set-Cookie").size}, total=${collectedCookies.size}")
-
-                        if (r.code in 301..399) {
-                            val location = r.header("Location")
-                            if (location != null) {
-                                val next = currentUrl.resolve(location)
-                                if (next != null) currentUrl = next else done = true
-                            } else {
-                                done = true
-                            }
-                        } else {
-                            // 非重定向，结束跟随
+                        android.util.Log.i(TAG, "check_sig hop$hop: http=${r.code} cookies=${collectedCookies.keys}")
+                        // ponytail: p_skey 一到手即停，不跟随 check_sig 的 302 重定向链（跳 graph login_jump 会挂起/慢，
+                        // 本键已在首跳收集到）。与参考实现(_authorize_qq_qr)一致：只读 check_sig 单次响应的 cookie 即去 authorize。
+                        val hasPskey = collectedCookies.containsKey("p_skey") || collectedCookies.containsKey("skey")
+                        if (hasPskey) {
                             done = true
-                        }
+                        } else if (r.code in 301..399) {
+                            val loc = r.header("Location")
+                            val next = loc?.let { currentUrl.resolve(it) }
+                            if (next != null) currentUrl = next else done = true
+                        } else done = true
                     }
                 }
-
-                val cookieStr = collectedCookies.entries.joinToString("; ") { "${it.key}=${it.value}" }
-                android.util.Log.i(TAG, "exchangeForCookie: final cookie len=${cookieStr.length}, keys=${collectedCookies.keys}")
-                // ponytail: ptlogin2 返回 p_uin/p_skey（带 p_ 前缀），而非 uin/qqmusic_key
-                // 有 p_uin 或 uin 或 p_skey 即视为 QQ 登录态有效，后续用此 cookie 调 QQ 音乐接口
-                if (collectedCookies.containsKey("uin") || collectedCookies.containsKey("p_uin") ||
-                    collectedCookies.containsKey("wxuin") || collectedCookies.containsKey("p_skey") ||
-                    collectedCookies.containsKey("qqmusic_key") || collectedCookies.containsKey("qm_keyst") ||
-                    collectedCookies.containsKey("pt2gguin")) {
-                    cookieStr
-                } else {
-                    android.util.Log.w(TAG, "exchangeForCookie: no valid login cookie, keys=${collectedCookies.keys}")
-                    null
+                val pSkey = collectedCookies["p_skey"] ?: collectedCookies["skey"] ?: ""
+                if (pSkey.isBlank()) {
+                    android.util.Log.w(TAG, "authorizeQqLogin: no p_skey after check_sig, keys=${collectedCookies.keys}")
+                    return@withContext null
                 }
+                val gtk = computeGtk(pSkey)
+
+                // ---- Step 2: authorize —— 换授权 code ----
+                val form = okhttp3.FormBody.Builder()
+                    .add("response_type", "code")
+                    .add("client_id", "100497308")
+                    .add("redirect_uri", "https://y.qq.com/portal/wx_redirect.html?login_type=1&surl=https%3A%2F%2Fy.qq.com%2F%23&use_customer_cb=0")
+                    .add("scope", "")
+                    .add("state", "state")
+                    .add("switch", "")
+                    .add("from_ptlogin", "1")
+                    .add("src", "1")
+                    .add("update_auth", "1")
+                    .add("openapi", "80901010")
+                    .add("g_tk", gtk.toString())
+                    .add("auth_time", (System.currentTimeMillis() / 1000).toString())
+                    .add("ui", java.util.UUID.randomUUID().toString())
+                    .build()
+                val authReq = Request.Builder()
+                    .url("https://graph.qq.com/oauth2.0/authorize")
+                    .header("Referer", "https://graph.qq.com/")
+                    .header("User-Agent", ua)
+                    .header("Cookie", collectedCookies.entries.joinToString("; ") { "${it.key}=${it.value}" })
+                    .post(form)
+                    .build()
+                var authCode: String? = null
+                noRedirectClient.newCall(authReq).execute().use { r ->
+                    val loc = r.header("Location")
+                    android.util.Log.i(TAG, "authorize http=${r.code} location=${loc?.take(130)}")
+                    authCode = loc?.let { Regex("[?&]code=([^&#]+)").find(it)?.groupValues?.get(1) }
+                }
+                if (authCode.isNullOrBlank()) {
+                    android.util.Log.w(TAG, "authorizeQqLogin: no code in authorize redirect")
+                    return@withContext null
+                }
+
+                // ---- Step 3: QQLogin —— 用 code 换正式音乐 cookie ----
+                val data = JsonObject().apply {
+                    add("comm", JsonObject().apply {
+                        addProperty("g_tk", 0)
+                        addProperty("uin", 0)
+                        addProperty("format", "json")
+                        addProperty("inCharset", "utf-8")
+                        addProperty("outCharset", "utf-8")
+                        addProperty("notice", 0)
+                        addProperty("platform", "h5")
+                        addProperty("needNewCode", 1)
+                        addProperty("ct", 23)
+                        addProperty("cv", 0)
+                        // ponytail: QQ 互联授权登录必须标 tmeLoginType=2，缺失时 QQLogin 返回 code=2000 无 data。
+                        // 与 qqmusicapi-python 的 _authorize_qq_qr 一致（comm={"tmeLoginType":2}）。此前 code=2000 即缺此字段。
+                        addProperty("tmeLoginType", 2)
+                    })
+                    add("req_0", JsonObject().apply {
+                        addProperty("module", "QQConnectLogin.LoginServer")
+                        addProperty("method", "QQLogin")
+                        add("param", JsonObject().apply { addProperty("code", authCode) })
+                    })
+                }
+                val req = Request.Builder()
+                    // ponytail: QQLogin 必须走无签名的 musicu.fcg（u.y.qq.com/cgi-bin/musicu.fcg）。
+                    // 参考实现 build_api_kwargs：sign=false→musicu.fcg，sign=true 才走 musics.fcg。
+                    // 之前打到 u6.y.qq.com/cgi-bin/musics.fcg（签名端点）发无签名 JSON → 一律 code=2000。
+                    .url("https://u.y.qq.com/cgi-bin/musicu.fcg")
+                    .header("User-Agent", ua)
+                    .header("Referer", "https://y.qq.com/")
+                    .header("Content-Type", "application/json")
+                    .post(gson.toJson(data).toRequestBody("application/json".toMediaType()))
+                    .build()
+                val raw = client.newCall(req).execute().use { it.body?.string() } ?: return@withContext null
+                android.util.Log.i(TAG, "QQLogin raw=${raw.take(220)}")
+                val json = gson.fromJson(raw.trimStart('\uFEFF', '\uFFFD', ' '), JsonObject::class.java)
+                val idata = json?.getAsJsonObject("req_0")?.getAsJsonObject("data")
+                    ?: run { android.util.Log.w(TAG, "QQLogin no data in response: ${raw.take(160)}"); return@withContext null }
+                val musickey = idata.get("musickey")?.asString ?: ""
+                val musicid = idata.get("musicid")?.asString ?: ""
+                if (musickey.isBlank() || musicid.isBlank()) {
+                    android.util.Log.w(TAG, "QQLogin no musickey/musicid: ${raw.take(160)}")
+                    return@withContext null
+                }
+                val cookie = buildMusicCookie(
+                    musickey, musicid,
+                    idata.get("refresh_key")?.asString ?: "",
+                    idata.get("encryptUin")?.asString ?: ""
+                )
+                android.util.Log.i(TAG, "authorizeQqLogin done: musicid=$musicid cookieLen=${cookie.length}")
+                cookie
             } catch (e: Exception) {
-                android.util.Log.e(TAG, "exchangeForCookie failed: ${e.message}", e)
+                android.util.Log.e(TAG, "authorizeQqLogin failed: ${e.message}", e)
                 null
             }
         }
+    }
+
+    /** 用 QQ 互联授权拿到的 musickey/musicid 拼装 QQ 音乐正式 cookie（qm_keyst/qqmusic_key/uin/euin…）。 */
+    private fun buildMusicCookie(musickey: String, musicid: String, refreshKey: String, encryptUin: String): String {
+        val parts = mutableListOf<String>()
+        fun put(k: String, v: String) { if (v.isNotBlank()) parts.add("$k=$v") }
+        put("qm_keyst", musickey)
+        put("qqmusic_key", musickey)
+        put("p_lskey", musickey)
+        put("uin", "o$musicid")
+        put("wxuin", "o$musicid")
+        put("euin", encryptUin)
+        put("refresh_key", refreshKey)
+        return parts.joinToString("; ")
     }
 
     sealed class QrStatus {
@@ -872,7 +966,7 @@ object QqMusicApi {
             val idsParam = songIds.joinToString(",")
             val url = "https://c.y.qq.com/v8/fcg-bin/fcg_play_single_song.fcg?songid=$idsParam&platform=yqq&format=json"
             val request = buildGetRequest(url, "https://y.qq.com")
-            val raw = client.newCall(request).execute().body?.string() ?: return@withContext emptyMap()
+            val raw = client.newCall(request).execute().use { it.body?.string() } ?: return@withContext emptyMap()
             val json = gson.fromJson(raw.trimStart('\uFEFF', '\uFFFD', ' '), JsonObject::class.java)
             val arr = json?.getAsJsonArray("data") ?: return@withContext emptyMap()
             val map = mutableMapOf<String, String>()
@@ -893,7 +987,7 @@ object QqMusicApi {
             val midsParam = songMids.joinToString(",")
             val url = "https://c.y.qq.com/v8/fcg-bin/fcg_play_single_song.fcg?songmid=$midsParam&platform=yqq&format=json"
             val request = buildGetRequest(url, "https://y.qq.com")
-            val raw = client.newCall(request).execute().body?.string() ?: return@withContext emptyMap()
+            val raw = client.newCall(request).execute().use { it.body?.string() } ?: return@withContext emptyMap()
             val json = gson.fromJson(raw.trimStart('\uFEFF', '\uFFFD', ' '), JsonObject::class.java)
             val arr = json?.getAsJsonArray("data") ?: return@withContext emptyMap()
             val map = mutableMapOf<String, Long>()

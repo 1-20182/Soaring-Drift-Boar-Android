@@ -28,7 +28,7 @@
             android:src="@drawable/ic_chevron_left"
             android:scaleType="center"
             android:contentDescription="返回"
-            app:tint="#F4F1F8" />
+            app:tint="@color/overlay_text_bright" />
 
         <LinearLayout
             android:layout_width="0dp"
@@ -56,7 +56,7 @@
                 android:text="歌词卡"
                 android:textSize="15sp"
                 android:textStyle="bold"
-                android:textColor="#F4F1F8" />
+                android:textColor="@color/overlay_text_bright" />
         </LinearLayout>
 
         <ImageView
@@ -105,7 +105,7 @@
             android:layout_height="wrap_content"
             android:text="轻触选择一句歌词"
             android:textSize="11sp"
-            android:textColor="#9A95A8"
+            android:textColor="@color/overlay_text_dim"
             android:layout_marginBottom="6dp" />
 
         <androidx.recyclerview.widget.RecyclerView
@@ -146,7 +146,7 @@
                 android:layout_height="18dp"
                 android:src="@drawable/ic_share"
                 android:contentDescription="@null"
-                app:tint="#FFFFFF" />
+                app:tint="@color/overlay_text_primary" />
             <TextView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
@@ -154,7 +154,7 @@
                 android:text="分享"
                 android:textSize="13sp"
                 android:textStyle="bold"
-                android:textColor="#FFFFFF" />
+                android:textColor="@color/overlay_text_primary" />
         </LinearLayout>
 
         <LinearLayout
@@ -166,7 +166,7 @@
             android:gravity="center"
             android:paddingVertical="12dp"
             android:background="@drawable/mf_pill_bg"
-            android:backgroundTint="#0DFFFFFF"
+            android:backgroundTint="@color/overlay_surface_faint"
             android:clickable="true"
             android:focusable="true">
             <ImageView
@@ -174,7 +174,7 @@
                 android:layout_height="18dp"
                 android:src="@drawable/ic_download"
                 android:contentDescription="@null"
-                app:tint="#F4F1F8" />
+                app:tint="@color/overlay_text_bright" />
             <TextView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
@@ -182,7 +182,7 @@
                 android:text="保存相册"
                 android:textSize="13sp"
                 android:textStyle="bold"
-                android:textColor="#F4F1F8" />
+                android:textColor="@color/overlay_text_bright" />
         </LinearLayout>
     </LinearLayout>
 </androidx.constraintlayout.widget.ConstraintLayout>

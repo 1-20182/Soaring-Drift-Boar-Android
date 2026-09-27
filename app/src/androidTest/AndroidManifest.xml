@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+
+    <!--
+        J3: androidTest 专用。benchmark-macro 库自身 minSdk=23，项目 minSdk=21；
+        benchmark 仅存在于 androidTest 构建（不打进生产 APK），overrideLibrary 强制合并安全。
+    -->
+    <uses-sdk tools:overrideLibrary="androidx.benchmark.macro,androidx.benchmark.macro.junit4" />
+
+</manifest>

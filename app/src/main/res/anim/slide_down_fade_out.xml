@@ -1,11 +1,15 @@
 <?xml version="1.0" encoding="utf-8"?>
-<set xmlns:android="http://schemas.android.com/apk/res/android"
-    android:duration="250"
-    android:interpolator="@android:anim/accelerate_interpolator">
-    <translate
-        android:fromYDelta="0%"
-        android:toYDelta="50%" />
-    <alpha
-        android:fromAlpha="1"
-        android:toAlpha="0" />
-</set>
+<!--
+  MelodyFlow 统一导航转场 · 下滑解散（播放页 swipe-down dismiss 专用，exit 动画）
+  ============================================================
+  播放页是全屏覆盖层：下滑关闭时位移由手势实时接管（handleSwipeDownDismiss 跟手 translationY），
+  故窗口级 exit 只补「淡出」，不重复做位移/缩放，避免与手势两套位移打架。
+  MD §MOTION LANGUAGE 仅允许 Fade / Scale / Shared Element —— 此处用纯 Fade。
+  曲线：@interpolator/lga_ease_accelerate，时长 240ms。
+  由 MfPageTransitions.dismissDown() 统一使用（enter 传 0，不推动下层主页）。
+-->
+<alpha xmlns:android="http://schemas.android.com/apk/res/android"
+    android:duration="240"
+    android:interpolator="@interpolator/lga_ease_accelerate"
+    android:fromAlpha="1.0"
+    android:toAlpha="0.0" />

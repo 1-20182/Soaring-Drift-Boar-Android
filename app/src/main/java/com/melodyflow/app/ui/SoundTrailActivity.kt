@@ -13,6 +13,7 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
+import com.melodyflow.app.R
 import com.melodyflow.app.data.NeteaseAuthManager
 import com.melodyflow.app.data.QqAuthManager
 import com.melodyflow.app.databinding.ActivitySoundTrailBinding
@@ -109,9 +110,9 @@ class SoundTrailActivity : AppCompatActivity() {
 
     /** Active = accent fill + dark text; inactive = transparent + muted text. */
     private fun updatePeriodButtons(period: Int) {
-        val accent = Color.parseColor("#00F5D4")
-        val activeText = Color.parseColor("#08080C")
-        val inactiveText = Color.parseColor("#B8B3C4")
+        val accent = getColor(R.color.mf_st_cyan)
+        val activeText = getColor(R.color.mf_bg_dark)
+        val inactiveText = getColor(R.color.overlay_text_soft)
         val radius = 16 * resources.displayMetrics.density
 
         fun apply(view: View, isActive: Boolean) {

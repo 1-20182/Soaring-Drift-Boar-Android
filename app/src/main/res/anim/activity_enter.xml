@@ -1,7 +1,27 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- V20: Activity 进入（打开新页）——淡入 + 轻微上移。 -->
+<!--
+  MelodyFlow 统一导航转场 · 压栈进入（新页）
+  ============================================================
+  由 @style/Animation.MelodyFlow.Activity 的 activityOpenEnterAnimation 引用，
+  也被 MfPageTransitions.open() 显式使用 —— 全 App 只有这一份「进新页」曲线。
+
+  MD §MOTION LANGUAGE：仅允许 Fade / Scale / Shared Element。
+  故由「淡入 + 4% 横推」改为「淡入 + 轻微放大（0.98→1.0，pivot 居中）」，
+  企微/Spotify 式克制入场，且全 App 统一为同种运动语汇。
+  曲线：@interpolator/lga_ease_emphasized（0.2,0,0,1，MD 首选 family）。
+  时长：240ms（对齐 MfMotion.D_NORMAL / LgaMotion.DUR_MEDIUM，落在 MD 页面转场 220~300ms 内）。
+-->
 <set xmlns:android="http://schemas.android.com/apk/res/android"
-    android:interpolator="@android:interpolator/decelerate_quad">
-    <alpha android:fromAlpha="0" android:toAlpha="1" android:duration="280" />
-    <translate android:fromYDelta="4%" android:toYDelta="0" android:duration="280" />
+    android:duration="240"
+    android:interpolator="@interpolator/lga_ease_emphasized">
+    <alpha
+        android:fromAlpha="0.0"
+        android:toAlpha="1.0" />
+    <scale
+        android:fromXScale="0.98"
+        android:toXScale="1.0"
+        android:fromYScale="0.98"
+        android:toYScale="1.0"
+        android:pivotX="50%"
+        android:pivotY="50%" />
 </set>

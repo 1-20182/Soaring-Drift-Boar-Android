@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 播放页底部控制栏自适应尺寸（标准档）。
+     平板/大屏（smallest-width ≥ 420dp）：控制栏 6 键完整尺寸（44/48/62 + 4/8dp 边距，
+     内容 ≈362dp，420dp 屏容器 376dp 可容纳）。窄屏由默认 values 档缩小按钮与边距。 -->
+<resources>
+    <dimen name="player_ctrl_btn_small">44dp</dimen>
+    <dimen name="player_ctrl_btn_mid">48dp</dimen>
+    <dimen name="player_ctrl_fab">62dp</dimen>
+    <dimen name="player_ctrl_gap_narrow">4dp</dimen>
+    <dimen name="player_ctrl_gap_wide">8dp</dimen>
+    <dimen name="player_ctrl_land_btn_small">42dp</dimen>
+    <dimen name="player_ctrl_land_btn_mid">46dp</dimen>
+    <dimen name="player_ctrl_land_fab">60dp</dimen>
+</resources>

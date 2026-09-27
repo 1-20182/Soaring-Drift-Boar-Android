@@ -1,0 +1,276 @@
+/* ============================================================================
+ * MelodyFlow · Glass Tokens  (tokens.css)
+ * 自适应 Liquid Glass 设计令牌 —— 供 HTML 原型 @import 直接消费
+ * ----------------------------------------------------------------------------
+ * 命名规则 (Naming Convention):
+ *  - 非主题令牌放 :root  —— 间距 --sp-* · 圆角 --radius-* · 动效 --dur-* / --ease-*
+ *                          字号 --fs-* / --fw-* · blur 档 --blur-* · 固定尺寸 --*-h
+ *  - 主题相关令牌放 [data-glass-theme="light" | "dark"]，同名两套值；
+ *      原型只需切换根节点一个属性即可预览「自适应深浅」，无需改组件代码。
+ *  - 玻璃材质档位 = .glass-<tier> 工具类 (ultrathin/thin/regular/thick/chrome)，
+ *      内含 backdrop-filter(带 -webkit- 前缀) + 描边 + 内高光 + 投影。
+ *  - 封面染色：运行时把第 3.3 章算法算出的 --cover-tint (OKLCH) 写到主题根节点，
+ *      工具类自动 color-mix(in oklch, 中性 85%, 封面色 15%)；不写则保持中性灰。
+ *  - 颜色值优先 rgba/hex；动态混合用 color-mix(in oklch, ...)。
+ *  - 自测：backdrop-filter 必须带 -webkit- 前缀，保证各浏览器（含 Safari）可见。
+ * ==========================================================================*/
+
+/* ============================ 1. 非主题令牌 (Base / :root) ================== */
+:root{
+  /* ---- 间距 (4pt base) ---- */
+  --sp-1:4px;  --sp-2:8px;  --sp-3:12px; --sp-4:16px; --sp-5:20px;
+  --sp-6:24px; --sp-8:32px; --sp-10:40px; --sp-12:48px;
+
+  /* ---- 圆角阶梯 ---- */
+  --radius-xs:8px;  --radius-sm:12px; --radius-md:16px; --radius-lg:22px;
+  --radius-xl:30px; --radius-sheet:34px; --radius-full:999px; --radius-screen:44px;
+
+  /* ---- 动效时长 (沿用 LgaMotion 六档 + 循环) ---- */
+  --dur-instant:80ms;  --dur-fast:160ms;   --dur-medium:240ms;
+  --dur-slow:400ms;    --dur-xslow:640ms;
+  --dur-loop-breath:1600ms; --dur-loop-aurora:20000ms;
+  --dur-glass-in:240ms;    --dur-glass-out:160ms;
+  --dur-theme-switch:400ms; --dur-blur-in:400ms; --dur-sheen:1200ms;
+
+  /* ---- 曲线 (6 条) ---- */
+  --ease-standard:cubic-bezier(.2,0,0,1);
+  --ease-decelerate:cubic-bezier(.05,.7,.1,1);
+  --ease-accelerate:cubic-bezier(.3,0,1,1);
+  --ease-emphasized:cubic-bezier(.2,0,0,1);
+  --ease-linear:linear;
+  --ease-spring:cubic-bezier(.22,.9,.3,1.02);
+
+  /* ---- 字号阶梯 (sp ≈ px @ 设计密度) ---- */
+  --fs-display:26px; --fw-display:600;
+  --fs-title:20px;   --fw-title:600;
+  --fs-subtitle:17px;--fw-subtitle:600;
+  --fs-body:15px;    --fw-body:400;
+  --fs-body-sm:14px; --fw-body-sm:400;
+  --fs-caption:12px; --fw-caption:500;
+  --fs-micro:11px;   --fw-micro:600;
+
+  /* ---- 字体栈 ---- */
+  --font-latin:"SF Pro Display","SF Pro Text","Roboto Flex",Roboto,"Inter",system-ui,sans-serif;
+  --font-cjk:"HarmonyOS Sans SC","Noto Sans SC","Source Han Sans SC","PingFang SC","Microsoft YaHei",sans-serif;
+
+  /* ---- blur 档 (dp) ----
+     ⚠ 性能红线：实测 RenderEffect 超过 25px 易掉帧。
+     • 实时模糊上限 = regular(24px)：ultrathin(8)/thin(16)/regular(24) 走实时 RenderEffect。
+     • thick(32)/chrome(40) = 非实时档：Android 实现 = 背景快照 + 一次性模糊 + 缓存，
+       仅当背景内容变化时才重算（CSS 值保留 32/40，浏览器无此限制，但落地须按非实时处理）。 */
+  --blur-ultrathin:8px; --blur-thin:16px; --blur-regular:24px;   /* 实时档 (≤24) */
+  --blur-thick:32px;    --blur-chrome:40px;                       /* 非实时档：快照+一次模糊+缓存 */
+
+  /* ---- 固定尺寸令牌 ---- */
+  --topbar-h:56px; --bottomnav-h:64px; --miniplayer-h:60px;
+  --touch-min:44px; --content-w:353px; --safe-margin:20px;
+  --modal-w:313px;
+
+  /* ---- 品牌紫基准 (两态共用，不随主题翻转) ---- */
+  --brand-purple:#6750A4;
+  --brand-purple-press:#5A4396;
+  --brand-purple-bright:#8B6FE8;
+  --brand-accent-blue:#3D7BFF;
+
+  /* ---- 交互状态 (紫染，深浅两态通用) ---- */
+  --state-hover:rgba(103,80,164,.06);
+  --state-pressed:rgba(103,80,164,.12);
+  --state-selected:rgba(103,80,164,.10);
+  --state-ripple:rgba(139,111,232,.22);
+  --focus-ring:0 0 0 3px rgba(61,123,255,.42);
+  --glow-primary:0 0 24px rgba(139,111,232,.45);
+  --press-scale-card:.96; --press-scale-icon:.92;
+
+  /* ---- 排行/语义辅助色 (P2 令牌纪律) ---- */
+  --rank-2:#FA7A2E; --rank-3:#E5B200;
+  --text-on-brand:#FFFFFF;
+}
+
+/* ============================ 2. 浅态 (封面亮 · 玻璃浅 · 文字深) ========== */
+[data-glass-theme="light"]{
+  /* 中性玻璃底 (供工具类混合) */
+  --glass-neutral-ultrathin:rgba(250,250,252,.30);
+  --glass-neutral-thin:rgba(250,250,252,.46);
+  --glass-neutral-regular:rgba(250,250,252,.62);
+  --glass-neutral-thick:rgba(248,248,252,.74);
+  --glass-neutral-chrome:rgba(246,246,250,.86);
+
+  /* 文本 / 图标 反转色 */
+  --text-primary:#1B1822;
+  --text-secondary:#4A4658;
+  --text-tertiary:#6E6A82;
+  --icon-active:#3D2E66;
+  --icon-inactive:#6E6A82;
+
+  /* 品牌紫两态：浅态用更深紫保对比 */
+  --brand-purple-on-glass:#4A3880;
+  --brand-accent-blue-on-glass:#2F5FD6;
+
+  /* 玻璃描边 / 内高光 */
+  --border-glass:rgba(255,255,255,.55);
+  --glass-highlight:rgba(255,255,255,.65);
+
+  /* 封面染色 (默认中性；运行时由 JS 覆盖为 oklch()) */
+  --cover-tint:var(--glass-neutral-regular);
+
+  /* 双层阴影 (浅态：紫染，禁止纯黑) */
+  --elev-1:0 .5px 1px rgba(40,28,72,.04), 0 1px 3px rgba(40,28,72,.05);
+  --elev-2:0 1px 2px rgba(40,28,72,.05), 0 6px 16px rgba(103,80,164,.12);
+  --elev-3:0 2px 4px rgba(40,28,72,.06), 0 12px 32px rgba(103,80,164,.16);
+  --elev-4:0 4px 8px rgba(40,28,72,.08), 0 24px 64px rgba(103,80,164,.20);
+  --elev-glass:inset 0 1px 0 rgba(255,255,255,.65), 0 12px 32px rgba(103,80,164,.16);
+  --elev-glass-soft:inset 0 .5px 0 rgba(255,255,255,.45), 0 4px 12px rgba(103,80,164,.10);
+
+  /* 语义色 (浅态版) */
+  --success:#1F9D63; --success-soft:#E3F6EC;
+  --warning:#E59A2E; --warning-soft:#FDF3E0;
+  --danger:#E5484D;  --danger-soft:#FCEAEA;
+  --info:#3D7BFF;    --info-soft:#E8F0FF;
+  --like:#FA2E4E;
+
+  /* 模态遮罩 (紫染) */
+  --scrim:rgba(27,24,34,.32);
+
+  /* 暗化兜底层 (亮封面时压暗，alpha 由 JS 步进 ≤.40) */
+  --dim-color:rgba(0,0,0,.35);
+}
+
+/* ============================ 3. 深态 (封面暗 · 玻璃深 · 文字浅) ========== */
+[data-glass-theme="dark"]{
+  --glass-neutral-ultrathin:rgba(30,30,36,.28);
+  --glass-neutral-thin:rgba(30,30,36,.42);
+  --glass-neutral-regular:rgba(28,28,34,.55);
+  --glass-neutral-thick:rgba(24,24,30,.68);
+  --glass-neutral-chrome:rgba(20,20,26,.82);
+
+  --text-primary:#F5F4F8;
+  --text-secondary:#C9C6D6;
+  --text-tertiary:#8C889C;
+  --icon-active:#C9B8FF;
+  --icon-inactive:#8C889C;
+
+  /* 品牌紫两态：深态用更亮紫保对比 */
+  --brand-purple-on-glass:#A78BFA;
+  --brand-accent-blue-on-glass:#60A5FA;
+
+  --border-glass:rgba(255,255,255,.12);
+  --glass-highlight:rgba(255,255,255,.10);
+
+  --cover-tint:var(--glass-neutral-regular);
+
+  /* 双层阴影 (深态：单色深投影) */
+  --elev-1:0 .5px 1px rgba(0,0,0,.30), 0 1px 3px rgba(0,0,0,.35);
+  --elev-2:0 1px 2px rgba(0,0,0,.35), 0 8px 20px rgba(0,0,0,.45);
+  --elev-3:0 2px 4px rgba(0,0,0,.40), 0 16px 40px rgba(0,0,0,.55);
+  --elev-4:0 4px 8px rgba(0,0,0,.45), 0 32px 72px rgba(0,0,0,.65);
+  --elev-glass:inset 0 1px 0 rgba(255,255,255,.10), 0 12px 32px rgba(0,0,0,.55);
+  --elev-glass-soft:inset 0 .5px 0 rgba(255,255,255,.08), 0 4px 12px rgba(0,0,0,.40);
+
+  /* 语义色 (深态版) */
+  --success:#4ADE80; --success-soft:#16331F;
+  --warning:#FBBF24; --warning-soft:#332708;
+  --danger:#F87171;  --danger-soft:#33181A;
+  --info:#60A5FA;    --info-soft:#0E1F38;
+  --like:#FF5C7A;
+
+  --scrim:rgba(0,0,0,.45);
+
+  /* 深态暗封面 → 浅色薄纱兜底层 (alpha 由 JS 步进 ≤.35) */
+  --dim-color:rgba(255,255,255,.30);
+}
+
+/* ============================ 4. 玻璃工具类 (Glass Utilities) ============= */
+/* 每个档位：底色 = 85% 中性 + 15% 封面染色；backdrop-filter 带 -webkit- 前缀；
+   描边 + 内高光 + 投影全部变量化。原型直接套用，勿手写这些属性。            */
+
+.glass-ultrathin{
+  background:color-mix(in oklch, var(--glass-neutral-ultrathin) 85%, var(--cover-tint) 15%);
+  -webkit-backdrop-filter:blur(var(--blur-ultrathin)) saturate(120%);
+  backdrop-filter:blur(var(--blur-ultrathin)) saturate(120%);
+  border:.5px solid var(--border-glass);
+  box-shadow:var(--elev-glass-soft);
+}
+.glass-thin{
+  background:color-mix(in oklch, var(--glass-neutral-thin) 85%, var(--cover-tint) 15%);
+  -webkit-backdrop-filter:blur(var(--blur-thin)) saturate(135%);
+  backdrop-filter:blur(var(--blur-thin)) saturate(135%);
+  border:1px solid var(--border-glass);
+  box-shadow:var(--elev-glass-soft);
+}
+.glass-regular{
+  background:color-mix(in oklch, var(--glass-neutral-regular) 85%, var(--cover-tint) 15%);
+  -webkit-backdrop-filter:blur(var(--blur-regular)) saturate(150%);
+  backdrop-filter:blur(var(--blur-regular)) saturate(150%);
+  border:1px solid var(--border-glass);
+  box-shadow:var(--elev-glass);
+}
+.glass-thick{
+  background:color-mix(in oklch, var(--glass-neutral-thick) 85%, var(--cover-tint) 15%);
+  -webkit-backdrop-filter:blur(var(--blur-thick)) saturate(165%);
+  backdrop-filter:blur(var(--blur-thick)) saturate(165%);
+  border:1px solid var(--border-glass);
+  box-shadow:var(--elev-glass);
+}
+.glass-chrome{
+  background:color-mix(in oklch, var(--glass-neutral-chrome) 85%, var(--cover-tint) 15%);
+  -webkit-backdrop-filter:blur(var(--blur-chrome)) saturate(175%);
+  backdrop-filter:blur(var(--blur-chrome)) saturate(175%);
+  border:1px solid var(--border-glass);
+  box-shadow:var(--elev-glass);
+}
+
+/* ====================== 4b. Clear 玻璃工具类 (不自适应 · 必须配 .glass-dim) ======================
+ * Clear 变体定义：几乎全透、不做封面自适应染色（无 color-mix/--cover-tint）、blur 极低，
+ *   专为浮于富媒体（动态视频 / 大封面）之上的控件服务。Apple 规定 Clear 必须用 dimming 层保可读。
+ * ⚠ 禁止单独使用：必须在其定位父容器内放置一个 .glass-dim 作为底层暗化/薄纱。
+ *   浅态 → .glass-dim 自动叠 rgba(0,0,0,.35) 暗化层；深态 → rgba(255,255,255,.30) 薄纱
+ *   （具体值由 .glass-dim 的 --dim-color 提供，随主题切换）。
+ * 用途白名单（仅限）：①浮于动态视频/大封面之上的播放控件簇(G.3 clear) ②开关钮(G.1 clear) ③滑杆钮(G.1 clear)。 */
+.glass-clear{            /* G.1 clear —— 开关钮 / 滑杆钮 */
+  background:rgba(250,250,252,.10);
+  -webkit-backdrop-filter:blur(4px) saturate(110%);
+  backdrop-filter:blur(4px) saturate(110%);
+  border:.5px solid var(--border-glass);
+  box-shadow:var(--elev-glass-soft);
+}
+[data-glass-theme="dark"] .glass-clear{ background:rgba(30,30,36,.12); }
+
+.glass-clear-strong{     /* G.3 clear —— 浮于媒体之上的播放控件簇 */
+  background:rgba(250,250,252,.16);
+  -webkit-backdrop-filter:blur(12px) saturate(120%);
+  backdrop-filter:blur(12px) saturate(120%);
+  border:1px solid var(--border-glass);
+  box-shadow:var(--elev-glass);
+}
+[data-glass-theme="dark"] .glass-clear-strong{ background:rgba(24,24,30,.18); }
+
+/* ---- 玻璃出现/消失 (非纯淡入，保光学完整) ---- */
+.glass-in{ animation:glassIn var(--dur-glass-in) var(--ease-decelerate) both; }
+.glass-out{ animation:glassOut var(--dur-glass-out) var(--ease-accelerate) both; }
+@keyframes glassIn{ from{opacity:0; -webkit-backdrop-filter:blur(0) saturate(120%); backdrop-filter:blur(0) saturate(120%);} to{opacity:1;} }
+@keyframes glassOut{ from{opacity:1;} to{opacity:0; -webkit-backdrop-filter:blur(0) saturate(120%); backdrop-filter:blur(0) saturate(120%);} }
+
+/* ---- 高光扫过 (sheen，仅 Hero/正在播放) ---- */
+.sheen{ position:relative; overflow:hidden; }
+.sheen::after{
+  content:""; position:absolute; inset:0; pointer-events:none;
+  background:linear-gradient(105deg, transparent 30%, var(--glass-highlight) 50%, transparent 70%);
+  transform:translateX(-120%);
+  animation:sheenSweep var(--dur-sheen) var(--ease-linear) 8s infinite;
+}
+@keyframes sheenSweep{ from{transform:translateX(-120%);} to{transform:translateX(120%);} }
+
+/* ---- 暗化/薄纱兜底层 (放在玻璃下方，JS 调 alpha ≤.40/.35) ---- */
+.glass-dim{ position:absolute; inset:0; background:var(--dim-color); pointer-events:none; border-radius:inherit; }
+
+/* ---- 最小触控热区 (图标 36 视觉 → 撑到 44) ---- */
+.touch-min{ min-width:var(--touch-min); min-height:var(--touch-min); position:relative; }
+.touch-min::before{ content:""; position:absolute; inset:-4px; border-radius:inherit; }
+
+/* ============================ 5. 无障碍闸门 (Reduced Motion) ============== */
+@media (prefers-reduced-motion: reduce){
+  *,*::before,*::after{ animation-duration:.001ms !important; animation-iteration-count:1 !important;
+    transition-duration:120ms !important; }
+  .sheen::after{ display:none; }
+  .glass-in,.glass-out{ animation:none; opacity:1; }
+}

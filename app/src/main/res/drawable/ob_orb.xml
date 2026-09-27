@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 柔光球体：径向渐变白心→透明，配合各 View 的 backgroundTint 染成不同粉紫调 -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android"
+    android:shape="oval">
+    <gradient
+        android:type="radial"
+        android:gradientRadius="50%"
+        android:centerColor="#FFFFFF"
+        android:endColor="#00FFFFFF" />
+</shape>

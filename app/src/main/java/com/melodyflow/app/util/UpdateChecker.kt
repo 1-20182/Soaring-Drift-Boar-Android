@@ -163,13 +163,14 @@ class UpdateChecker(private val context: Context) {
                 .header("Accept", "application/vnd.github.v3+json")
                 .build()
 
-            val response = buildClient().newCall(request).execute()
-            if (!response.isSuccessful) {
-                Log.w(TAG, "URL $url returned ${response.code}")
-                return null
+            // CQ-7: execute().use{} 关闭响应；return null 为内联 lambda 非局部返回，finally 仍会关闭
+            val body = buildClient().newCall(request).execute().use { response ->
+                if (!response.isSuccessful) {
+                    Log.w(TAG, "URL $url returned ${response.code}")
+                    return null
+                }
+                response.body?.string() ?: return null
             }
-
-            val body = response.body?.string() ?: return null
             Gson().fromJson(body, GitHubRelease::class.java)
         } catch (e: Exception) {
             Log.w(TAG, "URL $url error: ${e.message}")
@@ -201,35 +202,37 @@ class UpdateChecker(private val context: Context) {
                 .build()
 
             val request = Request.Builder().url(downloadUrl).build()
-            val response = client.newCall(request).execute()
-            if (!response.isSuccessful) {
-                Log.e(TAG, "Download failed: ${response.code}")
-                return@withContext null
-            }
+            // CQ-7: execute().use{} 关闭响应；body 流经 .use 读完后 Connection 回流连接池
+            client.newCall(request).execute().use { response ->
+                if (!response.isSuccessful) {
+                    Log.e(TAG, "Download failed: ${response.code}")
+                    return@withContext null
+                }
 
-            val body = response.body ?: return@withContext null
-            val totalBytes = body.contentLength()
-            val file = File(context.cacheDir, "melodyflow_update.apk")
+                val body = response.body ?: return@withContext null
+                val totalBytes = body.contentLength()
+                val file = File(context.cacheDir, "melodyflow_update.apk")
 
-            // Clean previous download
-            if (file.exists()) file.delete()
+                // Clean previous download
+                if (file.exists()) file.delete()
 
-            body.byteStream().use { input ->
-                file.outputStream().use { output ->
-                    val buffer = ByteArray(8192)
-                    var bytesRead = 0L
-                    while (true) {
-                        val read = input.read(buffer)
-                        if (read == -1) break
-                        output.write(buffer, 0, read)
-                        bytesRead += read
-                        onProgress?.invoke(bytesRead, if (totalBytes > 0) totalBytes else bytesRead)
+                body.byteStream().use { input ->
+                    file.outputStream().use { output ->
+                        val buffer = ByteArray(8192)
+                        var bytesRead = 0L
+                        while (true) {
+                            val read = input.read(buffer)
+                            if (read == -1) break
+                            output.write(buffer, 0, read)
+                            bytesRead += read
+                            onProgress?.invoke(bytesRead, if (totalBytes > 0) totalBytes else bytesRead)
+                        }
                     }
                 }
-            }
 
-            Log.i(TAG, "APK downloaded: ${file.absolutePath}, size=${file.length()}")
-            file
+                Log.i(TAG, "APK downloaded: ${file.absolutePath}, size=${file.length()}")
+                file
+            }
         } catch (e: Exception) {
             Log.e(TAG, "Download error: ${e.message}")
             null
@@ -305,15 +308,17 @@ class UpdateChecker(private val context: Context) {
                 .build()
 
             val start = System.currentTimeMillis()
-            val response = client.newCall(request).execute()
-            val elapsed = System.currentTimeMillis() - start
+            // CQ-7: HEAD 请求响应也需关闭，否则连接泄漏
+            client.newCall(request).execute().use { response ->
+                val elapsed = System.currentTimeMillis() - start
 
-            if (response.isSuccessful || response.code == 302 || response.code == 301) {
-                Log.d(TAG, "Latency to ${line.label}: ${elapsed}ms (code=${response.code})")
-                elapsed
-            } else {
-                Log.w(TAG, "Latency test for ${line.label}: HTTP ${response.code}")
-                -1L
+                if (response.isSuccessful || response.code == 302 || response.code == 301) {
+                    Log.d(TAG, "Latency to ${line.label}: ${elapsed}ms (code=${response.code})")
+                    elapsed
+                } else {
+                    Log.w(TAG, "Latency test for ${line.label}: HTTP ${response.code}")
+                    -1L
+                }
             }
         } catch (e: Exception) {
             Log.w(TAG, "Latency test for ${line.label} failed: ${e.message}")

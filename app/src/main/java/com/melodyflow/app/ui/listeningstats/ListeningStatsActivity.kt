@@ -21,6 +21,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.util.Calendar
+import com.melodyflow.app.R
 
 /**
  * 听歌统计 — 每日/每周/每月/每年四维统计 + 音乐人格推断。
@@ -125,7 +126,7 @@ class ListeningStatsActivity : AppCompatActivity() {
     private fun buildRootLayout(): View {
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setBackgroundColor(Color.parseColor("#FEF7FF"))
+            setBackgroundColor(getColor(R.color.mf_bg_light))
         }
         root.addView(buildTopBar())
         scrollContainer = LinearLayout(this).apply {
@@ -140,7 +141,7 @@ class ListeningStatsActivity : AppCompatActivity() {
     private fun buildTopBar(): View {
         val bar = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setBackgroundColor(Color.parseColor("#F3EDF7"))
+            setBackgroundColor(getColor(R.color.mf_surface_container))
             setPadding(dp(16), dp(8), dp(16), dp(12))
         }
         topBarId = View.generateViewId()
@@ -152,14 +153,14 @@ class ListeningStatsActivity : AppCompatActivity() {
         val back = TextView(this).apply {
             text = "←"
             textSize = 22f
-            setTextColor(Color.parseColor("#6750A4"))
+            setTextColor(getColor(R.color.mf_primary))
             setPadding(dp(8), dp(4), dp(16), dp(4))
             setOnClickListener { finish() }
         }
         val title = TextView(this).apply {
             text = "听歌统计"
             textSize = 20f
-            setTextColor(Color.parseColor("#1D1B20"))
+            setTextColor(getColor(R.color.mf_text_primary))
             typeface = android.graphics.Typeface.DEFAULT_BOLD
         }
         titleRow.addView(back)
@@ -201,10 +202,10 @@ class ListeningStatsActivity : AppCompatActivity() {
             tv.background = if (isActive) {
                 GradientDrawable().apply {
                     cornerRadius = dp(16).toFloat()
-                    setColor(Color.parseColor("#6750A4"))
+                    setColor(getColor(R.color.mf_primary))
                 }
             } else null
-            tv.setTextColor(if (isActive) Color.WHITE else Color.parseColor("#49454F"))
+            tv.setTextColor(if (isActive) Color.WHITE else getColor(R.color.mf_text_secondary))
         }
     }
 
@@ -233,14 +234,14 @@ class ListeningStatsActivity : AppCompatActivity() {
         card.addView(TextView(this).apply {
             text = "♪"
             textSize = 48f
-            setTextColor(Color.parseColor("#6750A4"))
+            setTextColor(getColor(R.color.mf_primary))
             gravity = Gravity.CENTER
             setPadding(0, 0, 0, dp(16))
         })
         card.addView(TextView(this).apply {
             text = title
             textSize = 18f
-            setTextColor(Color.parseColor("#1D1B20"))
+            setTextColor(getColor(R.color.mf_text_primary))
             typeface = android.graphics.Typeface.DEFAULT_BOLD
             gravity = Gravity.CENTER
             setPadding(0, 0, 0, dp(8))
@@ -248,7 +249,7 @@ class ListeningStatsActivity : AppCompatActivity() {
         card.addView(TextView(this).apply {
             text = desc
             textSize = 13f
-            setTextColor(Color.parseColor("#79747E"))
+            setTextColor(getColor(R.color.mf_text_tertiary))
             gravity = Gravity.CENTER
             setLineSpacing(dp(2).toFloat(), 1f)
         })
@@ -274,7 +275,7 @@ class ListeningStatsActivity : AppCompatActivity() {
             ims.close()
             art.setImageDrawable(drawable)
         } catch (_: Exception) {
-            art.setBackgroundColor(Color.parseColor("#6750A4"))
+            art.setBackgroundColor(getColor(R.color.mf_primary))
         }
         card.addView(art)
 
@@ -285,11 +286,11 @@ class ListeningStatsActivity : AppCompatActivity() {
         val badge = TextView(this).apply {
             text = "基于${data.periodLabel}听歌行为 · ${data.personalityCode}"
             textSize = 11f
-            setTextColor(Color.parseColor("#6750A4"))
+            setTextColor(getColor(R.color.mf_primary))
             setPadding(dp(10), dp(4), dp(10), dp(4))
             background = GradientDrawable().apply {
                 cornerRadius = dp(100).toFloat()
-                setColor(Color.parseColor("#E8DEF8"))
+                setColor(getColor(R.color.mf_primary_container))
             }
         }
         val badgeRow = LinearLayout(this).apply { setPadding(0, dp(12), 0, dp(8)) }
@@ -299,7 +300,7 @@ class ListeningStatsActivity : AppCompatActivity() {
         val title = TextView(this).apply {
             text = data.personalityTitle
             textSize = 30f
-            setTextColor(Color.parseColor("#1D1B20"))
+            setTextColor(getColor(R.color.mf_text_primary))
             typeface = android.graphics.Typeface.DEFAULT_BOLD
             setPadding(0, 0, 0, dp(6))
         }
@@ -308,7 +309,7 @@ class ListeningStatsActivity : AppCompatActivity() {
         val desc = TextView(this).apply {
             text = data.personalityDescription
             textSize = 13f
-            setTextColor(Color.parseColor("#49454F"))
+            setTextColor(getColor(R.color.mf_text_secondary))
             setLineSpacing(dp(2).toFloat(), 1f)
             setPadding(0, 0, 0, dp(12))
         }
@@ -336,21 +337,21 @@ class ListeningStatsActivity : AppCompatActivity() {
         val tv = TextView(this).apply {
             text = label
             textSize = 11f
-            setTextColor(Color.parseColor("#49454F"))
+            setTextColor(getColor(R.color.mf_text_secondary))
             layoutParams = LinearLayout.LayoutParams(dp(72), -2)
         }
         row.addView(tv)
         val track = View(this).apply {
             background = GradientDrawable().apply {
                 cornerRadius = dp(4).toFloat()
-                setColor(Color.parseColor("#E7E0EC"))
+                setColor(getColor(R.color.mf_outline_variant))
             }
             layoutParams = LinearLayout.LayoutParams(0, dp(8), 1f)
         }
         val fill = View(this).apply {
             background = GradientDrawable().apply {
                 cornerRadius = dp(4).toFloat()
-                setColor(Color.parseColor("#6750A4"))
+                setColor(getColor(R.color.mf_primary))
             }
         }
         val trackContainer = android.widget.FrameLayout(this).apply {
@@ -365,7 +366,7 @@ class ListeningStatsActivity : AppCompatActivity() {
         val pctTv = TextView(this).apply {
             text = "$pct%"
             textSize = 11f
-            setTextColor(Color.parseColor("#6750A4"))
+            setTextColor(getColor(R.color.mf_primary))
             typeface = android.graphics.Typeface.DEFAULT_BOLD
             setPadding(dp(8), 0, 0, 0)
             layoutParams = LinearLayout.LayoutParams(dp(52), -2)
@@ -391,10 +392,10 @@ class ListeningStatsActivity : AppCompatActivity() {
         }
         data class Gauge(val label: String, val value: String, val startColor: Int, val endColor: Int)
         listOf(
-            Gauge("累计时长", String.format("%.1fh", data.totalHours), 0xFFD4A853.toInt(), 0xFFF59E0B.toInt()),
-            Gauge("播放次数", "${data.totalPlays}次", 0xFF4ADE80.toInt(), 0xFF00B89A.toInt()),
-            Gauge("独立歌曲", "${data.uniqueSongs}首", 0xFF06B6D4.toInt(), 0xFF00B89A.toInt()),
-            Gauge("独立歌手", "${data.uniqueArtists}位", 0xFFCDB6E8.toInt(), 0xFFA78BFA.toInt())
+            Gauge("累计时长", String.format("%.1fh", data.totalHours), getColor(R.color.champagne), getColor(R.color.chart_amber)),
+            Gauge("播放次数", "${data.totalPlays}次", getColor(R.color.chart_green), getColor(R.color.mf_accent)),
+            Gauge("独立歌曲", "${data.uniqueSongs}首", getColor(R.color.chart_cyan), getColor(R.color.mf_accent)),
+            Gauge("独立歌手", "${data.uniqueArtists}位", getColor(R.color.mf_st_purple), getColor(R.color.astro_purple))
         ).forEach { g ->
             grid.addView(buildGauge(g.label, g.value, g.startColor, g.endColor))
         }
@@ -412,7 +413,7 @@ class ListeningStatsActivity : AppCompatActivity() {
         val labelTv = TextView(this).apply {
             text = label
             textSize = 10.5f
-            setTextColor(Color.parseColor("#79747E"))
+            setTextColor(getColor(R.color.mf_text_tertiary))
             setPadding(0, 0, 0, dp(8))
         }
         cell.addView(labelTv)
@@ -441,7 +442,7 @@ class ListeningStatsActivity : AppCompatActivity() {
         val title = TextView(this).apply {
             text = "每日听歌时长"
             textSize = 14f
-            setTextColor(Color.parseColor("#1D1B20"))
+            setTextColor(getColor(R.color.mf_text_primary))
             typeface = android.graphics.Typeface.DEFAULT_BOLD
             setPadding(0, 0, 0, dp(8))
         }
@@ -450,7 +451,7 @@ class ListeningStatsActivity : AppCompatActivity() {
             card.addView(TextView(this).apply {
                 text = "暂无数据"
                 textSize = 12f
-                setTextColor(Color.parseColor("#79747E"))
+                setTextColor(getColor(R.color.mf_text_tertiary))
             })
             return card
         }
@@ -466,7 +467,7 @@ class ListeningStatsActivity : AppCompatActivity() {
             val bar = View(this).apply {
                 background = GradientDrawable().apply {
                     cornerRadius = dp(3).toFloat()
-                    colors = intArrayOf(0xFF6750A4.toInt(), 0xFFEC4899.toInt())
+                    colors = intArrayOf(getColor(R.color.mf_primary), getColor(R.color.chart_pink))
                     orientation = GradientDrawable.Orientation.TOP_BOTTOM
                 }
                 layoutParams = LinearLayout.LayoutParams(0, ((hours / maxHours) * dp(80)).toInt().coerceAtLeast(dp(2)), 1f).apply {
@@ -481,7 +482,7 @@ class ListeningStatsActivity : AppCompatActivity() {
             val peak = String.format("%.1f", data.dailyPeakHours)
             text = "日均 $avg h · 峰值 $peak h"
             textSize = 11f
-            setTextColor(Color.parseColor("#79747E"))
+            setTextColor(getColor(R.color.mf_text_tertiary))
             setPadding(0, dp(8), 0, 0)
         }
         card.addView(insight)
@@ -501,7 +502,7 @@ class ListeningStatsActivity : AppCompatActivity() {
         val title = TextView(this).apply {
             text = "歌曲排行"
             textSize = 14f
-            setTextColor(Color.parseColor("#1D1B20"))
+            setTextColor(getColor(R.color.mf_text_primary))
             typeface = android.graphics.Typeface.DEFAULT_BOLD
             setPadding(0, 0, 0, dp(8))
         }
@@ -510,7 +511,7 @@ class ListeningStatsActivity : AppCompatActivity() {
             card.addView(TextView(this).apply {
                 text = "暂无数据"
                 textSize = 12f
-                setTextColor(Color.parseColor("#79747E"))
+                setTextColor(getColor(R.color.mf_text_tertiary))
             })
             return card
         }
@@ -524,7 +525,7 @@ class ListeningStatsActivity : AppCompatActivity() {
                 text = "${idx + 1}"
                 textSize = 14f
                 typeface = android.graphics.Typeface.DEFAULT_BOLD
-                setTextColor(if (idx < 3) Color.parseColor("#EC4899") else Color.parseColor("#79747E"))
+                setTextColor(if (idx < 3) getColor(R.color.chart_pink) else getColor(R.color.mf_text_tertiary))
                 layoutParams = LinearLayout.LayoutParams(dp(28), -2)
             }
             row.addView(rank)
@@ -535,14 +536,14 @@ class ListeningStatsActivity : AppCompatActivity() {
             info.addView(TextView(this).apply {
                 text = song.songName
                 textSize = 13f
-                setTextColor(Color.parseColor("#1D1B20"))
+                setTextColor(getColor(R.color.mf_text_primary))
                 maxLines = 1
                 ellipsize = android.text.TextUtils.TruncateAt.END
             })
             info.addView(TextView(this).apply {
                 text = song.artist
                 textSize = 11f
-                setTextColor(Color.parseColor("#79747E"))
+                setTextColor(getColor(R.color.mf_text_tertiary))
                 maxLines = 1
                 ellipsize = android.text.TextUtils.TruncateAt.END
             })
@@ -550,13 +551,13 @@ class ListeningStatsActivity : AppCompatActivity() {
             row.addView(TextView(this).apply {
                 text = "${song.playCount}次"
                 textSize = 11f
-                setTextColor(Color.parseColor("#6750A4"))
+                setTextColor(getColor(R.color.mf_primary))
                 typeface = android.graphics.Typeface.DEFAULT_BOLD
             })
             card.addView(row)
             if (idx < 9 && idx < data.topSongs.size - 1) {
                 card.addView(View(this).apply {
-                    setBackgroundColor(Color.parseColor("#E7E0EC"))
+                    setBackgroundColor(getColor(R.color.mf_outline_variant))
                     layoutParams = LinearLayout.LayoutParams(-1, 1)
                 })
             }
@@ -577,7 +578,7 @@ class ListeningStatsActivity : AppCompatActivity() {
         val title = TextView(this).apply {
             text = "24 小时分布"
             textSize = 14f
-            setTextColor(Color.parseColor("#1D1B20"))
+            setTextColor(getColor(R.color.mf_text_primary))
             typeface = android.graphics.Typeface.DEFAULT_BOLD
             setPadding(0, 0, 0, dp(8))
         }
@@ -593,7 +594,7 @@ class ListeningStatsActivity : AppCompatActivity() {
             val bar = View(this).apply {
                 background = GradientDrawable().apply {
                     cornerRadius = dp(2).toFloat()
-                    setColor(if (h.hour == data.peakHour) Color.parseColor("#EC4899") else Color.parseColor("#6750A4"))
+                    setColor(if (h.hour == data.peakHour) getColor(R.color.chart_pink) else getColor(R.color.mf_primary))
                 }
                 layoutParams = LinearLayout.LayoutParams(0, ((h.playCount.toFloat() / maxCount.coerceAtLeast(1)) * dp(60)).toInt().coerceAtLeast(dp(2)), 1f)
             }
@@ -610,7 +611,7 @@ class ListeningStatsActivity : AppCompatActivity() {
                 text = "高峰时段 $peakLabel · $mood"
             }
             textSize = 11f
-            setTextColor(Color.parseColor("#79747E"))
+            setTextColor(getColor(R.color.mf_text_tertiary))
             setPadding(0, dp(8), 0, 0)
         }
         card.addView(insight)

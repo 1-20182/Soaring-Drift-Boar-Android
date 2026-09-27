@@ -11,7 +11,11 @@ package com.melodyflow.app.model
 data class LyricLine(
     val time: Long,
     val text: String,
-    val words: List<LyricWord>? = null
+    val words: List<LyricWord>? = null,
+    // ponytail: C1 — 翻译行（按时间戳对齐），null 表示无翻译
+    val translation: String? = null,
+    // ponytail: F1 — 罗马音/音译行（按时间戳对齐），null 表示无罗马音
+    val romanization: String? = null
 ) {
     data class LyricWord(
         val time: Long,

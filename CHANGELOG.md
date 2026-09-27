@@ -5,6 +5,115 @@
 格式基于 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.0.0/)，
 并且本项目遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [2.0.29] - 2026-09-27 · 像素级自适应字色 + 省流量模式 + 字体/歌词/彩蛋修复
+
+> versionName 2.0.29 ｜ versionCode 31044 ｜ 基线 2.0.28 (31043)
+> 本版聚焦：花壁纸上的文字「像素级采样自动对比色」、侧边栏改为跟随背景的实时模糊玻璃、全局 / 歌词字体分离并修复不生效、省流量模式、流星播放进度条、彩蛋与鸣潮视频背景触发修复。
+
+### Added
+
+- **像素级自适应字色**：新增 `BackdropLuma`（16×32 背景栅格，亮度 + 饱和度**双维度**，按位图 identity 缓存）与 `AdaptiveInk`；直接压在壁纸上的文字（区块标题、「更多 / 全部 / 清空」、磁贴文案、搜索结果层）按**自身屏幕位置**采样背景，自动在深墨 / 白系之间取对比更强的一侧 —— 解决「黑字压紫底看不清」。
+- **省流量模式**：设置新增开关（默认关）。开启后不做整曲预缓存、搜索只查点选渠道、测速类功能提示不可用；关闭时整曲预缓存**仅 Wi-Fi 下**执行。另新增「聚合搜索一次性请求源数」配置（1 / 2 / 3 / 6，默认 3，原为固定 6 源全打）。
+- **流星播放进度条**：播放页视觉进度条（此前仅剩隐形拖拽热区）重做为流星 / 彗星观感 —— 渐变已播段 + 高亮流星头 + 拖尾 + 火花；播放中辉光呼吸，暂停静止不重绘，`onDraw` 零分配。
+- **全局 / 歌词字体分离**：设置内「全局字体」控制全站字体族与字号；「歌词字体」独立控制歌词的字体 / 字号 / 颜色 / 字重，各附预览示例，不再互相串味。
+- **搜索渠道直连**：搜索结果页新增音源选择（聚合全部 / 指定单源），聚合结果带彩色来源简称。
+
+### Changed
+
+- **侧边栏改为跟随背景的实时模糊玻璃**：原写死的纯白背板 → `GlassPanel`（kyant `drawBackdrop` GPU 每帧采样主页背景），横竖屏一致；用户自定义背景同样实时生效。
+- **歌词区上下内缩**：竖屏底边距 52dp / 横屏 56dp，不再与流星进度条重叠。
+
+### Fixed
+
+- **全局字体设置不生效**（两个根因）：① 注入挂在 `MaterialTheme` **外层**，被其内部 `ProvideTextStyle(typography.bodyLarge)` 整个覆盖；② 注入值走普通 getter、不订阅 Compose state，切换字体不触发重组。改为在 `MaterialTheme` **内侧**注入并以 `remember(familyKey)` 订阅。
+- **歌词字体回退为系统字体**：已播放 / 正在播放那行会退回默认字体。根因是播放页有 **5 个歌词渲染面**（横屏预览列表 / 专注列表 / `LyricViewX` / 沉浸 4 行 / `FontManager` 全树遍历注入）漏接或互相污染。以 `mf_lyric_managed` tag 让全局注入器让路 + 逐面接 `LyricStyleManager` + `safeStyled()` 守卫（防 `Typeface.create` 在字体族缺 Bold 权重时静默塌回系统字体）。
+- **彩蛋无法触发**：入口头像在「检测到但未激活」时不可点（死区）；且 `KEY_ASKED` 闸门一经写入永不清除，拒绝过一次即永久失效（覆盖安装保留数据）。改为入口恒可点 + 点击现场重扫播放历史 + 闸门加 3 天冷却（历史脏数据升级即自愈）+ 退出彩蛋时复位。
+- **鸣潮视频背景无法触发**：`EasterEggManager.match` 使用的艺人白名单比 `EggModeManager` 的关键词更窄，同一首歌「彩蛋认得出、视频认不出」。统一复用 `EggModeManager.detectSong() == WUWA`。
+- **清理仓库残留**：删除 `CoverRingView.bak.kt`、`app/src/main/AndroidManifest.xml.bak` 两个备份残留文件。
+
+### Performance
+
+- 自适应字色的位置上报量化到 8px 网格：横滑 / 滚动时避免每帧重启采样（背景栅格单元约 60–75px，量化不损判定精度）。
+- 自适应字色的栅格计算落在后台线程，且按背景位图 identity 缓存，每个背景只算一次。
+
+## [2.0.28] - 2026-09-26 · Glass Music 2.0 体验重建 + 动效系统 B 轮 + 频谱/背景/彩蛋修复
+
+> versionName 2.0.28 ｜ versionCode 31043 ｜ 基线 2.0.20 (31034)
+> 本版聚焦：全站玻璃 2.0（kyant/backdrop 跟 Operit）、动效系统重建（真·共享元素 morph + 设备无动画兜底）、环形频谱观感重做、播放器竖/横屏玻璃背景、彩蛋双图标修复、自动备份改为「有新增才备份」。
+
+### Added
+- **播放器竖屏 / 横屏默认背景**：竖屏与横屏播放页底色由纯黑改为蓝紫玻璃图（替换原深色模式难看的纯黑底），主题 `windowBackground` 同步覆盖消除进页黑闪。
+- **环形频谱观感重做**：离散柱改为连续 Catmull-Rom 闭合波形环；整圈均衡起伏（高 / 低音弱区也明显律动）；停止播放 / 检测不到音乐时约 0.8s 平滑收回封面边缘，不显示数值。
+- **网盘页快速删除旧备份**：网盘备份列表每行新增行尾垃圾桶（Glyph.DELETE 线标），点击 → 确认弹窗 → 删除文件 → 刷新列表。
+- **二级页横屏限宽居中**：新增 `LandscapeContentMaxW` 设计令牌，大屏上二级页内容统一限宽 720dp 居中，不再被拉散。
+- **「继续播放」区块补全**：接真实封面 + 自建歌单 + 多选导入补全 + 便民四项。
+
+### Changed
+- **全站玻璃 2.0（Glass Music 2.0 体验重建）**：引入 Operit 同款 `kyant/backdrop` 玻璃栈替换自研玻璃，毛玻璃 / 液态玻璃 1:1 对齐 golden reference；品牌色全项目统一到紫 `#7A63C4`；老 View/XML 层全部设计令牌化，清零页面硬编码颜色与第三套令牌；播放页深底玻璃化。
+- **动效系统重建（B 轮，L1 交互 + L2 导航）**：动效令牌对齐动画方案红线；窗口转场与插值器重做为 Fade/Scale 基线；统一共享元素名并打通「详情 → 播放页」真·morph（同一封面连续变化、进出双向 morph）；底部导航选中态 subtle scale+alpha；列表行接入封面 morph 起点（SharedCoverBridge 全路径接线）。
+- **歌词 / 标题取色紫色规避**：封面取色命中紫色色相带（250°–320°）自动替换为同亮度琥珀暖金，解决「紫字叠紫底无可读性」；歌词、标题渐变、黑胶 tint 一并生效。
+- **音源容灾**：网易云官方免签名端点优先，齐杰源（meting-api-enhanced）为回退，连通性探测加硬超时。
+- **自动备份**：改为每次启动核对——有新增才重写备份、无新增直接跳过（MD5 内容指纹闸门，替代原 5 分钟节流），不再每次启动都重写。
+- **彩蛋图标切换**：三入口（默认 / 卡拉彼丘 / 鸣潮）改为三个 `activity-alias` 三选一、SplashActivity 本体永不切状态。
+
+### Fixed
+- **彩蛋模式桌面双图标**：根因是 MIUI 桌面对「运行时禁用原始 LAUNCHER Activity + 启用 alias」缓存旧条目；结构性改为本体卸下 MAIN/LAUNCHER + 默认 alias 接管（任意时刻至多一个 LAUNCHER），并在 Application 启动时重断言三选一（覆盖安装残留态兜底）。
+- **冷启动纯色闪屏**：修复预热 key 失配导致模糊每帧重算、自定义背景主线程解码、窗口背景纯色兜底，消除白 / 黑闪。
+- **歌单滑动掉帧根治**：拆掉「包住全部歌曲行」的万级 dp 玻璃巨卡（千首 ≈ 6 万 dp 整屏重绘），改为背板固定一屏高 + 单层 LazyColumn；巨型卡零离屏 + 列表行零逐帧重组。
+- **返回键失效**：`enableOnBackInvokedCallback=true` 使 `onBackPressed()` 变死代码，返回逻辑统一改走 `onBackPressedDispatcher.addCallback`。
+- **设备「移除动画」致全站无动效**：本进程动画缩放无条件强制 = 1（仅救进程内 View 系动画；系统转场 / Compose 动画由设备决定）。
+- **回程补间结束后封面弹回**：回程补间结束不再恢复封面 alpha，消除「飞回迷你条后又弹回全屏原位」。
+- **底部 Tab 点击区被系统导航栏覆盖（#31）**。
+- **资料库计数闪 0**：收藏 / 历史计数改为进程级缓存，消除「先闪 0 首再跳数」。
+- **歌单数据源区分**：歌单加 `source` 字段区分自建与平台导入（Room 17→18）。
+
+### Performance
+- 环形可视化器 `onDraw` 归零分配 + 静止不重绘。
+
+### Build / 工程
+- 升级 Kotlin 2.3.10 / AGP 8.13.2 / Room 2.8.4。
+- `gradle.properties` 下调 Gradle daemon 与 Kotlin daemon 堆上限（6GB→4GB / 3.5GB→2.5GB），给常驻游戏留内存，不影响构建速度。
+- `.gitignore` 增补 release 构建临时目录 `.relbuild-*/`。
+
+## [1.7.1] - 2026-09-01 · 开发者生日特别更新
+
+> versionName 1.7.1 ｜ versionCode 30923 ｜ 基线 1.7.0 (30922)
+> 本版聚焦：彻底解决「只能听 30 秒试听」、转场动画手感重做、重名/云同步校验、安全收敛。
+> 注：本版**不含**下个版本的「氛围空间视频背景 / 自动 BPM 分析 / 首页此刻心情小卡」等新功能（那些属 v1.8.0-next，未合入本包）。
+
+### Fixed
+- **30 秒试听 / 无法获取链接彻底修复（P0）**：三层拦截 —— ① `getSongUrl` 网易云分支解析 `freeTrialInfo` 拒收试听 URL，改走 Meting（qijieya 可解析 VIP 完整曲）；② `raceMetingUrl` 探针顺带读 Content-Range/Length，`<900KB` 判试听拒收；③ `MusicService.onPrepared` 时长兜底（实际音频 `<90s` 且已知应 `≥150s` → 跨源找完整版一次，`trialFallbackTriedFor` 防循环，再失败跳歌）。实测 QQ VIP《晴天》完整播放 04:39、网易云 asmr 曲完整播放 03:38，均超 30s 无截断。
+- **播放状态机审计 10 项修复**：onError 非瞬时跨源补 `playbackVersion/currentSong` 守卫；缓存 `<90s` 判残加 `duration` 上下文（防「删缓存→重下→再删」死循环）；脱机模式补 `notifySongChanged`；`markSongFailed` 幂等计数；跨源匹配不到同名曲不再静默取搜索第一条（防播错歌）；`pendingSeekOnPrepare`/`retryCountForCurrentSong` 切歌复位；`resetSkipGuard` 清 `trialFallbackTriedFor`；探针 Call 取消进 finally。
+- **横屏播放 NPE（CQ-2）**：`btnComments` 对齐 `btnLyrics` 模式（`ImageButton? = null` + `?.setOnClickListener`），连续横竖屏旋转 ≥5 次无崩溃、视频背景全画面、进度不归零。
+
+### Changed
+- **转场动画手感重做**：Circular Reveal 全局进出过渡（资料库→播放器签名级效果）、Onboarding 重写、HomeDiscView 黑胶转盘运动（`TurntableMotion`）。
+- **镜像解析改为按优先级串行（`raceMetingUrl`）**：原「多镜像并发竞速」会让「快而坏」的镜像抢先胜出 —— 实测 `api.injahow.cn` / `meting.jinghuashang.cn` 对 VIP 网易云歌曲返回 ~481KB 试听片段，导致播 30 秒试听 / 跳歌。现改为按 `baseUrlPriority` 逐一探测、**只采纳完整音频**（探针读到 `<900KB` 判为试听片段，拒收并落到下一个镜像），命中即写回 `activeMetingBaseUrl`。弱网下首源（qijieya）通常直接命中，起播等待不增反稳。
+
+### Removed
+- **⚠️ 功能调整：一起听歌与云端备份暂停**：由于近期无人使用「一起听歌」和「云端备份」功能，其后端（Supabase）项目已被删除下线，两项功能的支持暂时暂停。若未来有人再次需要相关功能，将视情况恢复。暂停期间所存储的数据将依照《个人信息保护法》等相关法规安全删除。（对应 QA 用例 TP-01 / TP-02）
+
+### Security
+- keystore 密码移出 git 跟踪，改 `local.properties` 读取（遗留：git 历史仍含密码，公开推送前必须轮换 keystore 密码）。
+- `CloudRestoreSenderActivity` `exported=false` + 注释脱敏（代价：MIUI 上 shell 无法启动该组件，云恢复走应用内对话框）。
+- 日志不再打印 QQ uin / cookie 键名，降级为 `hasCookie`/`hasUin` 布尔。
+- `FollowArtistActivity` 无 filter 却 `exported` → 改为 `exported=false`。
+
+## [1.7.0] - 2026-08-28
+
+> versionName 1.7.0 ｜ versionCode 30922
+> 本版聚焦：落雪插件 v2 沙箱重写、启动性能、代码质量审计、死曲跳歌。
+
+### Added
+- **落雪插件（LX-Music）v2 事件式沙箱重写**：补全 `globalThis.lx`（`EVENT_NAMES`/`EventNames` 别名、`lx.on`/`lx.send`/`lx.request` Promise 化走原生 OkHttp）、`env`/`utils`/`currentScriptInfo`；`getMusicUrl`/`search` 增加 v2 处理器回退（`__lxHandlers`）；`{list}/{data}` 取行走集 + 求值后触发 `inited`；全局 `Buffer` 加 `__isBuf`/`isBuffer`，`__pluginId` 注入。修复六音/虎某等 v2 插件因沙箱未注入 `lx` 而崩溃（`cannot convert to object`）。
+
+### Changed
+- **性能优化（P0 Round 1）**：`MelodyFlowApp.onCreate` 启动重活下沉 `Dispatchers.IO`（冷启动 2849ms → 2652ms，-6.9%）；`SpectrumWidgetProvider.widgetScope` 由文件级永久 Scope 改为绑组件生命周期（`onEnabled` 重建、`onDisabled` 取消），消除后台协程泄漏。
+
+### Fixed
+- **代码质量审计（CQ-1~28）**：统一存储闸门 `CacheManager.ensureWritable()`（写前 `mkdirs()` 判成功 + API<30 真校验）；`MusicService.onDestroy` 释放 `MediaSessionCompat`；竞速早退首胜后 `calls.forEach{it.cancel()}`；OkHttp `execute()` 全改 `.use{}` 闭合（含 302 分支）；`albumArtCache` 无界→有界 LRU（上限 8）；`VolumeFader.isFading` 加 `@Volatile`；`DownloadManagerActivity`/`StorageManagerActivity` 自建 Scope `onDestroy` 取消；Room 迁移空 catch 补 `Log.e`；识曲多源 `async` 并发+截断；`PlayerViewModel.checkFavorite` 无限 `collect`→`first()`；`MiniPlayerHelper` 8 处 `miniPlayer!!`→`?:return`；`pluginsDir()` 裸 `context!!`→可读 `IllegalStateException`；删除 `verifyMetingUrlFormat()` 死方法、`PlaylistAdapter_restored.kt` 遗留文件；缓存日志 URL 脱敏（`substringBefore('?')`）。
+- **死曲自动跳下一首 + 防死循环闸门**：`markSongFailed` 失败直接 `playNext()`；整张歌单全失败 `resetPlayback()` 提示，绝不死循环。
+
 ## [3.9.0] - 2026-08-01
 
 ### Fixed

@@ -1,5 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <!-- 2026-09-22 性能大改：PcmWaveformView declare-styleable 已删除（View 已删，待重做） -->
+
     <declare-styleable name="HomeDiscView">
         <attr name="discSize" format="dimension" />
         <attr name="barCount" format="integer" />

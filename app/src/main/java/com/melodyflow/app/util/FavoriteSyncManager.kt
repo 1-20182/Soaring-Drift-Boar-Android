@@ -344,7 +344,9 @@ object FavoriteSyncManager {
 }
 
 object MelodyFlowAppProvider {
+    // ponytail: lint 报 StaticFieldLeak 为误报——此处持 applicationContext（进程级单例，非 Activity/View），不构成泄漏。
     @Volatile
+    @android.annotation.SuppressLint("StaticFieldLeak")
     var context: android.content.Context? = null
         private set
 

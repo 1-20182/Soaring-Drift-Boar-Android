@@ -4,13 +4,19 @@ import android.animation.Animator
 import android.animation.AnimatorListenerAdapter
 import android.animation.ObjectAnimator
 import android.view.View
-import android.view.animation.DecelerateInterpolator
+import com.melodyflow.app.ui.view.lga.LgaMotion
 import androidx.recyclerview.widget.DefaultItemAnimator
 import androidx.recyclerview.widget.RecyclerView
 
 /**
  * V22→V23: RecyclerView stagger 入场动画 — 逐项 slideFromBottom + fadeIn。
- * 每项延迟 30ms（最多 300ms），时长 280ms，DecelerateInterpolator(1.5f)。
+ *
+ * B 动效重建（消除第 5 套平行动效源）：时长 / 错峰 / 曲线全部改从 [LgaMotion] 取——
+ *  - 时长 280ms → [LgaMotion.DUR_MEDIUM]（240）
+ *  - 错峰 30ms / 上限 300ms → [LgaMotion.STAGGER_STEP]（40）/ [LgaMotion.STAGGER_CAP]（320）
+ *  - 曲线 `DecelerateInterpolator(1.5f)`（Android 内置）→ [LgaMotion.decelerate]（DESIGN.md §6 ease-decelerate）
+ * 位移动量（40px）保持原样：这是列表入场的"起势高度"，属内容量而非曲线量。
+ *
  * ponytail: 不继承 DefaultItemAnimator.animateAdd — 它会二次设置 alpha=0 导致冲突。
  * 直接自己管 add 动画，保留 change/move/remove 默认动画。
  */
@@ -22,17 +28,18 @@ class StaggerItemAnimator : DefaultItemAnimator() {
         val view = holder.itemView
         view.translationY = 40f
         view.alpha = 0f
-        val delay = (holder.bindingAdapterPosition * 30L).coerceAtMost(300L)
+        val delay = LgaMotion.stagger(holder.bindingAdapterPosition)
+        val interp = LgaMotion.decelerate(view.context)
 
         val slideUp = ObjectAnimator.ofFloat(view, View.TRANSLATION_Y, 40f, 0f).apply {
-            duration = 280
+            duration = LgaMotion.DUR_MEDIUM
             startDelay = delay
-            interpolator = DecelerateInterpolator(1.5f)
+            interpolator = interp
         }
         val fadeIn = ObjectAnimator.ofFloat(view, View.ALPHA, 0f, 1f).apply {
-            duration = 280
+            duration = LgaMotion.DUR_MEDIUM
             startDelay = delay
-            interpolator = DecelerateInterpolator(1.5f)
+            interpolator = interp
         }
 
         // 动画结束后通知 ItemAnimator 回调（必须，否则 RecyclerView 认为动画还在跑）

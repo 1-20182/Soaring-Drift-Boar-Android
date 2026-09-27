@@ -1,7 +1,22 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- V20: Activity 返回时重新进入——淡入复位。 -->
+<!--
+  MelodyFlow 统一导航转场 · 出栈进入（被重新露出的旧页）
+  ============================================================
+  由 activityCloseEnterAnimation 引用：返回时旧页从 0.98 归位放大 + 亮度回 1.0，
+  与 activity_exit 的「退让」严格镜像，保证前进 / 返回是可逆的一对。
+  曲线：@interpolator/lga_ease_decelerate。时长：240ms。
+-->
 <set xmlns:android="http://schemas.android.com/apk/res/android"
-    android:interpolator="@android:interpolator/decelerate_quad">
-    <alpha android:fromAlpha="0.7" android:toAlpha="1" android:duration="220" />
-    <translate android:fromYDelta="-2%" android:toYDelta="0" android:duration="220" />
+    android:duration="240"
+    android:interpolator="@interpolator/lga_ease_decelerate">
+    <alpha
+        android:fromAlpha="0.94"
+        android:toAlpha="1.0" />
+    <scale
+        android:fromXScale="0.98"
+        android:toXScale="1.0"
+        android:fromYScale="0.98"
+        android:toYScale="1.0"
+        android:pivotX="50%"
+        android:pivotY="50%" />
 </set>

@@ -28,12 +28,14 @@ object KuGouApi {
     private const val GATEWAY = "https://gateway.kugou.com"
     private const val LYRICS_HOST = "https://lyrics.kugou.com"
     private const val SALT = "OIlwieks28dk2k092lksi2UIkp" // 标准版签名盐值
-    private const val URL_KEY_SECRET = "57ae12eb6890223e355ccfcb74edf70d" // getSongUrl 的 key 参数密钥
+    private const val URL_KEY_SECRET_DEFAULT = "57ae12eb6890223e355ccfcb74edf70d" // getSongUrl 的 key 参数密钥（local.properties 注入 KUGOU_URL_KEY_SECRET，缺省回退此值防签名断裂）
     private const val APPID = 1005
     private const val CLIENTVER = 20489
     private const val UA = "Android15-1070-11083-46-0-DiscoveryDRADProtocol-wifi"
 
     private val gson = Gson()
+    // ponytail: 签名密钥运行时取 BuildConfig（local.properties 注入），缺省回退常量防签名断裂
+    private val URL_KEY_SECRET = com.melodyflow.app.BuildConfig.KUGOU_URL_KEY_SECRET.ifEmpty { URL_KEY_SECRET_DEFAULT }
     private var prefs: SharedPreferences? = null
 
     fun init(context: Context) {
@@ -144,10 +146,12 @@ object KuGouApi {
             )
             val req = buildSignedGet("$GATEWAY/v3/search/song", "complexsearch.kugou.com", params)
             try {
-                val resp = client.newCall(req).execute()
-                val body = resp.body?.string() ?: "{}"
-                Log.i(TAG, "search '$keyword' -> code=${resp.code}, len=${body.length}, preview=${body.take(200)}")
-                body
+                // CQ-7: execute().use{} 自动关闭响应
+                client.newCall(req).execute().use { resp ->
+                    val b = resp.body?.string() ?: "{}"
+                    Log.i(TAG, "search '$keyword' -> code=${resp.code}, len=${b.length}, preview=${b.take(200)}")
+                    b
+                }
             } catch (e: Exception) {
                 Log.e(TAG, "search '$keyword' failed: ${e.message}", e)
                 "{}"
@@ -226,7 +230,7 @@ object KuGouApi {
                 "key" to signKey(hash, anonMid)
             )
             val req = buildSignedGet("$GATEWAY/v5/url", "trackercdn.kugou.com", params)
-            client.newCall(req).execute().body?.string() ?: "{}"
+            client.newCall(req).execute().use { it.body?.string() } ?: "{}"
         }
     }
 
@@ -248,54 +252,28 @@ object KuGouApi {
         }
     }
 
-    // ===== 歌词（两步：搜索 + 下载） =====
+    // ===== 歌词（签名 krc 接口，单请求返回纯 LRC） =====
 
     suspend fun getLyric(client: OkHttpClient, hash: String, songName: String = "", artist: String = "", duration: Long = 0): String {
+        if (hash.isBlank()) return ""
         return withContext(Dispatchers.IO) {
             try {
-                // 步骤1：搜索歌词，拿 id + accesskey
-                val searchParams = mapOf(
-                    "hash" to hash,
-                    "keyword" to "$songName $artist".trim(),
-                    "duration" to duration,
-                    "client" to "android",
-                    "appid" to APPID,
-                    "clientver" to CLIENTVER,
-                    "man" to "no",
-                    "lrctxt" to "1"
-                )
-                // ponytail: lyrics.kugou.com 不注入默认参数也不签名
-                val searchQuery = searchParams.entries.joinToString("&") {
-                    "${it.key}=${java.net.URLEncoder.encode(it.value.toString(), "UTF-8")}"
-                }
-                val searchReq = Request.Builder()
-                    .url("$LYRICS_HOST/v1/search?$searchQuery")
-                    .header("User-Agent", UA)
+                // ponytail: 用官方签名 krc 接口（逆向文档 §3.3）；lyrics.kugou.com 两步链实测返回空体（设备侧不稳定）
+                // data.fmt=lrc → data.lrc 已是纯文本时间轴 LRC，无需 KRC 解密。songName/artist/duration 保留签名备用。
+                val KRC_KEY = "NVPh5oo715z5DIWAeQlhMDsWXXQV4hwt"
+                val t = System.currentTimeMillis()
+                val params = "clienttime=$t" + "clientver=20000" + "dfid=-" +
+                    "hash=$hash" + "keyword=" + "mid=$t" + "srcappid=2919" + "timelength=0"
+                val sig = md5(KRC_KEY + params + KRC_KEY)
+                val url = "https://m3ws.kugou.com/api/v1/krc/get_lyrics?clienttime=$t&clientver=20000&dfid=-" +
+                    "&hash=$hash&keyword=&mid=$t&srcappid=2919&timelength=0&signature=$sig"
+                val req = Request.Builder()
+                    .url(url)
+                    .header("User-Agent", "Android/10 KugouMusic/13.0.0")
                     .build()
-                val searchRaw = client.newCall(searchReq).execute().body?.string() ?: "{}"
-                val searchJson = gson.fromJson(searchRaw.trimStart('\uFEFF', '\uFFFD', ' '), JsonObject::class.java)
-                val candidates = searchJson?.getAsJsonArray("candidates") ?: return@withContext ""
-                if (candidates.size() == 0) return@withContext ""
-                val first = candidates[0].asJsonObject
-                val lyricId = first.get("id")?.asString ?: return@withContext ""
-                val accesskey = first.get("accesskey")?.asString ?: return@withContext ""
-
-                // 步骤2：下载歌词，fmt=lrc 直接拿纯文本 LRC，避免 KRC 解密
-                val dlParams = mapOf(
-                    "id" to lyricId,
-                    "accesskey" to accesskey,
-                    "fmt" to "lrc",
-                    "ver" to "1",
-                    "client" to "android",
-                    "charset" to "utf8"
-                )
-                val dlReq = buildSignedGet("$LYRICS_HOST/download", "", dlParams)
-                val dlRaw = client.newCall(dlReq).execute().body?.string() ?: "{}"
-                val dlJson = gson.fromJson(dlRaw.trimStart('\uFEFF', '\uFFFD', ' '), JsonObject::class.java)
-                val status = dlJson?.get("status")?.asInt ?: 0
-                if (status != 200) return@withContext ""
-                val contentBase64 = dlJson.get("content")?.asString ?: return@withContext ""
-                String(java.util.Base64.getDecoder().decode(contentBase64), Charsets.UTF_8)
+                val raw = client.newCall(req).execute().use { it.body?.string() } ?: return@withContext ""
+                val json = gson.fromJson(raw.trimStart('\uFEFF', '\uFFFD', ' '), JsonObject::class.java) ?: return@withContext ""
+                json.getAsJsonObject("data")?.get("lrc")?.asString ?: ""
             } catch (e: Exception) {
                 Log.w(TAG, "getLyric failed", e)
                 ""
@@ -319,7 +297,7 @@ object KuGouApi {
                 "extend_fields" to "abtags,hot_cmt,popularization"
             )
             val req = buildSignedGet("$GATEWAY/pubsongs/v2/get_other_list_file_nofilt", "pubsongs.kugou.com", params)
-            client.newCall(req).execute().body?.string() ?: "{}"
+            client.newCall(req).execute().use { it.body?.string() } ?: "{}"
         }
     }
 

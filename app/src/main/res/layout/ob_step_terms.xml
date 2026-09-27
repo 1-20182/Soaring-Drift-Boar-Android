@@ -1,0 +1,156 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 步② 条款合屏：三 tab（服务条款/隐私政策/更新日志）+ 滚动内容 + 勾选 + 按钮行 -->
+<androidx.constraintlayout.widget.ConstraintLayout
+    xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:paddingStart="24dp"
+    android:paddingEnd="24dp">
+
+    <TextView
+        android:id="@+id/termsTitle"
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="8dp"
+        android:text="先读一下这几样"
+        android:textColor="@color/mf_text"
+        android:textSize="22sp"
+        android:textStyle="bold"
+        app:layout_constraintTop_toTopOf="parent"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintEnd_toEndOf="parent" />
+
+    <!-- 三 tab 段控 -->
+    <LinearLayout
+        android:id="@+id/termsTabs"
+        android:layout_width="0dp"
+        android:layout_height="40dp"
+        android:layout_marginTop="14dp"
+        android:orientation="horizontal"
+        android:background="@drawable/bg_ob_glass"
+        android:padding="4dp"
+        app:layout_constraintTop_toBottomOf="@id/termsTitle"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintEnd_toEndOf="parent">
+
+        <TextView
+            android:id="@+id/termsTab0"
+            style="@style/ObTab"
+            android:text="服务条款" />
+
+        <TextView
+            android:id="@+id/termsTab1"
+            style="@style/ObTab"
+            android:text="隐私政策" />
+
+        <TextView
+            android:id="@+id/termsTab2"
+            style="@style/ObTab"
+            android:text="更新日志" />
+    </LinearLayout>
+
+    <!-- 内容滚动区 -->
+    <ScrollView
+        android:id="@+id/termsScroll"
+        android:layout_width="0dp"
+        android:layout_height="0dp"
+        android:layout_marginTop="14dp"
+        android:background="@drawable/bg_ob_glass"
+        android:padding="18dp"
+        app:layout_constraintTop_toBottomOf="@id/termsTabs"
+        app:layout_constraintBottom_toTopOf="@id/termsAgree"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintEnd_toEndOf="parent">
+
+        <TextView
+            android:id="@+id/termsContent"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="（内容加载中…）"
+            android:textColor="@color/mf_text_2"
+            android:textSize="14sp"
+            android:lineSpacingExtra="6dp" />
+    </ScrollView>
+
+    <!-- 勾选行 -->
+    <LinearLayout
+        android:id="@+id/termsAgree"
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="14dp"
+        android:orientation="horizontal"
+        android:gravity="center_vertical"
+        android:background="@drawable/bg_ob_glass"
+        android:paddingStart="14dp"
+        android:paddingTop="12dp"
+        android:paddingBottom="12dp"
+        android:paddingEnd="14dp"
+        app:layout_constraintTop_toBottomOf="@id/termsScroll"
+        app:layout_constraintBottom_toTopOf="@id/termsFoot"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintEnd_toEndOf="parent">
+
+        <CheckBox
+            android:id="@+id/termsCheck"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:buttonTint="@color/mf_primary" />
+
+        <TextView
+            android:id="@+id/termsAgreeLabel"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:layout_marginStart="8dp"
+            android:text="我看完了（没看完也勾吧，大家都这样）"
+            android:textColor="@color/mf_text"
+            android:textSize="13sp"
+            android:lineSpacingExtra="2dp" />
+    </LinearLayout>
+
+    <!-- 按钮行：返回药丸 + 下一步主按钮 -->
+    <LinearLayout
+        android:id="@+id/termsFoot"
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="14dp"
+        android:layout_marginBottom="10dp"
+        android:orientation="horizontal"
+        app:layout_constraintTop_toBottomOf="@id/termsAgree"
+        app:layout_constraintBottom_toBottomOf="parent"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintEnd_toEndOf="parent">
+
+        <TextView
+            android:id="@+id/termsBack"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:background="@drawable/bg_ob_glass"
+            android:gravity="center"
+            android:paddingStart="20dp"
+            android:paddingTop="14dp"
+            android:paddingEnd="20dp"
+            android:paddingBottom="14dp"
+            android:text="← 返回"
+            android:textColor="@color/mf_primary"
+            android:textSize="15sp"
+            android:textStyle="bold" />
+
+        <TextView
+            android:id="@+id/termsNext"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:layout_marginStart="12dp"
+            android:background="@drawable/ob_btn_next_locked"
+            android:gravity="center"
+            android:paddingTop="15dp"
+            android:paddingBottom="15dp"
+            android:text="🔒 先勾一下"
+            android:textColor="@color/mf_text_3"
+            android:textSize="15sp"
+            android:textStyle="bold" />
+    </LinearLayout>
+
+</androidx.constraintlayout.widget.ConstraintLayout>

@@ -12,4 +12,37 @@
         <item>怀旧</item>
         <item>励志</item>
     </string-array>
+
+    <!-- 设计稿 03-TOKENS §4：官方背景预设（8 套三停 180deg 渐变） -->
+    <string-array name="bg_preset_ids">
+        <item>pinkgold</item>
+        <item>peach</item>
+        <item>mist</item>
+        <item>mint</item>
+        <item>twilight</item>
+        <item>amber</item>
+        <item>rose</item>
+        <item>cloud</item>
+    </string-array>
+    <string-array name="bg_preset_names">
+        <item>粉金</item>
+        <item>蜜桃</item>
+        <item>晨雾</item>
+        <item>薄荷</item>
+        <item>暮光</item>
+        <item>琥珀</item>
+        <item>雾粉</item>
+        <item>云白</item>
+    </string-array>
+    <!-- 每套三色：start / mid / end（与 BackgroundManager.BG_PRESETS 同值） -->
+    <string-array name="bg_preset_colors">
+        <item>#ffe2b0</item><item>#d4b3ff</item><item>#b6ecff</item>
+        <item>#FFE0C2</item><item>#FBC9C2</item><item>#F3CFE0</item>
+        <item>#D6E4F0</item><item>#E8DDF0</item><item>#F0E6E8</item>
+        <item>#D5F0E0</item><item>#CDEAF0</item><item>#E0EAF0</item>
+        <item>#C9C2F0</item><item>#D8C2E8</item><item>#E8D2DE</item>
+        <item>#F5E0A8</item><item>#F0D2B0</item><item>#E9CBD8</item>
+        <item>#F0D8DE</item><item>#ECD8E8</item><item>#E4DCEE</item>
+        <item>#FFFFFF</item><item>#FBFAFC</item><item>#F2F1F6</item>
+    </string-array>
 </resources>

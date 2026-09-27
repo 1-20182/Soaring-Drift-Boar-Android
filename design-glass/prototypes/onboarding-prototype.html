@@ -1,0 +1,934 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>悠音流 MelodyFlow · 首次启动引导原型</title>
+<style>
+:root{
+  --app-bg:linear-gradient(160deg,#FBE6C6 0%,#F7CADB 36%,#E6CBEE 70%,#DBC9F1 100%);
+  --brand:#6750A4;
+  --brand-2:#A78BFA;
+  --brand-3:#C9A7FA;
+  --brand-soft:#F4F1FB;
+  --text:#1B1822;
+  --text-2:#5C5A66;
+  --text-3:#9A97A6;
+  --hair:rgba(27,24,34,.08);
+  --hair-2:rgba(27,24,34,.14);
+  --ease:cubic-bezier(.3,.72,.42,1);
+  --ease-emph:cubic-bezier(.16,1,.3,1);
+  --glass-bg:rgba(255,255,255,.55);
+  --glass-bg-2:rgba(255,255,255,.4);
+  --glass-brd:rgba(255,255,255,.7);
+  --glass-sh:0 1px 2px rgba(27,24,34,.05),0 18px 44px rgba(60,38,96,.14);
+  --r-lg:26px; --r-md:18px; --r-sm:13px;
+}
+*{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
+html,body{height:100%}
+body{font-family:-apple-system,"PingFang SC","Microsoft YaHei",system-ui,sans-serif;
+  background:radial-gradient(circle at 50% 0%,#F3ECFB,#E4DFF1 60%,#DCD6EC);
+  display:flex;align-items:center;justify-content:center;flex-direction:column;
+  min-height:100vh;color:var(--text);overflow:hidden}
+
+/* phone shell */
+#phone{position:relative;width:390px;height:844px;border-radius:54px;
+  background:var(--app-bg);background-size:160% 160%;animation:bgShift 18s ease-in-out infinite;
+  overflow:hidden;
+  box-shadow:0 36px 90px rgba(60,38,96,.28),0 4px 10px rgba(0,0,0,.14),inset 0 0 0 10px #0C0B11;
+  border:1px solid #1c1a22}
+#phone::after{content:"";position:absolute;top:11px;left:50%;transform:translateX(-50%);
+  width:128px;height:30px;background:#0C0B11;border-radius:0 0 18px 18px;z-index:999}
+@keyframes bgShift{0%,100%{background-position:0% 0%}50%{background-position:100% 100%}}
+
+/* ---------- onboarding ---------- */
+#onboarding{position:absolute;inset:0;z-index:60;display:flex;flex-direction:column;background:transparent;overflow:hidden}
+#onboarding.hidden{display:none}
+/* ambient layers */
+#onboarding .ob-glow{position:absolute;inset:0;pointer-events:none;
+  background:radial-gradient(circle at 50% -10%,rgba(255,255,255,.55),transparent 55%),
+             radial-gradient(circle at 50% 112%,rgba(120,80,180,.22),transparent 50%);
+  z-index:0}
+#onboarding .ob-orbs{position:absolute;inset:0;pointer-events:none;overflow:hidden;z-index:0;transition:transform .9s cubic-bezier(.22,1,.36,1)}
+#onboarding .ob-orbs .orb{position:absolute;border-radius:50%;filter:blur(48px);opacity:.55;will-change:transform;mix-blend-mode:screen}
+#onboarding .ob-orbs .orb.o1{width:260px;height:260px;background:radial-gradient(circle at 30% 30%,rgba(167,139,250,.95),rgba(167,139,250,.12));left:-80px;top:2%;animation:orbFloat1 13s cubic-bezier(.45,0,.55,1) infinite}
+#onboarding .ob-orbs .orb.o2{width:210px;height:210px;background:radial-gradient(circle at 30% 30%,rgba(245,150,190,.95),rgba(245,150,190,.12));right:-60px;top:28%;animation:orbFloat2 16s cubic-bezier(.45,0,.55,1) -2s infinite}
+#onboarding .ob-orbs .orb.o3{width:170px;height:170px;background:radial-gradient(circle at 30% 30%,rgba(255,210,150,.95),rgba(255,210,150,.12));left:8%;bottom:4%;animation:orbFloat3 19s cubic-bezier(.45,0,.55,1) -5s infinite}
+#onboarding .ob-orbs .orb.o4{width:120px;height:120px;background:radial-gradient(circle at 30% 30%,rgba(120,224,190,.9),rgba(120,224,190,.1));right:10%;bottom:16%;animation:orbFloat4 12s cubic-bezier(.45,0,.55,1) -7s infinite}
+#onboarding .ob-orbs .orb.o5{width:90px;height:90px;background:radial-gradient(circle at 30% 30%,rgba(255,255,255,.9),rgba(255,255,255,.08));left:44%;top:12%;animation:orbFloat5 15s cubic-bezier(.45,0,.55,1) -9s infinite}
+#onboarding .ob-orbs .orb.o6{width:60px;height:60px;background:radial-gradient(circle at 30% 30%,rgba(201,167,250,.9),rgba(201,167,250,.1));right:30%;top:52%;animation:orbFloat1 14s cubic-bezier(.45,0,.55,1) -4s infinite}
+@keyframes orbFloat1{0%,100%{transform:translateY(0) translateX(0) scale(1)}35%{transform:translateY(-54px) translateX(24px) scale(1.1)}70%{transform:translateY(20px) translateX(-16px) scale(.95)}}
+@keyframes orbFloat2{0%,100%{transform:translateY(0) translateX(0) scale(1)}40%{transform:translateY(48px) translateX(-20px) scale(1.07)}80%{transform:translateY(-18px) translateX(14px) scale(.96)}}
+@keyframes orbFloat3{0%,100%{transform:translateY(0) translateX(0) scale(1)}30%{transform:translateY(-40px) translateX(-26px) scale(1.06)}65%{transform:translateY(24px) translateX(18px) scale(.94)}}
+@keyframes orbFloat4{0%,100%{transform:translateY(0) translateX(0) scale(1)}45%{transform:translateY(32px) translateX(28px) scale(1.12)}75%{transform:translateY(-22px) translateX(-12px) scale(.9)}}
+@keyframes orbFloat5{0%,100%{transform:translateY(0) translateX(0) scale(1)}25%{transform:translateY(-26px) translateX(12px) scale(1.16)}60%{transform:translateY(16px) translateX(-8px) scale(.88)}}
+
+/* twinkling stars + drifting notes */
+#onboarding .ob-stars{position:absolute;inset:0;pointer-events:none;z-index:1;overflow:hidden}
+.ob-star{position:absolute;border-radius:50%;background:#fff;opacity:0;animation:twinkle 3.2s ease-in-out infinite}
+@keyframes twinkle{0%,100%{opacity:0;transform:scale(.4)}50%{opacity:.9;transform:scale(1)}}
+.ob-note{position:absolute;font-size:20px;opacity:0;filter:drop-shadow(0 2px 4px rgba(60,38,96,.2));animation:noteDrift linear infinite;will-change:transform}
+@keyframes noteDrift{0%{opacity:0;transform:translateY(40px) rotate(-8deg)}12%{opacity:.5}88%{opacity:.5}100%{opacity:0;transform:translateY(-760px) rotate(10deg)}}
+
+/* step container */
+#onboarding .ob-step{position:absolute;inset:0;z-index:5;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:56px 26px 44px;opacity:0;pointer-events:none;transform:translateY(34px) scale(.95) rotateX(5deg);transform-origin:50% 58%;transition:opacity .6s cubic-bezier(.22,1,.36,1),transform .6s cubic-bezier(.22,1,.36,1),filter .6s cubic-bezier(.22,1,.36,1);filter:blur(7px)}
+#onboarding .ob-step.active{opacity:1;pointer-events:auto;transform:translateY(0) scale(1) rotateX(0);filter:blur(0)}
+#onboarding .ob-step.prev{opacity:0;transform:translateY(-46px) scale(.9) rotateX(-7deg);filter:blur(9px)}
+#onboarding .ob-step.next-enter{opacity:0;transform:translateY(70px) scale(1.05) rotateX(9deg)}
+
+/* staggered entrance for direct children */
+.ob-step.active > *{animation:childIn .6s cubic-bezier(.22,1,.36,1) both}
+.ob-step.active > *:nth-child(1){animation-delay:.02s}
+.ob-step.active > *:nth-child(2){animation-delay:.09s}
+.ob-step.active > *:nth-child(3){animation-delay:.16s}
+.ob-step.active > *:nth-child(4){animation-delay:.23s}
+.ob-step.active > *:nth-child(5){animation-delay:.30s}
+.ob-step.active > *:nth-child(6){animation-delay:.37s}
+.ob-step.active > *:nth-child(7){animation-delay:.44s}
+.ob-step.active > *:nth-child(8){animation-delay:.51s}
+@keyframes childIn{from{opacity:0;transform:translateY(26px) scale(.96)}to{opacity:1;transform:translateY(0) scale(1)}}
+
+.ob-logo{width:100px;height:100px;border-radius:30px;background:linear-gradient(150deg,var(--brand-3),var(--brand));display:flex;align-items:center;justify-content:center;box-shadow:0 16px 38px rgba(103,80,164,.4);position:relative;cursor:pointer;animation:obLogoEntry .9s cubic-bezier(.34,1.56,.64,1) both, obLogoFloat 5s ease-in-out 1s infinite;transition:box-shadow .25s}
+.ob-logo::before{content:"";position:absolute;inset:-16px;border-radius:46px;background:linear-gradient(150deg,var(--brand-3),var(--brand));opacity:.22;filter:blur(26px);animation:glowPulse 2.6s ease-in-out infinite;z-index:-1}
+.ob-logo:active{transform:scale(.9) rotate(-6deg)}
+.ob-logo.wiggle{animation:wiggle .6s cubic-bezier(.34,1.56,.64,1)}
+.ob-logo svg{width:52px;height:52px}
+.ob-title{font-size:28px;font-weight:800;letter-spacing:-.4px;margin-top:28px;text-align:center;background:linear-gradient(120deg,#2A2342,#6750A4);-webkit-background-clip:text;background-clip:text;color:transparent}
+.ob-sub{font-size:14.5px;color:var(--text-2);font-weight:500;text-align:center;margin-top:10px;max-width:300px;line-height:1.55}
+.ob-hint{font-size:12.5px;color:var(--text-3);margin-top:8px}
+.ob-skipmini{margin-top:16px;font-size:12px;color:var(--text-3);background:transparent;border:none;cursor:pointer;padding:6px 12px;border-radius:10px;transition:color .2s}
+.ob-skipmini:hover{color:var(--brand)}
+
+.ob-btn{display:flex;align-items:center;justify-content:center;gap:8px;margin-top:28px;padding:15px 44px;border-radius:30px;border:none;cursor:pointer;color:#fff;font-size:15px;font-weight:800;letter-spacing:.4px;background:linear-gradient(120deg,var(--brand-2),var(--brand));box-shadow:0 14px 30px rgba(103,80,164,.4);position:relative;overflow:hidden;transition:transform .18s cubic-bezier(.34,1.56,.64,1),box-shadow .2s var(--ease),background .25s var(--ease),color .25s var(--ease)}
+.ob-btn::after{content:"";position:absolute;top:0;left:-120%;width:60%;height:100%;background:linear-gradient(100deg,transparent,rgba(255,255,255,.55),transparent);transform:skewX(-18deg);transition:none}
+.ob-btn:hover::after{animation:shine .8s ease}
+@keyframes shine{to{left:130%}}
+.ob-btn:hover{box-shadow:0 18px 38px rgba(103,80,164,.5)}
+.ob-btn:active{transform:scale(.94)!important}
+/* locked / disabled: on-brand soft lavender, NOT muddy gray */
+.ob-btn:disabled{cursor:not-allowed;transform:none!important;background:linear-gradient(120deg,rgba(103,80,164,.32),rgba(142,120,200,.32));color:rgba(255,255,255,.92);box-shadow:0 4px 14px rgba(103,80,164,.16);letter-spacing:.6px}
+.ob-btn:disabled::after{display:none}
+/* wake-up burst when transitioning from locked → unlocked */
+.ob-btn.is-ready{animation:btnWake .55s cubic-bezier(.34,1.56,.64,1)}
+@keyframes btnWake{0%{transform:scale(1)}40%{transform:scale(1.045);box-shadow:0 22px 46px rgba(103,80,164,.55)}100%{transform:scale(1)}}
+.ob-btn .prefix{font-size:13px;line-height:1;display:inline-block;transform-origin:center;transition:transform .25s cubic-bezier(.34,1.56,.64,1)}
+.ob-btn:disabled .prefix{animation:lockShake 2.4s ease-in-out infinite}
+@keyframes lockShake{0%,90%,100%{transform:rotate(0)}94%{transform:rotate(-10deg)}97%{transform:rotate(10deg)}}
+.ob-btn .suffix{font-size:16px;line-height:1;font-weight:800;margin-left:2px;display:inline-block;transition:transform .2s var(--ease)}
+.ob-btn:hover:not(:disabled) .suffix{transform:translateX(3px)}
+.ob-btn.secondary{background:rgba(255,255,255,.72);color:var(--text);border:1px solid var(--hair);box-shadow:0 4px 14px rgba(27,24,34,.08)}
+.ob-btn.ghost{background:transparent;color:var(--text-3);box-shadow:none}
+/* button row: primary takes the space, secondary is a compact glass pill with back arrow */
+.ob-btn-row{display:flex;align-items:center;gap:10px;margin-top:24px}
+.ob-btn-row .ob-btn{margin-top:0}
+.ob-btn-row .ob-btn.primary{flex:1;min-width:0;padding:15px 22px;height:52px;border-radius:26px;font-size:15.5px;white-space:nowrap;justify-content:center}
+.ob-btn-row .ob-btn.secondary{flex:0 0 auto;padding:0 16px;height:44px;border-radius:22px;background:rgba(255,255,255,.82);color:var(--text-2);font-size:13.5px;font-weight:700;border:1px solid rgba(255,255,255,.85);box-shadow:0 4px 14px rgba(27,24,34,.08);gap:5px;letter-spacing:.2px}
+.ob-btn-row .ob-btn.secondary:hover{background:#fff;color:var(--text);box-shadow:0 8px 20px rgba(27,24,34,.12);transform:translateY(-1px)}
+.ob-btn-row .ob-btn.secondary:active{transform:scale(.95)!important}
+.ob-btn-row .ob-btn.secondary .arr{font-size:16px;line-height:1;display:inline-block;transition:transform .22s cubic-bezier(.34,1.56,.64,1);font-weight:800}
+.ob-btn-row .ob-btn.secondary:hover .arr{transform:translateX(-4px)}
+
+/* progress */
+.ob-progress{position:absolute;bottom:30px;left:0;right:0;display:flex;align-items:center;justify-content:center;gap:10px;z-index:8}
+.ob-dot{width:8px;height:8px;border-radius:50%;background:rgba(27,24,34,.18);transition:all .45s cubic-bezier(.34,1.56,.64,1);position:relative;overflow:hidden}
+.ob-dot.active{width:34px;border-radius:999px;background:linear-gradient(90deg,var(--brand-2),var(--brand))}
+.ob-dot.active::after{content:"";position:absolute;top:1px;left:-40%;width:40%;height:6px;border-radius:50%;background:rgba(255,255,255,.85);animation:dotFlow 1.3s linear infinite}
+@keyframes dotFlow{0%{left:-40%}100%{left:110%}}
+
+/* terms */
+.ob-card{width:100%;max-width:324px;background:rgba(255,255,255,.6);backdrop-filter:blur(28px) saturate(180%);-webkit-backdrop-filter:blur(28px) saturate(180%);border:1px solid rgba(255,255,255,.7);border-radius:26px;padding:18px;box-shadow:var(--glass-sh),inset 0 1px 0 rgba(255,255,255,.7);margin-top:18px;display:flex;flex-direction:column;max-height:380px;transform:perspective(800px) rotateX(0);transition:transform .25s var(--ease),box-shadow .25s}
+.ob-tabs{display:flex;gap:6px;margin-bottom:12px}
+.ob-tab{flex:1;height:36px;border-radius:12px;border:none;background:transparent;color:var(--text-2);font-size:12.5px;font-weight:700;cursor:pointer;transition:all .25s cubic-bezier(.34,1.56,.64,1);position:relative}
+.ob-tab.active{background:#fff;color:var(--brand);box-shadow:0 2px 10px rgba(27,24,34,.1)}
+.ob-scroll{flex:1;overflow-y:auto;font-size:12.5px;color:var(--text-2);line-height:1.75;padding-right:4px;transition:opacity .18s var(--ease)}
+.ob-scroll::-webkit-scrollbar{width:3px}
+.ob-scroll::-webkit-scrollbar-thumb{background:rgba(27,24,34,.15);border-radius:3px}
+.ob-scroll h5{font-size:13.5px;color:var(--text);margin:10px 0 5px;font-weight:800}
+.ob-scroll p{margin-bottom:10px}
+.ob-scroll ul{padding-left:18px;margin-bottom:10px}
+.ob-check{display:flex;align-items:center;gap:10px;margin-top:14px;padding:13px;border-radius:16px;background:rgba(103,80,164,.07);cursor:pointer;transition:transform .15s var(--ease),background .2s,box-shadow .25s}
+.ob-check:active{transform:scale(.98)}
+.ob-check:hover{background:rgba(103,80,164,.12)}
+.ob-check.is-checked{background:linear-gradient(120deg,rgba(103,80,164,.14),rgba(142,120,200,.14));box-shadow:inset 0 0 0 1px rgba(103,80,164,.25)}
+.ob-check input{width:22px;height:22px;accent-color:var(--brand);cursor:pointer;flex:none;transition:transform .2s cubic-bezier(.34,1.56,.64,1)}
+.ob-check input:checked{transform:scale(1.12)}
+.ob-check span{font-size:13px;color:var(--text);font-weight:600;line-height:1.45}
+.ob-check span i{font-style:normal;color:var(--text-3);font-weight:500}
+
+/* profile */
+.ob-input-wrap{position:relative;width:100%;max-width:300px;margin-top:24px}
+.ob-input-wrap input{width:100%;height:60px;border-radius:20px;border:1.5px solid var(--hair-2);background:rgba(255,255,255,.62);padding:22px 54px 8px 18px;font-size:16.5px;color:var(--text);outline:none;transition:border-color .2s,background .2s,box-shadow .2s,transform .2s}
+.ob-input-wrap input:focus{border-color:var(--brand);background:#fff;box-shadow:0 0 0 4px rgba(103,80,164,.12);transform:translateY(-1px)}
+.ob-input-wrap label{position:absolute;left:18px;top:50%;transform:translateY(-50%);font-size:15px;color:var(--text-3);pointer-events:none;transition:all .2s cubic-bezier(.34,1.56,.64,1)}
+.ob-input-wrap input:focus + label,.ob-input-wrap input:not(:placeholder-shown) + label{top:12px;font-size:11px;color:var(--brand);transform:translateY(0)}
+.ob-input-wrap .random-btn{position:absolute;right:9px;top:50%;transform:translateY(-50%);width:38px;height:38px;border-radius:50%;border:none;background:linear-gradient(150deg,var(--brand-3),var(--brand));color:#fff;display:flex;align-items:center;justify-content:center;cursor:pointer;transition:transform .25s cubic-bezier(.34,1.56,.64,1),box-shadow .2s;box-shadow:0 4px 12px rgba(103,80,164,.35)}
+.ob-input-wrap .random-btn:hover{transform:translateY(-50%) rotate(180deg) scale(1.05)}
+.ob-input-wrap .random-btn:active{transform:translateY(-50%) scale(.85)}
+.ob-preview{font-size:13px;color:var(--text-3);margin-top:12px;min-height:22px}
+.ob-preview b{color:var(--brand);font-weight:800}
+.ob-preview .cursor{display:inline-block;width:2px;height:16px;background:var(--brand);margin-left:2px;animation:cursorBlink 1s infinite;vertical-align:middle}
+@keyframes cursorBlink{0%,100%{opacity:1}50%{opacity:0}}
+.ob-sub-q{font-size:14.5px;color:var(--text-2);font-weight:600;text-align:center;margin-top:24px}
+.ob-chips{display:flex;flex-wrap:wrap;justify-content:center;gap:8px;margin-top:14px;width:100%;max-width:326px;box-sizing:border-box}
+.ob-chip{height:40px;padding:0 12px;border-radius:999px;border:1.5px solid var(--hair-2);background:rgba(255,255,255,.55);color:var(--text-2);font-size:13px;font-weight:700;cursor:pointer;transition:all .2s cubic-bezier(.34,1.56,.64,1);display:flex;align-items:center;gap:5px;position:relative;overflow:hidden;flex:0 1 auto;min-width:0;white-space:nowrap}
+.ob-chip:hover{transform:translateY(-3px);background:rgba(255,255,255,.9);box-shadow:0 6px 16px rgba(27,24,34,.1)}
+.ob-chip .tag{font-size:15px;animation:chipBob 2.6s ease-in-out infinite}
+@keyframes chipBob{0%,100%{transform:translateY(0)}50%{transform:translateY(-3px)}}
+.ob-chip.active{background:linear-gradient(120deg,var(--brand-2),var(--brand));color:#fff;border-color:transparent;box-shadow:0 8px 22px rgba(103,80,164,.4);transform:scale(1.06)}
+.ob-chip.active .tag{animation:chipBob 1.6s ease-in-out infinite}
+.ob-chip.pop{animation:chipPop .45s cubic-bezier(.34,1.56,.64,1)}
+@keyframes chipPop{0%{transform:scale(1)}40%{transform:scale(1.2) rotate(-3deg)}100%{transform:scale(1.06) rotate(0)}}
+.ob-feedback{font-size:13.5px;color:var(--brand);font-weight:700;margin-top:14px;min-height:24px;text-align:center;transition:opacity .2s}
+.ob-feedback.flash{animation:fbFlash .4s ease}
+@keyframes fbFlash{0%{opacity:0;transform:translateY(4px)}100%{opacity:1;transform:translateY(0)}}
+
+/* particles + confetti */
+.ob-particle{position:absolute;width:7px;height:7px;border-radius:50%;pointer-events:none;z-index:12}
+.ob-confetti{position:absolute;width:9px;height:9px;pointer-events:none;z-index:120}
+
+/* login */
+.ob-providers{width:100%;max-width:300px;display:flex;flex-direction:column;gap:11px;margin-top:22px}
+.ob-provider{display:flex;align-items:center;gap:14px;padding:14px 16px;border-radius:20px;background:rgba(255,255,255,.62);border:1px solid var(--hair);cursor:pointer;transition:transform .2s cubic-bezier(.34,1.56,.64,1),box-shadow .2s var(--ease),background .2s}
+.ob-provider:hover{transform:translateY(-3px);box-shadow:0 12px 26px rgba(27,24,34,.12);background:rgba(255,255,255,.85)}
+.ob-provider:active{transform:scale(.97)}
+.ob-provider .pic{width:46px;height:46px;border-radius:50%;display:flex;align-items:center;justify-content:center;color:#fff;font-weight:800;font-size:16px;flex:none;box-shadow:0 4px 10px rgba(0,0,0,.12)}
+.ob-provider .pic.netease{background:linear-gradient(150deg,#E8556E,#C20C0C)}
+.ob-provider .pic.qq{background:linear-gradient(150deg,#4BE3A0,#31C27C)}
+.ob-provider .pic.phone{background:linear-gradient(150deg,#4A4A55,#1B1822)}
+.ob-provider .pm{flex:1;text-align:left;min-width:0}
+.ob-provider .pm .t{font-size:15px;font-weight:800}
+.ob-provider .pm .s{font-size:12px;color:var(--text-3);margin-top:2px}
+.ob-provider .go{color:var(--text-3);flex:none}
+.ob-skip{margin-top:16px;font-size:14px;color:var(--text-3);background:transparent;border:none;cursor:pointer;padding:8px 16px;border-radius:12px;transition:color .2s,background .2s}
+.ob-skip:hover{color:var(--brand);background:rgba(255,255,255,.4)}
+.ob-skip.shake{animation:shakeX .5s}
+@keyframes shakeX{0%,100%{transform:translateX(0)}20%{transform:translateX(-8px)}40%{transform:translateX(7px)}60%{transform:translateX(-5px)}80%{transform:translateX(4px)}}
+.ob-footer{position:absolute;bottom:58px;left:0;right:0;text-align:center;font-size:11px;color:var(--text-3);padding:0 30px;line-height:1.5;cursor:pointer;z-index:8}
+.ob-footer:hover{color:var(--brand)}
+
+@keyframes obLogoEntry{from{opacity:0;transform:scale(.5) rotate(-16deg)}to{opacity:1;transform:scale(1) rotate(0)}}
+@keyframes obLogoFloat{0%,100%{transform:translateY(0)}50%{transform:translateY(-7px)}}
+@keyframes glowPulse{0%,100%{opacity:.18;transform:scale(.92)}50%{opacity:.36;transform:scale(1.1)}}
+@keyframes wiggle{0%,100%{transform:rotate(0)}20%{transform:rotate(-13deg) scale(.95)}40%{transform:rotate(11deg) scale(1.02)}60%{transform:rotate(-7deg)}80%{transform:rotate(4deg)}}
+
+/* toast */
+.ob-toast{position:absolute;left:50%;bottom:96px;transform:translate(-50%,20px);background:rgba(27,24,34,.9);color:#fff;font-size:13px;font-weight:600;padding:11px 18px;border-radius:16px;box-shadow:0 10px 26px rgba(0,0,0,.28);opacity:0;pointer-events:none;transition:opacity .3s,transform .3s cubic-bezier(.34,1.56,.64,1);z-index:200;max-width:300px;text-align:center;backdrop-filter:blur(8px)}
+.ob-toast.show{opacity:1;transform:translate(-50%,0)}
+
+/* home */
+#home{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:40px;text-align:center;background:transparent;z-index:10}
+#home.hidden{display:none}
+#home .h-card{background:rgba(255,255,255,.62);border:1px solid var(--hair);border-radius:28px;padding:28px 24px;box-shadow:var(--glass-sh);max-width:300px;backdrop-filter:blur(20px);-webkit-backdrop-filter:blur(20px)}
+#home .h-logo{width:76px;height:76px;border-radius:24px;background:linear-gradient(150deg,var(--brand-3),var(--brand));display:flex;align-items:center;justify-content:center;margin:0 auto 16px;box-shadow:0 14px 30px rgba(103,80,164,.35);animation:obLogoFloat 4s ease-in-out infinite}
+#home .h-title{font-size:22px;font-weight:800;background:linear-gradient(120deg,#2A2342,#6750A4);-webkit-background-clip:text;background-clip:text;color:transparent}
+#home .h-sub{font-size:13.5px;color:var(--text-2);margin-top:8px;line-height:1.6}
+#home .h-sub b{color:var(--brand)}
+#home .h-btn{margin-top:20px;padding:13px 30px;border-radius:24px;border:none;cursor:pointer;color:#fff;font-size:14px;font-weight:800;background:linear-gradient(120deg,var(--brand-2),var(--brand));box-shadow:0 10px 24px rgba(103,80,164,.4);transition:transform .2s;position:relative;overflow:hidden}
+#home .h-btn::after{content:"";position:absolute;top:0;left:-120%;width:60%;height:100%;background:linear-gradient(100deg,transparent,rgba(255,255,255,.5),transparent);transform:skewX(-18deg)}
+#home .h-btn:hover::after{animation:shine .8s ease}
+#home .h-btn:active{transform:scale(.95)}
+
+/* preview control */
+#controls{margin-top:22px;display:flex;flex-wrap:wrap;gap:8px;justify-content:center;max-width:430px;padding:0 16px}
+#controls .grp{display:flex;gap:6px;background:#fff;border:1px solid var(--hair);border-radius:14px;padding:6px;box-shadow:0 4px 12px rgba(27,24,34,.06)}
+#controls button{height:34px;padding:0 14px;border-radius:10px;border:none;background:transparent;color:var(--text-2);font-size:13px;font-weight:700;cursor:pointer;transition:all .2s}
+#controls button.on{background:linear-gradient(120deg,var(--brand-2),var(--brand));color:#fff}
+#controls .lbl{font-size:11px;color:var(--text-3);align-self:center;padding:0 4px;font-weight:600}
+#controls .reset{background:var(--brand-soft);color:var(--brand)}
+
+@media (prefers-reduced-motion: reduce){
+  *{animation-duration:.001ms!important;animation-iteration-count:1!important;transition-duration:.001ms!important}
+}
+</style>
+</head>
+<body>
+
+<div id="phone">
+  <!-- ============ ONBOARDING ============ -->
+  <section id="onboarding" class="hidden">
+    <div class="ob-glow"></div>
+    <div class="ob-orbs" id="obOrbs">
+      <div class="orb o1"></div>
+      <div class="orb o2"></div>
+      <div class="orb o3"></div>
+      <div class="orb o4"></div>
+      <div class="orb o5"></div>
+      <div class="orb o6"></div>
+    </div>
+    <div class="ob-stars" id="obStars"></div>
+
+    <!-- step 1: welcome -->
+    <div class="ob-step active" data-step="welcome" id="obWelcome">
+      <div class="ob-logo" id="obLogo">
+        <svg viewBox="0 0 24 24" fill="none"><path d="M9 18V6l9-2v12" stroke="#fff" stroke-width="2" stroke-linecap="round"/><circle cx="6.5" cy="18" r="2.6" fill="#fff"/><circle cx="15.5" cy="16" r="2.6" fill="#fff"/></svg>
+      </div>
+      <div class="ob-title" id="obTitle">欢迎来到悠音流</div>
+      <div class="ob-sub" id="obSub">一个简单听歌的地方，不用太严肃。</div>
+      <div class="ob-hint" id="obHint">首次来随便看看，几步就完事。</div>
+      <button class="ob-btn" id="obStartBtn">走着</button>
+      <button class="ob-skipmini" id="obWelcomeSkip">先跳过 →</button>
+      <div class="ob-footer" id="obFooter">version 1.2.0 · 点一下 Logo 有惊喜</div>
+    </div>
+
+    <!-- step 2: terms + changelog -->
+    <div class="ob-step" data-step="terms" id="obTerms">
+      <div class="ob-title">规矩先摆这儿</div>
+      <div class="ob-sub">服务条款、隐私政策、这次改了啥，一次性看完</div>
+      <div class="ob-card" id="obTermsCard">
+        <div class="ob-tabs" id="obTabs">
+          <button class="ob-tab active" data-tab="terms">服务条款</button>
+          <button class="ob-tab" data-tab="privacy">隐私政策</button>
+          <button class="ob-tab" data-tab="changelog">更新日志</button>
+        </div>
+        <div class="ob-scroll" id="obTermsContent">
+          <h5>先说好</h5>
+          <p>悠音流是个聚合开放音源的音乐播放器，目前仅供个人使用。打开它，基本意思就是：</p>
+          <ul>
+            <li>别拿它干侵权的事，听歌归听歌</li>
+            <li>登录是走官方授权，我们不存你密码</li>
+            <li>会缓存一些歌，省得每次重新加载</li>
+          </ul>
+          <p>不同意的话，理论上可以卸载。但我们更希望你留下来。</p>
+        </div>
+      </div>
+      <label class="ob-check">
+        <input type="checkbox" id="obAgree">
+        <span>我看完了，同意 <i>（没看完也勾吧，大家都这样）</i></span>
+      </label>
+      <div class="ob-btn-row">
+        <button class="ob-btn secondary" id="obTermsBack"><span class="arr">←</span><span>返回</span></button>
+        <button class="ob-btn primary" id="obTermsNext" disabled><span class="prefix" aria-hidden="true">🔒</span><span class="lbl">先勾一下</span><span class="suffix" aria-hidden="true"></span></button>
+      </div>
+    </div>
+
+    <!-- step 3: profile -->
+    <div class="ob-step" data-step="profile" id="obProfile">
+      <div class="ob-title">怎么称呼你？</div>
+      <div class="ob-sub">随便填，空着我们就瞎喊一个</div>
+      <div class="ob-input-wrap">
+        <input type="text" id="obNickname" placeholder=" " maxlength="16" autocomplete="off">
+        <label for="obNickname">想让我们喊你啥</label>
+        <button class="random-btn" id="obRandomNickname" title="随机一个" aria-label="随机称呼">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M21.5 2v6h-6M2.5 22v-6h6M3.09 11a9 9 0 0 1 16.36-3.36L21.5 8M2.5 16l1.95-3.36A9 9 0 0 0 20.91 13"/></svg>
+        </button>
+      </div>
+      <div class="ob-preview" id="obPreview">之后喊你：<b>神秘听众</b><span class="cursor"></span></div>
+      <div class="ob-sub-q">你是哪路好汉？</div>
+      <div class="ob-chips" id="obGenderChips">
+        <button class="ob-chip" data-g="male"><span class="tag">👦</span>爷们儿</button>
+        <button class="ob-chip" data-g="female"><span class="tag">👧</span>姐们儿</button>
+        <button class="ob-chip" data-g="nb"><span class="tag">🌈</span>非二元</button>
+        <button class="ob-chip" data-g="catgirl"><span class="tag">🐱</span>猫娘</button>
+        <button class="ob-chip" data-g="femboy"><span class="tag">🎀</span>男娘</button>
+        <button class="ob-chip" data-g="grandpa"><span class="tag">👴</span>俺爷爷</button>
+        <button class="ob-chip" data-g="alien"><span class="tag">👽</span>外星人</button>
+        <button class="ob-chip" data-g="robot"><span class="tag">🤖</span>机器人</button>
+        <button class="ob-chip" data-g="dog"><span class="tag">🐶</span>修勾</button>
+        <button class="ob-chip" data-g="fish"><span class="tag">🐟</span>锦鲤</button>
+        <button class="ob-chip" data-g="unicorn"><span class="tag">🦄</span>神兽</button>
+        <button class="ob-chip" data-g="fairy"><span class="tag">🧚</span>小仙女</button>
+        <button class="ob-chip" data-g="mystery"><span class="tag">🎭</span>保密</button>
+        <button class="ob-chip" data-g="pass"><span class="tag">🤐</span>不方便说</button>
+      </div>
+      <div class="ob-feedback" id="obFeedback">挑一个顺眼的，以后随时能改</div>
+      <div class="ob-btn-row">
+        <button class="ob-btn secondary" id="obProfileBack"><span class="arr">←</span><span>返回</span></button>
+        <button class="ob-btn primary" id="obProfileNext"><span class="lbl">下一步</span><span class="suffix" aria-hidden="true">→</span></button>
+      </div>
+    </div>
+
+    <!-- step 4: login / enter -->
+    <div class="ob-step" data-step="login" id="obLogin">
+      <div class="ob-logo" style="width:74px;height:74px;border-radius:24px" id="obLoginLogo">
+        <svg viewBox="0 0 24 24" fill="none"><path d="M9 18V6l9-2v12" stroke="#fff" stroke-width="2" stroke-linecap="round"/><circle cx="6.5" cy="18" r="2.6" fill="#fff"/><circle cx="15.5" cy="16" r="2.6" fill="#fff"/></svg>
+      </div>
+      <div class="ob-title" id="obLoginTitle">差不多行了</div>
+      <div class="ob-sub" id="obLoginSub">登录能同步歌单，不登录也能直接听</div>
+      <div class="ob-providers" id="obProviders">
+        <div class="ob-provider" data-provider="netease">
+          <div class="pic netease">网</div>
+          <div class="pm"><div class="t">网易云音乐</div><div class="s">扫码或手机号，把歌单带过来</div></div>
+          <div class="go"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M9 6l6 6-6 6"/></svg></div>
+        </div>
+        <div class="ob-provider" data-provider="qq">
+          <div class="pic qq">Q</div>
+          <div class="pm"><div class="t">QQ 音乐</div><div class="s">授权一下，解锁 QQ 曲库</div></div>
+          <div class="go"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M9 6l6 6-6 6"/></svg></div>
+        </div>
+        <div class="ob-provider" data-provider="phone">
+          <div class="pic phone"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="#fff" stroke-width="2"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.127.96.361 1.903.7 2.81a2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45c.907.339 1.85.573 2.81.7A2 2 0 0 1 22 16.92z"/></svg></div>
+          <div class="pm"><div class="t">手机号</div><div class="s">验证码登录，最省事的方式</div></div>
+          <div class="go"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M9 6l6 6-6 6"/></svg></div>
+        </div>
+      </div>
+      <button class="ob-skip" id="obSkipLogin">不登了，直接进</button>
+      <div class="ob-btn-row" style="margin-top:8px">
+        <button class="ob-btn secondary" id="obLoginBack"><span class="arr">←</span><span>返回</span></button>
+      </div>
+    </div>
+
+    <!-- progress -->
+    <div class="ob-progress" id="obProgress">
+      <div class="ob-dot active"></div>
+      <div class="ob-dot"></div>
+      <div class="ob-dot"></div>
+      <div class="ob-dot"></div>
+    </div>
+  </section>
+
+  <!-- ============ HOME PLACEHOLDER ============ -->
+  <section id="home" style="display:none">
+    <div class="h-card">
+      <div class="h-logo">
+        <svg viewBox="0 0 24 24" fill="none"><path d="M9 18V6l9-2v12" stroke="#fff" stroke-width="2" stroke-linecap="round"/><circle cx="6.5" cy="18" r="2.6" fill="#fff"/><circle cx="15.5" cy="16" r="2.6" fill="#fff"/></svg>
+      </div>
+      <div class="h-title">已经进入悠音流啦</div>
+      <div class="h-sub">我们就喊你 <b id="homeNick">神秘听众</b><br>（身份：<b id="homeGender">未选</b>）</div>
+      <button class="h-btn" id="homeReset">重新走一遍引导</button>
+    </div>
+  </section>
+</div>
+
+<!-- ============ PREVIEW CONTROLS ============ -->
+<div id="controls">
+  <span class="lbl">预览状态</span>
+  <div class="grp" id="stateGrp">
+    <button data-state="first" class="on">首次启动</button>
+    <button data-state="update">版本更新</button>
+    <button data-state="returning">日常回归</button>
+  </div>
+  <button class="reset" id="ctrlReset">重走引导</button>
+</div>
+
+<script>
+/* ---------- onboarding flow ---------- */
+const APP_VERSION = '1.2.0';
+let LOGGED_IN = false;
+let PREVIEW_STATE = 'first';
+
+/* deep-link via query params: ?state=first|update|returning&step=welcome|terms|profile|login */
+(function applyQuery(){
+  try{
+    const q = new URLSearchParams(location.search);
+    const s = q.get('state');
+    if(s === 'first' || s === 'update' || s === 'returning') PREVIEW_STATE = s;
+    const stepParam = q.get('step');
+    if(stepParam === 'home'){ window.__DEEP_HOME = true; }
+    else if(stepParam){ window.__DEEP_STEP = ['welcome','terms','profile','login'].indexOf(stepParam); }
+    if(q.get('agreed') === '1'){ window.__AGREE_PRECHECK = true; }
+  }catch(e){}
+})();
+
+const onboarding = document.getElementById('onboarding');
+const phone = document.getElementById('phone');
+const obSteps = ['welcome','terms','profile','login'];
+let obIndex = 0;
+let obGender = '';
+let obNickname = '';
+
+try{ obGender = localStorage.getItem('mf-gender') || ''; }catch(e){}
+try{ obNickname = localStorage.getItem('mf-nickname') || ''; }catch(e){}
+
+function getStoredVersion(){
+  try{ return localStorage.getItem('mf-onboard-version'); }catch(e){ return null; }
+}
+function shouldShowOnboarding(){
+  if(PREVIEW_STATE === 'first') return true;
+  if(PREVIEW_STATE === 'update') return true;
+  if(PREVIEW_STATE === 'returning') return false;
+  try{
+    if(localStorage.getItem('mf-onboard-reset') === '1') return true;
+    const v = localStorage.getItem('mf-onboard-version');
+    return v !== APP_VERSION;
+  }catch(e){ return true; }
+}
+
+function toast(msg){
+  let t = document.getElementById('obToast');
+  if(!t){ t = document.createElement('div'); t.id='obToast'; t.className='ob-toast'; phone.appendChild(t); }
+  t.textContent = msg; t.classList.add('show');
+  clearTimeout(t._tm); t._tm = setTimeout(()=>t.classList.remove('show'), 1900);
+}
+
+function confettiBurst(){
+  const colors=['#A78BFA','#F0A6C0','#FFD9A0','#7CE0B0','#9AD0F0','#F6A6C0'];
+  const pr = phone.getBoundingClientRect();
+  const cx = pr.width/2, cy = pr.height*0.4;
+  for(let i=0;i<40;i++){
+    const p=document.createElement('div');
+    p.className='ob-confetti';
+    p.style.left=cx+'px'; p.style.top=cy+'px';
+    p.style.background=colors[i%colors.length];
+    p.style.borderRadius = Math.random()>.5?'2px':'50%';
+    phone.appendChild(p);
+    const ang=Math.random()*Math.PI*2;
+    const dist=70+Math.random()*180;
+    const dx=Math.cos(ang)*dist;
+    const dy=Math.sin(ang)*dist - 130;
+    p.animate([
+      {transform:'translate(0,0) rotate(0) scale(1)',opacity:1},
+      {transform:`translate(${dx}px,${dy}px) rotate(${Math.random()*720-360}deg) scale(.7)`,opacity:1,offset:.55},
+      {transform:`translate(${dx*1.25}px,${dy+300}px) rotate(${Math.random()*720}deg) scale(.3)`,opacity:0}
+    ],{duration:1100+Math.random()*600,easing:'cubic-bezier(.22,1,.36,1)'}).onfinish=()=>p.remove();
+  }
+}
+
+function finishOnboarding(){
+  try{
+    localStorage.setItem('mf-onboard-version', APP_VERSION);
+    localStorage.setItem('mf-onboard-reset','0');
+    localStorage.setItem('mf-nickname', obNickname || '神秘听众');
+    if(obGender) localStorage.setItem('mf-gender', obGender);
+  }catch(e){}
+  if(onboarding) onboarding.classList.add('hidden');
+  showTab('home');
+  setTimeout(confettiBurst, 120);
+}
+
+function setObStep(idx){
+  if(idx < 0 || idx >= obSteps.length) return;
+  obIndex = idx;
+  const steps = document.querySelectorAll('#onboarding .ob-step');
+  steps.forEach((el,i)=>{
+    el.classList.remove('active','prev','next-enter');
+    if(i===idx) el.classList.add('active');
+    else if(i < idx) el.classList.add('prev');
+    else el.classList.add('next-enter');
+  });
+  document.querySelectorAll('#onboarding .ob-dot').forEach((d,i)=>{ d.classList.toggle('active', i===idx); });
+  if(idx===3){
+    const nick = obNickname || '神秘听众';
+    const title = document.getElementById('obLoginTitle');
+    const sub = document.getElementById('obLoginSub');
+    if(title) title.textContent = nick + '，差不多行了';
+    if(sub) sub.textContent = '登不登录都行，先进去再说';
+  }
+}
+function nextOb(){ setObStep(obIndex+1); }
+function prevOb(){ setObStep(obIndex-1); }
+
+function setWelcomeCopy(savedVersion, randomize){
+  const title = document.getElementById('obTitle');
+  const sub = document.getElementById('obSub');
+  const hint = document.getElementById('obHint');
+  const btn = document.getElementById('obStartBtn');
+  if(!title || !sub || !hint || !btn) return;
+  const START_LABELS=['走着','开整','启动','冲','来都来了','上车','开听'];
+  if(!savedVersion){
+    title.textContent = '欢迎来到悠音流';
+    sub.textContent = '一个简单听歌的地方，不用太严肃。';
+    hint.textContent = '首次来随便看看，几步就完事。';
+    btn.textContent = randomize ? START_LABELS[Math.floor(Math.random()*START_LABELS.length)] : '走着';
+  }else if(savedVersion !== APP_VERSION){
+    title.textContent = '悠音流更新了';
+    sub.textContent = '换了几样东西，顺便再看看规矩。';
+    hint.textContent = '很快，不耽误你听歌。';
+    btn.textContent = '瞅瞅去';
+  }else{
+    title.textContent = '又见面了';
+    sub.textContent = '今天打算听点什么？';
+    hint.textContent = '老规矩，点一下就进去。';
+    btn.textContent = '继续';
+  }
+}
+
+(function initWelcome(){
+  const savedVersion = PREVIEW_STATE === 'first' ? null
+                     : PREVIEW_STATE === 'update' ? '1.1.0'
+                     : getStoredVersion();
+  setWelcomeCopy(savedVersion, true);
+})();
+
+/* sync state control buttons to PREVIEW_STATE on load */
+(function syncStateButtons(){
+  document.querySelectorAll('#stateGrp button').forEach(b=>b.classList.remove('on'));
+  const sel = document.querySelector('#stateGrp button[data-state="' + PREVIEW_STATE + '"]');
+  if(sel) sel.classList.add('on');
+})();
+
+const $home = document.getElementById('home');
+function setHomeVisible(v){
+  if(!$home) return;
+  if(v){ $home.classList.remove('hidden'); $home.style.display='flex'; }
+  else { $home.classList.add('hidden'); $home.style.display='none'; }
+}
+
+if(shouldShowOnboarding()){
+  if(onboarding) onboarding.classList.remove('hidden');
+  setObStep(0);
+  setHomeVisible(false);
+}else{
+  if(onboarding) onboarding.classList.add('hidden');
+  setHomeVisible(true);
+  showTab('home');
+}
+
+if(window.__DEEP_HOME){
+  if(onboarding) onboarding.classList.add('hidden');
+  setHomeVisible(true);
+  showTab('home');
+}
+if(typeof window.__DEEP_STEP === 'number' && window.__DEEP_STEP >= 0){
+  if(onboarding) onboarding.classList.remove('hidden');
+  setHomeVisible(false);
+  if(window.__DEEP_STEP >= 2 || window.__AGREE_PRECHECK){ const a=document.getElementById('obAgree'); if(a) a.checked=true; }
+  setObStep(window.__DEEP_STEP);
+}
+
+document.getElementById('obStartBtn').addEventListener('click',()=>{
+  const savedVersion = PREVIEW_STATE === 'first' ? null
+                     : PREVIEW_STATE === 'update' ? '1.1.0'
+                     : getStoredVersion();
+  if(!savedVersion || savedVersion !== APP_VERSION) nextOb();
+  else finishOnboarding();
+});
+
+/* welcome skip (resists once) */
+let welcomeSkipCount = 0;
+const obWelcomeSkip = document.getElementById('obWelcomeSkip');
+if(obWelcomeSkip) obWelcomeSkip.addEventListener('click',()=>{
+  welcomeSkipCount++;
+  if(welcomeSkipCount===1){ toast('别急嘛，好戏才刚开始 🎈'); obWelcomeSkip.textContent='真要跳过？ →'; }
+  else { toast('行吧放行 🚪'); finishOnboarding(); }
+});
+
+/* footer version easter egg */
+const obFooter = document.getElementById('obFooter');
+if(obFooter) obFooter.addEventListener('click',()=>{
+  toast('v1.2.0 · 内部代号：粉红泡泡 🫧');
+});
+
+/* terms tabs */
+const TERMS_CONTENT = {
+  terms: `<h5>先说好</h5><p>悠音流是个聚合开放音源的音乐播放器，目前仅供个人使用。打开它，基本意思就是：</p><ul><li>别拿它干侵权的事，听歌归听歌</li><li>登录是走官方授权，我们不存你密码</li><li>会缓存一些歌，省得每次重新加载</li></ul><p>不同意的话，理论上可以卸载。但我们更希望你留下来。</p>`,
+  privacy: `<h5>隐私这事儿</h5><p>你的歌单、收藏、听歌记录，基本都存在你手机上。登录第三方平台时，账号授权由平台官方处理，我们不碰你密码。</p><p>可能会收一点匿名崩溃日志，用来修 bug。歌单是你的，我们不乱看。</p>`,
+  changelog: `<h5>这次改了啥</h5><ul><li>界面换成 Liquid Glass，看起来更轻了</li><li>播放器背景能放视频了</li><li>首次打开的流程重新整了一遍</li><li>性别选项里多了点有意思的（你往下翻翻）</li></ul><p>反正就是更好看了，先用着。</p>`
+};
+
+document.querySelectorAll('#obTabs .ob-tab').forEach(btn=>{
+  btn.addEventListener('click',()=>{
+    document.querySelectorAll('#obTabs .ob-tab').forEach(b=>b.classList.remove('active'));
+    btn.classList.add('active');
+    const box = document.getElementById('obTermsContent');
+    if(box){
+      box.style.opacity = '0';
+      setTimeout(()=>{
+        box.innerHTML = TERMS_CONTENT[btn.dataset.tab] || TERMS_CONTENT.terms;
+        box.style.opacity = '1';
+      }, 180);
+    }
+  });
+});
+
+const obAgree = document.getElementById('obAgree');
+const obTermsNext = document.getElementById('obTermsNext');
+if(obAgree && obTermsNext){
+  const tnPrefix = obTermsNext.querySelector('.prefix');
+  const tnLbl = obTermsNext.querySelector('.lbl');
+  const tnSuffix = obTermsNext.querySelector('.suffix');
+  const setTermsNextState = (checked) => {
+    const wasReady = !obTermsNext.disabled;
+    obTermsNext.disabled = !checked;
+    if(tnPrefix) tnPrefix.textContent = checked ? '✓' : '🔒';
+    if(tnLbl) tnLbl.textContent = checked ? '下一步' : '先勾一下';
+    if(tnSuffix) tnSuffix.textContent = checked ? '→' : '';
+    obAgree.closest('.ob-check')?.classList.toggle('is-checked', checked);
+    if(checked && !wasReady){
+      obTermsNext.classList.remove('is-ready');
+      // force reflow so animation re-runs
+      void obTermsNext.offsetWidth;
+      obTermsNext.classList.add('is-ready');
+      setTimeout(()=>obTermsNext.classList.remove('is-ready'), 600);
+    }
+  };
+  obAgree.addEventListener('change',()=>setTermsNextState(obAgree.checked));
+  setTermsNextState(obAgree.checked);
+}
+if(obTermsNext){
+  obTermsNext.addEventListener('click',()=>{
+    if(!obAgree.checked){ toast('规矩得先勾上 😏'); return; }
+    nextOb();
+  });
+}
+const obTermsBack = document.getElementById('obTermsBack');
+if(obTermsBack) obTermsBack.addEventListener('click',prevOb);
+
+/* profile */
+const obNicknameInput = document.getElementById('obNickname');
+const obPreview = document.getElementById('obPreview');
+const obRandomBtn = document.getElementById('obRandomNickname');
+
+const RANDOM_NICKS = [
+  '俺爷爷','宝子','尊贵的用户陛下','老铁','靓仔','老妹儿','神秘听众','路人甲','头号粉丝','大聪明','小机灵','无名氏','隔壁听歌的','某网友',
+  '在逃公主','退堂鼓表演艺术家','脆皮打工人','精神股东','干饭人','尾款人','退堂鼓十级学者','人形播放器','歌单收藏家','网易云病患者','村口大喇叭','DJ痿'
+];
+function randomNick(){ return RANDOM_NICKS[Math.floor(Math.random()*RANDOM_NICKS.length)]; }
+function setPreview(name){
+  const safe = (name||'').trim() || '神秘听众';
+  if(obPreview) obPreview.innerHTML = '之后喊你：<b>' + safe + '</b><span class="cursor"></span>';
+}
+
+if(obNicknameInput){
+  obNicknameInput.value = obNickname || '';
+  setPreview(obNickname);
+  obNicknameInput.addEventListener('input',()=>{
+    obNickname = obNicknameInput.value;
+    setPreview(obNickname);
+  });
+}
+if(obRandomBtn && obNicknameInput){
+  obRandomBtn.addEventListener('click',()=>{
+    const nick = randomNick();
+    obNickname = nick;
+    obNicknameInput.value = nick;
+    setPreview(nick);
+    obNicknameInput.focus();
+    obNicknameInput.style.transform = 'scale(1.02)';
+    setTimeout(()=>obNicknameInput.style.transform = '', 160);
+  });
+}
+
+const GENDER_LABEL = {
+  male:'爷们儿', female:'姐们儿', nb:'非二元', catgirl:'猫娘', femboy:'男娘',
+  grandpa:'俺爷爷', alien:'外星人', robot:'机器人', dog:'修勾', fish:'锦鲤',
+  unicorn:'神兽', fairy:'小仙女', mystery:'保密', pass:'不方便说'
+};
+const GENDER_FEEDBACK = {
+  male: '行，爷们儿，走着。',
+  female: '收到，姐们儿。',
+  nb: '好，标签不重要，听歌重要。',
+  catgirl: '喵。欢迎加入猫科。',
+  femboy: '可爱就完事了。',
+  grandpa: '俺爷爷好，给您请安了。',
+  alien: '外星同胞你好，地球歌也不错吧。',
+  robot: '已接收指令：开始播放。哔。',
+  dog: '修勾修勾！一起听歌！',
+  fish: '锦鲤附体，今年必听好歌。',
+  unicorn: '神兽降临，凡间音乐也凑合。',
+  fairy: '小仙女下凡，请上座。',
+  mystery: '身份保密，神秘感拉满。',
+  pass: '没事，音乐面前不问这个。'
+};
+
+function createParticles(el){
+  const r = el.getBoundingClientRect();
+  const pr = onboarding.getBoundingClientRect();
+  const cx = r.left + r.width/2 - pr.left;
+  const cy = r.top + r.height/2 - pr.top;
+  const colors = ['#A78BFA','#F0A6C0','#FFD9A0','#7CE0B0','#9AD0F0'];
+  for(let i=0;i<10;i++){
+    const p = document.createElement('div');
+    p.className = 'ob-particle';
+    p.style.left = cx + 'px';
+    p.style.top = cy + 'px';
+    p.style.background = colors[i%colors.length];
+    const angle = (i/10)*Math.PI*2 + Math.random()*0.5;
+    const dist = 34 + Math.random()*34;
+    onboarding.appendChild(p);
+    p.animate([
+      {transform:'translate(0,0) scale(1)',opacity:1},
+      {transform:`translate(${Math.cos(angle)*dist}px,${Math.sin(angle)*dist}px) scale(0)`,opacity:0}
+    ],{duration:560,easing:'cubic-bezier(.22,1,.36,1)'}).onfinish = ()=>p.remove();
+  }
+}
+
+let chipEls = document.querySelectorAll('#obGenderChips .ob-chip');
+chipEls.forEach((chip,i)=>{
+  const tag = chip.querySelector('.tag');
+  if(tag) tag.style.animationDelay = (i*0.13)+'s';
+  chip.addEventListener('click',()=>{
+    document.querySelectorAll('#obGenderChips .ob-chip').forEach(c=>{
+      c.classList.remove('active','pop');
+      void c.offsetWidth;
+    });
+    chip.classList.add('active','pop');
+    obGender = chip.dataset.g;
+    const fb = document.getElementById('obFeedback');
+    if(fb){
+      fb.textContent = GENDER_FEEDBACK[obGender] || '挑一个顺眼的，以后随时能改';
+      fb.classList.remove('flash'); void fb.offsetWidth; fb.classList.add('flash');
+    }
+    createParticles(chip);
+  });
+  if(chip.dataset.g === obGender) chip.classList.add('active');
+});
+
+const obProfileNext = document.getElementById('obProfileNext');
+const obProfileBack = document.getElementById('obProfileBack');
+if(obProfileNext){
+  obProfileNext.addEventListener('click',()=>{
+    obNickname = (obNicknameInput && obNicknameInput.value.trim()) || '神秘听众';
+    setPreview(obNickname);
+    nextOb();
+  });
+}
+if(obProfileBack) obProfileBack.addEventListener('click',prevOb);
+
+/* login step */
+document.querySelectorAll('#obLogin .ob-provider').forEach(p=>{
+  p.addEventListener('click',()=>{
+    LOGGED_IN = true;
+    const t = p.querySelector('.pm .t');
+    if(t) toast('正在连 ' + t.textContent + ' …（演示）');
+    setTimeout(finishOnboarding, 350);
+  });
+});
+const obSkipLogin = document.getElementById('obSkipLogin');
+const obLoginBack = document.getElementById('obLoginBack');
+let skipCount = 0;
+if(obSkipLogin) obSkipLogin.addEventListener('click',()=>{
+  skipCount++;
+  if(skipCount===1){ toast('急啥，再看看嘛 😏'); obSkipLogin.classList.remove('shake'); void obSkipLogin.offsetWidth; obSkipLogin.classList.add('shake'); }
+  else { toast('行吧放行 🚪'); finishOnboarding(); }
+});
+if(obLoginBack) obLoginBack.addEventListener('click',prevOb);
+
+/* logo wiggle + secret combo */
+const obLogo = document.getElementById('obLogo');
+const obLoginLogo = document.getElementById('obLoginLogo');
+let logoClicks = 0, logoTimer = null;
+function wiggleLogo(el){
+  if(!el) return;
+  el.classList.remove('wiggle');
+  void el.offsetWidth;
+  el.classList.add('wiggle');
+}
+function bindLogo(el){
+  if(!el) return;
+  el.addEventListener('click',()=>{
+    wiggleLogo(el);
+    logoClicks++;
+    clearTimeout(logoTimer);
+    logoTimer = setTimeout(()=>logoClicks=0, 850);
+    if(logoClicks>=3){
+      logoClicks=0;
+      toast('你发现啦！🎉 机密：开发小哥也爱听歌');
+      confettiBurst();
+    }
+  });
+}
+bindLogo(obLogo);
+bindLogo(obLoginLogo);
+
+/* orb parallax + magnetic + card tilt */
+const obOrbs = document.getElementById('obOrbs');
+const coarse = window.matchMedia('(pointer: coarse)').matches;
+if(obOrbs && !coarse){
+  onboarding.addEventListener('mousemove',e=>{
+    const r = onboarding.getBoundingClientRect();
+    const x = (e.clientX - r.left) / r.width - .5;
+    const y = (e.clientY - r.top) / r.height - .5;
+    obOrbs.style.transform = `translate(${x*-18}px, ${y*-18}px)`;
+  });
+  document.querySelectorAll('#onboarding .ob-btn, #onboarding .ob-provider').forEach(btn=>{
+    btn.addEventListener('mousemove',e=>{
+      const r = btn.getBoundingClientRect();
+      const dx = e.clientX - (r.left + r.width/2);
+      const dy = e.clientY - (r.top + r.height/2);
+      btn.style.transform = `translate(${dx*0.12}px, ${dy*0.12}px)`;
+    });
+    btn.addEventListener('mouseleave',()=>{ btn.style.transform = ''; });
+  });
+  function attachTilt(el){
+    if(!el) return;
+    el.addEventListener('mousemove',e=>{
+      const r = el.getBoundingClientRect();
+      const px = (e.clientX - r.left)/r.width - .5;
+      const py = (e.clientY - r.top)/r.height - .5;
+      el.style.transform = `perspective(800px) rotateY(${px*6}deg) rotateX(${-py*6}deg)`;
+    });
+    el.addEventListener('mouseleave',()=>{ el.style.transform = 'perspective(800px) rotateX(0) rotateY(0)'; });
+  }
+  attachTilt(document.getElementById('obTermsCard'));
+  attachTilt(document.getElementById('obProviders'));
+}
+
+/* ambient stars + drifting notes */
+(function ambient(){
+  const stars = document.getElementById('obStars');
+  if(stars){
+    for(let i=0;i<28;i++){
+      const s = document.createElement('div');
+      s.className='ob-star';
+      const sz = 1.5 + Math.random()*2.5;
+      s.style.width=sz+'px'; s.style.height=sz+'px';
+      s.style.left=(Math.random()*100)+'%';
+      s.style.top=(Math.random()*100)+'%';
+      s.style.animationDelay=(Math.random()*3.2)+'s';
+      s.style.animationDuration=(2.6+Math.random()*2.4)+'s';
+      stars.appendChild(s);
+    }
+  }
+  const notes = ['🎵','🎶','♪','🎼'];
+  for(let i=0;i<5;i++){
+    const n = document.createElement('div');
+    n.className='ob-note';
+    n.textContent = notes[i%notes.length];
+    n.style.left=(8+Math.random()*80)+'%';
+    n.style.top=(Math.random()*100)+'%';
+    n.style.animationDuration=(11+Math.random()*8)+'s';
+    n.style.animationDelay=(Math.random()*10)+'s';
+    n.style.fontSize=(16+Math.random()*10)+'px';
+    if(onboarding) onboarding.appendChild(n);
+  }
+})();
+
+/* ---------- home ---------- */
+function showTab(tab){
+  if(tab === 'home'){
+    const nick = obNickname || '神秘听众';
+    const gen = GENDER_LABEL[obGender] || '未选';
+    const hn = document.getElementById('homeNick');
+    const hg = document.getElementById('homeGender');
+    if(hn) hn.textContent = nick;
+    if(hg) hg.textContent = gen;
+    setHomeVisible(true);
+  }
+}
+
+/* ---------- preview controls ---------- */
+document.querySelectorAll('#stateGrp button').forEach(btn=>{
+  btn.addEventListener('click',()=>{
+    document.querySelectorAll('#stateGrp button').forEach(b=>b.classList.remove('on'));
+    btn.classList.add('on');
+    PREVIEW_STATE = btn.dataset.state;
+    setHomeVisible(false);
+    if(onboarding) onboarding.classList.remove('hidden');
+    const savedVersion = PREVIEW_STATE === 'first' ? null
+                       : PREVIEW_STATE === 'update' ? '1.1.0'
+                       : getStoredVersion();
+    setWelcomeCopy(savedVersion, true);
+    setObStep(0);
+  });
+});
+
+document.getElementById('ctrlReset').addEventListener('click',()=>{
+  try{ localStorage.removeItem('mf-onboard-version'); localStorage.removeItem('mf-onboard-reset'); localStorage.removeItem('mf-nickname'); localStorage.removeItem('mf-gender'); }catch(e){}
+  obNickname = ''; obGender = ''; skipCount=0; welcomeSkipCount=0;
+  setHomeVisible(false);
+  if(onboarding) onboarding.classList.remove('hidden');
+  if(obNicknameInput) obNicknameInput.value='';
+  setPreview('');
+  chipEls.forEach(c=>c.classList.remove('active'));
+  if(obAgree){ obAgree.checked=false; obAgree.dispatchEvent(new Event('change')); }
+  PREVIEW_STATE='first';
+  document.querySelectorAll('#stateGrp button').forEach(b=>b.classList.remove('on'));
+  const fb=document.getElementById('obFeedback'); if(fb) fb.textContent='挑一个顺眼的，以后随时能改';
+  const ws=document.getElementById('obWelcomeSkip'); if(ws) ws.textContent='先跳过 →';
+  setWelcomeCopy(null, true);
+  setObStep(0);
+});
+
+document.getElementById('homeReset').addEventListener('click',()=>{
+  try{ localStorage.removeItem('mf-onboard-version'); localStorage.removeItem('mf-onboard-reset'); }catch(e){}
+  setHomeVisible(false);
+  if(onboarding) onboarding.classList.remove('hidden');
+  setObStep(0);
+  PREVIEW_STATE='first';
+  document.querySelectorAll('#stateGrp button').forEach(b=>b.classList.remove('on'));
+  document.querySelector('#stateGrp button[data-state="first"]').classList.add('on');
+  setWelcomeCopy(null, true);
+});
+</script>
+</body>
+</html>

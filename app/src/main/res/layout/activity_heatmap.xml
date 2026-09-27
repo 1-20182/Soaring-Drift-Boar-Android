@@ -27,7 +27,7 @@
             android:src="@drawable/ic_chevron_left"
             android:scaleType="center"
             android:contentDescription="返回"
-            app:tint="#F4F1F8" />
+            app:tint="@color/overlay_text_bright" />
 
         <LinearLayout
             android:layout_width="0dp"
@@ -55,7 +55,7 @@
                 android:text="听歌热力图"
                 android:textSize="15sp"
                 android:textStyle="bold"
-                android:textColor="#F4F1F8" />
+                android:textColor="@color/overlay_text_bright" />
         </LinearLayout>
 
         <View
@@ -88,20 +88,20 @@
                 android:text="0"
                 android:textSize="22sp"
                 android:textStyle="bold"
-                android:textColor="#F4F1F8" />
+                android:textColor="@color/overlay_text_bright" />
 
             <TextView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:text="活跃天数"
                 android:textSize="11sp"
-                android:textColor="#9A95A8" />
+                android:textColor="@color/overlay_text_dim" />
         </LinearLayout>
 
         <View
             android:layout_width="1dp"
             android:layout_height="32dp"
-            android:background="#29FFFFFF" />
+            android:background="@color/overlay_surface_soft" />
 
         <LinearLayout
             android:layout_width="0dp"
@@ -117,20 +117,20 @@
                 android:text="0h"
                 android:textSize="22sp"
                 android:textStyle="bold"
-                android:textColor="#F4F1F8" />
+                android:textColor="@color/overlay_text_bright" />
 
             <TextView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:text="总听歌时长"
                 android:textSize="11sp"
-                android:textColor="#9A95A8" />
+                android:textColor="@color/overlay_text_dim" />
         </LinearLayout>
 
         <View
             android:layout_width="1dp"
             android:layout_height="32dp"
-            android:background="#29FFFFFF" />
+            android:background="@color/overlay_surface_soft" />
 
         <LinearLayout
             android:layout_width="0dp"
@@ -146,14 +146,14 @@
                 android:text="0"
                 android:textSize="22sp"
                 android:textStyle="bold"
-                android:textColor="#F4F1F8" />
+                android:textColor="@color/overlay_text_bright" />
 
             <TextView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:text="最长连续(天)"
                 android:textSize="11sp"
-                android:textColor="#9A95A8" />
+                android:textColor="@color/overlay_text_dim" />
         </LinearLayout>
     </LinearLayout>
 
@@ -189,8 +189,9 @@
             android:layout_height="wrap_content"
             android:text="少"
             android:textSize="11sp"
-            android:textColor="#9A95A8" />
+            android:textColor="@color/overlay_text_dim" />
 
+        <!-- token-audit-exempt-begin 内容数据：热力图 5 档色阶（数据可视化） -->
         <View
             android:layout_width="12dp"
             android:layout_height="12dp"
@@ -220,6 +221,7 @@
             android:layout_height="12dp"
             android:layout_marginHorizontal="3dp"
             android:background="#A888E8" />
+        <!-- token-audit-exempt-end -->
 
         <TextView
             android:layout_width="wrap_content"
@@ -227,7 +229,7 @@
             android:layout_marginStart="3dp"
             android:text="多"
             android:textSize="11sp"
-            android:textColor="#9A95A8" />
+            android:textColor="@color/overlay_text_dim" />
     </LinearLayout>
 
     <!-- 提示 -->
@@ -241,6 +243,6 @@
         android:paddingBottom="14dp"
         android:text="轻触格子查看当日详情"
         android:textSize="11sp"
-        android:textColor="#6B6B7B"
+        android:textColor="@color/mf_text_2"
         app:layout_constraintTop_toBottomOf="@id/legend" />
 </androidx.constraintlayout.widget.ConstraintLayout>

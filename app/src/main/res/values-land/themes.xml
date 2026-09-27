@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 横屏播放器主题：windowBackground 用横版蓝紫玻璃图（2026-09-26 用户指定）。
+     注意：per-config 的 style 是全量替换（不与 values 版合并），条目须与
+     values/themes.xml 的 Theme.MelodyFlow.Player 保持一致，仅 windowBackground 不同。 -->
+<resources>
+    <style name="Theme.MelodyFlow.Player" parent="Theme.MelodyFlow.NoActionBar">
+        <item name="android:windowFullscreen">false</item>
+        <item name="android:windowTranslucentStatus">false</item>
+        <item name="android:windowTranslucentNavigation">false</item>
+        <item name="android:windowBackground">@drawable/bg_player_landscape</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+    </style>
+</resources>

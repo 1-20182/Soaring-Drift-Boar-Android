@@ -1,8 +1,27 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!--
+  MelodyFlow · L2 真·共享元素转场（mini 封面 → 全屏封面）
+  ============================================================
+  改造前本文件是 `<transitionSet />` 空占位（注释写着 SCAFFOLD PLACEHOLDER），
+  意味着主题里的 windowSharedElementEnterTransition 其实什么都没做 ——
+  "播放器展开"只有跟手浮层 PlayerExpandOverlay + 手写补间两条腿，没有系统级共享元素。
+
+  现在是一条真正的 morph：
+    · changeBounds        —— 位置 + 尺寸连续插值（42dp 圆形锚点 → 全屏封面）
+    · changeTransform     —— 保留 scale/rotation 语义，避免非等比缩放时 content 变形
+    · changeImageTransform—— ImageView 的 scaleType/matrix 同步插值（锚点是 CENTER_CROP 时必需）
+
+  曲线 / 时长：400ms + lga_ease_emphasized —— MD「全屏转场 300~400ms、绝不超 500ms」上限内取上沿；
+  MfMotion.D_REVEAL 同步为 400，二者时间轴一致。
+
+  只用作 **enter**（展开）方向：退出方向不叠共享元素（PlayerActivity.onCreate 把
+  sharedElementExitTransition / ReturnTransition 置 null），避免封面一边收缩一边回飞。
+-->
 <transitionSet xmlns:android="http://schemas.android.com/apk/res/android"
-    android:transitionOrdering="together"
-    android:duration="350">
-    <changeBounds android:interpolator="@android:interpolator/decelerate_quad" />
-    <changeClipBounds />
-    <changeImageTransform android:interpolator="@android:interpolator/decelerate_quad" />
+    android:duration="400"
+    android:interpolator="@interpolator/lga_ease_emphasized"
+    android:transitionOrdering="together">
+    <changeBounds />
+    <changeTransform />
+    <changeImageTransform />
 </transitionSet>

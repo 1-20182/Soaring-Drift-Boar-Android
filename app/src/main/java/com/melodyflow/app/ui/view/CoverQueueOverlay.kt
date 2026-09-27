@@ -14,8 +14,6 @@ import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import android.view.ViewOutlineProvider
-import android.view.animation.AccelerateDecelerateInterpolator
-import android.view.animation.DecelerateInterpolator
 import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
@@ -26,7 +24,9 @@ import androidx.recyclerview.widget.RecyclerView
 import com.bumptech.glide.Glide
 import com.melodyflow.app.R
 import com.melodyflow.app.model.Song
+import com.melodyflow.app.ui.view.lga.LgaMotion
 import kotlin.math.abs
+import androidx.core.content.ContextCompat
 
 /**
  * ponytail: V14 cover-flow 播放队列 overlay — rootLayout 的兄弟节点（挂在 android.R.id.content）。
@@ -68,7 +68,7 @@ class CoverQueueOverlay @JvmOverloads constructor(
     init {
         isClickable = true
         // ponytail: 5% dim — 让 rootLayout 银河粒子透过（30% 太暗 + root alpha 0.85 → "完全没有特效"）
-        setBackgroundColor(0x0D000000.toInt())
+        setBackgroundColor(ContextCompat.getColor(context, R.color.overlay_scrim_soft))
 
         // ===== 中间详情区（大封面 + 歌名 + 歌手）=====
         val detailContainer = LinearLayout(context).apply {
@@ -119,7 +119,7 @@ class CoverQueueOverlay @JvmOverloads constructor(
                 ViewGroup.LayoutParams.WRAP_CONTENT
             ).apply { topMargin = (4 * density).toInt() }
             gravity = Gravity.CENTER
-            setTextColor(0xB0FFFFFF.toInt())
+            setTextColor(ContextCompat.getColor(context, R.color.overlay_text_secondary))
             textSize = 14f
             maxLines = 1
             ellipsize = TextUtils.TruncateAt.END
@@ -166,10 +166,10 @@ class CoverQueueOverlay @JvmOverloads constructor(
         ivDetailCover.animate().cancel()
         ivDetailCover.animate()
             .rotationY(90f)
-            .setDuration(150)
+            .setDuration(LgaMotion.DUR_FAST)
             .withEndAction {
                 adapter.bindDetail(pos, ivDetailCover, tvDetailName, tvDetailArtist)
-                ivDetailCover.animate().rotationY(0f).setDuration(150).start()
+                ivDetailCover.animate().rotationY(0f).setDuration(LgaMotion.DUR_FAST).start()
             }
             .start()
     }
@@ -207,8 +207,9 @@ class CoverQueueOverlay @JvmOverloads constructor(
                 ObjectAnimator.ofFloat(this@CoverQueueOverlay, "translationX", screenWidth * 0.5f, 0f),
                 ObjectAnimator.ofFloat(this@CoverQueueOverlay, "alpha", 0f, 1f)
             )
-            duration = ENTER_DURATION
-            interpolator = AccelerateDecelerateInterpolator()
+            // 面板进入统一令牌：DUR_SLOW + ease-decelerate（原 450ms + AccelerateDecelerate）
+            duration = LgaMotion.DUR_SLOW
+            interpolator = LgaMotion.decelerate(context)
         }
         isShowing = true
         currentAnimator = enter
@@ -225,8 +226,8 @@ class CoverQueueOverlay @JvmOverloads constructor(
                 ObjectAnimator.ofFloat(this@CoverQueueOverlay, "translationX", 0f, screenWidth * 0.5f),
                 ObjectAnimator.ofFloat(this@CoverQueueOverlay, "alpha", 1f, 0f)
             )
-            duration = EXIT_DURATION
-            interpolator = DecelerateInterpolator()
+            duration = LgaMotion.DUR_MEDIUM
+            interpolator = LgaMotion.accelerate(context)
             addListener(object : AnimatorListenerAdapter() {
                 override fun onAnimationEnd(animation: Animator) {
                     visibility = GONE
@@ -364,10 +365,9 @@ class CoverQueueOverlay @JvmOverloads constructor(
         }
     }
 
-    companion object {
-        private const val ENTER_DURATION = 450L
-        private const val EXIT_DURATION = 300L
-    }
+    // B 动效重建：本地 ENTER_DURATION(450) / EXIT_DURATION(300) 常量已删除 ——
+    // 统一取 LgaMotion.DUR_SLOW（进入）/ LgaMotion.DUR_MEDIUM（退出），
+    // 与全 App 面板/覆盖层同一套时长档位与缓动来源。
 }
 
 /** cover-flow 变换纯函数（顶层，便于单测，无 View 依赖）。 */

@@ -1,0 +1,68 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Liquid Glass Aurora · Design Tokens v1 — 暗色玻璃变体（values-night）
+  外观页「玻璃主题」开关选择暗色时由 AppCompatDelegate 切入（glass_dark_mode 预置）。
+  哲学不变：内容是光，界面是玻璃——夜间玻璃改为深紫黑半透 + 浅高光边。
+-->
+<resources>
+
+    <!-- 品牌与强调：夜间提升亮度保对比 -->
+    <color name="lga_brand_primary">#A98FE0</color>
+    <color name="lga_brand_primary_bright">#C4B0F0</color>
+    <color name="lga_brand_primary_deep">#8F7AD4</color>
+    <color name="lga_brand_press">#B9A3E8</color>
+    <color name="lga_brand_dark">#C4B0F0</color>
+    <color name="lga_icon_active">#E4DBFF</color>
+    <color name="lga_icon_inactive">#9A93B5</color>
+
+    <!-- 页面级极光背景 radial：夜间深紫三停 -->
+    <color name="lga_grad_bg_start">#221C36</color>
+    <color name="lga_grad_bg_center">#171226</color>
+    <color name="lga_grad_bg_end">#1C1730</color>
+
+    <!-- ============ 背景与表层 ============ -->
+    <color name="lga_bg_base">#171226</color>
+    <color name="lga_surface_1">#221D33</color>
+    <color name="lga_surface_2">#1E1930</color>
+    <color name="lga_surface_3">#2A2440</color>
+    <!-- 玻璃中性底五档（夜间：深紫黑半透 rgba(20,16,32,α)） -->
+    <color name="lga_glass_neutral_ultrathin">#4D14101F</color>
+    <color name="lga_glass_neutral_thin">#7514101F</color>
+    <color name="lga_glass_neutral_regular">#9E141021</color>
+    <color name="lga_glass_neutral_thick">#BD1A1528</color>
+    <color name="lga_glass_neutral_chrome">#DB201A30</color>
+    <!-- 夜间玻璃：rgba(34,28,54,.62) -->
+    <color name="lga_surface_glass">#9E221C36</color>
+    <color name="lga_surface_glass_strong">#C7332B4E</color>
+    <color name="lga_surface_glass_bar">#B8221C36</color>
+    <color name="lga_surface_glass_soft">#802C2448</color>
+    <color name="lga_surface_tint">#1A7EA2FF</color>
+
+    <!-- ============ 文本与分隔 ============ -->
+    <color name="lga_text_primary">#F0ECFA</color>
+    <color name="lga_text_secondary">#B8B1D0</color>
+    <color name="lga_text_tertiary">#9A93B5</color>
+    <color name="lga_text_tertiary_aa">#948DAE</color>
+    <color name="lga_text_placeholder">#7C7598</color>
+    <color name="lga_text_on_brand">#FFFFFF</color>
+    <color name="lga_divider">#33283F55</color>
+    <color name="lga_divider_strong">#4D3A3355</color>
+    <!-- 玻璃层内高光边：夜间仍用白但降不透明度 -->
+    <color name="lga_border_glass">#40FFFFFF</color>
+
+    <!-- ============ 交互状态 ============ -->
+    <color name="lga_state_hover">#2E7EA2FF</color>
+    <color name="lga_state_pressed">#3D7EA2FF</color>
+    <color name="lga_state_selected">#337EA2FF</color>
+    <color name="lga_state_ripple">#599CB8FF</color>
+    <color name="lga_focus_ring">#6B7EA2FF</color>
+
+    <!-- 遮罩：夜间更深 -->
+    <color name="lga_scrim">#660D0A14</color>
+    <color name="lga_scrim_deep">#B30D0A14</color>
+
+    <!-- 极光光斑（夜间：深紫蓝光斑） -->
+    <color name="lga_aurora_blob_a">#59312A55</color>
+    <color name="lga_aurora_blob_b">#4D2A2448</color>
+    <color name="lga_aurora_blob_c">#40223A55</color>
+</resources>

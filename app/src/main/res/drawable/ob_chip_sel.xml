@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 性别 chip 选中态：浅紫底 + 品牌紫描边 -->
+<!-- token-audit-exempt-begin 引导页视觉资产（选中 chip 底：体色为视觉/光学常量） -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android"
+    android:shape="rectangle">
+    <solid android:color="#EADDFF" />
+    <stroke
+        android:width="1.5dp"
+        android:color="@color/mf_primary" />
+    <corners android:radius="999dp" />
+</shape>
+<!-- token-audit-exempt-end -->

@@ -1,0 +1,504 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>悠音流 MelodyFlow · 音乐宇宙原型 v2</title>
+<style>
+:root{
+  --app-bg:#FFFFFF;
+  --brand:#6750A4;
+  --brand-2:#A78BFA;
+  --brand-soft:#F4F1FB;
+  --brand-line:#C9BEEC;
+  --text:#1B1822;
+  --text-2:#5F5E5A;
+  --text-3:#9A97A6;
+  --hair:rgba(27,24,34,.08);
+  --hair-2:rgba(27,24,34,.14);
+  --ease:cubic-bezier(.2,.8,.2,1);
+  --ease-emph:cubic-bezier(.16,1,.3,1);
+  --glass-bg:rgba(255,255,255,.60);
+  --glass-bg-2:rgba(255,255,255,.48);
+  --glass-brd:rgba(255,255,255,.6);
+  --glass-sh:0 1px 2px rgba(60,52,137,.05),0 10px 30px rgba(103,80,164,.14);
+  --r-lg:26px; --r-md:18px; --r-sm:13px;
+}
+*{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
+html,body{height:100%}
+body{font-family:-apple-system,"PingFang SC","Microsoft YaHei",system-ui,sans-serif;
+  background:#ECEAF3;display:flex;align-items:center;justify-content:center;
+  min-height:100vh;color:var(--text);overflow:hidden}
+
+/* ---------- phone shell ---------- */
+#phone{position:relative;width:390px;height:844px;border-radius:54px;
+  background:var(--app-bg);overflow:hidden;
+  box-shadow:0 30px 80px rgba(40,28,72,.28),0 2px 6px rgba(0,0,0,.12),inset 0 0 0 10px #0C0B11;
+  border:1px solid #1c1a22}
+#phone::after{content:"";position:absolute;top:11px;left:50%;transform:translateX(-50%);
+  width:128px;height:30px;background:#0C0B11;border-radius:0 0 18px 18px;z-index:999}
+#stage{position:absolute;inset:0;overflow:hidden}
+
+/* ---------- screens ---------- */
+.screen{position:absolute;inset:0;opacity:0;pointer-events:none;
+  transition:opacity .42s var(--ease),transform .42s var(--ease);transform:scale(.98)}
+.screen.active{opacity:1;pointer-events:auto;transform:scale(1)}
+.screen.switching{opacity:0;transform:scale(1.02)}
+
+/* glass utils */
+.glass-regular{background:var(--glass-bg);backdrop-filter:blur(26px) saturate(165%);
+  -webkit-backdrop-filter:blur(26px) saturate(165%);border:1px solid var(--glass-brd);box-shadow:var(--glass-sh)}
+.glass-thin{background:var(--glass-bg-2);backdrop-filter:blur(16px) saturate(150%);
+  -webkit-backdrop-filter:blur(16px) saturate(150%);border:1px solid var(--glass-brd)}
+.glass-strong{background:rgba(255,255,255,.82);backdrop-filter:blur(40px) saturate(180%);
+  -webkit-backdrop-filter:blur(40px) saturate(180%);border:1px solid var(--glass-brd);box-shadow:var(--glass-sh)}
+
+/* ---------- splash ---------- */
+#splash{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:22px;background:var(--app-bg)}
+#splash .logo{width:104px;height:104px;border-radius:30px;
+  background:linear-gradient(150deg,var(--brand-2),var(--brand));
+  display:flex;align-items:center;justify-content:center;
+  box-shadow:0 16px 40px rgba(103,80,164,.4);animation:bob 3.4s var(--ease) infinite}
+#splash .logo svg{width:54px;height:54px}
+#splash .name{font-size:25px;font-weight:700;letter-spacing:2px}
+#splash .tag{font-size:13px;color:var(--text-3);margin-top:-14px}
+@keyframes bob{0%,100%{transform:translateY(0) rotate(-2deg)}50%{transform:translateY(-12px) rotate(2deg)}}
+#enterBtn{margin-top:14px;padding:13px 40px;border-radius:30px;border:none;cursor:pointer;
+  background:linear-gradient(135deg,var(--brand-2),var(--brand));color:#fff;font-size:15px;font-weight:600;
+  box-shadow:0 10px 26px rgba(103,80,164,.4);transition:transform .2s var(--ease)}
+#enterBtn:active{transform:scale(.94)}
+
+/* ---------- scroll container ---------- */
+.scroll{position:absolute;inset:0;overflow-y:auto;overflow-x:hidden;
+  padding:112px 18px 120px;-webkit-overflow-scrolling:touch}
+.scroll::-webkit-scrollbar{width:0}
+
+/* ---------- topbar ---------- */
+.topbar{position:absolute;top:0;left:0;right:0;height:92px;z-index:30;
+  display:flex;align-items:flex-end;justify-content:space-between;padding:0 18px 12px;
+  border-radius:0 0 26px 26px}
+.topbar .ic{width:38px;height:38px;border-radius:50%;display:flex;align-items:center;justify-content:center;
+  color:var(--brand);cursor:pointer}
+.topbar .ic:active{transform:scale(.9)}
+.topbar .ttl{font-size:15px;font-weight:600;color:var(--text)}
+
+/* ---------- HOME: greeting hero ---------- */
+.hero{padding:8px 4px 6px}
+.hero .hi{font-size:31px;font-weight:800;letter-spacing:.5px;line-height:1.18;
+  background:linear-gradient(120deg,#1B1822,#3C3489);-webkit-background-clip:text;background-clip:text;color:transparent}
+.hero .sub{margin-top:8px;font-size:14.5px;color:var(--brand);font-weight:600}
+.hero .disc{float:right;width:78px;height:78px;border-radius:50%;margin:-6px 0 0 10px;
+  background:conic-gradient(from 0deg,#E9E2F7,#C9BEEC,#A78BFA,#C9BEEC,#E9E2F7);
+  display:flex;align-items:center;justify-content:center;box-shadow:0 8px 22px rgba(103,80,164,.3);
+  animation:spin 9s linear infinite}
+.hero .disc i{width:26px;height:26px;border-radius:50%;background:#fff;border:3px solid var(--brand-2)}
+@keyframes spin{to{transform:rotate(360deg)}}
+.cta{margin:16px 0 4px;display:flex;align-items:center;gap:10px;padding:14px 18px;border-radius:var(--r-md);
+  background:linear-gradient(135deg,var(--brand-2),var(--brand));color:#fff;cursor:pointer;
+  box-shadow:0 10px 24px rgba(103,80,164,.34);font-weight:600;font-size:15px}
+.cta:active{transform:scale(.97)}
+.cta svg{width:20px;height:20px}
+
+/* ---------- orbital cluster ---------- */
+.orbit{position:relative;height:230px;margin:18px 0 4px}
+.orbit .ring{position:absolute;left:50%;top:50%;width:300px;height:170px;
+  transform:translate(-50%,-50%);border:1.5px dashed rgba(103,80,164,.22);border-radius:50%}
+.planet{position:absolute;width:88px;height:88px;border-radius:50%;
+  display:flex;flex-direction:column;align-items:center;justify-content:center;gap:5px;
+  cursor:pointer;text-align:center;padding:6px;
+  background:rgba(255,255,255,.66);backdrop-filter:blur(18px) saturate(160%);
+  -webkit-backdrop-filter:blur(18px) saturate(160%);
+  border:1px solid var(--glass-brd);box-shadow:0 8px 22px rgba(103,80,164,.18);
+  transition:transform .25s var(--ease)}
+.planet:active{transform:scale(.9)}
+.planet .pe{width:30px;height:30px;border-radius:50%;background:var(--brand-soft);
+  display:flex;align-items:center;justify-content:center;color:var(--brand)}
+.planet span{font-size:11.5px;font-weight:700;color:var(--text);line-height:1.1}
+.p1{left:50%;top:6%;transform:translateX(-50%);animation:floaty 5s var(--ease) infinite}
+.p2{left:4%;top:42%;animation:floaty 6s var(--ease) .6s infinite}
+.p3{right:4%;top:42%;animation:floaty 5.4s var(--ease) 1.1s infinite}
+.p4{left:50%;bottom:2%;transform:translateX(-50%);animation:floaty 6.2s var(--ease) .3s infinite}
+@keyframes floaty{0%,100%{margin-top:0}50%{margin-top:-12px}}
+.orbit .core{position:absolute;left:50%;top:50%;width:54px;height:54px;transform:translate(-50%,-50%);
+  border-radius:50%;background:linear-gradient(150deg,var(--brand-2),var(--brand));
+  box-shadow:0 0 0 8px rgba(103,80,164,.1),0 8px 20px rgba(103,80,164,.4);
+  display:flex;align-items:center;justify-content:center;color:#fff;font-size:22px;animation:breathe 3s var(--ease) infinite}
+@keyframes breathe{0%,100%{transform:translate(-50%,-50%) scale(1)}50%{transform:translate(-50%,-50%) scale(1.12)}}
+
+/* ---------- editorial flow ---------- */
+.sec-h{display:flex;align-items:baseline;justify-content:space-between;margin:22px 4px 12px}
+.sec-h b{font-size:17px;font-weight:800}
+.sec-h a{font-size:12.5px;color:var(--brand);font-weight:600;text-decoration:none}
+.feature{display:flex;gap:14px}
+.feat-big{flex:1.3;height:148px;border-radius:var(--r-md);overflow:hidden;position:relative;cursor:pointer;
+  border:1px solid var(--hair);box-shadow:var(--glass-sh)}
+.feat-big .cv{position:absolute;inset:0}
+.feat-big .cap{position:absolute;left:14px;bottom:12px;right:14px;color:#fff;z-index:2}
+.feat-big .cap .t{font-size:15px;font-weight:800;text-shadow:0 1px 6px rgba(0,0,0,.5)}
+.feat-big .cap .d{font-size:12px;opacity:.92;text-shadow:0 1px 4px rgba(0,0,0,.5)}
+.feat-big::after{content:"";position:absolute;inset:0;background:linear-gradient(0deg,rgba(0,0,0,.55),transparent 55%)}
+.col-side{flex:1;display:flex;flex-direction:column;gap:14px}
+.mini-card{height:67px;border-radius:var(--r-sm);background:#fff;border:1px solid var(--hair);
+  display:flex;align-items:center;gap:12px;padding:0 14px;cursor:pointer;box-shadow:0 4px 14px rgba(40,28,72,.06)}
+.mini-card:active{transform:scale(.98)}
+.mini-card .mc{width:40px;height:40px;border-radius:11px;flex:none}
+.mini-card .mt{font-size:13.5px;font-weight:700}
+.mini-card .ms{font-size:11.5px;color:var(--text-3)}
+
+/* song row (clickable -> player reveal) */
+.song-row{display:flex;align-items:center;gap:12px;padding:10px 4px;cursor:pointer;border-radius:14px}
+.song-row:active{background:rgba(103,80,164,.06)}
+.song-row .cv{width:48px;height:48px;border-radius:13px;flex:none;position:relative;overflow:hidden}
+.song-row .meta{flex:1;min-width:0}
+.song-row .mt{font-size:14.5px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.song-row .ms{font-size:12px;color:var(--text-3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.song-row .pl{width:34px;height:34px;border-radius:50%;flex:none;display:flex;align-items:center;justify-content:center;
+  color:var(--brand);background:var(--brand-soft)}
+.eq{display:flex;gap:2px;align-items:flex-end;height:16px}
+.eq i{width:3px;background:var(--brand);border-radius:2px;animation:eq .9s ease-in-out infinite}
+.eq i:nth-child(2){animation-delay:.2s}.eq i:nth-child(3){animation-delay:.4s}.eq i:nth-child(4){animation-delay:.1s}
+@keyframes eq{0%,100%{height:5px}50%{height:16px}}
+
+/* horizontal scroller */
+.hsc{display:flex;gap:13px;overflow-x:auto;padding:2px 4px 4px;margin:0 -4px}
+.hsc::-webkit-scrollbar{height:0}
+.hcard{flex:none;width:120px;cursor:pointer}
+.hcard .hc{width:120px;height:120px;border-radius:16px;position:relative;overflow:hidden;box-shadow:0 6px 16px rgba(40,28,72,.12)}
+.hcard .ht{margin-top:8px;font-size:12.5px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.hcard .hs{font-size:11px;color:var(--text-3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+
+/* ---------- bottom nav ---------- */
+.bottomnav{position:absolute;left:14px;right:14px;bottom:18px;height:64px;z-index:40;
+  display:flex;align-items:center;justify-content:space-around;border-radius:30px;
+  padding:0 6px}
+.bn-item{flex:1;height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;
+  color:var(--text-3);cursor:pointer;border-radius:20px;transition:color .2s}
+.bn-item.active{color:var(--brand)}
+.bn-item svg{width:23px;height:23px}
+.bn-item span{font-size:10.5px;font-weight:600}
+
+/* ---------- mini player ---------- */
+.miniplayer{position:absolute;left:14px;right:14px;bottom:92px;height:62px;z-index:35;border-radius:20px;
+  display:flex;align-items:center;gap:12px;padding:0 14px;cursor:pointer}
+.miniplayer:active{transform:scale(.99)}
+.miniplayer .mc{width:44px;height:44px;border-radius:12px;flex:none;overflow:hidden;position:relative}
+.miniplayer .mm{flex:1;min-width:0}
+.miniplayer .mmt{font-size:13.5px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.miniplayer .mms{font-size:11.5px;color:var(--text-3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.miniplayer .ctr{width:36px;height:36px;border-radius:50%;flex:none;display:flex;align-items:center;justify-content:center;
+  color:#fff;background:linear-gradient(135deg,var(--brand-2),var(--brand));box-shadow:0 6px 14px rgba(103,80,164,.4)}
+
+/* ---------- PLAYER (circular reveal) ---------- */
+#player{position:absolute;inset:0;z-index:60;background:var(--app-bg);
+  clip-path:circle(0px at 50% 50%);-webkit-clip-path:circle(0px at 50% 50%);
+  transition:clip-path .62s var(--ease-emph),-webkit-clip-path .62s var(--ease-emph);
+  pointer-events:none}
+#player.open{pointer-events:auto}
+.player-media{position:absolute;inset:0;overflow:hidden}
+.cl{position:absolute;inset:0;background-size:cover;background-position:center;transition:opacity .5s var(--ease)}
+.player-media .cl-a{opacity:1}.player-media .cl-b{opacity:0}
+.player-dim{position:absolute;inset:0;background:linear-gradient(180deg,rgba(255,255,255,.35),rgba(255,255,255,.78));z-index:2}
+.player-top{position:absolute;top:0;left:0;right:0;height:96px;z-index:20;display:flex;align-items:flex-end;
+  justify-content:space-between;padding:0 18px 12px}
+.player-top .x{width:38px;height:38px;border-radius:50%;background:rgba(255,255,255,.7);
+  backdrop-filter:blur(10px);display:flex;align-items:center;justify-content:center;color:var(--text);cursor:pointer}
+.player-body{position:absolute;inset:0;z-index:10;display:flex;flex-direction:column;align-items:center;
+  padding:108px 26px 0}
+.hero-cover{width:248px;height:248px;border-radius:30px;margin-top:6px;position:relative;overflow:hidden;
+  box-shadow:0 30px 70px rgba(40,28,72,.32);background-size:cover;background-position:center}
+.hero-cover .cl-a,.hero-cover .cl-b{position:absolute;inset:0;background-size:cover;background-position:center}
+.hero-cover .cl-a{opacity:1}.hero-cover .cl-b{opacity:0}
+.ptitle{margin-top:26px;font-size:23px;font-weight:800;text-align:center}
+.partist{margin-top:6px;font-size:14px;color:var(--text-2);text-align:center}
+.pcontrols{margin-top:30px;width:100%;display:flex;align-items:center;justify-content:center;gap:34px}
+.pcontrols .pbtn{width:46px;height:46px;border-radius:50%;display:flex;align-items:center;justify-content:center;
+  color:var(--text);background:rgba(255,255,255,.7);backdrop-filter:blur(10px);cursor:pointer}
+.pcontrols .pplay{width:66px;height:66px;color:#fff;background:linear-gradient(135deg,var(--brand-2),var(--brand));
+  box-shadow:0 12px 28px rgba(103,80,164,.45)}
+.pbar{margin-top:30px;width:100%;height:5px;border-radius:3px;background:rgba(27,24,34,.12);overflow:hidden}
+.pbar i{display:block;height:100%;width:38%;border-radius:3px;background:linear-gradient(90deg,var(--brand-2),var(--brand))}
+.prow{margin-top:14px;width:100%;display:flex;justify-content:space-between;font-size:11.5px;color:var(--text-3)}
+
+/* ripple */
+.ripple{position:absolute;border-radius:50%;border:2px solid rgba(255,255,255,.85);z-index:70;pointer-events:none;
+  transform:translate(-50%,-50%);animation:rip .6s var(--ease) forwards}
+@keyframes rip{from{width:8px;height:8px;opacity:.9}to{width:360px;height:360px;opacity:0}}
+
+/* art fills */
+.art-1{background:linear-gradient(135deg,#A78BFA,#F0A6C0 55%,#FFD9A0)}
+.art-2{background:linear-gradient(135deg,#6EC6E8,#9D8DF1)}
+.art-3{background:linear-gradient(135deg,#7CE0B0,#39A0ED)}
+.art-4{background:linear-gradient(135deg,#FFB199,#FF6F91)}
+.art-5{background:linear-gradient(135deg,#C9A7EB,#7EE8FA)}
+.art-6{background:linear-gradient(135deg,#FBC2EB,#A6C1EE)}
+</style>
+</head>
+<body>
+<div id="phone">
+  <div id="stage">
+
+    <!-- ============ SPLASH ============ -->
+    <section class="screen splash active" id="splash">
+      <div class="logo">
+        <svg viewBox="0 0 24 24" fill="none"><path d="M9 18V6l9-2v12" stroke="#fff" stroke-width="2" stroke-linecap="round"/><circle cx="6.5" cy="18" r="2.6" fill="#fff"/><circle cx="15.5" cy="16" r="2.6" fill="#fff"/></svg>
+      </div>
+      <div class="name">悠音流</div>
+      <div class="tag">MelodyFlow · 让旋律陪你度过每一刻</div>
+      <button id="enterBtn">进入音乐宇宙 →</button>
+    </section>
+
+    <!-- ============ HOME ============ -->
+    <section class="screen tab-screen" id="home" data-tab="home">
+      <div class="topbar glass-regular">
+        <div class="ttl">发现</div>
+        <div style="display:flex;gap:6px">
+          <div class="ic" title="反馈"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg></div>
+          <div class="ic" title="设置"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19 12a7 7 0 0 0-.1-1l2-1.5-2-3.4-2.3 1a7 7 0 0 0-1.7-1l-.3-2.5h-4l-.3 2.5a7 7 0 0 0-1.7 1l-2.3-1-2 3.4 2 1.5a7 7 0 0 0 0 2l-2 1.5 2 3.4 2.3-1a7 7 0 0 0 1.7 1l.3 2.5h4l.3-2.5a7 7 0 0 0 1.7-1l2.3 1 2-3.4-2-1.5a7 7 0 0 0 .1-1z"/></svg></div>
+        </div>
+      </div>
+      <div class="scroll">
+        <div class="hero">
+          <div class="disc"><i></i></div>
+          <div class="hi" id="greet">早上好呀主人～☀️</div>
+          <div class="sub" id="greetSub">呜～人家准备了好多好歌，快来听嘛～🥺</div>
+          <div class="cta" data-song="art-1">
+            <svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>
+            立即播放 · 今日由周日歌单陪你
+          </div>
+        </div>
+
+        <!-- orbital cluster -->
+        <div class="orbit">
+          <div class="ring"></div>
+          <div class="core">♪</div>
+          <div class="planet p1" data-feat="一起听歌"><div class="pe"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"><circle cx="9" cy="9" r="3"/><circle cx="16" cy="15" r="2.4"/><path d="M3 20a6 6 0 0 1 12 0M13 20a5 5 0 0 1 8 0"/></svg></div><span>一起听歌</span></div>
+          <div class="planet p2" data-feat="情绪电台"><div class="pe"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3a9 9 0 0 1 9 9M12 3v9l6 4"/></svg></div><span>情绪电台</span></div>
+          <div class="planet p3" data-feat="音迹报告"><div class="pe"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 19V9M9 19V5M14 19v-7M19 19v-4"/></svg></div><span>音迹报告</span></div>
+          <div class="planet p4" data-feat="音乐时光机"><div class="pe"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="8"/><path d="M12 8v4l3 2"/></svg></div><span>时光机</span></div>
+        </div>
+
+        <div class="sec-h"><b>飙升榜</b><a>查看全部</a></div>
+        <div class="feature">
+          <div class="feat-big" data-song="art-1">
+            <div class="cv art-1"></div>
+            <div class="cap"><div class="t">星屑散步</div><div class="d">二次元燃向合集 · 本周飙升 No.1</div></div>
+          </div>
+          <div class="col-side">
+            <div class="mini-card" data-song="art-2"><div class="mc art-2"></div><div><div class="mt">薄荷汽水味的夏天</div><div class="ms">轻快 · 清新</div></div></div>
+            <div class="mini-card" data-song="art-3"><div class="mc art-3"></div><div><div class="mt">深夜电台 · Lo-Fi</div><div class="ms">助眠 · 治愈</div></div></div>
+          </div>
+        </div>
+
+        <div class="sec-h"><b>此刻心情</b><a>换一批</a></div>
+        <div class="hsc">
+          <div class="hcard" data-song="art-4"><div class="hc art-4"></div><div class="ht">粉色信笺</div><div class="hs">甜系 · 心动</div></div>
+          <div class="hcard" data-song="art-5"><div class="hc art-5"></div><div class="ht">云隙光</div><div class="hs">氛围 · 电子</div></div>
+          <div class="hcard" data-song="art-6"><div class="hc art-6"></div><div class="ht">樱吹雪</div><div class="hs">日系 · 治愈</div></div>
+          <div class="hcard" data-song="art-1"><div class="hc art-1"></div><div class="ht">星屑散步</div><div class="hs">燃向 · 二次元</div></div>
+        </div>
+
+        <div class="sec-h"><b>最近播放</b><a>全部</a></div>
+        <div class="song-row" data-song="art-2"><div class="cv art-2"></div><div class="meta"><div class="mt">薄荷汽水味的夏天</div><div class="ms">橘子海 · 夏日晚风</div></div><div class="pl"><div class="eq"><i></i><i></i><i></i><i></i></div></div></div>
+        <div class="song-row" data-song="art-3"><div class="cv art-3"></div><div class="meta"><div class="mt">深夜电台 · Lo-Fi</div><div class="ms">眠り猫 · 助眠节拍</div></div><div class="pl"><svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor"><path d="M8 5v14l11-7z"/></svg></div></div>
+        <div class="song-row" data-song="art-5"><div class="cv art-5"></div><div class="meta"><div class="mt">云隙光</div><div class="ms">Aimer · 氛围电子</div></div><div class="pl"><svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor"><path d="M8 5v14l11-7z"/></svg></div></div>
+      </div>
+
+      <div class="miniplayer glass-regular" id="miniHome" data-song="art-1">
+        <div class="mc art-1"></div>
+        <div class="mm"><div class="mmt">星屑散步</div><div class="mms">二次元燃向合集</div></div>
+        <div class="ctr"><svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor"><path d="M8 5v14l11-7z"/></svg></div>
+      </div>
+      <div class="bottomnav glass-regular" id="navHome">
+        <div class="bn-item active" data-tab="home"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 11l9-8 9 8M5 10v10h14V10"/></svg><span>发现</span></div>
+        <div class="bn-item" data-tab="search"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4-4"/></svg><span>搜索</span></div>
+        <div class="bn-item" data-tab="library"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 5v14M9 5v14M14 6l5 14"/></svg><span>资料库</span></div>
+      </div>
+    </section>
+
+    <!-- ============ SEARCH ============ -->
+    <section class="screen tab-screen" id="search" data-tab="search">
+      <div class="topbar glass-regular"><div class="ttl">搜索</div></div>
+      <div class="scroll">
+        <div class="glass-regular" style="display:flex;align-items:center;gap:10px;padding:13px 16px;border-radius:18px;margin-top:6px">
+          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="var(--brand)" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4-4"/></svg>
+          <span style="color:var(--text-3);font-size:14px">搜歌、歌手、专辑…</span>
+        </div>
+        <div class="sec-h"><b>热搜榜</b><a>刷新</a></div>
+        <div id="hotList"></div>
+        <div class="sec-h"><b>猜你想听</b><a>换一批</a></div>
+        <div class="hsc">
+          <div class="hcard" data-song="art-3"><div class="hc art-3"></div><div class="ht">雨夜钢琴</div><div class="hs">治愈 · 纯音乐</div></div>
+          <div class="hcard" data-song="art-4"><div class="hc art-4"></div><div class="ht">粉色信笺</div><div class="hs">甜系 · 心动</div></div>
+          <div class="hcard" data-song="art-2"><div class="hc art-2"></div><div class="ht">薄荷汽水</div><div class="hs">轻快 · 清新</div></div>
+        </div>
+      </div>
+      <div class="miniplayer glass-regular" data-song="art-1"><div class="mc art-1"></div><div class="mm"><div class="mmt">星屑散步</div><div class="mms">二次元燃向合集</div></div><div class="ctr"><svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor"><path d="M8 5v14l11-7z"/></svg></div></div>
+      <div class="bottomnav glass-regular" id="navSearch">
+        <div class="bn-item" data-tab="home"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 11l9-8 9 8M5 10v10h14V10"/></svg><span>发现</span></div>
+        <div class="bn-item active" data-tab="search"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4-4"/></svg><span>搜索</span></div>
+        <div class="bn-item" data-tab="library"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 5v14M9 5v14M14 6l5 14"/></svg><span>资料库</span></div>
+      </div>
+    </section>
+
+    <!-- ============ LIBRARY ============ -->
+    <section class="screen tab-screen" id="library" data-tab="library">
+      <div class="topbar glass-regular"><div class="ttl">资料库</div><div class="ic" title="设置"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="var(--brand)" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19 12a7 7 0 0 0-.1-1l2-1.5-2-3.4-2.3 1a7 7 0 0 0-1.7-1l-.3-2.5h-4l-.3 2.5a7 7 0 0 0-1.7 1l-2.3-1-2 3.4 2 1.5a7 7 0 0 0 0 2l-2 1.5 2 3.4 2.3-1a7 7 0 0 0 1.7 1l.3 2.5h4l.3-2.5a7 7 0 0 0 1.7-1l2.3 1 2-3.4-2-1.5a7 7 0 0 0 .1-1z"/></svg></div></div>
+      <div class="scroll">
+        <div class="glass-regular" style="display:flex;align-items:center;gap:14px;padding:16px;border-radius:20px;margin-top:6px">
+          <div style="width:54px;height:54px;border-radius:50%;background:linear-gradient(135deg,var(--brand-2),var(--brand));display:flex;align-items:center;justify-content:center;color:#fff;font-size:22px;font-weight:700">未</div>
+          <div style="flex:1"><div style="font-size:16px;font-weight:800">未登录</div><div style="font-size:12px;color:var(--text-3);margin-top:3px">通过开放第三方音源聚合多个音乐平台</div></div>
+          <div style="padding:8px 14px;border-radius:14px;background:var(--brand-soft);color:var(--brand);font-size:12.5px;font-weight:700">登录</div>
+        </div>
+        <div class="sec-h"><b>我的收藏</b><a>更多</a></div>
+        <div class="mini-card" data-song="art-5"><div class="mc art-5"></div><div><div class="mt">云隙光</div><div class="ms">Aimer · 已收藏</div></div></div>
+        <div class="sec-h"><b>最近播放</b><a>全部</a></div>
+        <div class="song-row" data-song="art-6"><div class="cv art-6"></div><div class="meta"><div class="mt">樱吹雪</div><div class="ms">日系 · 治愈</div></div><div class="pl"><svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor"><path d="M8 5v14l11-7z"/></svg></div></div>
+        <div class="song-row" data-song="art-4"><div class="cv art-4"></div><div class="meta"><div class="mt">粉色信笺</div><div class="ms">甜系 · 心动</div></div><div class="pl"><svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor"><path d="M8 5v14l11-7z"/></svg></div></div>
+        <div class="sec-h"><b>更多</b><a></a></div>
+        <div class="mini-card"><div class="mc" style="background:var(--brand-soft)"></div><div><div class="mt">关注艺人</div><div class="ms">本地关注 · 7 位</div></div></div>
+        <div class="mini-card"><div class="mc" style="background:var(--brand-soft)"></div><div><div class="mt">存储管理</div><div class="ms">缓存 1.2 GB</div></div></div>
+      </div>
+      <div class="miniplayer glass-regular" data-song="art-1"><div class="mc art-1"></div><div class="mm"><div class="mmt">星屑散步</div><div class="mms">二次元燃向合集</div></div><div class="ctr"><svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor"><path d="M8 5v14l11-7z"/></svg></div></div>
+      <div class="bottomnav glass-regular" id="navLib">
+        <div class="bn-item" data-tab="home"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 11l9-8 9 8M5 10v10h14V10"/></svg><span>发现</span></div>
+        <div class="bn-item" data-tab="search"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4-4"/></svg><span>搜索</span></div>
+        <div class="bn-item active" data-tab="library"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 5v14M9 5v14M14 6l5 14"/></svg><span>资料库</span></div>
+      </div>
+    </section>
+
+    <!-- ============ PLAYER ============ -->
+    <section id="player">
+      <div class="player-media">
+        <div class="cl cl-a art-1"></div>
+        <div class="cl cl-b art-2"></div>
+        <div class="player-dim"></div>
+      </div>
+      <div class="player-top">
+        <div class="x" id="closePlayer"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M6 9l6 6 6-6"/></svg></div>
+        <div style="font-size:14px;font-weight:700">正在播放</div>
+        <div class="x"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="2"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3"/></svg></div>
+      </div>
+      <div class="player-body">
+        <div class="hero-cover"><div class="cl-a art-1"></div><div class="cl-b art-2"></div></div>
+        <div class="ptitle">星屑散步</div>
+        <div class="partist">二次元燃向合集</div>
+        <div class="pbar"><i></i></div>
+        <div class="prow"><span>01:24</span><span>03:38</span></div>
+        <div class="pcontrols">
+          <div class="pbtn"><svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor"><path d="M6 5h2v14H6zM20 5 9 12l11 7z"/></svg></div>
+          <div class="pbtn pplay"><svg viewBox="0 0 24 24" width="28" height="28" fill="currentColor"><path d="M8 5v14l11-7z"/></svg></div>
+          <div class="pbtn"><svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor"><path d="M16 5h2v14h-2zM4 5l11 7L4 19z"/></svg></div>
+        </div>
+      </div>
+    </section>
+
+  </div>
+</div>
+
+<script>
+const phone = document.getElementById('phone');
+const stage = document.getElementById('stage');
+const player = document.getElementById('player');
+const splash = document.getElementById('splash');
+
+/* ---- red line greeting (verbatim from HomeFragmentV3) ---- */
+const GREET = {
+  morning:["早上好呀主人～☀️","早安～新的一天开始啦！🌟","早上好！今天也要元气满满哦～✨","早安～微风和旋律都在等你呢！","早上好呀～用一首歌唤醒今天吧！🎶"],
+  noon:["中午好呀～该吃午饭啦！🍜","午安～记得休息一下哦！💕","中午好！吃饱了才有力气听歌呀～😋","午安～让音乐陪你度过悠闲午休吧！","中午好呀～饭后听首歌最舒服啦～💤"],
+  afternoon:["下午好呀～来首好歌提提神？🎵","午安～人家陪你度过下午时光！💖","下午好！继续加油哦～🌟","下午好～来杯下午茶配音乐如何？☕","午后时光～让人家的旋律驱赶困意吧！"],
+  evening:["晚上好呀～今天辛苦啦！🌙","晚上好～让人家陪你放松一下吧！✨","晚上好！今晚想听什么歌呀？🎶","晚上好～夜色温柔，音乐更配哦！","晚安前再来一首吧～人家舍不得你走！🥺"]
+};
+const SUBS = ["呜～人家准备了好多好歌，快来听嘛～🥺","嘿！人家每天都在偷偷变乖哦～💖","叮咚！你的小可爱已上线，随时准备唱歌给你听！🎵","主人～让人家的旋律陪你度过每一刻吧！🌟","嘘——偷偷告诉你，现在听歌心情会变好哦～💕","今天的歌单已经准备好啦，人家超用心的！✨","主人知道吗？每首歌都是人家精心挑选的哦～🐱","呜呜…人家好想让你多听几首歌呀～拜托拜托！🥺"];
+function pick(a){return a[Math.floor(Math.random()*a.length)]}
+function seg(h){return h<11?'morning':h<13?'noon':h<18?'afternoon':'evening';}
+(function setGreeting(){
+  const h=new Date().getHours();
+  document.getElementById('greet').textContent=pick(GREET[seg(h)]);
+  document.getElementById('greetSub').textContent=pick(SUBS);
+})();
+
+/* ---- enter from splash ---- */
+document.getElementById('enterBtn').addEventListener('click',()=>{
+  splash.classList.remove('active');
+  showTab('home');
+});
+
+/* ---- tab switching ---- */
+const tabs={home:document.getElementById('home'),search:document.getElementById('search'),library:document.getElementById('library')};
+function showTab(name){
+  Object.entries(tabs).forEach(([k,el])=>{
+    if(k===name){el.classList.remove('switching');el.classList.add('active');}
+    else if(el.classList.contains('active')){el.classList.add('switching');setTimeout(()=>el.classList.remove('active','switching'),420);}
+    else el.classList.remove('active');
+  });
+  document.querySelectorAll('.bn-item').forEach(b=>b.classList.toggle('active',b.dataset.tab===name));
+}
+document.querySelectorAll('.bn-item').forEach(b=>b.addEventListener('click',()=>showTab(b.dataset.tab)));
+
+/* ---- hot search list (search screen) ---- */
+const HOT=[["星屑散步","二次元燃向"],["薄荷汽水味的夏天","清新"],["深夜电台 · Lo-Fi","助眠"],["云隙光","氛围电子"],["樱吹雪","日系治愈"],["粉色信笺","甜系心动"]];
+const hotList=document.getElementById('hotList');
+HOT.forEach((r,i)=>{
+  const row=document.createElement('div');row.className='song-row';row.dataset.song='art-'+(i%6+1);
+  row.innerHTML=`<div class="cv art-${i%6+1}"></div><div class="meta"><div class="mt">${i+1}. ${r[0]}</div><div class="ms">${r[1]}</div></div><div class="pl"><svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor"><path d="M8 5v14l11-7z"/></svg></div>`;
+  hotList.appendChild(row);
+});
+
+/* ---- circular reveal player ---- */
+function ripple(x,y){const r=document.createElement('div');r.className='ripple';r.style.left=x+'px';r.style.top=y+'px';phone.appendChild(r);setTimeout(()=>r.remove(),620);}
+let topLayer='cl-a';
+function paintCover(layer,art){const el=player.querySelector('.player-media .'+layer);el.className=layer+' '+art;}
+function openPlayer(coverEl){
+  const pr=phone.getBoundingClientRect();
+  const cr=coverEl.getBoundingClientRect();
+  const cx=cr.left+cr.width/2-pr.left, cy=cr.top+cr.height/2-pr.top;
+  const maxR=Math.hypot(Math.max(cx,pr.width-cx),Math.max(cy,pr.height-cy));
+  const art=coverEl.dataset.song||'art-1';
+  // shared element: player shows same art
+  paintCover('cl-a',art);paintCover('cl-b',art);
+  player.querySelector('.hero-cover .cl-a').className='cl-a '+art;
+  player.querySelector('.hero-cover .cl-b').className='cl-b '+art;
+  player.dataset.top='a';
+  player.classList.add('open');
+  player.style.clipPath=`circle(0px at ${cx}px ${cy}px)`;
+  player.style.webkitClipPath=`circle(0px at ${cx}px ${cy}px)`;
+  ripple(cx,cy);
+  requestAnimationFrame(()=>requestAnimationFrame(()=>{
+    player.style.clipPath=`circle(${maxR}px at ${cx}px ${cy}px)`;
+    player.style.webkitClipPath=`circle(${maxR}px at ${cx}px ${cy}px)`;
+  }));
+}
+function closePlayer(){
+  // collapse back to last cover center
+  const cr=document.querySelector('#home .song-row .cv, #home .feat-big .cv, #home .hcard .hc')?.getBoundingClientRect()||phone.getBoundingClientRect();
+  const pr=phone.getBoundingClientRect();
+  const cx=cr.left+cr.width/2-pr.left, cy=cr.top+cr.height/2-pr.top;
+  player.style.clipPath=`circle(0px at ${cx}px ${cy}px)`;
+  player.style.webkitClipPath=`circle(0px at ${cx}px ${cy}px)`;
+  setTimeout(()=>player.classList.remove('open'),620);
+}
+player.querySelector('#closePlayer').addEventListener('click',closePlayer);
+
+/* ---- bind all song/cover triggers ---- */
+function bindTriggers(root){
+  root.querySelectorAll('[data-song]').forEach(el=>{
+    el.addEventListener('click',e=>{
+      e.stopPropagation();
+      if(el.classList.contains('miniplayer')){openPlayer(el.querySelector('.mc')||el);}
+      else openPlayer(el.querySelector('.cv,.hc,.mc')||el);
+    });
+  });
+  // planets -> open player as stand-in (features demo)
+  root.querySelectorAll('.planet').forEach(p=>{
+    p.addEventListener('click',()=>{const fake=document.createElement('div');fake.dataset.song='art-1';fake.style.position='fixed';fake.style.left='50%';fake.style.top='40%';fake.style.width='1px';fake.style.height='1px';document.body.appendChild(fake);openPlayer(fake);fake.remove();});
+  });
+}
+bindTriggers(document);
+
+/* ---- reduce motion guard ---- */
+if(matchMedia('(prefers-reduced-motion: reduce)').matches){
+  document.querySelectorAll('.planet,.hero .disc,.core,.eq i').forEach(e=>e.style.animation='none');
+}
+</script>
+</body>
+</html>

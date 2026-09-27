@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- V28 沉浸式: 右侧深酒红渐变底（标准 View 背景，不依赖自绘，兼容性最稳）。
+     左侧封面切片由 ImmersiveBackdropView 叠加绘制。 -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android">
+    <gradient
+        android:angle="315"
+        android:startColor="#5A122C"
+        android:centerColor="#3A0E28"
+        android:endColor="#140A18"
+        android:type="linear" />
+</shape>

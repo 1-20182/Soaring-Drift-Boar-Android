@@ -9,6 +9,8 @@ import android.graphics.RectF
 import android.graphics.Typeface
 import android.util.AttributeSet
 import android.view.View
+import androidx.core.content.ContextCompat
+import com.melodyflow.app.R
 import kotlin.math.cos
 import kotlin.math.sin
 
@@ -25,17 +27,17 @@ class AstrologyChartView @JvmOverloads constructor(
 
     private var data: MusicAstrologyData? = null
 
-    private val goldColor = Color.parseColor("#D4A853")
-    private val goldBright = Color.parseColor("#F5D77A")
-    private val goldSoft = Color.parseColor("#80D4A853")
-    private val purpleColor = Color.parseColor("#A78BFA")
-    private val purpleSoft = Color.parseColor("#4DA78BFA")
-    private val cyanColor = Color.parseColor("#67E8F9")
-    private val pinkColor = Color.parseColor("#F472B6")
-    private val bgColor = Color.parseColor("#0A0612")
-    private val textPrimary = Color.parseColor("#F5F0E8")
-    private val textSecondary = Color.parseColor("#C9B8D9")
-    private val textTertiary = Color.parseColor("#8B7AA3")
+    private val goldColor = ContextCompat.getColor(context, R.color.champagne)
+    private val goldBright = ContextCompat.getColor(context, R.color.astro_gold_bright)
+    private val goldSoft = ContextCompat.getColor(context, R.color.astro_gold_soft)
+    private val purpleColor = ContextCompat.getColor(context, R.color.astro_purple)
+    private val purpleSoft = ContextCompat.getColor(context, R.color.astro_purple_soft)
+    private val cyanColor = ContextCompat.getColor(context, R.color.astro_cyan)
+    private val pinkColor = ContextCompat.getColor(context, R.color.astro_pink)
+    private val bgColor = ContextCompat.getColor(context, R.color.astro_bg_deep)
+    private val textPrimary = ContextCompat.getColor(context, R.color.astro_text_primary)
+    private val textSecondary = ContextCompat.getColor(context, R.color.astro_text_body)
+    private val textTertiary = ContextCompat.getColor(context, R.color.astro_text_dim)
 
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.CENTER }
     private val path = Path()

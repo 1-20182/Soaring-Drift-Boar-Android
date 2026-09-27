@@ -1,7 +1,6 @@
 package com.melodyflow.app.adapter
 
 import android.animation.ArgbEvaluator
-import android.animation.ValueAnimator
 import android.content.Context
 import android.graphics.Color
 import android.graphics.Typeface
@@ -10,61 +9,118 @@ import android.util.TypedValue
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
-import android.view.animation.AccelerateDecelerateInterpolator
-import android.view.animation.OvershootInterpolator
 import android.widget.TextView
 import androidx.recyclerview.widget.RecyclerView
 import com.melodyflow.app.R
+import com.melodyflow.app.anim.MfMotion
+import com.melodyflow.app.anim.MfSpring
+import com.melodyflow.app.anim.MfSpringFloat
 import com.melodyflow.app.model.LyricLine
 import com.melodyflow.app.util.CoverPalette
+import com.melodyflow.app.util.LyricStyleManager
 
 /**
- * ponytail: 歌词全屏 Adapter — 颜色跟随封面色彩渗透（CoverColorScheme），
- * 动画器下沉到 ViewHolder 级别修复共享闪烁，滚动用减速插值。
+ * 歌词全屏 Adapter — 颜色跟随封面色彩渗透（CoverColorScheme）。
+ *
+ * ## Phase 9 重构要点（2026-09-21）
+ * 1. **弹簧化**：原先 4 条 `ValueAnimator`（`OvershootInterpolator` / `AccelerateDecelerateInterpolator`）
+ *    全部换成 [MfSpringFloat]（`androidx.dynamicanimation` 物理弹簧），刚度/阻尼比取自 [MfMotion]，
+ *    与 Compose 玻璃壳的 [com.melodyflow.app.anim.MfSprings] 数值同源 → 全 App 手感一致。
+ *    Overshoot 这类固定曲线是"先冲过头再拉回"的假弹性，且**无法被打断**；真实弹簧可以。
+ * 2. **不再逐帧 `setTextSize`**：原实现动画 `textSize`，而 `TextView.setTextSize()` 每帧触发
+ *    `requestLayout()` → RecyclerView 内多行文本反复 measure（本项目最重的一类 measure）。
+ *    现改为**统一字号 `activeSize()` + `scaleX/scaleY` 表达主/次行差异**——
+ *    `scale` 是纯绘制相位属性，**零 measure、零 layout**。
+ *    布局等价性已核实：`item_lyric.xml` 的 `minHeight=52dp` 大于 18sp/14sp 两种行高，
+ *    因此主/次行高度本就相同，统一字号**不改变任何行的测量结果**，也不会造成滚动跳变。
+ * 3. **透明度对齐需求规范**：上一句 [MfMotion.ALPHA_LYRIC_PAST]（0.3）/ 下一句
+ *    [MfMotion.ALPHA_LYRIC_FUTURE]（0.6）。
+ *
+ * 动画器下沉到 ViewHolder 级别（修复旧行动画被新行取消的闪烁 bug）；
+ * RecyclerView 回收时 [LyricViewHolder.cancelSprings] 终止在途弹簧，防泄漏。
  */
 class LyricAdapter : RecyclerView.Adapter<LyricAdapter.LyricViewHolder>() {
 
     private val lyrics = mutableListOf<LyricLine>()
     private var currentIndex = -1
-
-    // V3.6: 歌词情绪高亮 — beat/FFT 驱动
-    private var beatLevel = 0f
-    private var fftBands: FloatArray? = null
     private var currentLyricView: TextView? = null
+
+    // V3.9: 歌词自定义样式 — 字号倍率 + 字体族（缓存放内存，避免逐帧读 SP）
+    private var lyricScale = LyricStyleManager.getScale()
+    private var lyricTypeface: Typeface = LyricStyleManager.getActiveTypeface()
+    /**
+     * 2026-09-27：**带用户字重且经过字体族守卫**的歌词字体。
+     * 原实现在当前行用 `setTypeface(lyricTypeface, BOLD)`，自定义字（尤其中文艺术字）缺 Bold 时
+     * Android 会静默塌回系统默认粗体 → 用户看到"正在播放/已播放那句字体跳回原来的"。
+     * 现在统一走 [LyricStyleManager.styledLyricTypeface]（内部做了塌回守卫 + 缓存）。
+     */
+    private var lyricStyledTypeface: Typeface = LyricStyleManager.styledLyricTypeface()
+
+    fun activeSize(): Float = BASE_ACTIVE * lyricScale
+    fun inactiveSize(): Float = BASE_INACTIVE * lyricScale
+
+    /** ponytail: 设置变化时刷新缓存并重建，应用新字号/字体 */
+    fun applyStyle() {
+        lyricScale = LyricStyleManager.getScale()
+        lyricTypeface = LyricStyleManager.getActiveTypeface()
+        lyricStyledTypeface = LyricStyleManager.styledLyricTypeface()
+        notifyDataSetChanged()
+    }
 
     // V3.6: 封面色彩渗透 — null 时回退白色
     private var colorScheme: CoverPalette.CoverColorScheme? = null
 
     companion object {
-        const val SIZE_ACTIVE = 18f
-        const val SIZE_INACTIVE = 14f
-        const val ALPHA_PAST = 0.5f
-        const val ALPHA_FUTURE = 0.35f
-        const val ANIM_DURATION = 350L
-        val COLOR_INTERPOLATOR = AccelerateDecelerateInterpolator()
-        val SIZE_INTERPOLATOR = OvershootInterpolator(0.8f)
+        val BASE_ACTIVE = 18f
+        val BASE_INACTIVE = 14f
 
-        // ponytail: 高潮检测 — FFT 后 1/3 频段平均能量 > 0.45 判为高潮。天花板：固定阈值，不随歌曲动态调整。
-        private const val CLIMAX_THRESHOLD = 0.45f
+        /** Phase 9：透明度令牌统一出自 MfMotion（0.3 / 0.6），此处仅作兼容别名 */
+        const val ALPHA_PAST = 0.3f
+        const val ALPHA_FUTURE = 0.6f
 
-        // ponytail: 纯函数 — 计算高频段平均能量。自检用。
-        fun computeHighFreqEnergy(bands: FloatArray): Float {
-            val highStart = (bands.size * 2 / 3)
-            if (highStart >= bands.size) return 0f
-            var sum = 0f
-            for (i in highStart until bands.size) sum += bands[i]
-            return sum / (bands.size - highStart)
-        }
+        /** 歌词行切换时长（保留常量供外部引用；弹簧化后由物理参数决定实际收敛时间） */
+        const val ANIM_DURATION = MfMotion.D_LYRIC
+
+        /**
+         * Phase 9 核心：次行 / 主行的**缩放比**。
+         * 与旧实现 `inactiveSize()/activeSize()` 完全等价（lyricScale 可约掉），
+         * 但作用于 `scale` 而非 `textSize` → 不触发 measure/layout。
+         */
+        val INACTIVE_RATIO = BASE_INACTIVE / BASE_ACTIVE
+
+        // ponytail: F4 — 三行字号层级：翻译 = 原文 × 0.85，罗马音 = 原文 × 0.78。
+        // 所有渲染路径（bind / 重绑）统一走这两个比例，避免字体自定义只影响原文行造成视觉割裂。
+        const val TRANSLATION_SIZE_RATIO = 0.85f
+        const val ROMANIZATION_SIZE_RATIO = 0.78f
     }
 
     private fun withAlpha(color: Int, alpha: Float): Int =
         (color and 0x00FFFFFF) or ((alpha * 255).toInt().coerceIn(0, 255) shl 24)
 
-    // ponytail: 颜色跟随封面色彩渗透，null 时回退白色保证可读性
-    private fun getActiveColor(): Int = colorScheme?.textPrimary ?: 0xFFFFFFFF.toInt()
-    private fun getPastColor(): Int = withAlpha(colorScheme?.textSecondary ?: 0xFFFFFFFF.toInt(), ALPHA_PAST)
-    private fun getFutureColor(): Int = withAlpha(colorScheme?.textPrimary ?: 0xFFFFFFFF.toInt(), ALPHA_FUTURE)
-    private fun getActiveBgColor(): Int = withAlpha(colorScheme?.primary ?: 0xFFFFFFFF.toInt(), 0.12f)
+    /**
+     * 用户自定义歌词颜色（设置 → 歌词字体 → 颜色）。
+     * 0 = 未指定 → 走原来的「跟随封面色彩渗透」；非 0 = 强制使用该颜色（解决紫底紫字看不清等场景）。
+     */
+    private fun userLyricColor(): Int = LyricStyleManager.getLyricColor()
+
+    // ponytail: 颜色跟随封面色彩渗透，null 时回退白色保证可读性；用户显式指定颜色时优先用户色
+    private fun getActiveColor(): Int {
+        val u = userLyricColor()
+        return if (u != 0) u else (colorScheme?.textPrimary ?: android.graphics.Color.WHITE)
+    }
+
+    private fun getPastColor(): Int {
+        val u = userLyricColor()
+        return if (u != 0) withAlpha(u, ALPHA_PAST)
+        else withAlpha(colorScheme?.textSecondary ?: android.graphics.Color.WHITE, ALPHA_PAST)
+    }
+
+    private fun getFutureColor(): Int {
+        val u = userLyricColor()
+        return if (u != 0) withAlpha(u, ALPHA_FUTURE)
+        else withAlpha(colorScheme?.textPrimary ?: android.graphics.Color.WHITE, ALPHA_FUTURE)
+    }
+    private fun getActiveBgColor(): Int = withAlpha(colorScheme?.primary ?: android.graphics.Color.WHITE, 0.12f)
 
     /** ponytail: 封面色变化时调用，全量刷新让所有行更新颜色 */
     fun setColorScheme(scheme: CoverPalette.CoverColorScheme) {
@@ -89,35 +145,6 @@ class LyricAdapter : RecyclerView.Adapter<LyricAdapter.LyricViewHolder>() {
     }
 
     fun getCurrentIndex(): Int = currentIndex
-
-    // V3.6: beat/FFT 驱动 — 直接更新当前行 TextView，避免 RecyclerView 重绑开销
-    fun setBeatLevel(level: Float) {
-        beatLevel = level
-        currentLyricView?.let { tv ->
-            val pulseSize = SIZE_ACTIVE + level * 4f
-            tv.textSize = pulseSize
-            applyClimaxEffect(tv)
-        }
-    }
-
-    fun setFftBands(bands: FloatArray) {
-        fftBands = bands
-        currentLyricView?.let { tv ->
-            applyClimaxEffect(tv)
-        }
-    }
-
-    private fun applyClimaxEffect(tv: TextView) {
-        val bands = fftBands
-        val isClimax = bands != null && computeHighFreqEnergy(bands) > CLIMAX_THRESHOLD
-        val glowColor = colorScheme?.primary ?: Color.WHITE
-        if (isClimax) {
-            tv.setShadowLayer(12f, 0f, 0f, withAlpha(glowColor, 0.7f))
-            tv.setTypeface(null, Typeface.BOLD)
-        } else {
-            tv.setShadowLayer(0f, 0f, 0f, Color.TRANSPARENT)
-        }
-    }
 
     fun updatePosition(position: Long) {
         val index = lyrics.indexOfLast { it.time <= position }
@@ -144,6 +171,12 @@ class LyricAdapter : RecyclerView.Adapter<LyricAdapter.LyricViewHolder>() {
         }
     }
 
+    /** Phase 9：回收时终止在途弹簧——否则离屏 ViewHolder 仍在被弹簧写属性（无效开销 + 潜在泄漏） */
+    override fun onViewRecycled(holder: LyricViewHolder) {
+        super.onViewRecycled(holder)
+        holder.cancelSprings()
+    }
+
     override fun getItemCount(): Int = lyrics.size
 
     private fun createRoundedBackground(): GradientDrawable {
@@ -159,25 +192,73 @@ class LyricAdapter : RecyclerView.Adapter<LyricAdapter.LyricViewHolder>() {
 
     inner class LyricViewHolder(itemView: View) : RecyclerView.ViewHolder(itemView) {
         val tvLyric: TextView = itemView.findViewById(R.id.tvLyric)
+        // ponytail: C1 — 翻译行
+        val tvTranslation: TextView = itemView.findViewById(R.id.tvLyricTranslation)
+        // ponytail: F1 — 罗马音行
+        val tvRomanization: TextView = itemView.findViewById(R.id.tvLyricRomanization)
 
-        // ponytail: 动画器下沉到 ViewHolder — 修复旧行动画被新行取消的闪烁 bug
-        private var colorAnim: ValueAnimator? = null
-        private var sizeAnim: ValueAnimator? = null
-        private var alphaAnim: ValueAnimator? = null
-        private var scaleAnim: ValueAnimator? = null
+        // ---- Phase 9：三条物理弹簧通道（颜色 / 透明度 / 缩放）----
+        private val argbEval = ArgbEvaluator()
+        private var colorFrom = 0
+        private var colorTo = 0
+
+        /** 颜色：动画一个 0→1 的归一化进度，再用 ArgbEvaluator 求色（避免对 Int 直接做弹簧） */
+        private val colorSpring = MfSpringFloat(
+            MfSpring.STIFF_GENTLE, MfMotion.SPRING_DAMP_GENTLE
+        ) { f ->
+            tvLyric.setTextColor(argbEval.evaluate(f, colorFrom, colorTo) as Int)
+        }
+
+        private val alphaSpring = MfSpringFloat(
+            MfSpring.STIFF_GENTLE, MfMotion.SPRING_DAMP_GENTLE
+        ) { v ->
+            tvLyric.alpha = v.coerceIn(0f, 1f)
+        }
+
+        /** 缩放：当前行弹出用轻弹性，收敛快、余韵短 */
+        private val scaleSpring = MfSpringFloat(
+            MfSpring.STIFF_BOUNCY, MfMotion.SPRING_DAMP_BOUNCY
+        ) { v ->
+            tvLyric.scaleX = v
+            tvLyric.scaleY = v
+        }
 
         fun bind(lyric: LyricLine, isCurrent: Boolean) {
             tvLyric.text = lyric.text
+            // ponytail: C1 — 翻译行：有则显示并跟随封面色渗透，无则隐藏
+            if (lyric.translation != null) {
+                tvTranslation.text = lyric.translation
+                tvTranslation.visibility = View.VISIBLE
+                // ponytail: F4 — 翻译行跟随用户自定义字体族与字号倍率（正常字重），避免字体切换只影响原文行
+                tvTranslation.setTypeface(lyricTypeface)
+                tvTranslation.textSize = (BASE_INACTIVE * lyricScale) * TRANSLATION_SIZE_RATIO
+                tvTranslation.setTextColor(withAlpha(colorScheme?.primary ?: android.graphics.Color.WHITE, 0.6f))
+            } else {
+                tvTranslation.visibility = View.GONE
+            }
+            // ponytail: F1 — 罗马音/音译行：有则显示，样式同翻译更淡一档
+            if (lyric.romanization != null) {
+                tvRomanization.text = lyric.romanization
+                tvRomanization.visibility = View.VISIBLE
+                // ponytail: F4 — 罗马音行同样跟随自定义字体族与字号倍率
+                tvRomanization.setTypeface(lyricTypeface)
+                tvRomanization.textSize = (BASE_INACTIVE * lyricScale) * ROMANIZATION_SIZE_RATIO
+                tvRomanization.setTextColor(withAlpha(colorScheme?.primary ?: android.graphics.Color.WHITE, 0.4f))
+            } else {
+                tvRomanization.visibility = View.GONE
+            }
+
             // ponytail: bind 是全量重建，直接设最终态不走动画
-            cancelAnimations()
+            cancelSprings()
             tvLyric.elevation = 0f
             tvLyric.setShadowLayer(0f, 0f, 0f, Color.TRANSPARENT)
+            // Phase 9：字号恒定为主行字号，主/次差异一律由 scale 表达（不触发 measure）
+            tvLyric.textSize = activeSize()
 
             if (isCurrent) {
                 currentLyricView = tvLyric
                 tvLyric.setTextColor(getActiveColor())
-                tvLyric.textSize = SIZE_ACTIVE + beatLevel * 4f
-                tvLyric.setTypeface(null, Typeface.BOLD)
+                tvLyric.setTypeface(lyricStyledTypeface)
                 tvLyric.alpha = 1f
                 tvLyric.scaleX = 1f
                 tvLyric.scaleY = 1f
@@ -186,109 +267,74 @@ class LyricAdapter : RecyclerView.Adapter<LyricAdapter.LyricViewHolder>() {
                     dpToPx(8f).toInt(), dpToPx(4f).toInt(),
                     dpToPx(8f).toInt(), dpToPx(4f).toInt()
                 )
-                applyClimaxEffect(tvLyric)
             } else {
-                tvLyric.setTypeface(null, Typeface.NORMAL)
+                tvLyric.setTypeface(lyricTypeface)
                 tvLyric.background = null
                 tvLyric.setPadding(0, 0, 0, 0)
-                tvLyric.scaleX = 1f
-                tvLyric.scaleY = 1f
+                tvLyric.scaleX = INACTIVE_RATIO
+                tvLyric.scaleY = INACTIVE_RATIO
                 val pos = adapterPosition
                 if (pos >= 0 && pos < this@LyricAdapter.currentIndex) {
                     tvLyric.setTextColor(getPastColor())
-                    tvLyric.textSize = SIZE_INACTIVE
                     tvLyric.alpha = ALPHA_PAST
                 } else {
                     tvLyric.setTextColor(getFutureColor())
-                    tvLyric.textSize = SIZE_INACTIVE
                     tvLyric.alpha = ALPHA_FUTURE
                 }
             }
         }
 
-        /** ponytail: 增量更新（payload），走平滑动画 — 颜色/大小/透明度/缩放 */
+        /** ponytail: 增量更新（payload），走物理弹簧 — 颜色/透明度/缩放同时收敛 */
         fun animateToState(position: Int, isCurrent: Boolean) {
-            cancelAnimations()
-
             val targetColor: Int
-            val targetSize: Float
+            val targetScale: Float
             val targetAlpha: Float
 
             if (isCurrent) {
                 targetColor = getActiveColor()
-                targetSize = SIZE_ACTIVE
+                targetScale = 1f
                 targetAlpha = 1f
                 currentLyricView = tvLyric
             } else if (position < currentIndex) {
                 targetColor = getPastColor()
-                targetSize = SIZE_INACTIVE
+                targetScale = INACTIVE_RATIO
                 targetAlpha = ALPHA_PAST
             } else {
                 targetColor = getFutureColor()
-                targetSize = SIZE_INACTIVE
+                targetScale = INACTIVE_RATIO
                 targetAlpha = ALPHA_FUTURE
             }
 
-            // 颜色动画 — ArgbEvaluator 平滑过渡
-            colorAnim = ValueAnimator.ofObject(ArgbEvaluator(), tvLyric.currentTextColor, targetColor).apply {
-                duration = ANIM_DURATION
-                interpolator = COLOR_INTERPOLATOR
-                addUpdateListener { tvLyric.setTextColor(it.animatedValue as Int) }
-                start()
-            }
+            // 颜色：从"当前实际颜色"出发弹到目标色。snapTo(0) 不回调，
+            // 因此不会把颜色重置；随后弹簧推 0→1 交给 ArgbEvaluator 插值。
+            colorFrom = tvLyric.currentTextColor
+            colorTo = targetColor
+            colorSpring.snapTo(0f)
+            colorSpring.animateTo(1f)
 
-            // 大小动画 — OvershootInterpolator 轻微回弹，参考 Apple Music 效果
-            val currentSize = tvLyric.textSize / tvLyric.resources.displayMetrics.scaledDensity
-            sizeAnim = ValueAnimator.ofFloat(currentSize, targetSize).apply {
-                duration = ANIM_DURATION
-                interpolator = SIZE_INTERPOLATOR
-                addUpdateListener { tvLyric.textSize = it.animatedValue as Float }
-                start()
-            }
-
-            // 透明度动画
-            alphaAnim = ValueAnimator.ofFloat(tvLyric.alpha, targetAlpha).apply {
-                duration = ANIM_DURATION
-                interpolator = COLOR_INTERPOLATOR
-                addUpdateListener { tvLyric.alpha = it.animatedValue as Float }
-                start()
-            }
-
-            // 缩放动画 — 当前行 0.92→1.0 弹出，非当前行 1.0→0.95 收缩
-            val targetScale = if (isCurrent) 1f else 0.95f
-            scaleAnim = ValueAnimator.ofFloat(tvLyric.scaleX, targetScale).apply {
-                duration = ANIM_DURATION
-                interpolator = SIZE_INTERPOLATOR
-                addUpdateListener {
-                    val v = it.animatedValue as Float
-                    tvLyric.scaleX = v
-                    tvLyric.scaleY = v
-                }
-                start()
-            }
+            alphaSpring.animateTo(targetAlpha)
+            scaleSpring.animateTo(targetScale)
 
             // 字体/背景立即切换（动画开销不值得）
             if (isCurrent) {
-                tvLyric.setTypeface(null, Typeface.BOLD)
+                tvLyric.setTypeface(lyricStyledTypeface)
                 tvLyric.background = createRoundedBackground()
                 tvLyric.setPadding(
                     dpToPx(8f).toInt(), dpToPx(4f).toInt(),
                     dpToPx(8f).toInt(), dpToPx(4f).toInt()
                 )
-                applyClimaxEffect(tvLyric)
             } else {
-                tvLyric.setTypeface(null, Typeface.NORMAL)
+                tvLyric.setTypeface(lyricTypeface)
                 tvLyric.background = null
                 tvLyric.setPadding(0, 0, 0, 0)
                 tvLyric.setShadowLayer(0f, 0f, 0f, Color.TRANSPARENT)
             }
         }
 
-        private fun cancelAnimations() {
-            colorAnim?.cancel()
-            sizeAnim?.cancel()
-            alphaAnim?.cancel()
-            scaleAnim?.cancel()
+        fun cancelSprings() {
+            colorSpring.cancel()
+            alphaSpring.cancel()
+            scaleSpring.cancel()
         }
 
         private fun dpToPx(dp: Float): Float {

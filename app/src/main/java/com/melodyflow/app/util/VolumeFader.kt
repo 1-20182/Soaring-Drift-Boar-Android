@@ -1,9 +1,9 @@
 package com.melodyflow.app.util
 
 import android.media.AudioManager
-import android.media.MediaPlayer
 import android.os.Handler
 import android.os.Looper
+import com.melodyflow.app.service.ExoPlayerEngine
 import kotlin.math.PI
 import kotlin.math.cos
 
@@ -16,11 +16,13 @@ import kotlin.math.cos
  * 升级路径: 暴露曲线类型参数（指数/线性/余弦）供 VolumeAnimator 配置。
  */
 class VolumeFader(
-    private val mediaPlayer: MediaPlayer,
+    private val mediaPlayer: ExoPlayerEngine,
     private val handler: Handler = Handler(Looper.getMainLooper()),
     private val audioManager: AudioManager? = null
 ) {
     private var originalVolume: Float = 1f
+    // ponytail: @Volatile 保证释放/换台时从其它线程调用 cancel() 对主线程 runnable 立即可见，中断残留渐弱
+    @Volatile
     private var isFading = false
     private var stepRunnable: Runnable? = null
 

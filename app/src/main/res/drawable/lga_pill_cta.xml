@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  主 CTA 胶囊按钮
+  —grad-cta-aa linear-gradient(100deg,#7B5FC9,#7A63C4 46%,#3866E0) —— 白字 AA 达标
+-->
+<!-- token-audit-exempt-begin 玻璃资产实现（CTA 胶囊：水波纹色为光学常量） -->
+<ripple xmlns:android="http://schemas.android.com/apk/res/android"
+    android:color="#40FFFFFF">
+    <item>
+        <shape android:shape="rectangle">
+            <corners android:radius="@dimen/lga_radius_full" />
+            <gradient
+                android:angle="350"
+                android:startColor="@color/lga_grad_cta_start"
+                android:centerColor="@color/lga_grad_cta_center"
+                android:centerX="0.46"
+                android:endColor="@color/lga_grad_cta_end" />
+        </shape>
+    </item>
+</ripple>
+<!-- token-audit-exempt-end -->

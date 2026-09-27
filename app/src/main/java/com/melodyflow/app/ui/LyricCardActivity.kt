@@ -36,6 +36,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
+import androidx.core.content.ContextCompat
 
 /**
  * ponytail: 歌词卡分享页。绑定 MusicService 取当前歌，LyricsCache 取歌词列表供点选，
@@ -50,8 +51,8 @@ class LyricCardActivity : AppCompatActivity() {
     private var serviceBound = false
     private var currentSong: Song? = null
     private var coverBitmap: Bitmap? = null
-    private var palettePrimary: Int = 0xFF6750A4.toInt()
-    private var paletteSecondary: Int = 0xFF00B89A.toInt()
+    private var palettePrimary: Int = ContextCompat.getColor(this, R.color.mf_primary)
+    private var paletteSecondary: Int = ContextCompat.getColor(this, R.color.mf_accent)
     private var lyricLines: List<LyricLine> = emptyList()
     private var selectedIndex: Int = -1
     private lateinit var adapter: LyricAdapter
@@ -110,7 +111,8 @@ class LyricCardActivity : AppCompatActivity() {
                     it.server.equals(song.source, ignoreCase = true)
                 }
                 val lrcText = withContext(Dispatchers.IO) {
-                    repo.getLyrics(song.id, source, existingLrc = null, mid = song.mid)
+                    // ponytail: C2 — 传入标题/歌手供 LRCLIB 兜底
+                    repo.getLyrics(song.id, source, existingLrc = null, mid = song.mid, title = song.name, artist = song.artist)
                 }
                 val parsed = if (lrcText.isNullOrBlank()) emptyList()
                     else com.melodyflow.app.util.LyricParser.parse(lrcText)
@@ -305,9 +307,9 @@ class LyricCardActivity : AppCompatActivity() {
                     textSize = 14f
                     setPadding(paddingLeft, paddingTop, paddingRight, paddingBottom)
                     setBackgroundResource(R.drawable.mf_pill_bg)
-                    backgroundTintList = android.content.res.ColorStateList.valueOf(0x33FFFFFF)
+                    backgroundTintList = android.content.res.ColorStateList.valueOf(ContextCompat.getColor(this@LyricCardActivity, R.color.overlay_surface_soft))
                 } else {
-                    setTextColor(0xB3FFFFFF.toInt())
+                    setTextColor(ContextCompat.getColor(this@LyricCardActivity, R.color.overlay_text_secondary))
                     textSize = 13f
                     background = null
                 }

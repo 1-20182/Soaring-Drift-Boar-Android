@@ -1,11 +1,9 @@
 package com.melodyflow.app.data
 
 import android.content.Context
-import android.graphics.Bitmap
-import android.graphics.BitmapFactory
+import android.media.MediaMetadataRetriever
 import android.os.Build
 import android.os.Environment
-import android.util.LruCache
 import com.google.gson.Gson
 import com.google.gson.reflect.TypeToken
 import com.melodyflow.app.db.CacheDao
@@ -41,6 +39,8 @@ class CacheManager private constructor(context: Context) {
     private val cacheDir = File(externalBaseDir, "cache/music")
     private val picCacheDir = File(externalBaseDir, "cache/pic")
     private val lrcCacheDir = File(externalBaseDir, "cache/lrc")
+    // ponytail: 缓存元数据备份统一放 悠音流/cache/backup，不落到系统 Downloads
+    private val cacheBackupDir = File(externalBaseDir, "cache/backup")
     private val appContext = context.applicationContext
 
     private val client = OkHttpClient.Builder()
@@ -49,9 +49,6 @@ class CacheManager private constructor(context: Context) {
         .writeTimeout(60, TimeUnit.SECONDS)
         .followRedirects(false)  // 禁用自动重定向跟随，手动处理
         .build()
-
-    // LRU bitmap cache: key = url hash, value = Bitmap
-    private val bitmapLruCache: LruCache<String, Bitmap>
 
     companion object {
         @Volatile
@@ -62,28 +59,17 @@ class CacheManager private constructor(context: Context) {
                 INSTANCE ?: CacheManager(context.applicationContext).also { INSTANCE = it }
             }
         }
-
-        /** Calculate a reasonable inSampleSize so that the decoded bitmap uses at most maxPixels. */
-        private fun calculateInSampleSize(
-            options: BitmapFactory.Options, reqWidth: Int, reqHeight: Int
-        ): Int {
-            val (height, width) = options.outHeight to options.outWidth
-            var inSampleSize = 1
-            if (height > reqHeight || width > reqWidth) {
-                val halfHeight = height / 2
-                val halfWidth = width / 2
-                while (halfHeight / inSampleSize >= reqHeight && halfWidth / inSampleSize >= reqWidth) {
-                    inSampleSize *= 2
-                }
-            }
-            return inSampleSize
-        }
     }
 
     init {
-        cacheDir.mkdirs()
-        picCacheDir.mkdirs()
-        lrcCacheDir.mkdirs()
+        // J6: mkdirs 从主线程移入 IO scope——外置存储目录创建是磁盘 IO，
+        // 原实现阻塞 Application 启动主线程（getInstance 在首帧热路径上被调用）。
+        // 目录不创建成功的窗口内不会有任何读写操作依赖它（migrateDirectory 也会自建目录）。
+        cacheScope.launch {
+            cacheDir.mkdirs()
+            picCacheDir.mkdirs()
+            lrcCacheDir.mkdirs()
+        }
 
         // Check if migration from internal cache is needed
         val prefs = appContext.getSharedPreferences("melodyflow_cache", 0)
@@ -96,16 +82,6 @@ class CacheManager private constructor(context: Context) {
                     // Migration failed, continue with external dir anyway
                     android.util.Log.e("CacheManager", "Migration from internal cache failed", e)
                 }
-            }
-        }
-
-        // Use 1/8 of available app memory for bitmap LRU cache
-        val maxMemory = (Runtime.getRuntime().maxMemory() / 1024).toInt() // in KB
-        val cacheSize = maxMemory / 8
-        bitmapLruCache = object : LruCache<String, Bitmap>(cacheSize) {
-            override fun sizeOf(key: String, bitmap: Bitmap): Int {
-                // Return size in KB
-                return bitmap.allocationByteCount / 1024
             }
         }
     }
@@ -123,8 +99,27 @@ class CacheManager private constructor(context: Context) {
         return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             Environment.isExternalStorageManager()
         } else {
-            true // For older versions, READ/WRITE_EXTERNAL_STORAGE is sufficient
+            // ponytail: CQ-3——旧版本也需 WRITE_EXTERNAL_STORAGE，原来是无条件 true（失真）
+            android.Manifest.permission.WRITE_EXTERNAL_STORAGE.let {
+                appContext.checkSelfPermission(it) == android.content.pm.PackageManager.PERMISSION_GRANTED
+            }
         }
+    }
+
+    /**
+     * ponytail: CQ-1/3 存储闸门——写盘前「权限校验 + 同步 mkdirs()」，失败可观测。
+     * 原来 mkdirs 在异步 init 且未判返回值，无权限或目录建不出时静默失败 → 收藏即缓存 ENOENT。
+     */
+    private fun ensureWritable(dir: File): Boolean {
+        if (!hasStoragePermission()) {
+            android.util.Log.e("CacheManager", "Storage permission not granted, cannot write ${dir.absolutePath}")
+            return false
+        }
+        if (!dir.exists() && !dir.mkdirs()) {
+            android.util.Log.e("CacheManager", "Failed to create dir ${dir.absolutePath}, cache will ENOENT")
+            return false
+        }
+        return true
     }
 
     /**
@@ -243,80 +238,6 @@ class CacheManager private constructor(context: Context) {
         }
     }
 
-    // ============================================================
-    // Bitmap LRU cache helpers
-    // ============================================================
-
-    /**
-     * Load a bitmap with sampling (inSampleSize) to avoid OOM on large images.
-     * Results are cached in the LRU memory cache.
-     */
-    suspend fun loadBitmap(url: String, reqWidth: Int, reqHeight: Int): Bitmap? {
-        // Check LRU cache first
-        val cacheKey = url
-        bitmapLruCache.get(cacheKey)?.let { return it }
-
-        return withContext(Dispatchers.IO) {
-            try {
-                val request = Request.Builder().url(url).build()
-                val response = client.newCall(request).execute()
-                if (!response.isSuccessful) return@withContext null
-                val body = response.body ?: return@withContext null
-
-                val bytes = body.bytes()
-
-                // First decode with inJustDecodeBounds=true to read dimensions
-                val options = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-                BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options)
-
-                // Calculate inSampleSize
-                options.inSampleSize = calculateInSampleSize(options, reqWidth, reqHeight)
-                options.inJustDecodeBounds = false
-                options.inPreferredConfig = Bitmap.Config.RGB_565 // Save memory
-
-                val bitmap = BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options)
-                bitmap?.let { bitmapLruCache.put(cacheKey, it) }
-                bitmap
-            } catch (e: Exception) {
-                android.util.Log.e("CacheManager", "load sampled bitmap failed", e)
-                null
-            }
-        }
-    }
-
-    /**
-     * Load a bitmap without sampling (full size). Cached in LRU.
-     */
-    suspend fun loadBitmap(url: String): Bitmap? {
-        val cacheKey = url
-        bitmapLruCache.get(cacheKey)?.let { return it }
-
-        return withContext(Dispatchers.IO) {
-            try {
-                val request = Request.Builder().url(url).build()
-                val response = client.newCall(request).execute()
-                if (!response.isSuccessful) return@withContext null
-                val body = response.body ?: return@withContext null
-
-                val bytes = body.bytes()
-                val bitmap = BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
-                bitmap?.let { bitmapLruCache.put(cacheKey, it) }
-                bitmap
-            } catch (e: Exception) {
-                android.util.Log.e("CacheManager", "load bitmap failed", e)
-                null
-            }
-        }
-    }
-
-    fun evictBitmapFromCache(url: String) {
-        bitmapLruCache.remove(url)
-    }
-
-    fun clearBitmapCache() {
-        bitmapLruCache.evictAll()
-    }
-
     /**
      * Resolve a relative URL (e.g. "/meting/?type=pic&...") to a full HTTP URL
      * using the MusicRepository BASE_URL. Returns the original string if it's
@@ -331,6 +252,17 @@ class CacheManager private constructor(context: Context) {
         } else {
             url
         }
+    }
+
+    /**
+     * ponytail: V3.9 缓存文件名 = 可读的「曲目 - 歌手」（不再是平台 ID 数字），
+     * 用户在文件管理器里一眼能认出是哪首歌。非法字符替换为下划线，超长截断；
+     * 空名回退到平台 ID（保证始终有合法文件名）。
+     */
+    private fun safeBaseName(song: Song): String {
+        val raw = "${song.name} - ${song.artist}".trim().replace(Regex("\\s+"), " ")
+        val cleaned = raw.replace(Regex("[\\\\/:*?\"<>|]"), "_").trim()
+        return if (cleaned.isEmpty()) song.id else cleaned.take(120)
     }
 
     // ============================================================
@@ -371,6 +303,12 @@ class CacheManager private constructor(context: Context) {
                     return@withContext true
                 }
 
+                // ponytail: 本地/URI 路径不缓存——不存在网络下载，直接跳过
+                if (song.url != null && !song.url.startsWith("http", ignoreCase = true)) {
+                    android.util.Log.i("CacheManager", "Song ${song.id} has local path, skipping cache")
+                    return@withContext false
+                }
+
                 // If URL is null, try to resolve it via MusicRepository
                 var url = song.url
                 if (url.isNullOrBlank()) {
@@ -382,15 +320,21 @@ class CacheManager private constructor(context: Context) {
                             android.util.Log.w("CacheManager", "Could not resolve URL for song ${song.id}, skipping")
                             return@withContext false
                         }
-                        android.util.Log.i("CacheManager", "Resolved URL for song ${song.id}: $url")
+                        android.util.Log.i("CacheManager", "Resolved URL for song ${song.id}: ${url.substringBefore('?')}")
                     } catch (e: Exception) {
                         android.util.Log.w("CacheManager", "Failed to resolve URL for song ${song.id}: ${e.message}")
                         return@withContext false
                     }
                 }
                 android.util.Log.i("CacheManager", "Starting download for ${song.name} (ID: ${song.id})")
-                android.util.Log.i("CacheManager", "URL: $url")
-                
+                android.util.Log.i("CacheManager", "URL: ${url.substringBefore('?')}")
+
+                // ponytail: CQ-1——写盘前走存储闸门：权限 + 同步建目录，缺任一即明确失败返回，避免 ENOENT
+                if (!ensureWritable(cacheDir)) {
+                    android.util.Log.e("CacheManager", "Cache dir not writable, cannot cache ${song.id}")
+                    return@withContext false
+                }
+
                 val request = Request.Builder().url(url)
                     .header("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36")
                     .header("Referer", "https://music.163.com/")
@@ -404,7 +348,7 @@ class CacheManager private constructor(context: Context) {
                 // Check if response is a redirect
                 if (response.code == 302 || response.code == 301) {
                     val location = response.header("Location")
-                    android.util.Log.i("CacheManager", "Redirect to: $location")
+                    android.util.Log.i("CacheManager", "Redirect to: ${location?.substringBefore('?')}")
                     if (location != null) {
                         // Follow the redirect manually to get the actual URL
                         val redirectRequest = Request.Builder().url(location)
@@ -420,6 +364,8 @@ class CacheManager private constructor(context: Context) {
                             return@withContext false
                         }
                         
+                        // CQ-7: 原始 response 已不再需要，关闭后再移交 redirectResponse 给 downloadToFile（其 finally 关闭）
+                        response.close()
                         return@withContext downloadToFile(redirectResponse, song, progressCallback)
                     }
                 }
@@ -440,6 +386,7 @@ class CacheManager private constructor(context: Context) {
                     // Try to parse the URL from the response
                     val bodyText = response.body?.string() ?: ""
                     android.util.Log.i("CacheManager", "Response body: ${bodyText.take(200)}")
+                    response.close()   // CQ-7: JSON/text 非音频，读完后关闭释放
                     return@withContext false
                 }
 
@@ -461,8 +408,13 @@ class CacheManager private constructor(context: Context) {
                 val body = response.body ?: return@withContext false
                 val contentLength = body.contentLength()
                 android.util.Log.i("CacheManager", "Content length: $contentLength bytes")
-                
-                val outputFile = File(cacheDir, "${song.id}.mp3")
+
+                // ponytail: 文件名用可读的「曲目 - 歌手」；同名不同歌（碰撞）追加平台 ID 防覆盖
+                val base = safeBaseName(song)
+                var outputFile = File(cacheDir, "$base.mp3")
+                if (outputFile.exists()) {
+                    outputFile = File(cacheDir, "$base (${song.id}).mp3")
+                }
                 val buffer = ByteArray(8192)
                 var bytesRead: Int
                 var totalRead: Long = 0
@@ -482,10 +434,27 @@ class CacheManager private constructor(context: Context) {
 
                 android.util.Log.i("CacheManager", "Downloaded ${outputFile.length()} bytes to ${outputFile.absolutePath}")
 
+                // ponytail: 校验下载文件的音频时长——Meting 对 VIP 歌只返回约 30 秒试播片段，
+                // <90s 视为试播拒绝入库，避免离线播放时拿到残曲。
+                val trialDurationMs = try {
+                    val retriever = MediaMetadataRetriever()
+                    retriever.setDataSource(outputFile.absolutePath)
+                    val d = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: 0L
+                    retriever.release()
+                    d
+                } catch (e: Exception) { 0L }
+                // ponytail: 已知真实 <90s 的合法短曲（duration 1..150s）放行，否则收藏短曲会陷入
+                // 下载→判残→删→再自动下载 的死循环；时长未知（<=0）保守按残片处理。
+                if (trialDurationMs in 1..89_999 && (song.duration >= 150_000L || song.duration <= 0L)) {
+                    android.util.Log.w("CacheManager", "Downloaded file for ${song.id} is only ${trialDurationMs}ms (trial clip), rejecting cache entry")
+                    outputFile.delete()
+                    return@withContext false
+                }
+
                 // Cache picture if available
                 val picPath = if (song.pic.isNotBlank() && song.pic.startsWith("http")) {
                     try {
-                        cachePicture(song.id, song.pic)
+                        cachePicture(song, song.pic)
                     } catch (e: Exception) {
                         ""
                     }
@@ -496,7 +465,7 @@ class CacheManager private constructor(context: Context) {
                 // Cache lyrics if available
                 val lrcPath = if (!song.lrc.isNullOrBlank() && song.lrc.startsWith("http")) {
                     try {
-                        cacheLyrics(song.id, song.lrc)
+                        cacheLyrics(song, song.lrc)
                     } catch (e: Exception) {
                         ""
                     }
@@ -525,6 +494,9 @@ class CacheManager private constructor(context: Context) {
             } catch (e: Exception) {
                 android.util.Log.e("CacheManager", "Failed to save file for ${song.id}", e)
                 false
+            } finally {
+                // CQ-7: 读完整后关闭 Response 释放连接（redirect 分支的 redirectResponse 也走这里）
+                response.close()
             }
         }
     }
@@ -562,7 +534,7 @@ class CacheManager private constructor(context: Context) {
         return null
     }
 
-    private suspend fun cachePicture(songId: String, picUrl: String): String {
+    private suspend fun cachePicture(song: Song, picUrl: String): String {
         return withContext(Dispatchers.IO) {
             try {
                 val response = executeFollowingRedirects(picUrl) ?: return@withContext ""
@@ -571,7 +543,7 @@ class CacheManager private constructor(context: Context) {
                     return@withContext ""
                 }
 
-                val outputFile = File(picCacheDir, "${songId}.jpg")
+                val outputFile = File(picCacheDir, "${safeBaseName(song)}.jpg")
                 val outputStream = FileOutputStream(outputFile)
                 response.body?.byteStream()?.use { input ->
                     outputStream.use { output ->
@@ -586,7 +558,7 @@ class CacheManager private constructor(context: Context) {
         }
     }
 
-    private suspend fun cacheLyrics(songId: String, lrcUrl: String): String {
+    private suspend fun cacheLyrics(song: Song, lrcUrl: String): String {
         return withContext(Dispatchers.IO) {
             try {
                 val response = executeFollowingRedirects(lrcUrl) ?: return@withContext ""
@@ -595,7 +567,7 @@ class CacheManager private constructor(context: Context) {
                     return@withContext ""
                 }
 
-                val outputFile = File(lrcCacheDir, "${songId}.lrc")
+                val outputFile = File(lrcCacheDir, "${safeBaseName(song)}.lrc")
                 val outputStream = FileOutputStream(outputFile)
                 response.body?.byteStream()?.use { input ->
                     outputStream.use { output ->
@@ -671,10 +643,86 @@ class CacheManager private constructor(context: Context) {
                     }.awaitAll()
                 }
                 cacheDao.clearAll()
+                // ponytail: 兜底删除无 DB 记录的孤儿文件——getCacheStats 是目录遍历,
+                // 若不删孤儿,清理后统计仍非 0,与"已清空"口径不一致。
+                listOf(cacheDir, picCacheDir, lrcCacheDir).forEach { dir ->
+                    dir.listFiles()?.forEach { it.delete() }
+                }
             } catch (e: Exception) {
                 android.util.Log.e("CacheManager", "clear all cache failed", e)
             }
         }
+    }
+
+    /**
+     * ponytail: 仅清除音乐音频缓存（cache/music 目录下歌曲音频）并清空缓存记录。
+     * 用于存储管理页「音乐缓存」单独清理——原 clearAllCache 一键连封面/歌词一起删，用户误删音乐。
+     */
+    suspend fun clearMusicOnly() {
+        withContext(Dispatchers.IO) {
+            try {
+                cacheDao.clearAll()
+                cacheDir.listFiles()?.forEach { it.delete() }
+            } catch (e: Exception) {
+                android.util.Log.e("CacheManager", "clear music cache failed", e)
+            }
+        }
+    }
+
+    /**
+     * ponytail: 仅清除封面图片缓存（cache/pic 目录封面 + Glide 磁盘缓存），不影响音乐与歌词。
+     */
+    suspend fun clearPicOnly() {
+        withContext(Dispatchers.IO) {
+            try {
+                picCacheDir.listFiles()?.forEach { it.delete() }
+                try {
+                    com.bumptech.glide.Glide.get(appContext).clearDiskCache()
+                } catch (_: Exception) {}
+            } catch (e: Exception) {
+                android.util.Log.e("CacheManager", "clear pic cache failed", e)
+            }
+        }
+    }
+
+    /**
+     * ponytail: 仅清除歌词缓存（cache/lrc 目录歌词），不影响音乐与封面。
+     */
+    suspend fun clearLrcOnly() {
+        withContext(Dispatchers.IO) {
+            try {
+                lrcCacheDir.listFiles()?.forEach { it.delete() }
+            } catch (e: Exception) {
+                android.util.Log.e("CacheManager", "clear lrc cache failed", e)
+            }
+        }
+    }
+
+    /** ponytail: 缓存占用统计结果（音乐/封面/歌词字节数） */
+    data class CacheStats(
+        val musicBytes: Long,
+        val picBytes: Long,
+        val lrcBytes: Long
+    ) {
+        val totalBytes: Long get() = musicBytes + picBytes + lrcBytes
+    }
+
+    /** ponytail: 统计三类缓存目录总大小（非 Flow，一次性），供存储管理页展示 */
+    suspend fun getCacheStats(): CacheStats = withContext(Dispatchers.IO) {
+        fun dirSize(dir: File): Long = try {
+            if (!dir.exists()) 0L
+            else dir.walkTopDown().filter { it.isFile }.sumOf { it.length() }
+        } catch (e: Exception) {
+            android.util.Log.w("CacheManager", "dirSize failed for $dir: ${e.message}")
+            0L
+        }
+        CacheStats(
+            musicBytes = dirSize(cacheDir),
+            // ponytail: 图片占用 = 缓存封面 + Glide 磁盘缓存（image_manager_disk_cache），
+            // 与设置页「图片缓存」口径一致，避免同一入口两处数字不一致（91MB vs 0）
+            picBytes = dirSize(picCacheDir) + dirSize(File(appContext.cacheDir, "image_manager_disk_cache")),
+            lrcBytes = dirSize(lrcCacheDir)
+        )
     }
 
     /**
@@ -686,12 +734,13 @@ class CacheManager private constructor(context: Context) {
             try {
                 val allCachesList = cacheDao.getAll().first()
                 coroutineScope {
-                    // Remove music_cache files whose DB entry is gone
-                    val dbSongIds = allCachesList.map { it.songId }.toSet()
+                    // Remove music_cache files whose DB entry is gone。
+                    // ponytail: V3.9 文件名已改为「曲目 - 歌手」，不再等于 songId，
+                    // 故用 DB 里真实的 filePath 集合判定孤儿，避免误删全部缓存。
+                    val musicPaths = allCachesList.mapNotNull { it.filePath }.toSet()
                     val filesOnDisk = cacheDir.listFiles() ?: emptyArray()
                     filesOnDisk.filter { file ->
-                        val songId = file.nameWithoutExtension
-                        songId !in dbSongIds
+                        file.absolutePath !in musicPaths
                     }.map { file ->
                         async { file.delete() }
                     }.awaitAll()
@@ -948,7 +997,12 @@ class CacheManager private constructor(context: Context) {
                             var newPicPath = cache.pic
                             if (newPicPath.isBlank() && coverUrl.isNotBlank()) {
                                 android.util.Log.i("CacheManager", "Caching cover for ${cache.songId}: $coverUrl")
-                                newPicPath = cachePicture(cache.songId, coverUrl)
+                                // V3.9: 用 CacheEntity 构造 Song 以复用「曲目 - 歌手」命名
+                                val cacheSong = com.melodyflow.app.model.Song(
+                                    id = cache.songId, name = cache.songName, artist = cache.artist,
+                                    album = cache.album, pic = "", url = null, lrc = "", source = "netease"
+                                )
+                                newPicPath = cachePicture(cacheSong, coverUrl)
                                 if (newPicPath.isBlank()) {
                                     android.util.Log.e("CacheManager", "Failed to cache cover for ${cache.songId}")
                                 }
@@ -958,7 +1012,11 @@ class CacheManager private constructor(context: Context) {
                             var newLrcPath = cache.lrc
                             if (newLrcPath.isBlank() && !songDetail.lrc.isNullOrBlank()) {
                                 val lrcUrl = resolveRelativeUrl(songDetail.lrc)
-                                newLrcPath = cacheLyrics(cache.songId, lrcUrl)
+                                val cacheSong = com.melodyflow.app.model.Song(
+                                    id = cache.songId, name = cache.songName, artist = cache.artist,
+                                    album = cache.album, pic = "", url = null, lrc = "", source = "netease"
+                                )
+                                newLrcPath = cacheLyrics(cacheSong, lrcUrl)
                             }
                             
                             // Update cache entry with infoCompleted = true
@@ -1011,6 +1069,8 @@ class CacheManager private constructor(context: Context) {
                         "album" to cache.album,
                         "pic" to cache.pic,
                         "lrc" to cache.lrc,
+                        // ponytail: V3.9 仅存文件名（不含全路径，规避安全信息外泄），恢复时按此名定位音频
+                        "fileName" to File(cache.filePath).name,
                         "fileSize" to cache.fileSize,
                         "cachedAt" to cache.cachedAt,
                         "infoCompleted" to cache.infoCompleted
@@ -1020,11 +1080,11 @@ class CacheManager private constructor(context: Context) {
                 val gson = Gson()
                 val json = gson.toJson(backupData)
                 
-                // Save to Downloads folder
+                // Save to 悠音流/cache/backup
                 val dateFormat = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.getDefault())
                 val fileName = "melodyflow_cache_backup_${dateFormat.format(Date())}.json"
-                val downloadsDir = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)
-                val backupFile = File(downloadsDir, fileName)
+                cacheBackupDir.mkdirs()
+                val backupFile = File(cacheBackupDir, fileName)
                 
                 FileOutputStream(backupFile).use { fos ->
                     fos.write(json.toByteArray(Charsets.UTF_8))
@@ -1069,7 +1129,9 @@ class CacheManager private constructor(context: Context) {
                     val fileSize = (data["fileSize"] as? Number)?.toLong() ?: 0L
                     val cachedAt = (data["cachedAt"] as? Number)?.toLong() ?: System.currentTimeMillis()
                     val infoCompleted = data["infoCompleted"] as? Boolean ?: false
-                    
+                    // ponytail: V3.9 优先用备份里记录的「曲目 - 歌手」文件名，老备份无 fileName 时回退到平台 ID
+                    val fileName = (data["fileName"] as? String)?.takeIf { it.isNotBlank() } ?: "$songId.mp3"
+
                     // Check if already in database
                     val existing = cacheDao.getBySongId(songId)
                     if (existing != null) {
@@ -1077,9 +1139,9 @@ class CacheManager private constructor(context: Context) {
                         restoredCount++
                         continue
                     }
-                    
+
                     // Check if audio file still exists
-                    val audioFile = File(cacheDir, "$songId.mp3")
+                    val audioFile = File(cacheDir, fileName)
                     if (audioFile.exists()) {
                         // Audio file exists, just restore metadata
                         cacheDao.insert(
@@ -1130,13 +1192,12 @@ class CacheManager private constructor(context: Context) {
     }
 
     /**
-     * Scan for backup files in Downloads folder and restore all found backups.
+     * Scan for backup files in 悠音流/cache/backup and restore all found backups.
      */
     suspend fun scanAndRestoreBackups(): Int {
         return withContext(Dispatchers.IO) {
             try {
-                val downloadsDir = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)
-                val backupFiles = downloadsDir.listFiles()?.filter { 
+                val backupFiles = cacheBackupDir.listFiles()?.filter { 
                     it.name.startsWith("melodyflow_cache_backup_") && it.name.endsWith(".json")
                 } ?: emptyList()
                 
@@ -1160,8 +1221,7 @@ class CacheManager private constructor(context: Context) {
      */
     fun getAvailableBackups(): List<String> {
         return try {
-            val downloadsDir = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)
-            downloadsDir.listFiles()?.filter { 
+            cacheBackupDir.listFiles()?.filter { 
                 it.name.startsWith("melodyflow_cache_backup_") && it.name.endsWith(".json")
             }?.sortedByDescending { it.lastModified() }?.map { it.absolutePath } ?: emptyList()
         } catch (e: Exception) {

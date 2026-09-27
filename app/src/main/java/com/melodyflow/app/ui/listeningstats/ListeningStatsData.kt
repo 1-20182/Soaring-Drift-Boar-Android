@@ -110,6 +110,6 @@ data class ListeningStatsData(
         const val PERIOD_YEAR = 3
 
         /** 人格对应意象图资源名（assets/personas/） */
-        fun personaAsset(code: String): String = "personas/persona-${code.lowercase()}.jpg"
+        fun personaAsset(code: String): String = "personas/persona-${code.lowercase()}.webp"
     }
 }

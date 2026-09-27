@@ -1,0 +1,934 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>悠音流 MelodyFlow · 横屏全界面原型 v2（左Tab栏 + 右侧边栏）</title>
+<style>
+:root{
+  --brand:#6750A4;
+  --brand-2:#A78BFA;
+  --ease:cubic-bezier(.3,.72,.42,1);
+  --ease-emph:cubic-bezier(.16,1,.3,1);
+  --dglass:rgba(28,24,40,.52);
+  --dglass-2:rgba(24,20,36,.38);
+  --dglass-brd:rgba(255,255,255,.14);
+  --txt:#F4F2FA;
+  --txt-2:rgba(244,242,250,.62);
+  --txt-3:rgba(244,242,250,.38);
+}
+*{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
+html,body{height:100%}
+body{font-family:-apple-system,"PingFang SC","Microsoft YaHei",system-ui,sans-serif;
+  background:#141220;color:var(--txt);overflow:hidden;display:flex;flex-direction:column;
+  align-items:center;justify-content:center;gap:14px}
+
+/* ---------- 外部控制条 ---------- */
+#ctrlbar{display:flex;gap:9px;z-index:50;flex-wrap:wrap;justify-content:center}
+#ctrlbar button{padding:8px 18px;border-radius:999px;border:1px solid rgba(255,255,255,.16);
+  background:rgba(255,255,255,.06);color:var(--txt-2);font-size:13px;font-weight:700;cursor:pointer;
+  transition:all .25s var(--ease)}
+#ctrlbar button.on{background:var(--brand-2);border-color:var(--brand-2);color:#1B1822}
+#ctrlbar button:hover{background:rgba(255,255,255,.14)}
+#ctrlbar .sep{width:1px;background:rgba(255,255,255,.14);margin:4px 2px}
+
+/* ---------- 舞台 ---------- */
+#stageWrap{position:relative}
+#stage{position:relative;width:1280px;height:800px;border-radius:26px;overflow:hidden;
+  background:#0c0a14;box-shadow:0 30px 90px rgba(0,0,0,.55),0 0 0 10px #060510;
+  transform-origin:center center}
+
+.gdark{background:var(--dglass);backdrop-filter:blur(28px) saturate(150%);
+  -webkit-backdrop-filter:blur(28px) saturate(150%);border:1px solid var(--dglass-brd)}
+.gthin{background:var(--dglass-2);backdrop-filter:blur(18px) saturate(140%);
+  -webkit-backdrop-filter:blur(18px) saturate(140%);border:1px solid rgba(255,255,255,.10)}
+
+/* 占位封面画 */
+.coverart{position:relative;overflow:hidden;border-radius:14px;
+  background:
+    radial-gradient(circle at 22% 18%,rgba(120,230,200,.9),rgba(120,230,200,0) 42%),
+    radial-gradient(circle at 78% 20%,rgba(255,150,120,.85),rgba(255,150,120,0) 46%),
+    radial-gradient(circle at 62% 68%,rgba(255,96,150,.85),rgba(255,96,150,0) 55%),
+    radial-gradient(circle at 18% 78%,rgba(90,110,220,.8),rgba(90,110,220,0) 52%),
+    linear-gradient(155deg,#2b3550 0%,#6e4a72 48%,#c96a6a 100%)}
+.coverart::before{content:"";position:absolute;inset:0;
+  background:radial-gradient(circle at 50% 42%,rgba(255,235,210,.30),rgba(255,235,210,0) 26%);
+  mix-blend-mode:screen}
+.coverart::after{content:"";position:absolute;inset:0;opacity:.10;
+  background-image:repeating-linear-gradient(0deg,rgba(255,255,255,.7) 0 1px,transparent 1px 3px)}
+.cv2{background:
+    radial-gradient(circle at 70% 25%,rgba(255,210,130,.9),rgba(255,210,130,0) 45%),
+    radial-gradient(circle at 25% 30%,rgba(140,120,240,.85),rgba(140,120,240,0) 50%),
+    radial-gradient(circle at 50% 75%,rgba(90,200,190,.8),rgba(90,200,190,0) 55%),
+    linear-gradient(160deg,#1f2a44 0%,#4a3a6e 55%,#8a4a68 100%)}
+.cv3{background:
+    radial-gradient(circle at 30% 20%,rgba(255,170,190,.9),rgba(255,170,190,0) 45%),
+    radial-gradient(circle at 75% 55%,rgba(110,220,180,.8),rgba(110,220,180,0) 50%),
+    radial-gradient(circle at 45% 80%,rgba(120,140,250,.8),rgba(120,140,250,0) 55%),
+    linear-gradient(150deg,#26203e 0%,#5c3a5e 50%,#b06070 100%)}
+
+/* ---------- 场景切换 ---------- */
+.screen{position:absolute;inset:0;opacity:0;pointer-events:none;
+  transition:opacity .45s var(--ease),transform .45s var(--ease);transform:scale(.99)}
+.screen.active{opacity:1;pointer-events:auto;transform:scale(1)}
+
+/* ================================================================
+   左侧 Tab 竖栏（横屏导航核心）
+   ================================================================ */
+#rail{position:absolute;left:16px;top:50%;transform:translateY(-50%);z-index:30;
+  display:flex;flex-direction:column;gap:4px;padding:10px 7px;border-radius:30px;
+  box-shadow:0 12px 40px rgba(0,0,0,.4)}
+#rail .rtab{width:74px;height:66px;border-radius:22px;display:flex;flex-direction:column;
+  align-items:center;justify-content:center;gap:4px;color:var(--txt-3);cursor:pointer;
+  border:1px solid transparent;transition:all .25s var(--ease)}
+#rail .rtab svg{width:22px;height:22px}
+#rail .rtab span{font-size:10.5px;font-weight:800;letter-spacing:1px}
+#rail .rtab:hover{color:var(--txt-2);background:rgba(255,255,255,.06)}
+#rail .rtab.on{background:linear-gradient(140deg,rgba(167,139,250,.30),rgba(103,80,164,.30));
+  border-color:rgba(167,139,250,.4);color:#EFEAFF;box-shadow:0 4px 18px rgba(140,110,230,.25)}
+
+/* ================================================================
+   右侧边栏抽屉
+   ================================================================ */
+#scrimR{position:absolute;inset:0;background:rgba(8,6,14,.5);opacity:0;pointer-events:none;
+  transition:opacity .35s var(--ease);z-index:34}
+#scrimR.on{opacity:1;pointer-events:auto}
+#drawer{position:absolute;top:0;right:0;bottom:0;width:336px;z-index:35;
+  transform:translateX(108%);transition:transform .5s var(--ease-emph);
+  border-radius:26px 0 0 26px;display:flex;flex-direction:column;
+  box-shadow:-20px 0 60px rgba(0,0,0,.45)}
+#drawer.open{transform:none}
+.dr-head{padding:24px 22px 16px;display:flex;align-items:center;gap:14px}
+.avatar{width:56px;height:56px;border-radius:50%;flex:none;
+  background:linear-gradient(140deg,var(--brand-2),#e0a0c0);display:flex;align-items:center;
+  justify-content:center;font-size:22px;font-weight:800;color:#fff}
+.dr-head .nm{font-size:17px;font-weight:800}
+.dr-head .sub{font-size:11.5px;color:var(--txt-2);margin-top:3px}
+.dr-close{margin-left:auto}
+.dr-list{flex:1;padding:4px 14px;overflow-y:auto}
+.dr-item{display:flex;align-items:center;gap:14px;padding:13px 12px;border-radius:16px;
+  cursor:pointer;color:var(--txt-2);font-size:14.5px;font-weight:700;transition:all .2s var(--ease)}
+.dr-item:hover{background:rgba(255,255,255,.07);color:var(--txt)}
+.dr-item svg{width:20px;height:20px;flex:none;opacity:.8}
+.dr-item .arr{margin-left:auto;opacity:.35;font-weight:400}
+.dr-foot{padding:14px 22px 20px;font-size:11px;color:var(--txt-3);text-align:center}
+/* 汉堡 FAB（右缘垂直居中） */
+#fabSide{position:absolute;right:18px;top:50%;transform:translateY(-50%);z-index:29;
+  width:52px;height:52px;border-radius:50%;display:flex;align-items:center;justify-content:center;
+  cursor:pointer;color:var(--txt-2);box-shadow:0 8px 26px rgba(0,0,0,.4);transition:all .25s var(--ease)}
+#fabSide:hover{color:var(--txt);transform:translateY(-50%) scale(1.06)}
+#fabSide svg{width:20px;height:20px}
+
+/* ================================================================
+   场景内容通用（主页/搜索/资料库）
+   ================================================================ */
+.landscape-bg{position:absolute;inset:0;
+  background:linear-gradient(160deg,#151222 0%,#1a1526 55%,#221630 100%)}
+.landscape-bg::after{content:"";position:absolute;inset:0;opacity:.5;
+  background:
+    radial-gradient(ellipse 600px 340px at 78% 8%,rgba(167,139,250,.14),transparent 60%),
+    radial-gradient(ellipse 500px 300px at 12% 92%,rgba(240,166,192,.10),transparent 60%)}
+.appcontent{position:absolute;left:118px;right:86px;top:0;bottom:0;padding:26px 10px 20px 6px;
+  display:flex;flex-direction:column;min-width:0}
+.pagehead{display:flex;align-items:baseline;gap:14px;margin-bottom:16px;flex:none}
+.pagehead h1{font-size:25px;font-weight:800;letter-spacing:.2px}
+.pagehead .sub{font-size:12.5px;color:var(--txt-3)}
+.sechead{display:flex;align-items:center;gap:8px;font-size:15.5px;font-weight:800;margin-bottom:10px}
+.sechead::before{content:"";width:4px;height:15px;border-radius:2px;background:var(--brand-2)}
+.sechead .more{margin-left:auto;font-size:11.5px;font-weight:600;color:var(--txt-3);cursor:pointer}
+
+/* ---------- 主页 ---------- */
+.home-grid{flex:1;display:grid;grid-template-columns:1.05fr 1.35fr;gap:16px;min-height:0}
+/* 电台横条 */
+.radiorow{display:flex;gap:10px;margin-bottom:14px;flex:none}
+.rcard{flex:1;display:flex;align-items:center;gap:11px;padding:8px 13px;border-radius:16px;cursor:pointer;transition:all .2s var(--ease)}
+.rcard:hover{background:rgba(255,255,255,.08)}
+.rcard .cv{width:40px;height:40px;border-radius:12px;flex:none}
+.rcard .t{font-size:12.5px;font-weight:800}
+.rcard .d{font-size:10px;color:var(--txt-3);margin-top:2px}
+.rcard .pl{margin-left:auto;width:26px;height:26px;border-radius:50%;background:rgba(167,139,250,.25);
+  display:flex;align-items:center;justify-content:center;color:#EFEAFF;font-size:9px;flex:none}
+.hcol{display:flex;flex-direction:column;gap:16px;min-height:0}
+.greetcard{border-radius:22px;padding:18px 20px;flex:none}
+.greetcard .g1{font-size:20px;font-weight:800}
+.greetcard .g2{font-size:12.5px;color:var(--txt-2);margin-top:6px}
+.chartcard{border-radius:22px;padding:14px 16px;flex:1;display:flex;flex-direction:column;min-height:0}
+.chartrow{display:flex;align-items:center;gap:12px;padding:9px 6px;border-radius:14px;cursor:pointer;transition:background .2s}
+.chartrow:hover{background:rgba(255,255,255,.06)}
+.chartrow .no{width:22px;font-size:16px;font-weight:800;font-style:italic;color:var(--txt-3);flex:none;text-align:center}
+.chartrow .no.top{color:#FF9DB0}
+.chartrow .cv{width:42px;height:42px;border-radius:10px;flex:none}
+.chartrow .ti{font-size:13.5px;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.chartrow .ar{font-size:11px;color:var(--txt-3);margin-top:2px}
+.wall{flex:1;display:grid;grid-template-columns:repeat(3,1fr);grid-template-rows:1fr 1fr;gap:12px;min-height:0}
+.plcard{border-radius:18px;padding:10px;cursor:pointer;transition:transform .25s var(--ease);
+  display:flex;flex-direction:column;min-height:0}
+.plcard:hover{transform:translateY(-3px)}
+.plcard .cv{width:100%;flex:1;min-height:0;margin-bottom:8px;border-radius:13px}
+.plcard .nm{font-size:12.5px;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.plcard .ct{font-size:10.5px;color:var(--txt-3);margin-top:2px}
+.recentrow{display:flex;gap:14px;padding:2px 4px}
+.rcitem{display:flex;flex-direction:column;align-items:center;gap:7px;cursor:pointer;width:72px}
+.rcitem .cv{width:58px;height:58px;border-radius:50%;border:2px solid rgba(255,255,255,.12)}
+.rcitem .nm{font-size:10.5px;color:var(--txt-2);max-width:72px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+
+/* ---------- 搜索 ---------- */
+.searchbar{display:flex;align-items:center;gap:12px;height:52px;border-radius:26px;padding:0 20px;
+  margin-bottom:16px;flex:none;color:var(--txt-3);font-size:14.5px;font-weight:600}
+.searchbar svg{width:19px;height:19px}
+.search-grid{flex:1;display:grid;grid-template-columns:1fr 1.25fr;gap:16px;min-height:0}
+.hotlist{border-radius:22px;padding:14px 16px;display:flex;flex-direction:column;min-height:0}
+.guesswrap{display:flex;flex-direction:column;gap:16px;min-height:0}
+.chipcloud{display:flex;flex-wrap:wrap;gap:9px}
+.gchip{padding:8px 16px;border-radius:999px;font-size:12.5px;font-weight:700;color:var(--txt-2);
+  cursor:pointer;transition:all .2s var(--ease)}
+.gchip:hover{color:#EFEAFF;background:rgba(167,139,250,.2)}
+.miniwall{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+
+/* ---------- 资料库（紧凑三分栏列表） ---------- */
+.libuser{display:flex;align-items:center;gap:14px;border-radius:22px;padding:16px 18px;margin-bottom:16px;flex:none}
+.libuser .st{margin-left:auto;font-size:11px;font-weight:800;padding:5px 12px;border-radius:999px;
+  background:rgba(167,139,250,.18);color:#D8CCFF;border:1px solid rgba(167,139,250,.35)}
+.libcols{flex:1;display:grid;grid-template-columns:1fr 1fr 1fr;gap:14px;min-height:0}
+.libpanel{border-radius:20px;padding:9px 8px;display:flex;flex-direction:column;min-height:0}
+.libpanel .ph{font-size:11px;font-weight:800;color:var(--txt-3);letter-spacing:2.5px;padding:7px 10px 6px;flex:none}
+.lrow{display:flex;align-items:center;gap:11px;padding:8px 10px;border-radius:14px;cursor:pointer;
+  transition:background .2s;flex:1;min-height:0}
+.lrow:hover{background:rgba(255,255,255,.06)}
+.lrow svg{width:17px;height:17px;color:var(--brand-2);flex:none}
+.lrow .t{font-size:13.5px;font-weight:700}
+.lrow .d{margin-left:auto;font-size:11px;color:var(--txt-3)}
+
+/* ================================================================
+   场景：播放器（基础布局）
+   ================================================================ */
+#scrPlayer{display:flex;flex-direction:column}
+.base-bg{position:absolute;inset:0;filter:blur(60px) saturate(140%) brightness(.8);transform:scale(1.35)}
+.base-scrim{position:absolute;inset:0;background:linear-gradient(180deg,rgba(12,10,20,.62),rgba(12,10,20,.72))}
+.topbar{position:relative;z-index:5;display:flex;align-items:center;justify-content:space-between;
+  padding:20px 26px 0}
+.iconbtn{width:46px;height:46px;border-radius:50%;display:flex;align-items:center;justify-content:center;
+  cursor:pointer;color:var(--txt-2);transition:all .2s var(--ease);flex:none}
+.iconbtn:hover{background:rgba(255,255,255,.12);color:var(--txt)}
+.iconbtn svg{width:21px;height:21px}
+.iconrow{display:flex;gap:12px;align-items:center}
+#btnImmersive{display:flex;align-items:center;gap:8px;height:46px;padding:0 22px 0 16px;border-radius:999px;
+  cursor:pointer;background:linear-gradient(120deg,rgba(167,139,250,.34),rgba(103,80,164,.34));
+  border:1px solid rgba(167,139,250,.45);color:#EFEAFF;font-size:13.5px;font-weight:800;letter-spacing:1px;
+  transition:all .25s var(--ease);backdrop-filter:blur(18px)}
+#btnImmersive:hover{background:linear-gradient(120deg,rgba(167,139,250,.5),rgba(103,80,164,.5));
+  box-shadow:0 6px 24px rgba(140,110,230,.35)}
+#btnImmersive svg{width:17px;height:17px}
+.main{position:relative;z-index:4;flex:1;display:flex;padding:14px 26px 8px;gap:26px;min-height:0}
+.leftcol{width:41%;display:flex;flex-direction:column;align-items:center;justify-content:center}
+.vinyl{position:relative;width:252px;height:252px;flex:none}
+.vinyl .disc{position:absolute;inset:0;border-radius:50%;
+  background:repeating-radial-gradient(circle at 50% 50%,#1a1722 0 2px,#211d2c 2px 4px);
+  box-shadow:0 18px 50px rgba(0,0,0,.5),inset 0 0 0 1px rgba(255,255,255,.06)}
+.vinyl .sheen{position:absolute;inset:0;border-radius:50%;
+  background:conic-gradient(from 210deg,transparent 0deg,rgba(255,255,255,.10) 28deg,transparent 70deg,
+    transparent 180deg,rgba(167,139,250,.14) 216deg,transparent 260deg);
+  animation:vinylSpin 9s linear infinite}
+.vinyl .cover{position:absolute;inset:26%;border-radius:50%;animation:vinylSpin 9s linear infinite}
+.vinyl .pin{position:absolute;left:50%;top:50%;width:14px;height:14px;border-radius:50%;
+  transform:translate(-50%,-50%);background:#0c0a14;box-shadow:inset 0 0 0 2px rgba(255,255,255,.22);z-index:3}
+.paused .vinyl .cover,.paused .vinyl .sheen{animation-play-state:paused}
+@keyframes vinylSpin{to{transform:rotate(360deg)}}
+.meta{margin-top:20px;text-align:center}
+.meta .chiprow{display:flex;gap:8px;justify-content:center;margin-bottom:13px}
+.chip{height:27px;padding:0 13px;border-radius:999px;display:flex;align-items:center;gap:6px;
+  font-size:11.5px;font-weight:700;color:var(--txt-2)}
+.chip .dot{width:5px;height:5px;border-radius:50%;background:#7CE8B0}
+#tvTitleL{font-size:27px;font-weight:800;letter-spacing:.2px;max-width:440px;overflow:hidden;
+  text-overflow:ellipsis;white-space:nowrap}
+#tvArtistL{margin-top:6px;font-size:14.5px;color:var(--txt-2);letter-spacing:.6px}
+.lyrpanel{flex:1;border-radius:24px;display:flex;flex-direction:column;overflow:hidden;min-width:0}
+.lyrhead{display:flex;align-items:center;justify-content:space-between;padding:15px 20px 9px;
+  font-size:12px;font-weight:800;color:var(--txt-3);letter-spacing:3px}
+.lyrbody{flex:1;overflow:hidden;position:relative;padding:6px 34px;
+  -webkit-mask-image:linear-gradient(180deg,transparent,#000 14%,#000 82%,transparent);
+  mask-image:linear-gradient(180deg,transparent,#000 14%,#000 82%,transparent)}
+#lyrtrack{position:absolute;left:34px;right:34px;transition:transform .6s var(--ease)}
+.lrl{padding:10px 0;text-align:center;font-size:16px;line-height:1.5;color:var(--txt-3);
+  font-weight:600;transition:all .45s var(--ease);letter-spacing:.4px}
+.lrl.on{color:var(--txt);font-size:19.5px;font-weight:800;text-shadow:0 0 24px rgba(167,139,250,.45)}
+.bottomzone{position:relative;z-index:6;padding:0 26px 16px;display:flex;flex-direction:column;gap:5px}
+.seekrow{display:flex;align-items:center;gap:14px;padding:0 12px}
+.seekrow .tm{font-family:ui-monospace,Consolas,monospace;font-size:12.5px;color:var(--txt-2);width:46px}
+.seekrow .tm.r{text-align:right}
+#seek{flex:1;height:26px;-webkit-appearance:none;background:transparent;cursor:pointer}
+#seek::-webkit-slider-runnable-track{height:5px;border-radius:99px;
+  background:linear-gradient(90deg,var(--brand-2) var(--p,18%),rgba(255,255,255,.14) var(--p,18%))}
+#seek::-webkit-slider-thumb{-webkit-appearance:none;width:15px;height:15px;border-radius:50%;
+  background:#fff;margin-top:-5px;box-shadow:0 0 0 5px rgba(167,139,250,.25)}
+.ctrlrow{display:flex;align-items:center;justify-content:space-between;padding:2px 10px 0}
+.ctrlcluster{display:flex;align-items:center;gap:18px;width:300px}
+.ctrlcluster.r{justify-content:flex-end}
+.cbtn{width:46px;height:46px;border-radius:50%;display:flex;align-items:center;justify-content:center;
+  cursor:pointer;color:var(--txt-2);transition:all .2s var(--ease)}
+.cbtn:hover{color:var(--txt);background:rgba(255,255,255,.10)}
+.cbtn svg{width:21px;height:21px}
+#btnPlay{width:66px;height:66px;border-radius:50%;display:flex;align-items:center;justify-content:center;
+  cursor:pointer;background:linear-gradient(140deg,var(--brand-2),var(--brand));color:#fff;
+  box-shadow:0 10px 30px rgba(120,90,210,.45),inset 0 1px 0 rgba(255,255,255,.35);transition:all .2s var(--ease)}
+#btnPlay:hover{transform:scale(1.05)}
+#btnPlay:active{transform:scale(.94)}
+#btnPlay svg{width:28px;height:28px}
+
+/* ================================================================
+   场景：沉浸式 v5（灵动玻璃版）
+   播放器→沉浸 = 斜向擦幕转场；分割=斜线；封面切片缓推；歌词玻璃卡居右
+   ================================================================ */
+#scrImm{background:#1c0f14;transition:opacity .4s var(--ease),clip-path .75s var(--ease-emph)}
+#scrImm{clip-path:polygon(68% 0,100% 0,100% 100%,26% 100%)}
+#scrImm.active{clip-path:polygon(0 0,100% 0,100% 100%,0 100%)}
+/* 左侧 = 专辑封面切片（放大裁切 + 缓慢推拉） */
+.imm-left{position:absolute;inset:0;width:68%;clip-path:polygon(0 0,100% 0,64.7% 100%,0 100%);overflow:hidden}
+.imm-left .coverart{position:absolute;inset:-12%;border-radius:0;filter:saturate(115%);
+  animation:kenburns 26s ease-in-out infinite alternate}
+.paused .imm-left .coverart{animation-play-state:paused}
+@keyframes kenburns{from{transform:scale(1.75) translate(0,0)}to{transform:scale(1.95) translate(-2.5%,2%)}}
+/* 左侧文字可读性暗纱 */
+.imm-lscrim{position:absolute;inset:0;z-index:2;
+  background:linear-gradient(125deg,rgba(14,8,16,.46) 0%,rgba(14,8,16,.22) 38%,rgba(14,8,16,0) 62%)}
+.imm-right{position:absolute;inset:0;
+  background:linear-gradient(115deg,rgba(90,18,44,.94) 0%,rgba(58,14,40,.97) 46%,rgba(20,10,24,1) 100%);
+  background-size:160% 160%;animation:bgDrift 18s ease-in-out infinite alternate}
+@keyframes bgDrift{from{background-position:0% 0%}to{background-position:100% 60%}}
+/* 漂浮光斑（灵动） */
+.imm-orb{position:absolute;border-radius:50%;filter:blur(42px);opacity:.32;z-index:1;pointer-events:none}
+.imm-orb.o1{width:280px;height:280px;right:16%;top:-70px;background:rgba(255,120,170,.55);
+  animation:orbF 16s ease-in-out infinite alternate}
+.imm-orb.o2{width:210px;height:210px;left:55%;bottom:24%;background:rgba(150,120,250,.45);
+  animation:orbF 21s ease-in-out -6s infinite alternate-reverse}
+@keyframes orbF{from{transform:translate(0,0) scale(1)}to{transform:translate(-46px,36px) scale(1.15)}}
+/* 斜线分割（同角度平行三线：白主线 + 红/青色散） */
+.imm-diag{position:absolute;inset:0;pointer-events:none;z-index:3;
+  clip-path:polygon(calc(68% - 2px) 0,calc(68% + 2px) 0,calc(44.7% - 2px) 100%,calc(44.7% + 2px) 100%);
+  background:linear-gradient(180deg,rgba(255,255,255,.65),rgba(255,120,160,.3));
+  filter:drop-shadow(0 0 12px rgba(255,255,255,.4));
+  animation:diagBreath 4.5s ease-in-out infinite}
+@keyframes diagBreath{0%,100%{opacity:.85;filter:drop-shadow(0 0 10px rgba(255,255,255,.32))}
+  50%{opacity:1;filter:drop-shadow(0 0 20px rgba(255,255,255,.55))}}
+.imm-diag.ab{clip-path:polygon(calc(68% - 9px) 0,calc(68% - 5px) 0,calc(44.7% - 9px) 100%,calc(44.7% - 5px) 100%);
+  background:rgba(255,60,110,.35);filter:none;animation:none}
+.imm-diag.ca{clip-path:polygon(calc(68% + 4px) 0,calc(68% + 8px) 0,calc(44.7% + 4px) 100%,calc(44.7% + 8px) 100%);
+  background:rgba(80,220,255,.30);filter:none;animation:none}
+
+/* 歌词玻璃卡（居右上方）+ 左下小号信息 */
+#immLyric{position:absolute;right:60px;top:84px;max-width:440px;z-index:5;text-align:right;
+  padding:16px 24px;border-radius:22px;
+  background:rgba(255,255,255,.055);border:1px solid rgba(255,255,255,.12);
+  backdrop-filter:blur(22px) saturate(140%);-webkit-backdrop-filter:blur(22px) saturate(140%);
+  box-shadow:0 10px 36px rgba(0,0,0,.25)}
+#immLyric .cl{font-family:Georgia,"Times New Roman",serif;font-style:italic;font-size:22px;line-height:1.45;
+  color:rgba(255,255,255,.92);font-weight:700;letter-spacing:.5px;
+  text-shadow:0 0 22px rgba(255,255,255,.22);transition:opacity .7s var(--ease),transform .7s var(--ease),filter .7s var(--ease)}
+#immLyric .nx{font-family:Georgia,serif;font-style:italic;font-size:13.5px;line-height:1.6;
+  color:rgba(255,255,255,.40);margin-top:9px;transition:opacity .7s var(--ease)}
+.imm-info{position:absolute;left:52px;bottom:42px;z-index:5}
+/* 进场动效（切到沉浸时逐层浮现） */
+#scrImm.active #immLyric{animation:immIn .7s .18s var(--ease-emph) both}
+#scrImm.active .imm-info{animation:immIn .7s .28s var(--ease-emph) both}
+#scrImm.active #vizwrap{animation:immIn .8s .38s var(--ease-emph) both}
+#scrImm.active .immctrl{animation:immInC .6s .48s var(--ease-emph) both}
+@keyframes immIn{from{opacity:0;transform:translateY(26px)}to{opacity:1;transform:translateY(0)}}
+@keyframes immInC{from{opacity:0;transform:translate(-50%,26px)}to{opacity:1;transform:translate(-50%,0)}}
+.imm-tag{display:inline-flex;align-items:center;gap:5px;height:19px;padding:0 9px;border-radius:999px;
+  border:1px solid rgba(255,255,255,.24);font-size:8.5px;font-weight:800;letter-spacing:2.5px;
+  color:rgba(255,255,255,.72);margin-bottom:8px;background:rgba(255,255,255,.07)}
+#tvTitleI{font-family:Georgia,serif;font-style:italic;font-weight:700;font-size:22px;line-height:1.15;
+  color:#fff;max-width:420px;
+  text-shadow:-1.5px 0 rgba(255,60,110,.4),1.5px 0 rgba(80,220,255,.32),0 0 22px rgba(255,255,255,.22)}
+.imm-tag.artist{margin-top:9px;margin-bottom:4px}
+#tvArtistI{font-family:Georgia,serif;font-style:italic;font-size:14px;color:rgba(255,255,255,.78);
+  letter-spacing:.4px}
+/* 迷你控制条（小号 · 底部居中拇指带） */
+.immctrl{position:absolute;left:50%;bottom:20px;transform:translateX(-50%);z-index:6;
+  display:flex;align-items:center;gap:8px;height:40px;padding:0 12px;border-radius:999px;cursor:default;
+  background:rgba(20,12,22,.42);border:1px solid rgba(255,255,255,.12);backdrop-filter:blur(14px)}
+.immctrl .cbtn{width:32px;height:32px;color:rgba(255,255,255,.68)}
+.immctrl .cbtn:hover{color:#fff;background:rgba(255,255,255,.08)}
+.immctrl svg{width:14px;height:14px}
+#btnPlay2{width:36px;height:36px;border-radius:50%;display:flex;align-items:center;justify-content:center;
+  cursor:pointer;background:rgba(255,255,255,.14);border:1px solid rgba(255,255,255,.28);
+  color:#fff;backdrop-filter:blur(10px);transition:all .2s var(--ease)}
+#btnPlay2:hover{background:rgba(255,255,255,.24)}
+#btnPlay2 svg{width:15px;height:15px}
+#btnExitImm{position:absolute;right:22px;top:20px;z-index:6;display:flex;align-items:center;gap:6px;
+  height:34px;padding:0 13px;border-radius:999px;cursor:pointer;border:1px solid rgba(255,255,255,.18);
+  background:rgba(255,255,255,.08);color:rgba(255,255,255,.72);font-size:11px;font-weight:700;
+  backdrop-filter:blur(12px);transition:all .2s var(--ease)}
+#btnExitImm svg{width:13px;height:13px}
+#btnExitImm:hover{background:rgba(255,255,255,.16)}
+/* 右侧频谱（贴底：轴线压住屏幕底缘，时间标注在最底一行） */
+#vizwrap{position:absolute;left:39%;right:0;bottom:0;height:38%}
+#viz{width:100%;height:100%}
+
+/* ================================================================
+   人体工学标注层
+   ================================================================ */
+#ergo{position:absolute;inset:0;z-index:40;pointer-events:none;display:none}
+#ergo.on{display:block}
+.ergo-band{position:absolute;left:0;right:0;height:150px;bottom:0;
+  background:rgba(60,220,140,.13);border-top:2px dashed rgba(60,220,140,.65)}
+.ergo-band .lbl{position:absolute;left:18px;top:10px;font-size:13px;font-weight:800;color:#6EF0AC}
+.ergo-mid{position:absolute;left:0;right:0;bottom:150px;height:270px;
+  background:rgba(255,200,70,.09);border-top:2px dashed rgba(255,200,70,.5)}
+.ergo-mid .lbl{position:absolute;left:18px;top:10px;font-size:13px;font-weight:800;color:#FFD976}
+.ergo-top{position:absolute;left:0;right:0;top:0;height:110px;
+  background:rgba(255,80,90,.12);border-bottom:2px dashed rgba(255,80,90,.55)}
+.ergo-top .lbl{position:absolute;left:18px;top:10px;font-size:13px;font-weight:800;color:#FF8A92}
+.ergo-rail{position:absolute;left:6px;top:50%;transform:translateY(-50%);width:104px;height:280px;
+  border:2px dashed rgba(167,139,250,.75);border-radius:34px;background:rgba(167,139,250,.10)}
+.ergo-rail .lbl{position:absolute;left:50%;transform:translateX(-50%);bottom:-30px;font-size:12px;
+  font-weight:800;color:#C9B8FF;white-space:nowrap}
+.ergo-drawer{position:absolute;right:6px;top:50%;transform:translateY(-50%);width:60px;height:200px;
+  border:2px dashed rgba(120,220,255,.7);border-radius:30px;background:rgba(120,220,255,.08)}
+.ergo-drawer .lbl{position:absolute;left:50%;transform:translateX(-50%);bottom:-30px;font-size:12px;
+  font-weight:800;color:#9ADCFF;white-space:nowrap}
+.ergo-note{position:absolute;bottom:158px;right:20px;max-width:360px;padding:13px 17px;border-radius:14px;
+  background:rgba(10,8,18,.82);border:1px solid rgba(255,255,255,.16);font-size:12px;line-height:1.8;
+  color:rgba(255,255,255,.85);backdrop-filter:blur(10px)}
+.ergo-note b{color:#6EF0AC}
+.ergo-note i{color:#C9B8FF;font-style:normal}
+</style>
+</head>
+<body>
+
+<div id="ctrlbar">
+  <button data-scene="home" class="on">主页</button>
+  <button data-scene="search">搜索</button>
+  <button data-scene="library">资料库</button>
+  <div class="sep"></div>
+  <button data-scene="player">▶ 播放器</button>
+  <button data-scene="imm">◈ 沉浸式</button>
+  <div class="sep"></div>
+  <button id="tbErgo">🖐 人体工学标注</button>
+  <button id="tbPlay" class="on">⏸ 暂停模拟</button>
+</div>
+
+<div id="stageWrap"><div id="stage" class="paused">
+
+  <!-- ==================== 主页 ==================== -->
+  <div class="screen active" id="scrHome">
+    <div class="landscape-bg"></div>
+    <div class="appcontent">
+      <div class="sechead" style="margin-bottom:8px;flex:none">电台<span class="more">换一批 ›</span></div>
+      <div class="radiorow">
+        <div class="rcard gthin"><div class="cv coverart"></div><div><div class="t">私人电台</div><div class="d">专属口味 · 私人 FM</div></div><div class="pl">▶</div></div>
+        <div class="rcard gthin"><div class="cv coverart cv2"></div><div><div class="t">漫游电台</div><div class="d">跨平台漫游 · 不重样</div></div><div class="pl">▶</div></div>
+        <div class="rcard gthin"><div class="cv coverart cv3"></div><div><div class="t">助眠电台</div><div class="d">白噪 · 轻音乐 · 定时</div></div><div class="pl">▶</div></div>
+      </div>
+      <div class="home-grid">
+        <div class="hcol">
+          <div class="greetcard gthin">
+            <div class="g1">下午好</div>
+            <div class="g2">9 月 13 日 星期日 · 已连续听歌 12 天</div>
+          </div>
+          <div class="chartcard gdark">
+            <div class="sechead">热歌榜<span class="more">查看全部 ›</span></div>
+            <div class="chartrow"><div class="no top">1</div><div class="cv coverart"></div><div><div class="ti">True Home, True World</div><div class="ar">816 Three Numbers</div></div></div>
+            <div class="chartrow"><div class="no top">2</div><div class="cv coverart cv2"></div><div><div class="ti">星河入梦</div><div class="ar">月见塔罗</div></div></div>
+            <div class="chartrow"><div class="no top">3</div><div class="cv coverart cv3"></div><div><div class="ti">Midnight Aurora</div><div class="ar">North Signal</div></div></div>
+            <div class="chartrow"><div class="no">4</div><div class="cv coverart cv2"></div><div><div class="ti">雨后第义波</div><div class="ar">城市胶囊</div></div></div>
+            <div class="chartrow"><div class="no">5</div><div class="cv coverart"></div><div><div class="ti">Glass Petals</div><div class="ar">Lumo</div></div></div>
+          </div>
+        </div>
+        <div class="hcol">
+          <div>
+            <div class="sechead">歌单墙<span class="more">更多 ›</span></div>
+            <div class="wall">
+              <div class="plcard gthin"><div class="cv coverart"></div><div class="nm">深夜-code-伴侣</div><div class="ct">42 首</div></div>
+              <div class="plcard gthin"><div class="cv coverart cv3"></div><div class="nm">通勤白噪机</div><div class="ct">36 首</div></div>
+              <div class="plcard gthin"><div class="cv coverart cv2"></div><div class="nm">黄昏散步 FM</div><div class="ct">58 首</div></div>
+              <div class="plcard gthin"><div class="cv coverart cv2"></div><div class="nm">耳朵旅行</div><div class="ct">33 首</div></div>
+              <div class="plcard gthin"><div class="cv coverart cv3"></div><div class="nm">城市夜车</div><div class="ct">21 首</div></div>
+              <div class="plcard gthin"><div class="cv coverart"></div><div class="nm">雨天窗边</div><div class="ct">47 首</div></div>
+            </div>
+          </div>
+          <div>
+            <div class="sechead">最近播放</div>
+            <div class="recentrow">
+              <div class="rcitem"><div class="cv coverart"></div><div class="nm">Glass Petals</div></div>
+              <div class="rcitem"><div class="cv coverart cv2"></div><div class="nm">星河入梦</div></div>
+              <div class="rcitem"><div class="cv coverart cv3"></div><div class="nm">Midnight Aurora</div></div>
+              <div class="rcitem"><div class="cv coverart"></div><div class="nm">雨后第义波</div></div>
+              <div class="rcitem"><div class="cv coverart cv3"></div><div class="nm">Slow Light</div></div>
+              <div class="rcitem"><div class="cv coverart cv2"></div><div class="nm">Aurora Kids</div></div>
+            </div>
+          </div>
+          <div class="chartcard gdark" style="flex:none">
+            <div class="sechead">猜你想听</div>
+            <div class="chipcloud">
+              <div class="gchip gthin">🎵 午后轻电子</div>
+              <div class="gchip gthin">🌙 助眠钢琴</div>
+              <div class="gchip gthin">☕ 慵懒爵士</div>
+              <div class="gchip gthin">🚗 通勤能量</div>
+              <div class="gchip gthin">✨ 每日推荐</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div id="fabSide" class="gdark" title="侧边栏"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg></div>
+  </div>
+
+  <!-- ==================== 搜索 ==================== -->
+  <div class="screen" id="scrSearch">
+    <div class="landscape-bg"></div>
+    <div class="appcontent">
+      <div class="searchbar gdark">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
+        搜歌、歌手、专辑…
+      </div>
+      <div class="search-grid">
+        <div class="hotlist gdark">
+          <div class="sechead">热搜榜</div>
+          <div class="chartrow"><div class="no top">1</div><div class="ti">True Home 2023 Rework</div></div>
+          <div class="chartrow"><div class="no top">2</div><div class="ti">星河入梦</div></div>
+          <div class="chartrow"><div class="no top">3</div><div class="ti">midnight aurora</div></div>
+          <div class="chartrow"><div class="no">4</div><div class="ti">lo-fi study beats</div></div>
+          <div class="chartrow"><div class="no">5</div><div class="ti">玻璃花瓣</div></div>
+          <div class="chartrow"><div class="no">6</div><div class="ti">rainy window</div></div>
+        </div>
+        <div class="guesswrap">
+          <div class="hotlist gdark" style="flex:none">
+            <div class="sechead">猜你想听</div>
+            <div class="chipcloud">
+              <div class="gchip gthin">午後轻电子</div><div class="gchip gthin">助眠钢琴</div>
+              <div class="gchip gthin">慵懒爵士</div><div class="gchip gthin">通勤能量</div>
+              <div class="gchip gthin">城市夜车</div><div class="gchip gthin">雨天窗边</div>
+            </div>
+          </div>
+          <div class="hotlist gdark" style="flex:1">
+            <div class="sechead">热门歌单<span class="more">更多 ›</span></div>
+            <div class="miniwall">
+              <div class="plcard gthin"><div class="cv coverart cv2"></div><div class="nm">工作流 BGM</div><div class="ct">50 首</div></div>
+              <div class="plcard gthin"><div class="cv coverart"></div><div class="nm">耳朵旅行</div><div class="ct">33 首</div></div>
+              <div class="plcard gthin"><div class="cv coverart cv3"></div><div class="nm">深夜电台</div><div class="ct">27 首</div></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div id="fabSide2" class="gdark" title="侧边栏" style="position:absolute;right:18px;top:50%;transform:translateY(-50%);z-index:29;width:52px;height:52px;border-radius:50%;display:flex;align-items:center;justify-content:center;cursor:pointer;color:var(--txt-2)"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg></div>
+  </div>
+
+  <!-- ==================== 资料库 ==================== -->
+  <div class="screen" id="scrLibrary">
+    <div class="landscape-bg"></div>
+    <div class="appcontent">
+      <div class="libuser gdark">
+        <div class="avatar">音</div>
+        <div><div class="nm" style="font-size:17px;font-weight:800">悠音流的耳朵</div>
+        <div class="sub" style="font-size:11.5px;color:var(--txt-2);margin-top:3px">已同步 · 双平台音源</div></div>
+        <div class="st">✓ 已登录</div>
+      </div>
+      <div class="libcols">
+        <div class="libpanel gdark">
+          <div class="ph">我 的</div>
+          <div class="lrow"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M12 20.5s-7.5-4.6-9.6-9.2C1 8 3 4.9 6.4 4.9c2.2 0 3.9 1.2 5.6 3.3 1.7-2.1 3.4-3.3 5.6-3.3 3.4 0 5.4 3.1 4 6.4-2.1 4.6-9.6 9.2-9.6 9.2z"/></svg><div class="t">我的收藏</div><div class="d">128 首</div></div>
+          <div class="lrow"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 6h11M4 12h11M4 18h7"/><circle cx="17.5" cy="16.5" r="3"/><path d="M20.5 16.5V8l-3 .9"/></svg><div class="t">我的歌单</div><div class="d">18 个</div></div>
+          <div class="lrow"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2.2"/></svg><div class="t">播放历史</div><div class="d">本周 236 首</div></div>
+          <div class="lrow"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="5" width="17" height="15.5" rx="2.5"/><path d="M8 3v4M16 3v4M3.5 10.5h17"/></svg><div class="t">音乐日历</div><div class="d">3 个日程</div></div>
+        </div>
+        <div class="libpanel gdark">
+          <div class="ph">本地与下载</div>
+          <div class="lrow"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 4v13M5 17a2.4 2.4 0 100 4.8A2.4 2.4 0 005 17zM19 4v13M19 17a2.4 2.4 0 100 4.8 2.4 2.4 0 000-4.8zM5 4h14"/></svg><div class="t">本地歌曲</div><div class="d">342 首</div></div>
+          <div class="lrow"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12M7.5 10.5L12 15l4.5-4.5"/><path d="M4 17v2.5A1.5 1.5 0 005.5 21h13a1.5 1.5 0 001.5-1.5V17"/></svg><div class="t">下载管理</div><div class="d">12 个任务</div></div>
+          <div class="lrow"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><ellipse cx="12" cy="6" rx="7.5" ry="3"/><path d="M4.5 6v12c0 1.7 3.4 3 7.5 3s7.5-1.3 7.5-3V6M4.5 12c0 1.7 3.4 3 7.5 3s7.5-1.3 7.5-3"/></svg><div class="t">存储管理</div><div class="d">已用 2.1 GB</div></div>
+          <div class="lrow"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12M7.5 10.5L12 15l4.5-4.5"/><rect x="3.5" y="17" width="17" height="4" rx="1.5"/></svg><div class="t">歌单导入</div><div class="d">文本 / 链接</div></div>
+        </div>
+        <div class="libpanel gdark">
+          <div class="ph">音源与工具</div>
+          <div class="lrow"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2.5l2.6 5.8 6.4.6-4.8 4.2 1.4 6.2L12 16l-5.6 3.3 1.4-6.2L3 8.9l6.4-.6z"/></svg><div class="t">音源管理</div><div class="d">2 个插件</div></div>
+          <div class="lrow"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="4" y="4" width="16" height="16" rx="3.5"/><path d="M9 9h6M9 13h6M9 17h3"/></svg><div class="t">插件市场</div><div class="d">7 个可用</div></div>
+          <div class="lrow"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/><circle cx="8" cy="7" r="1.6" fill="currentColor"/><circle cx="15" cy="12" r="1.6" fill="currentColor"/><circle cx="10" cy="17" r="1.6" fill="currentColor"/></svg><div class="t">听歌识曲</div><div class="d">识别周边音乐</div></div>
+          <div class="lrow"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M20.5 14.5A8.5 8.5 0 119.5 3.5a7 7 0 0011 11z"/></svg><div class="t">睡眠定时</div><div class="d">23:00 后停止</div></div>
+        </div>
+      </div>
+    </div>
+    <div id="fabSide3" class="gdark" title="侧边栏" style="position:absolute;right:18px;top:50%;transform:translateY(-50%);z-index:29;width:52px;height:52px;border-radius:50%;display:flex;align-items:center;justify-content:center;cursor:pointer;color:var(--txt-2)"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg></div>
+  </div>
+
+  <!-- ==================== 播放器（基础） ==================== -->
+  <div class="screen" id="scrPlayer">
+    <div class="coverart base-bg"></div>
+    <div class="base-scrim"></div>
+    <div class="topbar">
+      <div class="iconbtn" title="收起">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 15l-6-6-6 6"/></svg>
+      </div>
+      <div class="iconrow">
+        <div id="btnImmersive" title="进入沉浸式播放">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3.2"/><circle cx="12" cy="12" r="8.2"/><path d="M12 1.5v2.5M12 20v2.5M1.5 12H4M20 12h2.5"/></svg>
+          沉浸播放
+        </div>
+        <div class="iconbtn" title="定时"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="13" r="7.5"/><path d="M12 9.5V13l2.4 2M9.5 3h5"/></svg></div>
+        <div class="iconbtn" title="队列"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 6h13M4 12h13M4 18h8"/><circle cx="18.5" cy="17.5" r="2.6"/><path d="M21 17.5V9l-3 1"/></svg></div>
+        <div class="iconbtn" title="更多"><svg viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/></svg></div>
+        <div class="iconbtn" title="关闭"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></div>
+      </div>
+    </div>
+    <div class="main">
+      <div class="leftcol">
+        <div class="vinyl">
+          <div class="disc"></div><div class="sheen"></div><div class="cover coverart"></div><div class="pin"></div>
+        </div>
+        <div class="meta">
+          <div class="chiprow">
+            <div class="chip gthin"><span class="dot"></span>在线流 · 标准音源</div>
+            <div class="chip gthin">时长 4:08</div>
+            <div class="chip gthin">歌词 37 行 · 已同步</div>
+          </div>
+          <div id="tvTitleL">True Home, True World (2023 Rework)</div>
+          <div id="tvArtistL">816 Three Numbers</div>
+        </div>
+      </div>
+      <div class="lyrpanel gdark">
+        <div class="lyrhead"><span>歌 词</span><span>点击行可跳转</span></div>
+        <div class="lyrbody"><div id="lyrtrack"></div></div>
+      </div>
+    </div>
+    <div class="bottomzone">
+      <div class="seekrow">
+        <span class="tm" id="tCur">0:45</span>
+        <input type="range" id="seek" min="0" max="248" value="45">
+        <span class="tm r">4:08</span>
+      </div>
+      <div class="ctrlrow">
+        <div class="ctrlcluster">
+          <div class="cbtn" title="收藏"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M12 20.5s-7.5-4.6-9.6-9.2C1 8 3 4.9 6.4 4.9c2.2 0 3.9 1.2 5.6 3.3 1.7-2.1 3.4-3.3 5.6-3.3 3.4 0 5.4 3.1 4 6.4-2.1 4.6-9.6 9.2-9.6 9.2z"/></svg></div>
+          <div class="cbtn" title="音效"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M5 9v6M9.5 5v14M14.5 8v8M19 10.5v3"/></svg></div>
+          <div class="cbtn" title="详情"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="8.5"/><path d="M12 12V7.5M12 12l3.2 2.4"/></svg></div>
+        </div>
+        <div class="ctrlcluster" style="justify-content:center;width:auto;gap:22px">
+          <div class="cbtn" title="随机"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 4h4v4M20 4l-6.5 6.5M4 20l16-16M4 4l5 5M16 20h4v-4M14.5 14.5L20 20"/></svg></div>
+          <div class="cbtn" title="上一曲"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M7 6h2.4v12H7zM19 6v12l-8.5-6z"/></svg></div>
+          <div id="btnPlay" title="播放 / 暂停">
+            <svg id="icPlay" viewBox="0 0 24 24" fill="currentColor" style="display:none"><path d="M8.5 5.5v13l10-6.5z"/></svg>
+            <svg id="icPause" viewBox="0 0 24 24" fill="currentColor"><path d="M7.5 5.5h3.2v13H7.5zM13.3 5.5h3.2v13h-3.2z"/></svg>
+          </div>
+          <div class="cbtn" title="下一曲"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M14.6 6H17v12h-2.4zM5 6v12l8.5-6z"/></svg></div>
+          <div class="cbtn" title="循环"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 3.5l3 3-3 3"/><path d="M20 6.5H7A3.5 3.5 0 003.5 10v1M7 20.5l-3-3 3-3"/><path d="M4 17.5h13a3.5 3.5 0 003.5-3.5v-1"/></svg></div>
+        </div>
+        <div class="ctrlcluster r">
+          <div class="cbtn" title="队列"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 6h13M4 12h13M4 18h8"/><circle cx="18.5" cy="17.5" r="2.6"/><path d="M21 17.5V9l-3 1"/></svg></div>
+          <div class="cbtn" title="更多"><svg viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/></svg></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== 沉浸式 v2 ==================== -->
+  <div class="screen" id="scrImm">
+    <div class="imm-right"></div>
+    <div class="imm-left"><div class="coverart"></div></div>
+    <div class="imm-lscrim"></div>
+    <div class="imm-diag ab"></div><div class="imm-diag ca"></div><div class="imm-diag"></div>
+    <div class="imm-orb o1"></div>
+    <div class="imm-orb o2"></div>
+
+    <!-- 歌词区（左上，逐行沉浸） -->
+    <div id="immLyric">
+      <div class="cl" id="immLyrCur">In dreams he came to me</div>
+      <div class="nx" id="immLyrNext">在那梦中他向我走来</div>
+    </div>
+
+    <!-- 右侧频谱仪表 -->
+    <div id="vizwrap"><canvas id="viz"></canvas></div>
+
+    <!-- 左下信息（小号，无大封面卡：封面已是左侧切片） -->
+    <div class="imm-info">
+      <div class="imm-tag">T R A C K</div>
+      <div id="tvTitleI">True Home, True World (2023 Rework)</div>
+      <div class="imm-tag artist">A R T I S T</div>
+      <div id="tvArtistI">816 Three Numbers</div>
+    </div>
+
+    <!-- 底部迷你控制条 -->
+    <div class="immctrl gdark">
+      <div class="cbtn" title="随机"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 4h4v4M20 4l-6.5 6.5M4 20l16-16M4 4l5 5M16 20h4v-4M14.5 14.5L20 20"/></svg></div>
+      <div class="cbtn" title="上一曲"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M7 6h2.4v12H7zM19 6v12l-8.5-6z"/></svg></div>
+      <div id="btnPlay2" title="播放 / 暂停">
+        <svg id="icPlay2" viewBox="0 0 24 24" fill="currentColor" style="display:none"><path d="M8.5 5.5v13l10-6.5z"/></svg>
+        <svg id="icPause2" viewBox="0 0 24 24" fill="currentColor"><path d="M7.5 5.5h3.2v13H7.5zM13.3 5.5h3.2v13h-3.2z"/></svg>
+      </div>
+      <div class="cbtn" title="下一曲"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M14.6 6H17v12h-2.4zM5 6v12l8.5-6z"/></svg></div>
+      <div class="cbtn" title="循环"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 3.5l3 3-3 3"/><path d="M20 6.5H7A3.5 3.5 0 003.5 10v1M7 20.5l-3-3 3-3"/><path d="M4 17.5h13a3.5 3.5 0 003.5-3.5v-1"/></svg></div>
+    </div>
+
+    <div id="btnExitImm" title="退出沉浸式">
+      <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 3H3v5M16 3h5v5M8 21H3v-5M16 21h5v-5"/></svg>
+      退出沉浸
+    </div>
+  </div>
+
+  <!-- ==================== 左侧 Tab 竖栏 ==================== -->
+  <div id="rail" class="gdark">
+    <div class="rtab on" data-scene="home">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 10.5L12 3l8.5 7.5"/><path d="M5.5 9v11h13V9"/></svg>
+      <span>主页</span>
+    </div>
+    <div class="rtab" data-scene="search">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
+      <span>搜索</span>
+    </div>
+    <div class="rtab" data-scene="library">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 4.5A1.5 1.5 0 015.5 3H11v18H5.5A1.5 1.5 0 014 19.5zM13 4.5A1.5 1.5 0 0114.5 3H11M13 3h5.5A1.5 1.5 0 0120 4.5v15a1.5 1.5 0 01-1.5 1.5H13"/></svg>
+      <span>资料库</span>
+    </div>
+  </div>
+
+  <!-- ==================== 右侧边栏抽屉 ==================== -->
+  <div id="scrimR"></div>
+  <div id="drawer" class="gdark">
+    <div class="dr-head">
+      <div class="avatar">音</div>
+      <div><div class="nm">悠音流的耳朵</div><div class="sub">已登录 · QQ 音乐 / 网易云</div></div>
+      <div class="iconbtn dr-close" id="btnDrawerClose"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></div>
+    </div>
+    <div class="dr-list">
+      <div class="dr-item"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 6h11M4 12h11M4 18h7"/><circle cx="17.5" cy="16.5" r="3"/><path d="M20.5 16.5V8l-3 .9"/></svg>歌单<span class="arr">›</span></div>
+      <div class="dr-item"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M12 20.5s-7.5-4.6-9.6-9.2C1 8 3 4.9 6.4 4.9c2.2 0 3.9 1.2 5.6 3.3 1.7-2.1 3.4-3.3 5.6-3.3 3.4 0 5.4 3.1 4 6.4-2.1 4.6-9.6 9.2-9.6 9.2z"/></svg>收藏<span class="arr">›</span></div>
+      <div class="dr-item"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2.2"/></svg>播放历史<span class="arr">›</span></div>
+      <div class="dr-item"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M18.7 5.3l-2.1 2.1M7.4 16.6l-2.1 2.1"/></svg>背景外观<span class="arr">›</span></div>
+      <div class="dr-item"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3.2"/><path d="M19 12a7 7 0 00-.15-1.4l2.1-1.6-2-3.4-2.5 1a7 7 0 00-2.4-1.4L13.6 2h-3.2l-.45 2.6a7 7 0 00-2.4 1.4l-2.5-1-2 3.4 2.1 1.6a7 7 0 000 2.8l-2.1 1.6 2 3.4 2.5-1a7 7 0 002.4 1.4l.45 2.6h3.2l.45-2.6a7 7 0 002.4-1.4l2.5 1 2-3.4-2.1-1.6c.1-.45.15-.92.15-1.4z"/></svg>设置<span class="arr">›</span></div>
+      <div class="dr-item"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 11.5a8.5 8.5 0 01-12.4 7.6L3 21l1.9-5.6A8.5 8.5 0 1121 11.5z"/></svg>反馈交流<span class="arr">›</span></div>
+      <div class="dr-item"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="8.5"/><path d="M12 12V7.5M12 12l3.2 2.4"/></svg>关于<span class="arr">›</span></div>
+    </div>
+    <div class="dr-foot">悠音流 MelodyFlow · v1.9.3</div>
+  </div>
+
+  <!-- ==================== 人体工学标注层 ==================== -->
+  <div id="ergo">
+    <div class="ergo-top"><span class="lbl">⛔ 低频区 · 双拇指最难触及+横握误触带，只放「关闭/更多/定时」，避开角落</span></div>
+    <div class="ergo-mid"><span class="lbl">⚠ 次可达区 · 信息展示（封面/歌词/频谱/卡片），不放必点控件</span></div>
+    <div class="ergo-band"><span class="lbl">✅ 拇指高可达带 · 高频控制（进度/切歌/播放/模式）全部收束于此，主播放键 66dp 居中</span></div>
+    <div class="ergo-rail"><span class="lbl">左 Tab 竖栏</span></div>
+    <div class="ergo-drawer"><span class="lbl">右抽屉热区</span></div>
+    <div class="ergo-note">
+      <b>横屏全局导航策略</b><br>
+      · <i>Tab 栏放左侧竖栏</i>：平板横屏拇指自然托举位，3 Tab 竖排呼吸感优于底栏挤压内容高度<br>
+      · <i>侧边栏（汉堡抽屉）放右侧</i>：与 Tab 异侧避免拥挤，低频功能（歌单/历史/设置…）收纳于此，右缘垂直居中 52dp FAB 触发<br>
+      · 内容区让出左右安全边，播放器/沉浸式为全屏场景隐藏 Tab 栏<br>
+      · 全局触控目标 ≥46dp，主操作 66dp
+    </div>
+  </div>
+
+</div></div>
+
+<script>
+/* ---------- 舞台缩放 ---------- */
+function fit(){
+  var w=innerWidth-40,h=innerHeight-110,s=Math.min(w/1280,h/800,1);
+  document.getElementById('stage').style.transform='scale('+s+')';
+  document.getElementById('stageWrap').style.width=(1280*s)+'px';
+  document.getElementById('stageWrap').style.height=(800*s)+'px';
+}
+addEventListener('resize',fit);fit();
+
+/* ---------- 场景管理 ---------- */
+var SCENES=['home','search','library','player','imm'];
+var curScene='home';
+function show(name){
+  curScene=name;
+  SCENES.forEach(function(s){
+    document.getElementById('scr'+s.charAt(0).toUpperCase()+s.slice(1)).classList.toggle('active',s===name);
+  });
+  document.querySelectorAll('#ctrlbar [data-scene]').forEach(function(b){
+    b.classList.toggle('on',b.dataset.scene===name);
+  });
+  document.querySelectorAll('#rail .rtab').forEach(function(t){
+    t.classList.toggle('on',t.dataset.scene===name);
+  });
+  var railScenes=['home','search','library'];
+  document.getElementById('rail').style.display=railScenes.indexOf(name)>=0?'flex':'none';
+  document.querySelectorAll('#fabSide,#fabSide2,#fabSide3').forEach(function(f){
+    if(f)f.style.display=railScenes.indexOf(name)>=0?'flex':'none';
+  });
+  if(railScenes.indexOf(name)<0)closeDrawer();
+  if(name==='imm')setTimeout(sizeViz,60);
+}
+document.querySelectorAll('#ctrlbar [data-scene],#rail .rtab').forEach(function(b){
+  b.addEventListener('click',function(){show(b.dataset.scene)});
+});
+document.getElementById('btnImmersive').onclick=function(){show('imm')};
+document.getElementById('btnExitImm').onclick=function(){show('player')};
+
+/* ---------- 右侧抽屉 ---------- */
+var drawer=document.getElementById('drawer'),scrimR=document.getElementById('scrimR');
+function openDrawer(){drawer.classList.add('open');scrimR.classList.add('on')}
+function closeDrawer(){drawer.classList.remove('open');scrimR.classList.remove('on')}
+['fabSide','fabSide2','fabSide3'].forEach(function(id){
+  var f=document.getElementById(id);if(f)f.onclick=openDrawer;
+});
+scrimR.onclick=closeDrawer;
+document.getElementById('btnDrawerClose').onclick=closeDrawer;
+
+/* ---------- 播放模拟 ---------- */
+var playing=true,cur=45,DUR=248;
+var seek=document.getElementById('seek'),tCur=document.getElementById('tCur');
+var icPlay=document.getElementById('icPlay'),icPause=document.getElementById('icPause');
+var icPlay2=document.getElementById('icPlay2'),icPause2=document.getElementById('icPause2');
+var stage=document.getElementById('stage');
+function fmt(s){s=Math.floor(s);return Math.floor(s/60)+':'+('0'+(s%60)).slice(-2)}
+function paint(){
+  seek.value=cur;seek.style.setProperty('--p',(cur/DUR*100)+'%');
+  tCur.textContent=fmt(cur);
+  icPlay.style.display=playing?'none':'block';icPause.style.display=playing?'block':'none';
+  icPlay2.style.display=playing?'none':'block';icPause2.style.display=playing?'block':'none';
+  stage.classList.toggle('paused',!playing);
+}
+seek.oninput=function(){cur=+seek.value;paint();syncLyr(true)};
+document.getElementById('btnPlay').onclick=function(){playing=!playing;paint()};
+document.getElementById('btnPlay2').onclick=function(){playing=!playing;paint()};
+document.getElementById('tbPlay').onclick=function(){playing=!playing;paint();this.classList.toggle('on',!playing)};
+
+/* ---------- 歌词 ---------- */
+var LYR=[
+ [0,'♪  Intro ~'],[8,'In dreams he came to me'],[15,'在那梦中他向我走来'],
+ [22,'That voice which calls to me'],[29,'那声音呼唤着我'],
+ [36,'And speaks my name'],[43,'说出我的名字'],
+ [50,'And do I dream again?'],[57,'是否又是一个梦境？'],
+ [64,'For now I find'],[71,'而今我终于发现'],
+ [78,'The Phantom of the Opera is there'],[86,'歌剧魅影就在我心深处'],
+ [95,'Sing once again with me'],[102,'再次与我合唱吧'],
+ [110,'Strange power of passion'],[118,'奇异而炽热的力量'],
+ [126,'Our spirit merges as one'],[131,'你我的灵魂合而为一'],
+ [140,'True Home, True World'],[150,'真正的家园，真正的世界'],
+ [160,'Floating, falling, sweet intoxication'],[172,'漂浮 坠落 甜美的沉醉'],
+ [185,'Touch me, trust me'],[194,'触碰我 信任我'],
+ [205,'Savor each sensation'],[216,'细细品味每一份悸动'],
+ [228,'Let the dream begin'],[240,'让梦境就此开始…']
+];
+var lyrtrack=document.getElementById('lyrtrack');
+LYR.forEach(function(l){var d=document.createElement('div');d.className='lrl';d.textContent=l[1];lyrtrack.appendChild(d)});
+var lines=lyrtrack.children,curLyr=-1;
+var immCur=document.getElementById('immLyrCur'),immNext=document.getElementById('immLyrNext');
+function syncLyr(force){
+  var idx=0;for(var i=0;i<LYR.length;i++){if(LYR[i][0]<=cur)idx=i}
+  if(idx===curLyr&&!force)return;curLyr=idx;
+  for(var j=0;j<lines.length;j++)lines[j].classList.toggle('on',j===idx);
+  var y=0;for(var k=0;k<idx;k++)y+=lines[k].offsetHeight;
+  lyrtrack.style.transform='translateY('+(120-y)+'px)';
+  /* 沉浸式歌词：隐现式切换（模糊→清晰，神秘感） */
+  immCur.textContent=LYR[idx][1];
+  immCur.style.opacity=0;immCur.style.transform='translateY(8px)';immCur.style.filter='blur(7px)';
+  requestAnimationFrame(function(){
+    immCur.style.opacity=1;immCur.style.transform='translateY(0)';immCur.style.filter='blur(0)';
+  });
+  immNext.textContent=LYR[Math.min(idx+1,LYR.length-1)][1];
+}
+syncLyr(true);
+
+/* ---------- 沉浸式频谱 v2（打磨：辉光+倒影+平滑） ---------- */
+var viz=document.getElementById('viz'),ctx=viz.getContext('2d');
+var NBARS=44,energySm=new Array(NBARS).fill(0),peaks=new Array(NBARS).fill(0);
+function sizeViz(){viz.width=viz.clientWidth*2||1;viz.height=viz.clientHeight*2||1}
+setTimeout(sizeViz,50);addEventListener('resize',sizeViz);
+function targetEnergy(i,t){
+  /* 实时演算感：多层相位叠加 + 120BPM 节拍脉冲 + 慢相位漂移 */
+  var beat=Math.pow(Math.max(0,Math.sin(t*Math.PI*2*2)),8);        /* 节拍包络 */
+  var wob=Math.sin(t*.7)*2.2;                                       /* 慢相位漂移 */
+  var a=Math.sin(t*2.1+i*.55)*.5+.5,
+      b=Math.sin(t*3.7+i*1.3+wob)*.5+.5,
+      c=Math.sin(t*.9+i*.22+t*.31)*.5+.5,
+      d=Math.sin(t*5.3+i*2.1+wob*1.7)*.5+.5;
+  var low=Math.exp(-i/22), mid=Math.exp(-Math.pow((i-24)/14,2));
+  var e=(a*.32+b*.25+c*.22+d*.21)*(0.28+low*0.68+mid*0.26)
+       + beat*(i<14?0.42:0.14);
+  if(!playing)e*=0.05;
+  return Math.max(0.03,Math.min(1,e));
+}
+function roundBar(x,y,w,h,r){
+  r=Math.min(r,h/2,w/2);
+  ctx.beginPath();
+  ctx.moveTo(x+r,y);ctx.arcTo(x+w,y,x+w,y+h,r);ctx.arcTo(x+w,y+h,x,y+h,0);
+  ctx.arcTo(x,y+h,x,y,0);ctx.arcTo(x,y,x+w,y,r);ctx.closePath();
+}
+function drawViz(t){
+  if(curScene!=='imm')return;
+  if(!viz.width||viz.width<10)sizeViz();
+  var W=viz.width,H=viz.height,tt=t/1000;
+  ctx.clearRect(0,0,W,H);
+  var mL=40*2,mR=16*2,plotW=W-mL-mR;
+  var axisY=H-84;              /* 贴底：轴线压近屏幕底缘 */
+  var barMaxH=axisY-170;       /* 顶部 170 留给波形+折线 */
+  var bw=plotW/NBARS;
+  /* 时间轴（最底一行标注） */
+  ctx.strokeStyle='rgba(255,255,255,.26)';ctx.fillStyle='rgba(255,255,255,.42)';
+  ctx.lineWidth=2;ctx.font='15px ui-monospace,Consolas,monospace';ctx.textAlign='center';
+  for(var m=0;m<=8;m++){
+    var x=mL+plotW*m/8;
+    ctx.beginPath();ctx.moveTo(x,axisY+6);ctx.lineTo(x,axisY+13);ctx.stroke();
+    ctx.fillText(fmt(DUR*m/8),x,axisY+36);
+  }
+  ctx.beginPath();ctx.moveTo(mL,axisY);ctx.lineTo(mL+plotW,axisY);ctx.stroke();
+  /* 渐变与辉光 */
+  var g=ctx.createLinearGradient(0,axisY-barMaxH,0,axisY);
+  g.addColorStop(0,'rgba(255,240,244,.96)');g.addColorStop(.45,'rgba(255,160,180,.78)');g.addColorStop(1,'rgba(190,70,120,.42)');
+  var gr=ctx.createLinearGradient(0,axisY,0,axisY+40);
+  gr.addColorStop(0,'rgba(255,160,180,.26)');gr.addColorStop(1,'rgba(255,160,180,0)');
+  ctx.shadowColor='rgba(255,140,170,.55)';ctx.shadowBlur=18;
+  for(var i=0;i<NBARS;i++){
+    var te=targetEnergy(i,tt);
+    energySm[i]+=(te-energySm[i])*0.22;               /* 平滑追随 */
+    peaks[i]=Math.max(peaks[i]-0.006,energySm[i]);
+    var e=energySm[i],h=e*barMaxH,x=mL+i*bw+bw*.2,w=bw*.6;
+    ctx.fillStyle=g;roundBar(x,axisY-h,w,h,4*2);ctx.fill();
+    /* 倒影（贴底后收窄） */
+    ctx.shadowBlur=0;ctx.fillStyle=gr;
+    roundBar(x,axisY+4,w,Math.min(h*.14,32),4*2);ctx.fill();
+    ctx.shadowBlur=18;
+    /* 峰值帽 */
+    ctx.shadowBlur=0;ctx.fillStyle='rgba(255,255,255,.9)';
+    ctx.fillRect(x,axisY-peaks[i]*barMaxH-5*2,w,3.4*2);
+    ctx.shadowBlur=18;
+  }
+  ctx.shadowBlur=0;
+  /* 心跳波形（顶部条带，让出主柱区） */
+  ctx.beginPath();
+  for(var x2=0;x2<=plotW;x2+=8){
+    var ph2=x2/plotW*Math.PI*6;
+    var amp=(Math.sin(ph2*1.3)*.5+Math.sin(ph2*2.7+1)*.3+Math.sin(ph2*5.1)*.2);
+    amp*=(Math.sin(x2/plotW*Math.PI)*.9+.1);
+    if(!playing)amp*=.12;
+    var y2=92+amp*54;
+    x2?ctx.lineTo(mL+x2,y2):ctx.moveTo(mL,y2);
+  }
+  ctx.strokeStyle='rgba(255,255,255,.72)';ctx.lineWidth=3;ctx.stroke();
+  /* 频率折线 + 数据点（波形下方、柱区上方） */
+  ctx.beginPath();
+  for(var j=0;j<NBARS;j++){
+    var px=mL+j*bw+bw/2,py=104+(1-(energySm[j]*.9+.08))*64;
+    j?ctx.lineTo(px,py):ctx.moveTo(px,py);
+  }
+  ctx.strokeStyle='rgba(255,255,255,.92)';ctx.lineWidth=3.5;ctx.stroke();
+  for(var k=0;k<NBARS;k+=5){
+    var qx=mL+k*bw+bw/2,qy=104+(1-(energySm[k]*.9+.08))*64;
+    ctx.beginPath();ctx.arc(qx,qy,5,0,7);ctx.fillStyle='#fff';ctx.fill();
+    ctx.beginPath();ctx.arc(qx,qy,9,0,7);ctx.strokeStyle='rgba(255,255,255,.4)';ctx.lineWidth=2;ctx.stroke();
+  }
+}
+
+/* ---------- 人体工学标注 ---------- */
+document.getElementById('tbErgo').onclick=function(){
+  var e=document.getElementById('ergo');
+  e.classList.toggle('on');
+  this.classList.toggle('on',e.classList.contains('on'));
+};
+
+/* ---------- 主循环 ---------- */
+var last=performance.now();
+function loop(t){
+  var dt=(t-last)/1000;last=t;
+  if(playing){cur+=dt;if(cur>=DUR)cur=0;paint();syncLyr(false)}
+  drawViz(t);
+  requestAnimationFrame(loop);
+}
+paint();requestAnimationFrame(loop);
+</script>
+</body>
+</html>

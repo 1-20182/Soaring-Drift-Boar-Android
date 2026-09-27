@@ -1,0 +1,68 @@
+[
+  {
+    "name": "首页 home 默认激活",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "扇形点击 -> 主题歌单二级页",
+    "ok": true,
+    "detail": "path=card title=\"「咖啡馆的雨天」主题歌单\""
+  },
+  {
+    "name": "Tab 切换: 发现 -> 资料库 激活",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "库入口[favorites] -> 二级页「我的收藏」",
+    "ok": true,
+    "detail": "shown=true title=\"我的收藏\""
+  },
+  {
+    "name": "库入口[history] -> 二级页「历史记录」",
+    "ok": true,
+    "detail": "shown=true title=\"历史记录\""
+  },
+  {
+    "name": "库入口[localsongs] -> 二级页「本地歌曲」",
+    "ok": true,
+    "detail": "shown=true title=\"本地歌曲\""
+  },
+  {
+    "name": "库入口[cached] -> 二级页「已缓存」",
+    "ok": true,
+    "detail": "shown=true title=\"已缓存\""
+  },
+  {
+    "name": "库入口[downloads] -> 二级页「下载管理」",
+    "ok": true,
+    "detail": "shown=true title=\"下载管理\""
+  },
+  {
+    "name": "库入口[storage] -> 二级页「存储管理」",
+    "ok": true,
+    "detail": "shown=true title=\"存储管理\""
+  },
+  {
+    "name": "库入口[sources] -> 二级页「音源管理」",
+    "ok": true,
+    "detail": "shown=true title=\"音源管理\""
+  },
+  {
+    "name": "库入口[artists] -> 二级页「关注的艺人」",
+    "ok": true,
+    "detail": "shown=true title=\"关注的艺人\""
+  },
+  {
+    "name": "Tab 乱切后回到 home 正常(无残留二级页)",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "无 JS 控制台错误",
+    "ok": true,
+    "detail": ""
+  }
+]
+pageErrors:

@@ -5,20 +5,24 @@ import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
+import android.content.BroadcastReceiver
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.graphics.Bitmap
 import android.media.AudioManager
 import android.media.MediaMetadataRetriever
-import android.media.MediaPlayer
-import android.media.PlaybackParams
+import android.net.wifi.WifiManager
 import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
+import android.os.PowerManager
+import android.os.SystemClock
 import android.support.v4.media.MediaBrowserCompat
+import android.support.v4.media.MediaDescriptionCompat
 import android.support.v4.media.MediaMetadataCompat
 import android.support.v4.media.session.MediaSessionCompat
 import android.support.v4.media.session.PlaybackStateCompat
@@ -45,6 +49,8 @@ class MusicService : MediaBrowserServiceCompat() {
     companion object {
         const val CHANNEL_ID = "melodyflow_playback_channel"
         const val NOTIFICATION_ID = 1
+        // ponytail: V23 电台模式等待异步追加的最大重试次数（每次 400ms）
+        const val RADIO_APPEND_MAX_RETRIES = 10
         const val ACTION_PLAY_PAUSE = "action_play_pause"
         const val ACTION_PLAY_SONG = "action_play_song"
         const val ACTION_NEXT = "action_next"
@@ -70,6 +76,17 @@ class MusicService : MediaBrowserServiceCompat() {
         private const val WIDGET_PROVIDER_4X1 = "com.melodyflow.app.widget.SpectrumWidgetProvider4x1"
         private const val WIDGET_PROVIDER_4X2 = "com.melodyflow.app.widget.SpectrumWidgetProvider4x2"
         private const val RETRY_DELAY_MS = 30 * 60 * 1000L // 30 minutes before allowing retry
+
+        /** G4: 脱机模式开关（SettingsActivity 可切换）。开启后只播缓存/本地文件 */
+        fun isOfflineModeEnabled(context: android.content.Context): Boolean =
+            context.getSharedPreferences("MelodyFlow", android.content.Context.MODE_PRIVATE)
+                .getBoolean("offline_mode", false)
+
+        /**
+         * 省流量模式已收归 [com.melodyflow.app.util.DataSaver] 统一裁决（2026-09-26）。
+         * 原 `data_saver_enabled` 键全仓库只有「读」没有「写」，UI 早已随旧 SettingsActivity 删除，
+         * 默认 true 长期静默生效且语义反了（"省流量"却在整曲下载）。切勿再在本地新增开关读取。
+         */
     }
 
     enum class SleepTimerMode {
@@ -86,7 +103,41 @@ class MusicService : MediaBrowserServiceCompat() {
 
     private fun notifyPlayStateChanged(isPlaying: Boolean) {
         _isPlaying.value = isPlaying
+        updateWifiLock(isPlaying)
         notifyWidgetRefresh()
+    }
+
+    // J2: WifiLock 跟随播放状态。所有播放状态变更都汇聚到 notifyPlayStateChanged，故在此收口。
+    // 本地文件播放不需要占用 Wi-Fi，只在播放在线流时持锁。
+    private fun updateWifiLock(hold: Boolean) {
+        try {
+            val needLock = hold && isCurrentSongStreaming()
+            if (needLock) {
+                if (wifiLock == null) {
+                    val wm = applicationContext.getSystemService(Context.WIFI_SERVICE) as? WifiManager
+                    val mode = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                        WifiManager.WIFI_MODE_FULL_LOW_LATENCY
+                    } else {
+                        @Suppress("DEPRECATION")
+                        WifiManager.WIFI_MODE_FULL_HIGH_PERF
+                    }
+                    wifiLock = wm?.createWifiLock(mode, "MelodyFlow:playback")?.apply {
+                        setReferenceCounted(false)
+                    }
+                }
+                wifiLock?.let { if (!it.isHeld) it.acquire() }
+            } else {
+                wifiLock?.let { if (it.isHeld) it.release() }
+            }
+        } catch (e: Exception) {
+            android.util.Log.w("MusicService", "updateWifiLock failed: ${e.message}")
+        }
+    }
+
+    // 本地文件 / 已缓存文件走 file 路径，无需 Wi-Fi 锁
+    private fun isCurrentSongStreaming(): Boolean {
+        val path = currentPlayingPath ?: return true
+        return path.startsWith("http://", true) || path.startsWith("https://", true)
     }
 
     // ponytail: 字符串 ComponentName 定向广播到两个频谱小组件，避免 service 反向 import widget/ 架构违规。
@@ -152,6 +203,20 @@ class MusicService : MediaBrowserServiceCompat() {
     // ponytail: 记住失去焦点前是否在播放，AUDIOFOCUS_GAIN 时恢复
     private var wasPlayingBeforeFocusLoss = false
 
+    // ponytail: A2 — 耳机/蓝牙断开自动暂停。ACTION_AUDIO_BECOMING_NOISY 在拔掉有线耳机、
+    // 断开蓝牙音频时由系统广播；音频焦点(AudioFocus)不覆盖该场景，必须独立处理。
+    private val becomingNoisyReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            if (intent?.action == AudioManager.ACTION_AUDIO_BECOMING_NOISY) {
+                try {
+                    if (mediaPlayer?.isPlaying == true) pause()
+                } catch (_: Exception) {
+                    // ponytail: 后台 MediaPlayer 状态异常时静默
+                }
+            }
+        }
+    }
+
     private val audioFocusChangeListener = AudioManager.OnAudioFocusChangeListener { focusChange ->
         when (focusChange) {
             AudioManager.AUDIOFOCUS_LOSS -> {
@@ -202,15 +267,48 @@ class MusicService : MediaBrowserServiceCompat() {
     }
 
     private lateinit var mediaSession: MediaSessionCompat
-    private var mediaPlayer: MediaPlayer? = null
+    @Volatile
+    private var mediaPlayer: ExoPlayerEngine? = null
     private var isPlayerPrepared = false
+    // B1: 音量归一化——LoudnessEnhancer 跟随播放引擎生命周期，释放旧 player 时一并 release
+    private var loudnessEnhancer: android.media.audiofx.LoudnessEnhancer? = null
+
+    // J2: 前台服务只保证进程不被回收，不保证 Wi-Fi 不进省电轮询。
+    // 本项目以在线流播放为主，息屏后 Wi-Fi 降频会造成缓冲欠载 → 断流。
+    // CPU 侧由 MediaPlayer.setWakeMode(PARTIAL_WAKE_LOCK) 负责，这里只补 Wi-Fi 侧。
+    private var wifiLock: WifiManager.WifiLock? = null
+
+    // J2: 记录当前 setDataSource 的路径，用于区分在线流与本地/已缓存文件
+    @Volatile private var currentPlayingPath: String? = null
+
+    /** B1: 释放响度增强器（native 资源，MediaPlayer 释放后会话已销毁，必须手动 release） */
+    private fun releaseLoudnessEnhancer() {
+        try {
+            loudnessEnhancer?.release()
+        } catch (_: Exception) {
+        }
+        loudnessEnhancer = null
+    }
+
+    // J1: 小部件 1Hz AlarmManager 自续期循环已删除（SpectrumWidgetProvider.scheduleTickIfNeeded），
+    // 改由本服务既有的 1 秒 Handler 循环节流推送（2s 一次 + 息屏停推）。
+    // 状态变化（播放/暂停/切歌）仍走 notifySongChanged / notifyPlayStateChanged 立即推送。
+    @Volatile private var lastWidgetRefreshAt = 0L
     private val handler = Handler(Looper.getMainLooper())
     private val serviceJob = SupervisorJob()
     private val serviceScope = CoroutineScope(Dispatchers.Main + serviceJob)
     private lateinit var cacheManager: CacheManager
     private lateinit var musicRepository: MusicRepository
+    // ponytail: 整曲落盘预缓存（下一首秒开）。旧 maybePreloadNext 只预取 URL，切歌仍走网络首包缓冲。
+    private lateinit var nextPreloader: NextTrackPreloader
 
-    private val albumArtCache = ConcurrentHashMap<String, Bitmap>()
+    // ponytail: 会话级封面缓存上限 4 张（access-order LRU，最久未用先淘汰），防 Bitmap 无界积累撑爆内存；
+    // 超过这约数后切回的旧封面需重拉，但换来有界内存上限。
+    private val albumArtCache: MutableMap<String, Bitmap> = java.util.Collections.synchronizedMap(
+        object : java.util.LinkedHashMap<String, Bitmap>(16, 0.75f, true) {
+            override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Bitmap>): Boolean = size > 4
+        }
+    )
     private var cachedNotificationSongId: String? = null
     private var cachedNotificationBitmap: Bitmap? = null
 
@@ -224,7 +322,8 @@ class MusicService : MediaBrowserServiceCompat() {
         // Let MediaBrowserServiceCompat handle MediaBrowser connections (for Android Auto/TV)
         // Only use LocalBinder for internal app binding
         return if (intent?.action == MediaBrowserServiceCompat.SERVICE_INTERFACE) {
-            super.onBind(intent)!!
+            // ponytail: super.onBind 时序异常时可能返回 null，留 local binder 兜底，避免 NPE
+            super.onBind(intent) ?: binder
         } else {
             binder
         }
@@ -238,11 +337,18 @@ class MusicService : MediaBrowserServiceCompat() {
     private var songFailCount = 0
     private val failedSongIds = mutableSetOf<String>()
 
+    // 试听片段兜底：记录已对哪首歌做过「跨源找完整版」，防止 30s 片段→跨源→又 30s 片段 死循环。
+    // 切到不同歌曲时在 playCurrentWithSource 重置。
+    @Volatile
+    private var trialFallbackTriedFor: String? = null
+
     // ponytail: 电台模式——播放列表剩余不足时自动追加新歌，避免3首一断
     var radioSource: String? = null // "netease" or "tencent"
     var isRadioMode: Boolean = false
     // V22: 电台预取锁 — 防止并发 maybeFetchMoreRadio 重复请求
     private var isRadioFetching = false
+    // ponytail: V23 电台末尾等待异步追加的重试计数（playNext 400ms 重试，用尽后回跳兜底）
+    private var radioAppendRetries = 0
 
     private var playbackVersion = 0
 
@@ -300,6 +406,7 @@ class MusicService : MediaBrowserServiceCompat() {
                         updatePlaybackState(PlaybackStateCompat.STATE_PLAYING)
                         maybePreloadNext(player)
                         maybeStartSleepFade(player)
+                        maybePushWidgetRefresh()   // J1: 取代 widget 自己的 AlarmManager 循环
                     }
                 }
             } catch (e: Exception) {
@@ -313,19 +420,31 @@ class MusicService : MediaBrowserServiceCompat() {
         }
     }
 
+    // J1: 节流推送小组件刷新——2s 一次，息屏停推（息屏时小部件不可见，推送纯浪费）。
+    // 亮屏后下一拍（≤1s）自动恢复。功耗从 1Hz 系统闹钟唤醒降为进程内广播（进程本来就在跑）。
+    private fun maybePushWidgetRefresh() {
+        val now = SystemClock.elapsedRealtime()
+        if (now - lastWidgetRefreshAt < 2_000L) return
+        lastWidgetRefreshAt = now
+        val pm = getSystemService(Context.POWER_SERVICE) as? PowerManager ?: return
+        if (!pm.isInteractive()) return
+        notifyWidgetRefresh()
+    }
+
     /**
      * 预加载下一首：剩余<30s 时预取下一首的播放 URL 并缓存，
      * [playCurrentWithSource] 切歌时优先消费该缓存，实现秒播。
      * 仅 SEQUENCE/LOOP 生效（RANDOM 不可预测，SINGLE 无下一首）。
      * 全程失败静默，不影响播放。
      */
-    private fun maybePreloadNext(player: MediaPlayer) {
+    private fun maybePreloadNext(player: ExoPlayerEngine) {
         if (!enablePreload) return
         if (playlist.isEmpty()) return
         if (playMode == PlayMode.RANDOM || playMode == PlayMode.SINGLE) return
         val duration = try { player.duration } catch (e: Exception) { return } ?: return
         val position = try { player.currentPosition } catch (e: Exception) { return } ?: return
-        if (duration - position > 30_000) return
+        // ponytail: 提前预缓存窗口——剩余<90s 或 进度>25% 即铺下一首整曲，比旧60s/45%窗口更早，弱网不怕切歌等待
+        if (!nextPreloader.shouldTrigger(position, duration)) return
         val nextIndex = (currentIndex + 1) % playlist.size
         if (nextIndex == currentIndex) return
         val nextSong = playlist[nextIndex]
@@ -362,6 +481,17 @@ class MusicService : MediaBrowserServiceCompat() {
                 if (urls.isNotEmpty() && urls.any { it.isNotBlank() }) {
                     prefetchedUrls[nextSong.id] = urls
                     android.util.Log.d("MusicService", "Preloaded ${urls.size} URLs for next song ${nextSong.id}")
+                    // 2026-09-26 流量修复：整曲落盘预缓存是本 App 头号流量来源——它会把下一首
+                    // **完整音频**（无损可达 30MB+）提前下载到本地，用户一旦跳过就白烧。
+                    // 旧实现挂在 default=true 且**无任何 UI 可写**的 `data_saver_enabled` 上，
+                    // 等于永久开启。现改由 DataSaver 统一裁决：
+                    //   省流量模式开 → 一律不预缓存整曲；
+                    //   省流量模式关 → 仅 Wi-Fi 下预缓存，蜂窝网只解析 URL（轻量）。
+                    if (com.melodyflow.app.util.DataSaver.allowFullTrackPreload(applicationContext)) {
+                        // ponytail: 顺带做整曲落盘预缓存——URL 已解析，喂给 preloader 下载完整音频，
+                        // 切歌时优先取本地文件秒开，不再等网络首包缓冲。
+                        nextPreloader.plan(nextSong, cachedPath) { urls }
+                    }
                 }
             } catch (e: Exception) {
                 android.util.Log.w("MusicService", "Preload next failed: ${e.message}")
@@ -383,7 +513,8 @@ class MusicService : MediaBrowserServiceCompat() {
             try {
                 val newSongs = when (src) {
                     "netease" -> {
-                        val result = musicRepository.getPersonalFmWeapi()
+                        // ponytail: V23 服务端单次可能只回1首，批量拉取合并去重，保证电台连续续播
+                        val result = musicRepository.getPersonalFmBatch()
                         (result as? com.melodyflow.app.data.ApiResult.Success)?.data ?: emptyList()
                     }
                     "tencent" -> {
@@ -413,8 +544,17 @@ class MusicService : MediaBrowserServiceCompat() {
     override fun onCreate() {
         super.onCreate()
         audioManager = getSystemService(Context.AUDIO_SERVICE) as AudioManager
+        // ponytail: A2 — 注册耳机/蓝牙断开广播，仅播放中收到才暂停
+        // ponytail: R6 — 显式 NOT_EXPORTED，消除 lint UnspecifiedRegisterReceiverFlag（受保护系统广播本身也只会投递给本应用）
+        // ponytail: 3 参 registerReceiver 带 flag 为 API26+，用 ContextCompat 兼容跨版本（API21+ 均可用）
+        androidx.core.content.ContextCompat.registerReceiver(
+            this, becomingNoisyReceiver,
+            IntentFilter(AudioManager.ACTION_AUDIO_BECOMING_NOISY),
+            androidx.core.content.ContextCompat.RECEIVER_NOT_EXPORTED
+        )
         cacheManager = CacheManager.getInstance(this)
         musicRepository = MusicRepository.getInstance(this)
+        nextPreloader = NextTrackPreloader(this)
         createNotificationChannel()
         initMediaSession()
         // 加载保存的播放速度
@@ -477,28 +617,45 @@ class MusicService : MediaBrowserServiceCompat() {
 
     override fun onDestroy() {
         super.onDestroy()
+        // ponytail: 释放整曲预缓存的监听与协程
+        runCatching { nextPreloader.clearAll() }
         handler.removeCallbacks(updateProgressRunnable)
         cancelSleepTimer()
         serviceJob.cancel()
         audioManager?.abandonAudioFocus(audioFocusChangeListener)
+        // ponytail: A2 — 注销耳机/蓝牙断开广播
+        try {
+            unregisterReceiver(becomingNoisyReceiver)
+        } catch (_: Exception) {
+            // ponytail: 重复销毁或尚未注册时静默
+        }
 
         // Stop and clear old player callbacks before releasing
         mediaPlayer?.let { oldPlayer ->
             try {
-                oldPlayer.setOnPreparedListener(null)
-                oldPlayer.setOnCompletionListener(null)
-                oldPlayer.setOnErrorListener(null)
+                oldPlayer.onPrepared = null
+                oldPlayer.onCompletion = null
+                oldPlayer.onError = null
                 if (oldPlayer.isPlaying) {
                     oldPlayer.stop()
                 }
                 oldPlayer.reset()
                 oldPlayer.release()
+                // B1: 释放跟随旧 player 的响度增强器（native 资源，防泄漏）
+                releaseLoudnessEnhancer()
             } catch (e: Exception) {
                 android.util.Log.w("MusicService", "Error releasing old player: ${e.message}")
             }
         }
         mediaPlayer = null
         isPlayerPrepared = false
+        // J2: 兜底释放 WifiLock，避免服务被销毁后锁残留
+        try {
+            wifiLock?.let { if (it.isHeld) it.release() }
+        } catch (_: Exception) {
+        }
+        wifiLock = null
+        currentPlayingPath = null
         albumArtCache.clear()
         cachedNotificationBitmap = null
         cachedNotificationSongId = null
@@ -509,6 +666,10 @@ class MusicService : MediaBrowserServiceCompat() {
         failedSongIds.clear()
         for (id in idsToRemove) {
             UnplayableSongsHolder.remove(id)
+        }
+        // CQ-4: 释放 MediaSessionCompat——否则系统媒体中心残留、媒体按钮仍可路由到已销毁服务、传输层泄漏
+        if (::mediaSession.isInitialized) {
+            mediaSession.release()
         }
     }
 
@@ -534,6 +695,12 @@ class MusicService : MediaBrowserServiceCompat() {
                 override fun onSkipToPrevious() { playPrevious() }
                 override fun onSeekTo(pos: Long) { seekTo(pos.toInt()) }
                 override fun onStop() { stopSelf() }
+                // E1: 车机点击媒体项播放（mediaId = song:{queueIndex}）
+                override fun onPlayFromMediaId(mediaId: String?, extras: Bundle?) {
+                    val index = mediaId?.removePrefix("song:")?.toIntOrNull()
+                    if (index == null || index !in playlist.indices) return
+                    playSong(playlist[index], index)
+                }
             })
             isActive = true
         }
@@ -544,8 +711,46 @@ class MusicService : MediaBrowserServiceCompat() {
         return BrowserRoot("root", null)
     }
 
+    // E1: Android Auto / 车机媒体树——根 → 播放队列（当前播放列表）。
+    // 队列项 Song 完整（含 source/mid），可直接播放；收藏/历史实体缺 source 字段，
+    // 从实体重建无法可靠取播放链接，暂不暴露（避免交付点不响的坏功能）。
+    // mediaId 编码为 "song:{queueIndex}"，onPlayFromMediaId 直接按索引播放。
     override fun onLoadChildren(parentId: String, result: Result<MutableList<MediaBrowserCompat.MediaItem>>) {
+        if (parentId == "root") {
+            val queueSize = playlist.size
+            result.sendResult(mutableListOf(
+                mediaCategoryItem("queue", if (queueSize > 0) "播放队列（$queueSize 首）" else "播放队列（空）")
+            ))
+            return
+        }
+        if (parentId == "queue") {
+            result.sendResult(playlist.mapIndexed { index, song -> songMediaItem(song, index) }.toMutableList())
+            return
+        }
         result.sendResult(mutableListOf())
+    }
+
+    /** E1: 车机点击媒体项播放（mediaId = song:{queueIndex}），见 MediaSessionCompat.Callback.onPlayFromMediaId */
+    private fun mediaCategoryItem(id: String, title: String): MediaBrowserCompat.MediaItem =
+        MediaBrowserCompat.MediaItem(
+            MediaDescriptionCompat.Builder()
+                .setMediaId(id)
+                .setTitle(title)
+                .build(),
+            MediaBrowserCompat.MediaItem.FLAG_BROWSABLE
+        )
+
+    private fun songMediaItem(song: Song, index: Int): MediaBrowserCompat.MediaItem {
+        val desc = MediaDescriptionCompat.Builder()
+            .setMediaId("song:$index")
+            .setTitle(song.name)
+            .setSubtitle(song.artist)
+            .apply {
+                val cover = song.getCoverUrl()
+                if (cover.isNotBlank()) setIconUri(android.net.Uri.parse(cover))
+            }
+            .build()
+        return MediaBrowserCompat.MediaItem(desc, MediaBrowserCompat.MediaItem.FLAG_PLAYABLE)
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -583,9 +788,10 @@ class MusicService : MediaBrowserServiceCompat() {
             }
             ACTION_SLEEP_TIMER_FIRED -> {
                 android.util.Log.d("MusicService", "sleep timer alarm fired!")
-                if (isSleepTimerActive && sleepTimerMode == SleepTimerMode.FIXED_TIME) {
-                    performSleepPause()
-                }
+                // ponytail: 不依赖进程内存态判闸。AlarmManager 触发即权威信号（setSleepTimer 才排闹钟，
+                // cancelSleepTimer 必取消闹钟）。服务进程被系统回收后内存态重置为 false，
+                // 原闸门会让后台 60 分钟定时器静默失效——闹钟照响却不暂停。直接执行暂停。
+                performSleepPause()
             }
         }
         return START_STICKY
@@ -636,8 +842,41 @@ class MusicService : MediaBrowserServiceCompat() {
         playCurrent()
     }
 
+    /**
+     * 播放器级切换音源：同曲跨平台换源播放。
+     * 将当前播放位替换为新的源并立即播放，保持播放队列位置不变。
+     */
+    fun switchSource(song: Song) {
+        resetSkipGuard()
+        if (currentIndex in playlist.indices) {
+            playlist[currentIndex] = song
+        } else {
+            playlist.add(song)
+            currentIndex = playlist.size - 1
+        }
+        _playlist.value = playlist.toList()
+        playCurrent()
+    }
+
     fun playCurrent() {
         playCurrentWithSource(null)
+    }
+
+    /** 切换音质：写入全局偏好后重播当前曲（重新解析 URL 用新音质）。
+     *  sourceServer 为 MusicSource.server（如 "kuwo"）；level 为该源 qualityLevels 的档位。
+     *  ponytail: getSongUrl 对支持音质的源会按 PlaybackQualityStore.getLevel 解析，
+     *  故此处只需更新偏好 + 清当前曲磁盘缓存（防 mp3/flac 串音质再播缓存）+ playCurrent。
+     *  天花板：对缓存歌曲强制删缓存重拉，切换会多耗一次网络；数据 saver 开启时同理。 */
+    fun switchQuality(sourceServer: String, level: String) {
+        com.melodyflow.app.data.PlaybackQualityStore.setLevel(applicationContext, sourceServer, level)
+        val cur = playlist.getOrNull(currentIndex)?.id
+        if (!cur.isNullOrBlank()) {
+            serviceScope.launch {
+                try { cacheManager.removeCache(cur) } catch (_: Exception) {}
+            }
+        }
+        android.util.Log.i("MusicService", "switchQuality $sourceServer -> $level")
+        playCurrent()
     }
 
     /** ponytail: 恢复播放（从暂停位置继续），不从头播放。供 PlayerActivity 返回时调用。
@@ -650,9 +889,44 @@ class MusicService : MediaBrowserServiceCompat() {
         play()
     }
     
+    /** ponytail: 判定是否为可直接投递给 MediaPlayer 的本地/URI 音量（非 http 在线链接）。
+     *  刻意不依赖 File.exists()——Android 10+ 分区存储下，MediaStore 返回的裸文件路径
+     *  exists() 常为 false，用它判本地会导致本地歌曲漏检 → 落网解析 → 播放官方版「混元」。
+     *  只要是非 http 的绝对路径/content/file 即按本地播放，投递失败由 MediaPlayer 错误路径接管。 */
+    private fun isLocalPlayablePath(p: String?): Boolean {
+        if (p.isNullOrBlank()) return false
+        if (p.startsWith("http://", ignoreCase = true) || p.startsWith("https://", ignoreCase = true)) return false
+        return p.startsWith("/") || p.startsWith("content:", ignoreCase = true) || p.startsWith("file:", ignoreCase = true)
+    }
+
     private fun playCurrentWithSource(forceSource: com.melodyflow.app.model.MusicSource?) {
         if (playlist.isEmpty() || currentIndex >= playlist.size) {
             resetPlayback()
+            return
+        }
+
+        // G4: 脱机模式——只播缓存/本地文件，跳过全部网络解析。
+        // 无缓存则跳过本曲（日志），下次切歌恢复在线再试。
+        if (isOfflineModeEnabled(applicationContext)) {
+            serviceScope.launch {
+                val song0 = playlist[currentIndex]
+                // ponytail: 脱机分支提前 return 会跳过常规路径的 notifySongChanged，
+                // _currentSong 停留上一首 → UI/队列页与实际播放错位。入口先同步通知。
+                notifySongChanged(song0)
+                val cachedPath = cacheManager.getCachePath(song0.id)
+                if (cachedPath != null && java.io.File(cachedPath).exists()) {
+                    android.util.Log.i("MusicService", "Offline mode: playing cached ${song0.id}")
+                    startPlayback(song0, cachedPath, true)
+                    return@launch
+                }
+                val local = song0.url
+                if (isLocalPlayablePath(local)) {
+                    android.util.Log.i("MusicService", "Offline mode: playing local ${song0.id}")
+                    startPlayback(song0, local!!, true)
+                    return@launch
+                }
+                android.util.Log.w("MusicService", "Offline mode: no cache/local for ${song0.id}, skipped")
+            }
             return
         }
 
@@ -663,10 +937,20 @@ class MusicService : MediaBrowserServiceCompat() {
 
         val song = playlist[currentIndex]
 
+        // 试听兜底标记只对当前歌有效，切歌即清
+        if (trialFallbackTriedFor != null && trialFallbackTriedFor != song.id) {
+            trialFallbackTriedFor = null
+        }
+
         playbackVersion++
         val currentVersion = playbackVersion
         // ponytail: 切歌时重置位置快照，新歌曲从头开始
         lastKnownPosition = 0
+        // ponytail: 复位 seek 快照。重试预算不能在指令入口归零——否则瞬态错误重试
+        // (L1513 走 playCurrentWithSource(null)) 会把同一首的重试计数重置为 0，
+        // 导致"同曲无限重试、永不跳下一首"的全盘卡死(自定义 Meting 源≥2 时触发)。
+        // 预算改在真正切歌处(playNext/playPrevious)与播放成功(onPrepared)时归零。
+        pendingSeekOnPrepare = -1
 
         playJob?.cancel()
         playJob = null
@@ -676,14 +960,16 @@ class MusicService : MediaBrowserServiceCompat() {
         // to prevent player leaks that cause "old song keeps playing" bugs.
         mediaPlayer?.let { oldPlayer ->
             try {
-                oldPlayer.setOnPreparedListener(null)
-                oldPlayer.setOnCompletionListener(null)
-                oldPlayer.setOnErrorListener(null)
+                oldPlayer.onPrepared = null
+                oldPlayer.onCompletion = null
+                oldPlayer.onError = null
                 if (oldPlayer.isPlaying) {
                     oldPlayer.stop()
                 }
                 oldPlayer.reset()
                 oldPlayer.release()
+                // B1: 释放跟随旧 player 的响度增强器（native 资源，防泄漏）
+                releaseLoudnessEnhancer()
             } catch (e: Exception) {
                 android.util.Log.w("MusicService", "Error releasing old player: ${e.message}")
                 try { oldPlayer.reset() } catch (_: Exception) {}
@@ -693,7 +979,8 @@ class MusicService : MediaBrowserServiceCompat() {
         mediaPlayer = null
         isPlayerPrepared = false
 
-        // ponytail: 不自动跳过失败歌曲——已移除 onError 自动 playNext，用户手动切歌时 resetSkipGuard 清除失败记录
+        // ponytail: 无法播放的歌曲自动跳过——markSongFailed 内部调用 playNext()，
+        // 此处 songFailCount>=playlist.size 闸门是整盘兜底，全失败则 resetPlayback 终止。
 
         if (songFailCount >= playlist.size) {
             resetPlayback()
@@ -732,31 +1019,51 @@ class MusicService : MediaBrowserServiceCompat() {
                 return false
             }
             try {
-                // First check if song is already cached
-                val cachedPath = cacheManager.getCachePath(song.id)
-                if (cachedPath != null && java.io.File(cachedPath).exists()) {
-                    // ponytail: 校验缓存时长——旧试听逻辑可能缓存了59秒残缺片段，<90秒视为残缺删除走API
-                    val cacheDurationMs = withContext(Dispatchers.IO) {
-                        try {
-                            val retriever = MediaMetadataRetriever()
-                            retriever.setDataSource(cachedPath)
-                            val d = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: 0L
-                            retriever.release()
-                            d
-                        } catch (e: Exception) { 0L }
+                // 本地缓存永远优先（2026-09-26）：本地文件不耗流量，没有任何理由在有本地副本时
+                // 还去拉网络流。原实现把这层挂在"省流量开关"上，关掉反而强制走网络——纯属自找流量。
+                run {
+                    // First check if song is already cached
+                    val cachedPath = cacheManager.getCachePath(song.id)
+                    if (cachedPath != null && java.io.File(cachedPath).exists()) {
+                        // ponytail: 校验缓存时长——旧试听逻辑可能缓存了59秒残缺片段，<90秒视为残缺删除走API
+                        val cacheDurationMs = withContext(Dispatchers.IO) {
+                            try {
+                                val retriever = MediaMetadataRetriever()
+                                retriever.setDataSource(cachedPath)
+                                val d = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: 0L
+                                retriever.release()
+                                d
+                            } catch (e: Exception) { 0L }
+                        }
+                        // ponytail: 校验缓存时长——旧试听逻辑可能缓存了59秒残缺片段，<90秒视为残缺删除走API。
+                        // 但必须有「歌曲本应更长」的上下文（duration>=150s）才判残缺——真实 <90s 的合法短曲
+                        // （OST 插曲/广播剧）否则会陷入 删缓存→重下→再删 的无限循环。
+                        // ponytail: 校验缓存时长——旧试听逻辑可能缓存了59秒残缺片段，<90秒视为残缺删除走API。
+                        // 但须有上下文：已知「歌曲本应更长」（duration>=150s）或时长未知（保守删，宁重下不播残片）
+                        // 才判残缺；已知真实 <90s 的合法短曲（OST 插曲/广播剧）放行，避免 删缓存→重下→再删 死循环。
+                        if (cacheDurationMs in 1..89_999L && (song.duration >= 150_000L || song.duration <= 0L)) {
+                            android.util.Log.w("MusicService", "Cached file for ${song.id} is only ${cacheDurationMs}ms (expected ${song.duration}ms), removing as trial clip")
+                            cacheManager.removeCache(song.id)
+                        } else {
+                            android.util.Log.i("MusicService", "Playing cached file for ${song.id} (${cacheDurationMs}ms)")
+                            startPlayback(song, cachedPath, true)
+                            return@launch
+                        }
                     }
-                    if (cacheDurationMs in 1..89999) {
-                        android.util.Log.w("MusicService", "Cached file for ${song.id} is only ${cacheDurationMs}ms, removing as trial clip")
-                        cacheManager.removeCache(song.id)
-                    } else {
-                        android.util.Log.i("MusicService", "Playing cached file for ${song.id} (${cacheDurationMs}ms)")
-                        startPlayback(song, cachedPath, true)
+
+                    // ponytail: 优先消费整曲预缓存——下一首已落盘则本地秒开，免网络首包缓冲
+                    nextPreloader.takeAudioPath(song.id)?.let { preloadedPath ->
+                        android.util.Log.i("MusicService", "Playing preloaded file for ${song.id}: ${preloadedPath}")
+                        startPlayback(song, preloadedPath, true)
                         return@launch
                     }
                 }
 
                 // If song has a local file path, use it directly
-                if (song.url != null && !song.url.orEmpty().startsWith("http") && java.io.File(song.url.orEmpty()).exists()) {
+                // ponytail: 用 isLocalPlayablePath 而非 File.exists()——Android 10+ 分区存储下
+                // MediaStore 裸路径 exists() 常为 false，用它会漏检本地曲 → 落网解析 → 播放官方版「混元」。
+                // 本地文件本就不耗流量，省流量开关关闭时仍走本地（关闭仅影响「网络曲的缓存优先」）。
+                if (isLocalPlayablePath(song.url)) {
                     android.util.Log.i("MusicService", "Playing local file for ${song.id} from ${song.url}")
                     startPlayback(song, song.url.orEmpty(), true)
                     return@launch
@@ -778,8 +1085,39 @@ class MusicService : MediaBrowserServiceCompat() {
                     return@launch
                 }
 
+                // 计划③：网盘(WebDAV) 直链——source 为 webdav 时 url 即流地址，带 Basic 鉴权头，
+                // 不走 Meting/插件解析（避免把网盘文件误判为未知歌曲去联网搜）。
+                if (song.source == "webdav") {
+                    val wurl = song.url
+                    if (wurl.isNullOrBlank()) {
+                        markSongFailed(song.id)
+                        notifyError("网盘文件链接为空")
+                        return@launch
+                    }
+                    android.util.Log.i("MusicService", "WebDAV playback: ${song.id} -> ${wurl.take(60)}")
+                    startPlayback(song, wurl, false, authHeader = song.authHeader)
+                    return@launch
+                }
+
                 // Get song URLs - try specific source or fallback to all sources
                 // ponytail: 根据歌曲 source 字段直接选源，避免网易云源超时后再回退 QQ 源（7分钟延迟）
+                // ponytail: 标准音源（netease/tencent/migu/kugou...）一律走下方 MusicRepository 按优先级串行直连（raceMetingUrl），
+                // 不能被同 id 的 MetingPlugin 拦截——MetingPlugin.getSongUrl 是单源委托、无并发回退、不稳定，
+                // 且插件失败会直接 markSongFailed 绕过下方死曲跳过闸门。插件路径仅留给非标准音源（如落雪 lx 插件）。
+                val isStandardSource = com.melodyflow.app.model.MusicSource.entries.any { it.server == song.source }
+                val plugin = if (isStandardSource) null else com.melodyflow.app.plugin.PluginRegistry.byId(song.source)
+                if (plugin != null) {
+                    val pluginUrl = plugin.getPlayUrl(song)
+                    if (pluginUrl != null) {
+                        android.util.Log.i("MusicService", "插件播放确认: song=${song.id} source=${song.source} plugin=${plugin.name} url=$pluginUrl")
+                        startPlayback(song, pluginUrl, false)
+                        return@launch
+                    } else {
+                        markSongFailed(song.id)
+                        notifyError("插件【${plugin.name}】无法解析播放链接")
+                        return@launch
+                    }
+                }
                 val songSource = song.source.let { src ->
                     com.melodyflow.app.model.MusicSource.entries.find { it.server == src || it.name.lowercase() == src }
                 }
@@ -861,9 +1199,16 @@ class MusicService : MediaBrowserServiceCompat() {
 
     private fun markSongFailed(songId: String) {
         // 暂时禁用歌曲变灰功能 - 只在内存中记录，不写入 SharedPreferences
-        failedSongIds.add(songId)
-        songFailCount++
-        android.util.Log.i("MusicService", "Song $songId marked as failed (in-memory only, not saved)")
+        // ponytail: 幂等计数——同一首循环失败只计一次（add 幂等但 ++ 不幂等），
+        // 否则坏歌占比高的歌单每循环一圈净增，最终误触发「所有歌曲均无法播放」闸门。
+        val newlyFailed = failedSongIds.add(songId)
+        if (newlyFailed) songFailCount++
+        android.util.Log.i("MusicService", "Song $songId marked as failed (newlyFailed=$newlyFailed, total=${failedSongIds.size}, in-memory only)")
+        // ponytail: 检测到无法播放的歌曲 → 可靠跳到下一首。由 playCurrentWithSource 顶部的
+        // songFailCount>=playlist.size 闸门统一收口：整张歌单全失败时 resetPlayback + 提示，绝不死循环。
+        try { playNext() } catch (e: Exception) {
+            android.util.Log.e("MusicService", "Auto-skip after failed song $songId failed: ${e.message}")
+        }
     }
 
     private fun resetPlayback() {
@@ -873,14 +1218,16 @@ class MusicService : MediaBrowserServiceCompat() {
         // Stop and clear old player callbacks before releasing
         mediaPlayer?.let { oldPlayer ->
             try {
-                oldPlayer.setOnPreparedListener(null)
-                oldPlayer.setOnCompletionListener(null)
-                oldPlayer.setOnErrorListener(null)
+                oldPlayer.onPrepared = null
+                oldPlayer.onCompletion = null
+                oldPlayer.onError = null
                 if (oldPlayer.isPlaying) {
                     oldPlayer.stop()
                 }
                 oldPlayer.reset()
                 oldPlayer.release()
+                // B1: 释放跟随旧 player 的响度增强器（native 资源，防泄漏）
+                releaseLoudnessEnhancer()
             } catch (e: Exception) {
                 android.util.Log.w("MusicService", "Error releasing old player: ${e.message}")
             }
@@ -900,6 +1247,8 @@ class MusicService : MediaBrowserServiceCompat() {
         failedSongIds.clear()
         retryCountForCurrentSong = 0
         pendingSeekOnPrepare = -1
+        // 试听兜底标记一并清——用户显式重播同一首歌时，应重新获得跨源找完整版的机会
+        trialFallbackTriedFor = null
         // Also clear from UnplayableSongsHolder (SharedPreferences)
         for (id in idsToRemove) {
             UnplayableSongsHolder.remove(id)
@@ -917,9 +1266,50 @@ class MusicService : MediaBrowserServiceCompat() {
         return isAudioFocusGranted
     }
 
-    private suspend fun startPlayback(song: Song, path: String, isCached: Boolean): Unit = withContext(Dispatchers.Main) {
+    private suspend fun startPlayback(song: Song, path: String, isCached: Boolean, authHeader: String? = null): Unit = withContext(Dispatchers.Main) {
         // Capture the version at the start of playback
         val versionAtStart = playbackVersion
+
+        // ponytail: 统一守卫——创建新 player 前必须释放当前 player。
+        // 常规路径 playCurrentWithSource 已前置释放（此处 mediaPlayer 为 null，no-op），
+        // 但 startPlayback 还在 multi处被【直接】调用（cross-source 兜底 / 离线模式），
+        // 这些调用复用同一版本号、不释放旧 player，旧曲仍活着时叠第二个同版本 player，
+        // 两者 onPrepared 全部通过版本校验而同时 start → 多重奏。此守卫一处关闭所有直接调用点。
+        val stalePlayer = mediaPlayer
+        if (stalePlayer != null) {
+            try {
+                stalePlayer.onPrepared = null
+                stalePlayer.onCompletion = null
+                stalePlayer.onError = null
+                if (stalePlayer.isPlaying) stalePlayer.stop()
+                stalePlayer.reset()
+                stalePlayer.release()
+                releaseLoudnessEnhancer()
+            } catch (e: Exception) {
+                try { stalePlayer.reset() } catch (_: Exception) {}
+                try { stalePlayer.release() } catch (_: Exception) {}
+            }
+            mediaPlayer = null
+            isPlayerPrepared = false
+        }
+        android.util.Log.d("MusicService",
+            "startPlayback id=${song.id} version=$versionAtStart stalePlayerReleased=${stalePlayer != null}")
+
+        // A1: 预解析 302 直链，规避 MIUI MediaPlayer 不跟随跨域 302 导致的 MediaPlayer Error(1,-1010)。
+        // 仅对 http(s) 在线流做解析；本地/缓存文件原样直出。
+        // 计划③：webdav 直链带 Basic 鉴权头，跳过 302 预解析（避免破解鉴权/改写 URL），原样直出。
+        val effectivePath = if (!isCached && path.startsWith("http", ignoreCase = true) && song.source != "webdav") {
+            val resolved = try {
+                musicRepository.resolvePlayableUrl(path)
+            } catch (e: Exception) {
+                android.util.Log.w("MusicService", "resolvePlayableUrl failed: ${e.message}")
+                path
+            }
+            android.util.Log.i("MusicService", "Resolved audio URL: ${path.take(45)} -> ${resolved.take(60)}")
+            resolved
+        } else {
+            path
+        }
 
         // Request audio focus before playing
         if (!requestAudioFocus()) {
@@ -941,35 +1331,91 @@ class MusicService : MediaBrowserServiceCompat() {
             }
 
             isPlayerPrepared = false
-            val player = MediaPlayer().apply {
-                setOnPreparedListener {
+            // ponytail: 主播放引擎由 MediaPlayer 迁移到 ExoPlayerEngine（media3 ExoPlayer）。
+            // - WakeMode 已在 ExoPlayerEngine.create() 内由 player.setWakeMode(C.WAKE_MODE_LOCAL) 处理；
+            // - 解码后的真实 16-bit PCM 经 PcmAudioProcessor → PcmSource 投递给前台 PcmWaveformView（不再用 Visualizer/录音权限）；
+            // - LoudnessEnhancer 改用引擎固定的 audioSessionId 绑定（引擎与 ExoPlayer 共用同一音频会话）。
+            val player = ExoPlayerEngine.create(applicationContext)
+            try {
+                loudnessEnhancer?.release()
+                loudnessEnhancer = android.media.audiofx.LoudnessEnhancer(player.audioSessionId).apply {
+                    setTargetGain(300)
+                    setEnabled(true)
+                }
+            } catch (e: Exception) {
+                android.util.Log.w("MusicService", "LoudnessEnhancer init failed: ${e.message}")
+            }
+            player.onPrepared = { it ->
+                    fun onPreparedBody(): Unit {
                     // Check if this callback is still valid
                     if (playbackVersion != versionAtStart) {
                         android.util.Log.d("MusicService", "Ignoring onPrepared for old version")
-                        return@setOnPreparedListener
+                        return
+                    }
+                    // [30s试听兜底] 已知歌曲应更长而实际音频 <90s → 试听片段，拒播并跨源找完整版。
+                    // 缓存路径已有前置校验，这里统一兜底流播/preload/漏网缓存三条路。
+                    // song.duration 为毫秒（netease cloudsearch/163api dt、本地 MediaStore），<150s 视为「未知/本来就短」不误伤。
+                    val preparedDuration = try { it.duration.toLong() } catch (_: Exception) { 0L }
+                    if (preparedDuration in 1..89_999L && song.duration >= 150_000L) {
+                        android.util.Log.w("MusicService", "Trial clip detected for ${song.id}: player=${preparedDuration}ms, expected=${song.duration}ms, path=${path.take(40)}")
+                        isPlayerPrepared = false
+                        try { it.reset() } catch (_: Exception) {}
+                        try { it.release() } catch (_: Exception) {}
+                        if (mediaPlayer === it) mediaPlayer = null
+                        notifyPlayStateChanged(false)
+                        // 试听残片若已落盘（preload/缓存），删除防下次再命中。
+                        // 缓存文件走 removeCache 同步清 DB 记录（裸删会留 ghost 缓存记录，isCached 仍 true）；
+                        // preload 文件不在缓存库，直接删文件。挂起调用包进协程。
+                        if (!path.startsWith("http", ignoreCase = true)) {
+                            serviceScope.launch {
+                                val cachePath = try { cacheManager.getCachePath(song.id) } catch (_: Exception) { null }
+                                if (cachePath != null && java.io.File(cachePath).absolutePath == java.io.File(path).absolutePath) {
+                                    cacheManager.removeCache(song.id)
+                                } else {
+                                    try { java.io.File(path).delete() } catch (_: Exception) {}
+                                }
+                            }
+                        }
+                        if (trialFallbackTriedFor == song.id) {
+                            android.util.Log.i("MusicService", "Trial fallback already tried for ${song.id}, skip song")
+                            markSongFailed(song.id)
+                            return
+                        }
+                        trialFallbackTriedFor = song.id
+                        serviceScope.launch {
+                            if (playbackVersion != versionAtStart || getCurrentSong()?.id != song.id) return@launch
+                            val crossUrl = musicRepository.getCrossSourceUrl(song)
+                            if (!crossUrl.isNullOrBlank()) {
+                                android.util.Log.i("MusicService", "Cross-source full-version fallback for ${song.id}: ${crossUrl.take(50)}")
+                                startPlayback(song, crossUrl, false)
+                            } else {
+                                notifyError("该歌曲仅提供试听片段，且跨源未找到完整版")
+                                markSongFailed(song.id)
+                            }
+                        }
+                        return
                     }
                     isPlayerPrepared = true
                     retryCountForCurrentSong = 0  // ponytail: 播放成功，清零重试计数
                     lastKnownPosition = 0  // 新播放开始，重置位置快照
                     try {
-                        start()
+                        it.start()
                     } catch (e: Exception) {
                         // ponytail: MediaPlayer start() 在后台可能因状态异常抛出 IllegalStateException
                         android.util.Log.e("MusicService", "MediaPlayer start() failed", e)
                         isPlayerPrepared = false
-                        return@setOnPreparedListener
+                        return
                     }
                     // ponytail: 瞬时错误重试后 seek 回出错前的位置，避免 URL 过期重试从头播放
                     if (pendingSeekOnPrepare > 0) {
-                        try { seekTo(pendingSeekOnPrepare) } catch (_: Exception) {}
+                        try { it.seekTo(pendingSeekOnPrepare) } catch (_: Exception) {}
                         android.util.Log.d("MusicService", "Retried playback, seeked to $pendingSeekOnPrepare")
                         pendingSeekOnPrepare = -1
                     }
                     // 应用保存的播放速度（需要 API 23+）
-                    if (playbackSpeed != 1.0f && Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                    if (playbackSpeed != 1.0f) {
                         try {
-                            val params = PlaybackParams().setSpeed(playbackSpeed)
-                            setPlaybackParams(params)
+                            it.setPlaybackSpeed(playbackSpeed)
                         } catch (e: Exception) {
                             android.util.Log.w("MusicService", "Apply speed failed: ${e.message}")
                         }
@@ -983,8 +1429,10 @@ class MusicService : MediaBrowserServiceCompat() {
                     // Remove from unplayable list if previously marked
                     UnplayableSongsHolder.remove(song.id)
                     // Also clear from service-level failed tracking
-                    failedSongIds.remove(song.id)
-                    songFailCount = maxOf(0, songFailCount - 1)
+                    // ponytail: 仅在确实从失败集移除时回退计数，与 markSongFailed 的幂等计数配对
+                    if (failedSongIds.remove(song.id)) {
+                        songFailCount = maxOf(0, songFailCount - 1)
+                    }
 
                     // 自动缓存：只缓存用户喜欢的歌曲
                     if (!isCached) {
@@ -1003,18 +1451,21 @@ class MusicService : MediaBrowserServiceCompat() {
                             }
                         }
                     }
+                    }
+                    onPreparedBody()
                 }
-                setOnCompletionListener {
+                player.onCompletion = { _ ->
+                    fun onCompletionBody(): Unit {
                     // Check if this callback is still valid
                     if (playbackVersion != versionAtStart) {
                         android.util.Log.d("MusicService", "Ignoring onCompletion for old version")
-                        return@setOnCompletionListener
+                        return
                     }
                     // ponytail: 切后台时 MediaPlayer 可能被系统回收后误触发 onCompletion，
                     // isPlayerPrepared 为 false 说明 player 已不可用，忽略此回调
                     if (!isPlayerPrepared) {
                         android.util.Log.w("MusicService", "Ignoring onCompletion: player not prepared (likely background recycle)")
-                        return@setOnCompletionListener
+                        return
                     }
                     // ponytail: 在 isPlayerPrepared=false 前快照当前歌曲+duration，
                     // 避免 collector 异步执行时拿到下一首且 duration=0 的时序竞态。
@@ -1041,7 +1492,7 @@ class MusicService : MediaBrowserServiceCompat() {
                     handleSleepTimerOnSongCompleted()
                     // If sleep timer triggered and paused playback, don't play next
                     if (shouldPauseForSleepTimer) {
-                        return@setOnCompletionListener
+                        return
                     }
                     when (playMode) {
                         PlayMode.SINGLE -> {
@@ -1057,12 +1508,15 @@ class MusicService : MediaBrowserServiceCompat() {
                             }
                         }
                     }
+                    }
+                    onCompletionBody()
                 }
-                setOnErrorListener { mp, what, extra ->
+                player.onError = { mp, what, extra ->
+                    fun onErrorBody(): Boolean {
                     // Check if this callback is still valid
                     if (playbackVersion != versionAtStart) {
                         android.util.Log.d("MusicService", "Ignoring onError for old version")
-                        return@setOnErrorListener true
+                        return true
                     }
                     android.util.Log.e("MusicService", "MediaPlayer error: what=$what, extra=$extra for song ${song.id}")
                     isPlayerPrepared = false
@@ -1076,7 +1530,7 @@ class MusicService : MediaBrowserServiceCompat() {
                         try { mp.reset() } catch (_: Exception) {}
                         try { mp.release() } catch (_: Exception) {}
                         if (mediaPlayer === mp) mediaPlayer = null
-                        return@setOnErrorListener true
+                        return true
                     }
 
                     // ponytail: IO/超时类瞬时错误重试——切换 Meting 源后重试（what=1 extra=-1004 IO, extra=-110 超时,
@@ -1103,7 +1557,7 @@ class MusicService : MediaBrowserServiceCompat() {
                                 playCurrentWithSource(null)
                             }
                         }
-                        return@setOnErrorListener true
+                        return true
                     }
 
                     // ponytail: 非瞬时错误也必须 reset+release，避免 ERROR 态残留死循环
@@ -1111,8 +1565,14 @@ class MusicService : MediaBrowserServiceCompat() {
                     try { mp.release() } catch (_: Exception) {}
                     if (mediaPlayer === mp) mediaPlayer = null
 
-                    // ponytail: 重试用完后尝试跨源回退——QQ 会员歌曲在 QQ 源无音频时找网易云同名曲
+                    // ponytail: 重试用完后尝试跨源回退——QQ 会员歌曲在 QQ 源无音频时找网易云同名曲。
+                    // ponytail: getCrossSourceUrl 最多挂 8s，期间用户可能已切歌——不加版本守卫时
+                    // startPlayback 会按「当前最新版本号」入场，释放新歌 player 播放旧歌（音画错位）。
                     serviceScope.launch {
+                        if (playbackVersion != versionAtStart || getCurrentSong()?.id != song.id) {
+                            android.util.Log.i("MusicService", "Skip stale cross-source fallback for ${song.id} (song changed)")
+                            return@launch
+                        }
                         val crossUrl: String? = musicRepository.getCrossSourceUrl(song)
                         if (!crossUrl.isNullOrBlank()) {
                             crossUrl.let { url ->
@@ -1124,26 +1584,38 @@ class MusicService : MediaBrowserServiceCompat() {
                             markSongFailed(song.id)
                         }
                     }
-                    true
+                    return true
+                    }
+                    onErrorBody()
                 }
-                setAudioAttributes(buildAudioAttributes())
-            }
+                player.setAudioAttributes(buildAudioAttributes())
 
-            player.setDataSource(path)
+            // ponytail: content:// URI 需走 setDataSource(Context, Uri) 重载（MediaStore 本地曲）；
+            // 其余（文件路径 / http 在线流 / 已解析直链）用 String 重载。
+            if (song.source == "webdav" && !authHeader.isNullOrBlank()) {
+                // 计划③：WebDAV 需 Basic 鉴权头。media3 1.4.1 的 MediaItem.Builder 无 setHttpHeaders，
+                // ExoPlayerEngine.setDataSource(path, headers) 内部改用 DefaultHttpDataSource.Factory
+                // .setDefaultRequestProperties + DefaultMediaSourceFactory 透传 Authorization 头。
+                player.setDataSource(effectivePath, java.util.HashMap<String, String>().apply { put("Authorization", authHeader) })
+            } else if (effectivePath.startsWith("content:", ignoreCase = true)) {
+                player.setDataSource(this@MusicService, android.net.Uri.parse(effectivePath))
+            } else {
+                player.setDataSource(effectivePath)
+            }
+            currentPlayingPath = path   // J2: 供 updateWifiLock 判断是否为在线流
             player.prepareAsync()
             mediaPlayer = player
         } catch (e: Exception) {
             android.util.Log.e("MusicService", "startPlayback failed", e)
             notifyError("播放初始化失败: ${e.message}")
             markSongFailed(song.id)
-            // Don't auto-skip, just mark as failed
-            // User can manually click next to play the next song
+            // 自动跳到下一首（markSongFailed 内），整盘全失败由 songFailCount 闸门终止
         }
     }
 
     private fun buildBasicNotification(song: Song): Notification {
         val clickIntent = Intent().apply {
-            component = ComponentName(this@MusicService, "com.melodyflow.app.ui.PlayerActivity")
+            component = ComponentName(this@MusicService, "com.melodyflow.app.glass.GlassHomeActivity")
             flags = Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
         }
         val clickPendingIntent = PendingIntent.getActivity(
@@ -1215,9 +1687,27 @@ class MusicService : MediaBrowserServiceCompat() {
         if (isRadioMode && currentIndex >= playlist.size - 1) {
             // 已经在最后一首，先尝试获取更多
             maybeFetchMoreRadio()
-            // 如果还是最后一首（获取失败），单曲循环
-            if (currentIndex >= playlist.size - 1 && playlist.size > 1) {
-                currentIndex = 0
+            // ponytail: V23 修复"电台只能听一首"——追加是异步的，此前未等追加落地就 currentIndex=0
+            // 回跳第一首，导致新追加的歌永远播不到、始终重复第一首。
+            // 现改为：追加进行中则有限次延迟重试（等 append 落地后 natural 走到下一首）；
+            // 重试用尽仍无新歌才回跳第一首兜底。
+            if (currentIndex >= playlist.size - 1) {
+                if (isRadioFetching && radioAppendRetries < RADIO_APPEND_MAX_RETRIES) {
+                    radioAppendRetries++
+                    android.util.Log.d("MusicService", "Radio append in flight, retry #$radioAppendRetries in 400ms")
+                    handler.postDelayed({
+                        // 重试时若已退出电台模式或切走了歌，不再继续
+                        if (isRadioMode) { playNext() }
+                    }, 400)
+                    return
+                }
+                radioAppendRetries = 0
+                // 追加彻底失败（或未触发）时的兜底：整队列循环
+                if (playlist.size > 1) {
+                    currentIndex = 0
+                }
+            } else {
+                radioAppendRetries = 0
             }
         } else {
             when (playMode) {
@@ -1233,13 +1723,17 @@ class MusicService : MediaBrowserServiceCompat() {
                 else -> currentIndex = (currentIndex + 1) % playlist.size
             }
         }
+        radioAppendRetries = 0
         maybeFetchMoreRadio()
+        // ponytail: 切到下一首=换了新歌，重置同曲瞬态重试预算，避免把上一首的计数带进新歌
+        retryCountForCurrentSong = 0
         playCurrent()
     }
 
     private fun playPrevious() {
         if (playlist.isEmpty()) return
         currentIndex = if (currentIndex > 0) currentIndex - 1 else playlist.size - 1
+        retryCountForCurrentSong = 0
         playCurrent()
     }
 
@@ -1280,6 +1774,16 @@ class MusicService : MediaBrowserServiceCompat() {
         }
     }
 
+    /** ponytail: 插入到当前歌曲之后，作为「下一首播放」；重复歌曲去重，不打断当前播放 */
+    fun playNextInQueue(song: Song) {
+        if (playlist.any { it.id == song.id && it.source == song.source }) {
+            return
+        }
+        val insertAt = (currentIndex + 1).coerceIn(0, playlist.size)
+        playlist.add(insertAt, song)
+        _playlist.value = playlist.toList()
+    }
+
     fun isPlaying(): Boolean = try { mediaPlayer?.isPlaying ?: false } catch (_: Exception) { false }
     fun getCurrentPosition(): Int = try { mediaPlayer?.currentPosition ?: 0 } catch (_: Exception) { 0 }
     fun getDuration(): Int {
@@ -1294,14 +1798,11 @@ class MusicService : MediaBrowserServiceCompat() {
 
     fun setSpeed(speed: Float) {
         playbackSpeed = speed
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-            mediaPlayer?.let { player ->
-                try {
-                    val params = PlaybackParams().setSpeed(speed)
-                    player.setPlaybackParams(params)
-                } catch (e: Exception) {
-                    android.util.Log.w("MusicService", "setSpeed failed: ${e.message}")
-                }
+        mediaPlayer?.let { player ->
+            try {
+                player.setPlaybackSpeed(speed)
+            } catch (e: Exception) {
+                android.util.Log.w("MusicService", "setSpeed failed: ${e.message}")
             }
         }
         // 持久化速度偏好
@@ -1423,7 +1924,7 @@ class MusicService : MediaBrowserServiceCompat() {
         return prefs.getInt("sleep_timer_fade_duration_sec", 30) * 1000L
     }
 
-    private fun maybeStartSleepFade(player: android.media.MediaPlayer) {
+    private fun maybeStartSleepFade(player: ExoPlayerEngine) {
         if (isSleepFadeInProgress) return
         val fadeMs = getSleepFadeDurationMs()
         if (fadeMs <= 0) return
@@ -1561,7 +2062,7 @@ class MusicService : MediaBrowserServiceCompat() {
         val isPlaying = isPlaying()
 
         val clickIntent = Intent().apply {
-            component = ComponentName(this@MusicService, "com.melodyflow.app.ui.PlayerActivity")
+            component = ComponentName(this@MusicService, "com.melodyflow.app.glass.GlassHomeActivity")
             flags = Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
         }
         val clickPendingIntent = PendingIntent.getActivity(this, 0, clickIntent, PendingIntent.FLAG_IMMUTABLE)

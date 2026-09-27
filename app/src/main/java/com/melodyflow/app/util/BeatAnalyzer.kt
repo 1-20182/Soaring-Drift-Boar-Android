@@ -8,12 +8,14 @@ import android.util.Log
  * ponytail: Android Visualizer API 频谱分析器。
  *
  * 从音频输出捕获 FFT 数据，提取低频能量作为 beat level 0..1。
- * 不需要 RECORD_AUDIO 权限——Visualizer 直接从音频会话读取。
+ * 仅绑定当前 MediaPlayer 的音频会话（session-specific），不申请 RECORD_AUDIO 麦克风权限——
+ * Android 对「特定会话」的 Visualizer 不要求麦克风权限，且只捕获正在播放歌曲的真实音频，
+ * 与需求「播放哪首解析哪首、不申请麦克风」完全一致。
+ * （旧实现里的全局混音 Visualizer(0) 回退需要 RECORD_AUDIO，已移除。）
  *
  * 蓝牙耳机兼容：
  * - 优先使用 MediaPlayer 的 audioSessionId
- * - 如果初始化失败（蓝牙 A2DP 路由下常见），回退到 Visualizer(0) 即全局输出混音
- * - 如果全局混音也失败，自动重试（最多3次，间隔1秒）
+ * - 若初始化失败（蓝牙 A2DP 路由下常见），由调用方在播放会话就绪后重试
  *
  * 算法：
  * 1. FFT 数据取前 8 个 bin（低频段 ~0-880Hz，采样率 22050 下每 bin ~110Hz）
@@ -72,39 +74,40 @@ class BeatAnalyzer {
     /** ponytail: Visualizer 是否已成功初始化且正在工作 */
     fun isRunning(): Boolean = visualizer != null
 
+    /** ponytail: 跟随播放态——暂停时停止捕获（FFT 数据归零、频谱条自然衰减），播放时由调用方负责 start */
+    fun setPlaying(playing: Boolean) {
+        if (!playing) {
+            stop()
+        }
+    }
+
     /**
-     * Try to start Visualizer with the given session ID.
-     * Falls back to output mix (0) if session-specific fails.
-     * Retries up to MAX_RETRIES times with delay.
+     * 仅用给定音频会话启动 Visualizer（session-specific）。
+     * 不回退到全局混音 Visualizer(0)——那需要 RECORD_AUDIO 麦克风权限，与「不申请麦克风」冲突。
+     * 无有效会话（sessionId==0）时返回 false，交由调用方在播放会话就绪后重试。
      */
     private fun tryStartVisualizer(audioSessionId: Int): Boolean {
-        if (audioSessionId != 0) {
-            try {
-                val viz = createVisualizer(audioSessionId)
-                if (viz != null) {
-                    visualizer = viz
-                    Log.i(TAG, "Visualizer started with sessionId=$audioSessionId")
-                    return true
-                }
-            } catch (e: Exception) {
-                Log.w(TAG, "Visualizer(session=$audioSessionId) failed: ${e.message}, trying output mix")
-            }
+        if (audioSessionId == 0) {
+            // 无有效音频会话（播放器尚未 prepare），不进全局混音（output mix 需 RECORD_AUDIO 权限，
+            // 与「不申请麦克风权限」冲突）。等播放会话就绪后由调用方重试即可。
+            Log.w(TAG, "tryStartVisualizer: sessionId=0, 等待播放会话就绪后重试")
+            return false
         }
-
-        // Fallback: try output mix (0) — 仅在 sessionId 无效时使用
-        try {
-            val viz = createVisualizer(0)
+        // 仅绑定当前 MediaPlayer 的音频会话——无需 RECORD_AUDIO 权限，且只捕获「正在播放的这首歌」的音频。
+        return try {
+            val viz = createVisualizer(audioSessionId)
             if (viz != null) {
                 visualizer = viz
-                Log.i(TAG, "Visualizer started with output mix (sessionId=0)")
-                return true
+                Log.i(TAG, "Visualizer started with sessionId=$audioSessionId (session-only, no mic permission)")
+                true
+            } else {
+                Log.w(TAG, "tryStartVisualizer: createVisualizer($audioSessionId) returned null")
+                false
             }
         } catch (e: Exception) {
-            Log.w(TAG, "Visualizer(output mix) also failed: ${e.message}")
+            Log.w(TAG, "tryStartVisualizer: session-specific Visualizer failed: ${e.message}")
+            false
         }
-
-        Log.w(TAG, "tryStartVisualizer: all attempts failed for sessionId=$audioSessionId")
-        return false
     }
 
     /**

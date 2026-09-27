@@ -62,7 +62,7 @@
                 android:textAllCaps="true"
                 android:textColor="@color/mf_champagne"
                 android:background="@drawable/mf_pill_bg"
-                android:backgroundTint="#24D4A853"
+                android:backgroundTint="@color/champagne_soft"
                 android:paddingHorizontal="8dp"
                 android:paddingVertical="4dp" />
         </LinearLayout>
@@ -637,7 +637,7 @@
         android:paddingTop="12dp"
         android:paddingBottom="16dp"
         android:background="@drawable/mf_pill_bg"
-        android:backgroundTint="#EBFEF7FF"
+        android:backgroundTint="@color/overlay_bg_veil"
         app:layout_constraintBottom_toBottomOf="parent">
 
         <LinearLayout

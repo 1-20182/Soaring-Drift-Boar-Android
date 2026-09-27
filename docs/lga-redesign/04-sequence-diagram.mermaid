@@ -1,0 +1,45 @@
+sequenceDiagram
+  participant VS as Visualizer(framework)
+  participant BA as BeatAnalyzer
+  participant PA as PlayerActivity
+  participant EQ as LgaEqBarsView
+
+  Note over VS,EQ: 播放中（isPlayingFlow=true）
+  VS->>BA: onFftDataCapture(fft)
+  BA->>BA: computeBands(28段, EMA+峰值归一化+sqrt)
+  BA->>PA: onFftBands(bands 0..1)
+  alt beatAnalyzer.isRunning() == true
+    PA->>EQ: eqSpectrum?.setFftBands(bands)
+    EQ->>EQ: if(!isPlaying) return; 28→40 插值; scales=clamp(bands); useFft=true; invalidate()
+  else Visualizer 失败(无权限/蓝牙)
+    Note over EQ: useFft=false → start() 时间模拟 ticker 继续 → 不白屏
+  end
+  Note over EQ: 暂停 → isPlayingFlow=false → decay() 400ms 衰减 + useFft=false
+
+
+sequenceDiagram
+  participant L as LibraryFragment
+  participant SA as SongAdapter
+  participant LTC as LgaTransitionController
+  participant PA as PlayerActivity
+
+  L->>SA: onItemViewClick = { song, pos, view -> playSong(..., view) }
+  SA->>L: onItemViewClick(song, position, ivCover)
+  L->>L: playSong: view.transitionName = "coverTransition"
+  L->>LTC: launch(requireActivity(), ivCover, intent)
+  LTC->>LTC: 算 ivCover 屏幕圆心 → extra KEY_REVEAL_CX/CY
+  LTC->>PA: startActivity(intent, makeSceneTransitionAnimation(ivCover, "coverTransition"))
+  PA->>PA: playEnterReveal(root, ivAlbumBg) — 640ms reveal(圆心=extra) + 400ms 封面 FLIP
+  Note over PA: 退出 playExitReveal 640ms 反向，圆心与进入一致
+
+sequenceDiagram
+  participant U as 用户
+  participant PA as PlayerActivity
+  participant Sheet as lgaControlSheet(NestedScrollView)
+
+  U->>PA: 点击 btnMore
+  PA->>Sheet: showLgaControlSheet() — 400ms emphasized 上滑 + scrim + blur
+  Sheet-->>U: 显示：队列/模式/歌词全屏 + 睡眠/倍速/均衡器/分享/跨源/音质/一起听/歌词卡(可滚动)
+  U->>Sheet: 上滑拉取 → NestedScrollView 滚动调出全部功能
+  U->>PA: 点击任一功能行(tvSheetSleep 等)
+  PA->>PA: 直接执行功能（不再弹二级 Dialog）

@@ -2,6 +2,7 @@ package com.melodyflow.app.data
 
 import android.content.Context
 import android.content.SharedPreferences
+import com.melodyflow.app.util.SecurePrefs
 import java.util.concurrent.CopyOnWriteArrayList
 
 /**
@@ -22,7 +23,8 @@ object NeteaseAuthManager {
     private val listeners = CopyOnWriteArrayList<(Boolean) -> Unit>()
 
     fun init(context: Context) {
-        prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        // ponytail: L6 — 切换为加密存储（API 23+），自动迁移旧明文登录凭据
+        prefs = SecurePrefs.get(context, PREFS_NAME)
     }
 
     fun isLoggedIn(): Boolean = !prefs?.getString(KEY_COOKIE, "").isNullOrBlank()

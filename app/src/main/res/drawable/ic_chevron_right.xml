@@ -1,10 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- SCAFFOLD PLACEHOLDER - 前端重建时由专人按 v13 规格替换(真实应是指向右的 chevron 矢量图标) -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="24dp"
     android:height="24dp"
     android:viewportWidth="24"
     android:viewportHeight="24">
     <path
-        android:fillColor="#FFFFFF"
-        android:pathData="M10,6L8.59,7.41 13.17,12l-4.58,4.59L10,18l6,-6z" />
+        android:fillColor="#9B92B0"
+        android:pathData="M9,6 L15,12 L9,18" />
 </vector>

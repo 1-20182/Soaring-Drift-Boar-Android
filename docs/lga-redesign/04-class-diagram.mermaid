@@ -1,0 +1,82 @@
+classDiagram
+  direction TB
+
+  class LgaEqBarsView {
+    <<View 已存在·扩展>>
+    +barCount : Int = 4
+    +isPlaying : Boolean
+    +setBarCount(n: Int) void
+    +setFftBands(levels: FloatArray) void  «新增 ⑦：FFT 数据通道»
+    -useFft : Boolean = false  «新增：true=FFT驱动 / false=时间模拟回落»
+    -resample(levels: FloatArray, n: Int) FloatArray  «新增：28→40 线性插值»
+    -start() void  «useFft==true 时不启动 ticker»
+    -decay() void  «400ms 衰减 + 重置 useFft=false»
+  }
+
+  class BeatAnalyzer {
+    <<util 已存在·零改动>>
+    +FFT_BAND_COUNT : Int = 28
+    +setListener(l: BeatListener) void
+    +start(audioSessionId: Int) Boolean
+    +isRunning() Boolean
+    +stop() void
+    +onFftBands(bands: FloatArray)  «回调已存在，喂 lyrics/mood + 新增 eqSpectrum»
+  }
+
+  class SongAdapter {
+    <<adapter 已存在·扩展>>
+    +onItemClick: (Song, Int) -> Unit
+    +onItemViewClick: ((Song, Int, View) -> Unit)? = null  «新增 ③：带封面 View 回调，默认 null 零回归»
+  }
+
+  class ChartAdapter {
+    <<adapter 已存在·扩展>>
+    +onItemClick: (Chart) -> Unit
+    +onItemViewClick: ((Chart, View) -> Unit)? = null  «新增 ③④»
+    +itemLayout: Int  «新增 ④：默认旧网格，传入 item_chart_row 长条»
+  }
+
+  class LgaTransitionController {
+    <<object 已存在·零改动>>
+    +launch(activity, coverView, intent) void  «③ LibraryFragment 接入第 5 入口»
+    +launch(activity, intent) void  «兜底»
+    +playEnterReveal(activity, rootView, centerView) void  «640ms»
+    +playExitReveal(activity, rootView, centerView) void  «640ms»
+  }
+
+  class PlayerActivity {
+    <<Activity 已存在·扩展>>
+    -eqSpectrum : LgaEqBarsView?
+    -lgaControlSheet : LgaGlassContainer?
+    -bindMoreSheetItems() void  «新增 ⑧：绑定 8 功能项到一级 Sheet»
+    -onFftBands(bands: FloatArray)  «修改 ⑦：追加 eqSpectrum?.setFftBands»
+    -showMoreDialog() void  «删除 ⑧：二级跳转移除，逻辑抽入 bindMoreSheetItems»
+  }
+
+  class LibraryFragment {
+    <<Fragment 已存在·扩展>>
+    -playSong(song, position, playlist, coverView: View?) void  «修改 ③：LgaTransitionController.launch»
+    -rvNeteaseSongs / rvQqSongs : RecyclerView  «新增 ④»
+    +onResume() void  «修改：清空封面 transitionName»
+  }
+
+  class SettingsActivity {
+    <<Activity 已存在·扩展>>
+    -setupLgaProfileCard() void  «修改 ⑤：去 PRO 动效 + 真实用户信息»
+    -setupPersonalizationSwitches() void  «新增 ⑥：3 项 LgaToggleView 开关 + SharedPreferences»
+  }
+
+  class HomeFragmentV3 {
+    <<Fragment 已存在·扩展>>
+    -renderStackedCovers(container, songs) void  «修改 ②：封面 72→48dp 不裁切»
+    -updateRadioCards() void  «修改 ②：双卡对称 + 平台文案»
+  }
+
+  LgaEqBarsView ..> BeatAnalyzer : ⑦ setFftBands 数据通道(28→40 插值)
+  PlayerActivity ..> LgaEqBarsView : ⑦ eqSpectrum
+  PlayerActivity ..> LgaGlassContainer : ⑧ 一级 Sheet 承载
+  SongAdapter ..> LibraryFragment : ③ onItemViewClick(封面 View)
+  ChartAdapter ..> LibraryFragment : ③④ onItemViewClick + item_chart_row
+  LibraryFragment ..> LgaTransitionController : ③ 统一转场
+  SettingsActivity ..> LgaToggleView : ⑥ 个性化开关
+  HomeFragmentV3 ..> LgaGlassContainer : ① 页脚反馈胶囊(lga_pill_cta)

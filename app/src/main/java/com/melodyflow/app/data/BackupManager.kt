@@ -96,7 +96,7 @@ class BackupManager private constructor(context: Context) {
             }
         }
 
-        val BACKUP_DIR = File(Environment.getExternalStorageDirectory(), "悠音流/backup")
+        val BACKUP_DIR = File(Environment.getExternalStorageDirectory(), "悠音流/悠音流备份")
         const val BACKUP_PREFIX = "melodyflow_backup_"
         const val AUTO_BACKUP_FILE = "melodyflow_auto_backup.json"
     }
@@ -104,6 +104,11 @@ class BackupManager private constructor(context: Context) {
     // ============================================================
     // Export
     // ============================================================
+
+    /** ponytail: 云备份复用本导出数据（纯内存 JSON，不落盘）。 */
+    suspend fun collectBackupJson(): String = withContext(Dispatchers.IO) {
+        gson.toJson(collectBackupData())
+    }
 
     suspend fun exportBackup(): File = withContext(Dispatchers.IO) {
         val data = collectBackupData()
@@ -119,26 +124,37 @@ class BackupManager private constructor(context: Context) {
     suspend fun autoBackup(): Boolean = withContext(Dispatchers.IO) {
         try {
             // ponytail: auto_backup_enabled 存在 melodyflow_settings（SettingsViewModel 管理），
-            // last_auto_backup 存在 melodyflow_backup（本类管理时间戳）
+            // last_backup_fingerprint / last_auto_backup 存在 melodyflow_backup（本类管理）
             val settingsPrefs = appContext.getSharedPreferences("melodyflow_settings", 0)
             if (!settingsPrefs.getBoolean("auto_backup_enabled", true)) return@withContext false
             val prefs = appContext.getSharedPreferences("melodyflow_backup", 0)
-            val lastBackup = prefs.getLong("last_auto_backup", 0)
-            // Only auto-backup if more than 5 minutes since last backup
-            if (System.currentTimeMillis() - lastBackup < 5 * 60 * 1000L) return@withContext true
 
+            // 每次启动核对 —— 有新增才重写备份，无新增直接跳过（不产生多余备份）。
             val data = collectBackupData()
-            val json = gson.toJson(data)
+            // exportDate 是每次生成都变的时间戳，归一化到 0 后才作内容指纹，
+            // 否则指纹永远不同 → 永远误判"有新增" → 每次启动都重写备份。
+            val fp = fingerprint(gson.toJson(data.copy(exportDate = 0L)))
+            if (fp == prefs.getString("last_backup_fingerprint", null)) return@withContext true
 
             BACKUP_DIR.mkdirs()
-            val file = File(BACKUP_DIR, AUTO_BACKUP_FILE)
-            file.writeText(json)
+            File(BACKUP_DIR, AUTO_BACKUP_FILE).writeText(gson.toJson(data))
 
-            prefs.edit().putLong("last_auto_backup", System.currentTimeMillis()).apply()
+            prefs.edit()
+                .putString("last_backup_fingerprint", fp)
+                .putLong("last_auto_backup", System.currentTimeMillis())
+                .apply()
             true
         } catch (e: Exception) {
             false
         }
+    }
+
+    /** MD5 十六进制，作为一份备份内容的稳定指纹（不变则不重写）。 */
+    private fun fingerprint(s: String): String {
+        return try {
+            val md = java.security.MessageDigest.getInstance("MD5")
+            md.digest(s.toByteArray()).joinToString("") { "%02x".format(it) }
+        } catch (_: Exception) { s.hashCode().toString() }
     }
 
     private suspend fun collectBackupData(): BackupData {
@@ -326,11 +342,23 @@ class BackupManager private constructor(context: Context) {
                 }
             }
 
-            // Import calendar events (merge by title+date)
+            // Import calendar events
+            // ponytail: ① (title,date) 相同视为同一事件，已存在则跳过插入——否则同一备份
+            // 导入两次（静默恢复 + 云恢复/手动导入）事件成倍重复；② 备份里的 eventSongs
+            // 挂的是备份时的旧 eventId，必须重映射到本库新插入行的 id，否则歌单串事件/丢失。
             if (options.importCalendar) {
                 try {
+                    val existingEvents = calendarEventDao.getAllOnce()
+                    val eventIdMap = HashMap<Long, Long>() // 备份旧 eventId → 本库 eventId
                     for (event in data.calendarEvents) {
-                        calendarEventDao.insertEvent(CalendarEvent(
+                        val existing = existingEvents.firstOrNull {
+                            it.date == event.date && it.title == event.title
+                        }
+                        if (existing != null) {
+                            eventIdMap[event.id] = existing.id
+                            continue
+                        }
+                        val newId = calendarEventDao.insertEvent(CalendarEvent(
                             date = event.date,
                             title = event.title,
                             description = event.description,
@@ -341,10 +369,16 @@ class BackupManager private constructor(context: Context) {
                             hasAlarm = event.hasAlarm,
                             alarmTime = event.alarmTime
                         ))
+                        eventIdMap[event.id] = newId
                     }
                     for (song in data.eventSongs) {
+                        val targetEventId = eventIdMap[song.eventId] ?: continue // 挂不到任何事件的歌跳过
+                        val alreadyImported = eventSongDao.getSongsForEvent(targetEventId).any {
+                            it.songId == song.songId && it.playType == song.playType
+                        }
+                        if (alreadyImported) continue
                         eventSongDao.insertSong(EventSong(
-                            eventId = song.eventId,
+                            eventId = targetEventId,
                             songId = song.songId,
                             songName = song.songName,
                             artist = song.artist,
@@ -359,7 +393,13 @@ class BackupManager private constructor(context: Context) {
             // Import diaries
             if (options.importDiaries) {
                 try {
+                    // ponytail: (date,content) 相同视为同一篇，跳过——否则同一备份重复导入日记成倍重复
+                    val existingDiaries = musicDiaryDao.getAllDiaries()
                     for (diary in data.diaries) {
+                        val exists = existingDiaries.any {
+                            it.date == diary.date && it.content == diary.content
+                        }
+                        if (exists) continue
                         musicDiaryDao.insertDiary(MusicDiary(
                             date = diary.date,
                             content = diary.content,

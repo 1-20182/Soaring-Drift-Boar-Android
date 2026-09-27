@@ -68,6 +68,23 @@ class PlaylistActivity : AppCompatActivity() {
         rvPlaylist.layoutManager = LinearLayoutManager(this)
         rvPlaylist.adapter = adapter
         rvPlaylist.itemAnimator = androidx.recyclerview.widget.DefaultItemAnimator()
+
+        // ponytail: 滚动监听只挂一次（此前 updatePlaylist 每次都 add 一个新的，
+        // 多轮 onResume 后叠加多个监听；且在 Activity 销毁后若残留监听触发会拿到 null layoutManager → 崩溃）
+        rvPlaylist.addOnScrollListener(object : RecyclerView.OnScrollListener() {
+            override fun onScrollStateChanged(recyclerView: RecyclerView, newState: Int) {
+                if (newState != RecyclerView.SCROLL_STATE_IDLE) return
+                val currentId = musicService?.getCurrentSong()?.id ?: return
+                val pos = adapter.currentList.indexOfFirst { it.id == currentId }
+                if (pos == -1) return
+                val lm = recyclerView.layoutManager as? LinearLayoutManager ?: return
+                val firstVisible = lm.findFirstVisibleItemPosition()
+                val lastVisible = lm.findLastVisibleItemPosition()
+                if (pos < firstVisible || pos > lastVisible) {
+                    smoothScrollToCenter(pos)
+                }
+            }
+        })
     }
 
     private fun bindMusicService() {
@@ -98,44 +115,26 @@ class PlaylistActivity : AppCompatActivity() {
 
             // 滚动到当前播放歌曲并居中
             scrollToCurrentSong(playlist, currentSongId)
-
-            // 设置列表滚动监听，确保当前歌曲在屏幕变化时居中
-            rvPlaylist.addOnScrollListener(object : RecyclerView.OnScrollListener() {
-                override fun onScrollStateChanged(recyclerView: RecyclerView, newState: Int) {
-                    if (newState == RecyclerView.SCROLL_STATE_IDLE) {
-                        val currentId = musicService?.getCurrentSong()?.id
-                        if (currentId != null) {
-                            val pos = playlist.indexOfFirst { it.id == currentId }
-                            if (pos != -1) {
-                                val layoutManager = recyclerView.layoutManager as LinearLayoutManager
-                                val firstVisible = layoutManager.findFirstVisibleItemPosition()
-                                val lastVisible = layoutManager.findLastVisibleItemPosition()
-                                if (pos < firstVisible || pos > lastVisible) {
-                                    smoothScrollToCenter(pos)
-                                }
-                            }
-                        }
-                    }
-                }
-            })
         }
     }
 
     private fun scrollToCurrentSong(playlist: List<Song>, currentSongId: String?) {
         val position = playlist.indexOfFirst { it.id == currentSongId }
         if (position != -1) {
+            // ponytail: 必须等 Activity 仍存活再 post——此前 runnable 在 onDestroy 后才执行，
+            // 此时 layoutManager 已被置空，as LinearLayoutManager 抛 TypeCastException → 主线程未捕获 → 崩溃重启
+            if (isFinishing || isDestroyed) return
             rvPlaylist.post {
-                val layoutManager = rvPlaylist.layoutManager as? LinearLayoutManager
-                layoutManager?.let {
-                    // 使用 smoothScrollToPosition 让歌曲位于中间
-                    smoothScrollToCenter(position)
-                }
+                if (isFinishing || isDestroyed) return@post
+                val layoutManager = rvPlaylist.layoutManager as? LinearLayoutManager ?: return@post
+                // 使用 smoothScrollToPosition 让歌曲位于中间
+                smoothScrollToCenter(position)
             }
         }
     }
 
     private fun smoothScrollToCenter(position: Int) {
-        val layoutManager = rvPlaylist.layoutManager as LinearLayoutManager
+        val layoutManager = rvPlaylist.layoutManager as? LinearLayoutManager ?: return
         val smoothScroller = CenterSmoothScroller(this)
         smoothScroller.targetPosition = position
         layoutManager.startSmoothScroll(smoothScroller)

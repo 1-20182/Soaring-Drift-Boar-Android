@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  柔性收敛：controlY2 由 1.02 收口到 1.0，去除轻微过冲（MD 禁止 overshoot）。
+  ≈ Compose spring(dampingRatio=.80, stiffness=300)，卡片/Sheet 柔性收敛。
+-->
+<pathInterpolator xmlns:android="http://schemas.android.com/apk/res/android"
+    android:controlX1="0.22"
+    android:controlY1="0.9"
+    android:controlX2="0.3"
+    android:controlY2="1.0" />

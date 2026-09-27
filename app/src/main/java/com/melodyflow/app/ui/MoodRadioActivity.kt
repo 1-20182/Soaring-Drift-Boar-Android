@@ -64,6 +64,7 @@ class MoodRadioActivity : AppCompatActivity() {
     )
 
     // ponytail: 6 情绪语义色——浅色填充 + 深色文字（6 分类维度允许多色）
+    // token-audit-exempt-begin 内容数据：情绪→色板映射（6 分类语义色，非设计令牌）
     private val moodColors = mapOf(
         "relax" to (0xFFE0F2F1.toInt() to 0xFF00695C.toInt()),
         "focus" to (0xFFE3F2FD.toInt() to 0xFF0D47A1.toInt()),
@@ -72,6 +73,7 @@ class MoodRadioActivity : AppCompatActivity() {
         "heal" to (0xFFFCE4EC.toInt() to 0xFF880E4F.toInt()),
         "energy" to (0xFFFFEBEE.toInt() to 0xFFB71C1C.toInt())
     )
+    // token-audit-exempt-end
 
     private val serviceConnection = object : ServiceConnection {
         override fun onServiceConnected(name: ComponentName?, binder: IBinder?) {

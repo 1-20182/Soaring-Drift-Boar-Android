@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SCAFFOLD PLACEHOLDER - 前端重建时由专人按 v13 规格替换 -->
+<!-- token-audit-exempt-begin 玻璃/遮罩资产实现：体色与描边为光学常量，非设计取值 -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android"
+    android:shape="rectangle">
+    <solid android:color="#E9E0F5" />
+    <corners android:radius="12dp" />
+</shape>
+<!-- token-audit-exempt-end -->

@@ -1,0 +1,542 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>悠音流 MelodyFlow · 横屏播放器原型（人体工学版）</title>
+<style>
+:root{
+  --brand:#6750A4;
+  --brand-2:#A78BFA;
+  --ease:cubic-bezier(.3,.72,.42,1);
+  --ease-emph:cubic-bezier(.16,1,.3,1);
+  /* 暗色玻璃（横屏播放器专用） */
+  --dglass:rgba(28,24,40,.52);
+  --dglass-2:rgba(24,20,36,.38);
+  --dglass-brd:rgba(255,255,255,.14);
+  --txt:#F4F2FA;
+  --txt-2:rgba(244,242,250,.62);
+  --txt-3:rgba(244,242,250,.38);
+}
+*{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
+html,body{height:100%}
+body{font-family:-apple-system,"PingFang SC","Microsoft YaHei",system-ui,sans-serif;
+  background:#141220;color:var(--txt);overflow:hidden;display:flex;flex-direction:column;
+  align-items:center;justify-content:center;gap:14px}
+
+/* ---------- 外部控制条 ---------- */
+#ctrlbar{display:flex;gap:10px;z-index:50}
+#ctrlbar button{padding:9px 20px;border-radius:999px;border:1px solid rgba(255,255,255,.16);
+  background:rgba(255,255,255,.06);color:var(--txt-2);font-size:13px;font-weight:700;cursor:pointer;
+  transition:all .25s var(--ease)}
+#ctrlbar button.on{background:var(--brand-2);border-color:var(--brand-2);color:#1B1822}
+#ctrlbar button:hover{background:rgba(255,255,255,.14)}
+
+/* ---------- 横屏舞台 ---------- */
+#stageWrap{position:relative}
+#stage{position:relative;width:1280px;height:800px;border-radius:26px;overflow:hidden;
+  background:#0c0a14;box-shadow:0 30px 90px rgba(0,0,0,.55),0 0 0 10px #060510;
+  transform-origin:center center}
+
+/* ---------- 通用玻璃 ---------- */
+.gdark{background:var(--dglass);backdrop-filter:blur(28px) saturate(150%);
+  -webkit-backdrop-filter:blur(28px) saturate(150%);border:1px solid var(--dglass-brd)}
+.gthin{background:var(--dglass-2);backdrop-filter:blur(18px) saturate(140%);
+  -webkit-backdrop-filter:blur(18px) saturate(140%);border:1px solid rgba(255,255,255,.10)}
+
+/* ---------- 占位封面画（真实 App 用 Glide 加载封面） ---------- */
+.coverart{position:relative;overflow:hidden;border-radius:14px;
+  background:
+    radial-gradient(circle at 22% 18%,rgba(120,230,200,.9),rgba(120,230,200,0) 42%),
+    radial-gradient(circle at 78% 20%,rgba(255,150,120,.85),rgba(255,150,120,0) 46%),
+    radial-gradient(circle at 62% 68%,rgba(255,96,150,.85),rgba(255,96,150,0) 55%),
+    radial-gradient(circle at 18% 78%,rgba(90,110,220,.8),rgba(90,110,220,0) 52%),
+    linear-gradient(155deg,#2b3550 0%,#6e4a72 48%,#c96a6a 100%)}
+.coverart::before{content:"";position:absolute;inset:0;
+  background:radial-gradient(circle at 50% 42%,rgba(255,235,210,.30),rgba(255,235,210,0) 26%);
+  mix-blend-mode:screen}
+.coverart::after{content:"";position:absolute;inset:0;opacity:.10;
+  background-image:repeating-linear-gradient(0deg,rgba(255,255,255,.7) 0 1px,transparent 1px 3px)}
+
+/* ---------- 场景切换 ---------- */
+.screen{position:absolute;inset:0;opacity:0;pointer-events:none;
+  transition:opacity .5s var(--ease),clip-path .7s var(--ease-emph),-webkit-clip-path .7s var(--ease-emph)}
+.screen.active{opacity:1;pointer-events:auto}
+#scrBase{clip-path:polygon(0 0,100% 0,100% 100%,0 100%)}
+#scrImm{clip-path:polygon(100% 0,100% 0,100% 100%,100% 100%)}
+#scrImm.active{clip-path:polygon(0 0,100% 0,100% 100%,0 100%)}
+
+/* ================================================================
+   场景 A · 基础横屏布局
+   ================================================================ */
+#scrBase{display:flex;flex-direction:column}
+/* 背景：封面模糊 + 暗色遮罩 */
+.base-bg{position:absolute;inset:0;border-radius:0;filter:blur(60px) saturate(140%) brightness(.8);
+  transform:scale(1.35);border-radius:0}
+.base-scrim{position:absolute;inset:0;background:linear-gradient(180deg,rgba(12,10,20,.62),rgba(12,10,20,.72))}
+
+/* --- 顶栏 --- */
+.topbar{position:relative;z-index:5;display:flex;align-items:center;justify-content:space-between;
+  padding:20px 26px 0}
+.iconbtn{width:46px;height:46px;border-radius:50%;display:flex;align-items:center;justify-content:center;
+  cursor:pointer;color:var(--txt-2);transition:all .2s var(--ease);flex:none}
+.iconbtn:hover{background:rgba(255,255,255,.12);color:var(--txt)}
+.iconbtn svg{width:21px;height:21px}
+.iconrow{display:flex;gap:12px;align-items:center}
+/* 沉浸式播放入口（醒目胶囊） */
+#btnImmersive{display:flex;align-items:center;gap:8px;height:46px;padding:0 22px 0 16px;border-radius:999px;
+  cursor:pointer;background:linear-gradient(120deg,rgba(167,139,250,.34),rgba(103,80,164,.34));
+  border:1px solid rgba(167,139,250,.45);color:#EFEAFF;font-size:13.5px;font-weight:800;letter-spacing:1px;
+  transition:all .25s var(--ease);backdrop-filter:blur(18px)}
+#btnImmersive:hover{background:linear-gradient(120deg,rgba(167,139,250,.5),rgba(103,80,164,.5));
+  box-shadow:0 6px 24px rgba(140,110,230,.35)}
+#btnImmersive svg{width:17px;height:17px}
+
+/* --- 主区分栏 --- */
+.main{position:relative;z-index:4;flex:1;display:flex;padding:14px 26px 8px;gap:26px;min-height:0}
+.leftcol{width:41%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:0}
+
+/* 黑胶 */
+.vinyl{position:relative;width:264px;height:264px;flex:none}
+.vinyl .disc{position:absolute;inset:0;border-radius:50%;
+  background:repeating-radial-gradient(circle at 50% 50%,
+    #1a1722 0 2px,#211d2c 2px 4px);
+  box-shadow:0 18px 50px rgba(0,0,0,.5),inset 0 0 0 1px rgba(255,255,255,.06)}
+.vinyl .sheen{position:absolute;inset:0;border-radius:50%;
+  background:conic-gradient(from 210deg,transparent 0deg,rgba(255,255,255,.10) 28deg,transparent 70deg,
+    transparent 180deg,rgba(167,139,250,.14) 216deg,transparent 260deg);
+  animation:vinylSpin 9s linear infinite}
+.vinyl .cover{position:absolute;inset:26%;border-radius:50%;animation:vinylSpin 9s linear infinite}
+.vinyl .pin{position:absolute;left:50%;top:50%;width:14px;height:14px;border-radius:50%;
+  transform:translate(-50%,-50%);background:#0c0a14;box-shadow:inset 0 0 0 2px rgba(255,255,255,.22);z-index:3}
+.paused .vinyl .cover,.paused .vinyl .sheen{animation-play-state:paused}
+@keyframes vinylSpin{to{transform:rotate(360deg)}}
+
+.meta{margin-top:22px;text-align:center}
+.meta .chiprow{display:flex;gap:8px;justify-content:center;margin-bottom:14px}
+.chip{height:28px;padding:0 13px;border-radius:999px;display:flex;align-items:center;gap:6px;
+  font-size:11.5px;font-weight:700;color:var(--txt-2)}
+.chip .dot{width:5px;height:5px;border-radius:50%;background:#7CE8B0}
+#tvTitleL{font-size:28px;font-weight:800;letter-spacing:.2px;max-width:440px;overflow:hidden;
+  text-overflow:ellipsis;white-space:nowrap}
+#tvArtistL{margin-top:7px;font-size:15px;color:var(--txt-2);letter-spacing:.6px}
+
+/* 右侧歌词玻璃面板 */
+.lyrpanel{flex:1;border-radius:24px;display:flex;flex-direction:column;overflow:hidden;min-width:0}
+.lyrhead{display:flex;align-items:center;justify-content:space-between;padding:16px 20px 10px;
+  font-size:12.5px;font-weight:800;color:var(--txt-3);letter-spacing:3px}
+.lyrbody{flex:1;overflow:hidden;position:relative;padding:6px 34px;
+  -webkit-mask-image:linear-gradient(180deg,transparent,#000 14%,#000 82%,transparent);
+  mask-image:linear-gradient(180deg,transparent,#000 14%,#000 82%,transparent)}
+#lyrtrack{position:absolute;left:34px;right:34px;transition:transform .6s var(--ease)}
+.lrl{padding:11px 0;text-align:center;font-size:16.5px;line-height:1.5;color:var(--txt-3);
+  font-weight:600;transition:all .45s var(--ease);letter-spacing:.4px}
+.lrl.on{color:var(--txt);font-size:20px;font-weight:800;text-shadow:0 0 24px rgba(167,139,250,.45)}
+
+/* --- 底部控制区（拇指可达带） --- */
+.bottomzone{position:relative;z-index:6;padding:0 26px 18px;display:flex;flex-direction:column;gap:6px}
+.seekrow{display:flex;align-items:center;gap:14px;padding:0 12px}
+.seekrow .tm{font-family:ui-monospace,Consolas,monospace;font-size:12.5px;color:var(--txt-2);width:46px}
+.seekrow .tm.r{text-align:right}
+#seek{flex:1;height:26px;-webkit-appearance:none;background:transparent;cursor:pointer}
+#seek::-webkit-slider-runnable-track{height:5px;border-radius:99px;
+  background:linear-gradient(90deg,var(--brand-2) var(--p,18%),rgba(255,255,255,.14) var(--p,18%))}
+#seek::-webkit-slider-thumb{-webkit-appearance:none;width:15px;height:15px;border-radius:50%;
+  background:#fff;margin-top:-5px;box-shadow:0 0 0 5px rgba(167,139,250,.25)}
+.ctrlrow{display:flex;align-items:center;justify-content:space-between;padding:2px 10px 0}
+.ctrlcluster{display:flex;align-items:center;gap:18px;width:300px}
+.ctrlcluster.r{justify-content:flex-end}
+.cbtn{width:46px;height:46px;border-radius:50%;display:flex;align-items:center;justify-content:center;
+  cursor:pointer;color:var(--txt-2);transition:all .2s var(--ease)}
+.cbtn:hover{color:var(--txt);background:rgba(255,255,255,.10)}
+.cbtn svg{width:21px;height:21px}
+#btnPlay{width:66px;height:66px;border-radius:50%;display:flex;align-items:center;justify-content:center;
+  cursor:pointer;background:linear-gradient(140deg,var(--brand-2),var(--brand));color:#fff;
+  box-shadow:0 10px 30px rgba(120,90,210,.45),inset 0 1px 0 rgba(255,255,255,.35);transition:all .2s var(--ease)}
+#btnPlay:hover{transform:scale(1.05)}
+#btnPlay:active{transform:scale(.94)}
+#btnPlay svg{width:28px;height:28px}
+
+/* ================================================================
+   场景 B · 沉浸式模式（对角切割 · 频谱宇宙）
+   ================================================================ */
+#scrImm{background:#1c0f14}
+/* 对角双区背景 */
+.imm-left{position:absolute;inset:0;width:62%;
+  clip-path:polygon(0 0,100% 0,62% 100%,0 100%)}
+.imm-left .coverart{position:absolute;inset:0;border-radius:0;filter:saturate(120%)}
+.imm-right{position:absolute;inset:0;
+  background:linear-gradient(115deg,rgba(90,18,44,.94) 0%,rgba(58,14,40,.97) 46%,rgba(24,10,26,1) 100%)}
+.imm-diag{position:absolute;inset:0;pointer-events:none;
+  clip-path:polygon(calc(62% - 3px) 0,calc(62% + 3px) 0,calc(62% - 40px) 100%,calc(62% - 46px) 100%);
+  background:linear-gradient(180deg,rgba(255,255,255,.55),rgba(255,120,160,.25));
+  filter:drop-shadow(0 0 12px rgba(255,255,255,.35))}
+/* 色散描边（红/青双缘） */
+.imm-diag.ab{clip-path:polygon(calc(62% - 8px) 0,calc(62% - 5px) 0,calc(62% - 45px) 100%,calc(62% - 48px) 100%);
+  background:rgba(255,60,110,.35);filter:none}
+.imm-diag.ca{clip-path:polygon(calc(62% + 3px) 0,calc(62% + 6px) 0,calc(62% - 35px) 100%,calc(62% - 32px) 100%);
+  background:rgba(80,220,255,.30);filter:none}
+
+/* 频谱仪表区（右侧） */
+#vizwrap{position:absolute;right:4%;top:16%;width:56%;height:52%}
+#viz{width:100%;height:100%}
+
+/* 左下信息区 */
+.imm-info{position:absolute;left:56px;bottom:52px;display:flex;align-items:flex-end;gap:26px;z-index:5}
+.imm-cover{width:158px;height:158px;flex:none;box-shadow:0 24px 60px rgba(0,0,0,.55);
+  transform:rotate(-2deg)}
+.imm-meta{padding-bottom:8px}
+.imm-tag{display:inline-flex;align-items:center;gap:7px;height:26px;padding:0 12px;border-radius:999px;
+  border:1px solid rgba(255,255,255,.30);font-size:10.5px;font-weight:800;letter-spacing:3px;
+  color:rgba(255,255,255,.85);margin-bottom:12px;background:rgba(255,255,255,.08)}
+#tvTitleI{font-family:Georgia,"Times New Roman",serif;font-style:italic;font-weight:700;
+  font-size:37px;line-height:1.12;color:#fff;max-width:560px;
+  text-shadow:-2px 0 rgba(255,60,110,.45),2px 0 rgba(80,220,255,.40),0 0 34px rgba(255,255,255,.28)}
+.imm-tag.artist{margin-top:16px;margin-bottom:6px}
+#tvArtistI{font-family:Georgia,serif;font-style:italic;font-size:21px;color:rgba(255,255,255,.88);
+  letter-spacing:.5px;text-shadow:0 0 18px rgba(255,255,255,.25)}
+
+/* 退出沉浸 */
+#btnExitImm{position:absolute;right:26px;top:22px;z-index:6;
+  display:flex;align-items:center;gap:8px;height:44px;padding:0 18px;border-radius:999px;cursor:pointer;
+  border:1px solid rgba(255,255,255,.22);background:rgba(255,255,255,.10);color:rgba(255,255,255,.85);
+  font-size:12.5px;font-weight:700;backdrop-filter:blur(14px);transition:all .2s var(--ease)}
+#btnExitImm:hover{background:rgba(255,255,255,.20)}
+
+/* ================================================================
+   人体工学标注层
+   ================================================================ */
+#ergo{position:absolute;inset:0;z-index:40;pointer-events:none;display:none}
+#ergo.on{display:block}
+.ergo-band{position:absolute;left:0;right:0;height:150px;bottom:0;
+  background:rgba(60,220,140,.13);border-top:2px dashed rgba(60,220,140,.65)}
+.ergo-band .lbl{position:absolute;left:18px;top:10px;font-size:13px;font-weight:800;color:#6EF0AC}
+.ergo-mid{position:absolute;left:0;right:0;bottom:150px;height:270px;
+  background:rgba(255,200,70,.09);border-top:2px dashed rgba(255,200,70,.5)}
+.ergo-mid .lbl{position:absolute;left:18px;top:10px;font-size:13px;font-weight:800;color:#FFD976}
+.ergo-top{position:absolute;left:0;right:0;top:0;height:110px;
+  background:rgba(255,80,90,.12);border-bottom:2px dashed rgba(255,80,90,.55)}
+.ergo-top .lbl{position:absolute;left:18px;top:10px;font-size:13px;font-weight:800;color:#FF8A92}
+.ergo-top .lbl2{position:absolute;right:18px;top:10px;font-size:12px;font-weight:700;color:#FF8A92}
+.ergo-note{position:absolute;bottom:158px;right:20px;max-width:330px;padding:12px 16px;border-radius:14px;
+  background:rgba(10,8,18,.78);border:1px solid rgba(255,255,255,.16);font-size:12px;line-height:1.75;
+  color:rgba(255,255,255,.85);backdrop-filter:blur(10px)}
+.ergo-note b{color:#6EF0AC}
+</style>
+</head>
+<body>
+
+<div id="ctrlbar">
+  <button id="tbBase" class="on">▸ 基础布局</button>
+  <button id="tbImm">◈ 沉浸式模式</button>
+  <button id="tbErgo">🖐 人体工学标注</button>
+  <button id="tbPlay">⏸ 暂停模拟</button>
+</div>
+
+<div id="stageWrap"><div id="stage" class="paused">
+
+  <!-- ============ 场景 A：基础横屏布局 ============ -->
+  <div class="screen active" id="scrBase">
+    <div class="coverart base-bg"></div>
+    <div class="base-scrim"></div>
+
+    <!-- 顶栏：左返回 / 右低频操作 -->
+    <div class="topbar">
+      <div class="iconbtn" title="收起播放器">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 15l-6-6-6 6"/></svg>
+      </div>
+      <div class="iconrow">
+        <div id="btnImmersive" title="进入沉浸式播放">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3.2"/><circle cx="12" cy="12" r="8.2"/><path d="M12 1.5v2.5M12 20v2.5M1.5 12H4M20 12h2.5"/></svg>
+          沉浸播放
+        </div>
+        <div class="iconbtn" title="定时关闭">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="13" r="7.5"/><path d="M12 9.5V13l2.4 2M9.5 3h5"/></svg>
+        </div>
+        <div class="iconbtn" title="播放队列">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 6h13M4 12h13M4 18h8"/><circle cx="18.5" cy="17.5" r="2.6"/><path d="M21 17.5V9l-3 1"/></svg>
+        </div>
+        <div class="iconbtn" title="更多">
+          <svg viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/></svg>
+        </div>
+        <div class="iconbtn" title="关闭">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>
+        </div>
+      </div>
+    </div>
+
+    <!-- 主区 -->
+    <div class="main">
+      <div class="leftcol">
+        <div class="vinyl">
+          <div class="disc"></div>
+          <div class="sheen"></div>
+          <div class="cover coverart"></div>
+          <div class="pin"></div>
+        </div>
+        <div class="meta">
+          <div class="chiprow">
+            <div class="chip gthin"><span class="dot"></span>在线流 · 标准音源</div>
+            <div class="chip gthin">时长 4:08</div>
+            <div class="chip gthin">歌词 37 行 · 已同步</div>
+          </div>
+          <div id="tvTitleL">True Home, True World (2023 Rework)</div>
+          <div id="tvArtistL">816 Three Numbers</div>
+        </div>
+      </div>
+
+      <div class="lyrpanel gdark">
+        <div class="lyrhead"><span>歌 词</span><span>点击行可跳转</span></div>
+        <div class="lyrbody"><div id="lyrtrack"></div></div>
+      </div>
+    </div>
+
+    <!-- 底部控制带（拇指区） -->
+    <div class="bottomzone">
+      <div class="seekrow">
+        <span class="tm" id="tCur">0:00</span>
+        <input type="range" id="seek" min="0" max="248" value="45">
+        <span class="tm r">4:08</span>
+      </div>
+      <div class="ctrlrow">
+        <div class="ctrlcluster">
+          <div class="cbtn" title="收藏">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M12 20.5s-7.5-4.6-9.6-9.2C1 8 3 4.9 6.4 4.9c2.2 0 3.9 1.2 5.6 3.3 1.7-2.1 3.4-3.3 5.6-3.3 3.4 0 5.4 3.1 4 6.4-2.1 4.6-9.6 9.2-9.6 9.2z"/></svg>
+          </div>
+          <div class="cbtn" title="音效">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M5 9v6M9.5 5v14M14.5 8v8M19 10.5v3"/></svg>
+          </div>
+          <div class="cbtn" title="歌曲详情">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="8.5"/><path d="M12 12V7.5M12 12l3.2 2.4"/></svg>
+          </div>
+        </div>
+        <div class="ctrlcluster" style="justify-content:center;width:auto;gap:22px">
+          <div class="cbtn" title="随机播放">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 4h4v4M20 4l-6.5 6.5M4 20l16-16M4 4l5 5M16 20h4v-4M14.5 14.5L20 20"/></svg>
+          </div>
+          <div class="cbtn" title="上一曲">
+            <svg viewBox="0 0 24 24" fill="currentColor"><path d="M7 6h2.4v12H7zM19 6v12l-8.5-6z"/></svg>
+          </div>
+          <div id="btnPlay" title="播放 / 暂停">
+            <svg id="icPlay" viewBox="0 0 24 24" fill="currentColor"><path d="M8.5 5.5v13l10-6.5z"/></svg>
+            <svg id="icPause" viewBox="0 0 24 24" fill="currentColor" style="display:none"><path d="M7.5 5.5h3.2v13H7.5zM13.3 5.5h3.2v13h-3.2z"/></svg>
+          </div>
+          <div class="cbtn" title="下一曲">
+            <svg viewBox="0 0 24 24" fill="currentColor"><path d="M14.6 6H17v12h-2.4zM5 6v12l8.5-6z"/></svg>
+          </div>
+          <div class="cbtn" title="循环模式">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 3.5l3 3-3 3"/><path d="M20 6.5H7A3.5 3.5 0 003.5 10v1M7 20.5l-3-3 3-3"/><path d="M4 17.5h13a3.5 3.5 0 003.5-3.5v-1"/></svg>
+          </div>
+        </div>
+        <div class="ctrlcluster r">
+          <div class="cbtn" title="播放队列">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 6h13M4 12h13M4 18h8"/><circle cx="18.5" cy="17.5" r="2.6"/><path d="M21 17.5V9l-3 1"/></svg>
+          </div>
+          <div class="cbtn" title="更多">
+            <svg viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/></svg>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ============ 场景 B：沉浸式 ============ -->
+  <div class="screen" id="scrImm">
+    <div class="imm-right"></div>
+    <div class="imm-left"><div class="coverart"></div></div>
+    <div class="imm-diag ab"></div>
+    <div class="imm-diag ca"></div>
+    <div class="imm-diag"></div>
+
+    <canvas id="viz"></canvas>
+
+    <div class="imm-info">
+      <div class="imm-cover coverart"></div>
+      <div class="imm-meta">
+        <div class="imm-tag">T R A C K</div>
+        <div id="tvTitleI">True Home, True World (2023 Rework)</div>
+        <div class="imm-tag artist">A R T I S T</div>
+        <div id="tvArtistI">816 Three Numbers</div>
+      </div>
+    </div>
+
+    <div id="btnExitImm" title="退出沉浸式">
+      <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 3H3v5M16 3h5v5M8 21H3v-5M16 21h5v-5"/></svg>
+      退出沉浸
+    </div>
+  </div>
+
+  <!-- 人体工学标注层 -->
+  <div id="ergo">
+    <div class="ergo-top"><span class="lbl">⛔ 低频区 · 横屏双拇指最难触及，只放「关闭/更多」等低频操作，且避开角落</span><span class="lbl2">误触高风险带（旋转误握）</span></div>
+    <div class="ergo-mid"><span class="lbl">⚠ 次可达区 · 信息展示为主（封面/歌词/元信息），不放必点控件</span></div>
+    <div class="ergo-band"><span class="lbl">✅ 拇指高可达带 · 全部高频控制（进度/上一曲/播放/下一曲/模式）收束于此，主播放键 66dp 居中</span></div>
+    <div class="ergo-note">
+      <b>横屏人体工学原则</b><br>
+      · 掌机姿态下双拇指以<b>底边左右下角为圆心</b>的弧线为可达区<br>
+      · 主操作按钮 ≥48dp 触控目标（主播放键 66dp）<br>
+      · 顶栏仅剩 46dp 低频图标，右移 26px 防握持误触<br>
+      · 左右手均可用：控制簇水平居中，两侧对称布局<br>
+      · 沉浸入口放<b>右上二环位</b>：醒目但不占拇指高频路径
+    </div>
+  </div>
+
+</div></div>
+
+<script>
+/* ---------- 舞台自适应缩放 ---------- */
+function fit(){
+  var w=innerWidth-40,h=innerHeight-110,s=Math.min(w/1280,h/800,1);
+  document.getElementById('stage').style.transform='scale('+s+')';
+  document.getElementById('stageWrap').style.width=(1280*s)+'px';
+  document.getElementById('stageWrap').style.height=(800*s)+'px';
+}
+addEventListener('resize',fit);fit();
+
+/* ---------- 场景切换 ---------- */
+var scrBase=document.getElementById('scrBase'),scrImm=document.getElementById('scrImm');
+var tbBase=document.getElementById('tbBase'),tbImm=document.getElementById('tbImm');
+function show(imm){
+  scrBase.classList.toggle('active',!imm);
+  scrImm.classList.toggle('active',imm);
+  tbBase.classList.toggle('on',!imm);
+  tbImm.classList.toggle('on',imm);
+}
+tbBase.onclick=function(){show(false)};
+tbImm.onclick=function(){show(true)};
+document.getElementById('btnImmersive').onclick=function(){show(true)};
+document.getElementById('btnExitImm').onclick=function(){show(false)};
+
+/* ---------- 播放模拟 ---------- */
+var playing=true,cur=45,DUR=248;
+var seek=document.getElementById('seek'),tCur=document.getElementById('tCur');
+var icPlay=document.getElementById('icPlay'),icPause=document.getElementById('icPause');
+var stage=document.getElementById('stage');
+function fmt(s){s=Math.floor(s);return Math.floor(s/60)+':'+('0'+(s%60)).slice(-2)}
+function paint(){
+  seek.value=cur;seek.style.setProperty('--p',(cur/DUR*100)+'%');
+  tCur.textContent=fmt(cur);
+  icPlay.style.display=playing?'none':'block';
+  icPause.style.display=playing?'block':'none';
+  stage.classList.toggle('paused',!playing);
+}
+seek.oninput=function(){cur=+seek.value;paint();syncLyr(true)};
+document.getElementById('btnPlay').onclick=function(){playing=!playing;paint()};
+document.getElementById('tbPlay').onclick=function(){playing=!playing;paint();this.classList.toggle('on',!playing)};
+tbPlay.classList.add('on');
+
+/* ---------- 歌词 ---------- */
+var LYR=[
+ [0,'♪  Intro ~'],[8,'In dreams he came to me'],[15,'在那梦中他向我走来'],
+ [22,'That voice which calls to me'],[29,'那声音呼唤着我'],
+ [36,'And speaks my name'],[43,'说出我的名字'],
+ [50,'And do I dream again?'],[57,'是否又是一个梦境？'],
+ [64,'For now I find'],[71,'而今我终于发现'],
+ [78,'The Phantom of the Opera is there'],[86,'歌剧魅影就在我心深处'],
+ [95,'Sing once again with me'],[102,'再次与我合唱吧'],
+ [110,'Strange power of passion'],[118,'奇异而炽热的力量'],
+ [126,'Our spirit merges as one'],[131,'你我的灵魂合而为一'],
+ [140,'True Home, True World'],[150,'真正的家园，真正的世界'],
+ [160,'Floating, falling, sweet intoxication'],[172,'漂浮 坠落 甜美的沉醉'],
+ [185,'Touch me, trust me'],[194,'触碰我 信任我'],
+ [205,'Savor each sensation'],[216,'细细品味每一份悸动'],
+ [228,'Let the dream begin'],[240,'让梦境就此开始…']
+];
+var lyrtrack=document.getElementById('lyrtrack');
+LYR.forEach(function(l){var d=document.createElement('div');d.className='lrl';d.textContent=l[1];lyrtrack.appendChild(d)});
+var lines=lyrtrack.children,curLyr=-1;
+function syncLyr(force){
+  var idx=0;for(var i=0;i<LYR.length;i++){if(LYR[i][0]<=cur)idx=i}
+  if(idx===curLyr&&!force)return;curLyr=idx;
+  for(var j=0;j<lines.length;j++)lines[j].classList.toggle('on',j===idx);
+  var y=0;for(var k=0;k<idx;k++)y+=lines[k].offsetHeight;
+  lyrtrack.style.transform='translateY('+(120-y)+'px)';
+}
+syncLyr(true);
+
+/* ---------- 主循环 ---------- */
+var last=performance.now();
+function loop(t){
+  var dt=(t-last)/1000;last=t;
+  if(playing){cur+=dt;if(cur>=DUR)cur=0;paint();syncLyr(false)}
+  drawViz(t);
+  requestAnimationFrame(loop);
+}
+
+/* ---------- 沉浸式频谱（伪 FFT） ---------- */
+var viz=document.getElementById('viz'),ctx=viz.getContext('2d');
+var NBARS=46,peaks=new Array(NBARS).fill(0);
+function sizeViz(){viz.width=viz.clientWidth*2;viz.height=viz.clientHeight*2}
+setTimeout(sizeViz,50);addEventListener('resize',sizeViz);
+function energy(i,t){
+  var a=Math.sin(t*2.1+i*.55)*.5+.5, b=Math.sin(t*3.7+i*1.3)*.5+.5,
+      c=Math.sin(t*.9+i*.22)*.5+.5, low=Math.exp(-i/22);
+  var e=(a*.5+b*.28+c*.22)*(0.32+low*0.75);
+  if(!playing)e*=0.06;
+  return Math.max(0.03,Math.min(1,e));
+}
+function drawViz(t){
+  if(!document.getElementById('scrImm').classList.contains('active'))return;
+  if(!viz.width)sizeViz();
+  var W=viz.width,H=viz.height,tt=t/1000;
+  ctx.clearRect(0,0,W,H);
+  var marginL=40*2,marginR=20*2,plotW=W-marginL-marginR;
+  var axisY=H-46*2;
+  var bw=plotW/NBARS;
+  /* 时间轴刻度 */
+  ctx.strokeStyle='rgba(255,255,255,.28)';ctx.fillStyle='rgba(255,255,255,.45)';
+  ctx.lineWidth=2;ctx.font='17px ui-monospace,Consolas,monospace';ctx.textAlign='center';
+  for(var m=0;m<=8;m++){
+    var x=marginL+plotW*m/8;
+    ctx.beginPath();ctx.moveTo(x,axisY+8);ctx.lineTo(x,axisY+16);ctx.stroke();
+    ctx.fillText(fmt(DUR*m/8),x,axisY+42);
+  }
+  ctx.beginPath();ctx.moveTo(marginL,axisY);ctx.lineTo(marginL+plotW,axisY);ctx.stroke();
+  /* 频谱柱 */
+  var g=ctx.createLinearGradient(0,axisY-260*2,0,axisY);
+  g.addColorStop(0,'rgba(255,235,240,.95)');g.addColorStop(.5,'rgba(255,150,170,.75)');g.addColorStop(1,'rgba(180,60,110,.45)');
+  for(var i=0;i<NBARS;i++){
+    var e=energy(i,tt);
+    peaks[i]=Math.max(peaks[i]-0.006,e);
+    var h=e*(axisY-30*2),x=marginL+i*bw+bw*.18,w=bw*.64;
+    ctx.fillStyle=g;
+    roundBar(x,axisY-h,w,h,3*2);ctx.fill();
+    /* 峰值帽 */
+    ctx.fillStyle='rgba(255,255,255,.85)';
+    var ph=peaks[i]*(axisY-30*2);
+    ctx.fillRect(x,axisY-ph-5*2,w,4*2);
+  }
+  /* 顶部频率折线 + 数据点 */
+  ctx.beginPath();
+  for(var j=0;j<NBARS;j++){
+    var px=marginL+j*bw+bw/2,py=axisY-(energy(j,tt+1.7)*.9+.08)*(axisY-30*2)-26*2;
+    j?ctx.lineTo(px,py):ctx.moveTo(px,py);
+  }
+  ctx.strokeStyle='rgba(255,255,255,.9)';ctx.lineWidth=3.5;ctx.stroke();
+  for(var k=0;k<NBARS;k+=5){
+    var qx=marginL+k*bw+bw/2,qy=axisY-(energy(k,tt+1.7)*.9+.08)*(axisY-30*2)-26*2;
+    ctx.beginPath();ctx.arc(qx,qy,5,0,7);ctx.fillStyle='#fff';ctx.fill();
+    ctx.beginPath();ctx.arc(qx,qy,9,0,7);ctx.strokeStyle='rgba(255,255,255,.4)';ctx.lineWidth=2;ctx.stroke();
+  }
+  /* 底部波形（心跳线） */
+  ctx.beginPath();
+  for(var x2=0;x2<=plotW;x2+=8){
+    var ph2=x2/plotW*Math.PI*6;
+    var amp=(Math.sin(ph2*1.3)*.5+Math.sin(ph2*2.7+1)*.3+Math.sin(ph2*5.1)*.2);
+    amp*= (Math.sin(x2/plotW*Math.PI)*.9+.1);
+    if(!playing)amp*=.12;
+    var y2=axisY+60*2+amp*34*2;
+    x2?ctx.lineTo(marginL+x2,y2):ctx.moveTo(marginL,y2);
+  }
+  ctx.strokeStyle='rgba(255,255,255,.75)';ctx.lineWidth=3;ctx.stroke();
+}
+function roundBar(x,y,w,h,r){
+  r=Math.min(r,h/2,w/2);
+  ctx.beginPath();
+  ctx.moveTo(x+r,y);ctx.arcTo(x+w,y,x+w,y+h,r);ctx.arcTo(x+w,y+h,x,y+h,0);
+  ctx.arcTo(x,y+h,x,y,0);ctx.arcTo(x,y,x+w,y,r);ctx.closePath();
+}
+paint();requestAnimationFrame(loop);
+</script>
+</body>
+</html>

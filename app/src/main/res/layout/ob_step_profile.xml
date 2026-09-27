@@ -1,0 +1,190 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 步③ 个性化：称呼输入 + 骰子随机 + 14 性别 chip + 按钮行 -->
+<androidx.constraintlayout.widget.ConstraintLayout
+    xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:paddingStart="24dp"
+    android:paddingEnd="24dp">
+
+    <TextView
+        android:id="@+id/profileTitle"
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="8dp"
+        android:text="怎么称呼你呀？"
+        android:textColor="@color/mf_text"
+        android:textSize="22sp"
+        android:textStyle="bold"
+        app:layout_constraintTop_toTopOf="parent"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintEnd_toEndOf="parent" />
+
+    <TextView
+        android:id="@+id/profileSub"
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="8dp"
+        android:text="随便填，后面能在设置里改。"
+        android:textColor="@color/mf_text_2"
+        android:textSize="14sp"
+        app:layout_constraintTop_toBottomOf="@id/profileTitle"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintEnd_toEndOf="parent" />
+
+    <!-- 称呼输入 + 骰子 -->
+    <LinearLayout
+        android:id="@+id/profileInputRow"
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="14dp"
+        android:orientation="horizontal"
+        android:background="@drawable/bg_ob_glass"
+        android:paddingStart="16dp"
+        android:paddingTop="6dp"
+        android:paddingBottom="6dp"
+        android:paddingEnd="6dp"
+        app:layout_constraintTop_toBottomOf="@id/profileSub"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintEnd_toEndOf="parent">
+
+        <EditText
+            android:id="@+id/profileNick"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:background="@null"
+            android:hint="不填就当你是神秘听众"
+            android:textColor="@color/mf_text"
+            android:textColorHint="@color/mf_text_3"
+            android:textSize="15sp"
+            android:inputType="textPersonName"
+            android:maxLines="1" />
+
+        <TextView
+            android:id="@+id/profileDice"
+            android:layout_width="40dp"
+            android:layout_height="40dp"
+            android:gravity="center"
+            android:background="@drawable/ob_circle_glass"
+            android:text="🎲"
+            android:textSize="20sp" />
+    </LinearLayout>
+
+    <TextView
+        android:id="@+id/profileGenderLabel"
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="18dp"
+        android:text="挑一个形容你的词（也可以不选）"
+        android:textColor="@color/mf_text_2"
+        android:textSize="13sp"
+        android:textStyle="bold"
+        app:layout_constraintTop_toBottomOf="@id/profileInputRow"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintEnd_toEndOf="parent" />
+
+    <!-- 性别 chip 网格（5 行 × 3） -->
+    <LinearLayout
+        android:id="@+id/profileChips"
+        android:layout_width="0dp"
+        android:layout_height="0dp"
+        android:layout_marginTop="10dp"
+        android:orientation="vertical"
+        app:layout_constraintTop_toBottomOf="@id/profileGenderLabel"
+        app:layout_constraintBottom_toTopOf="@id/profileFoot"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintEnd_toEndOf="parent">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal">
+            <TextView style="@style/ObChip" android:text="👨 爷们儿" android:tag="male" />
+            <TextView style="@style/ObChip" android:text="👧 姐们儿" android:tag="female" />
+            <TextView style="@style/ObChip" android:text="🌈 非二元" android:tag="nb" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal">
+            <TextView style="@style/ObChip" android:text="🐱 猫娘" android:tag="cat" />
+            <TextView style="@style/ObChip" android:text="🍥 男娘" android:tag="boy" />
+            <TextView style="@style/ObChip" android:text="👴 俺爷爷" android:tag="grandpa" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal">
+            <TextView style="@style/ObChip" android:text="🎭 保密" android:tag="mystery" />
+            <TextView style="@style/ObChip" android:text="🤐 不方便说" android:tag="pass" />
+            <TextView style="@style/ObChip" android:text="👽 外星人" android:tag="alien" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal">
+            <TextView style="@style/ObChip" android:text="🤖 机器人" android:tag="robot" />
+            <TextView style="@style/ObChip" android:text="🐶 修勾" android:tag="dog" />
+            <TextView style="@style/ObChip" android:text="🐟 锦鲤" android:tag="fish" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal">
+            <TextView style="@style/ObChip" android:text="🦄 神兽" android:tag="unicorn" />
+            <TextView style="@style/ObChip" android:text="🧚 小仙女" android:tag="fairy" />
+            <TextView style="@style/ObChip" android:text="" android:tag="__spacer" />
+        </LinearLayout>
+    </LinearLayout>
+
+    <!-- 按钮行 -->
+    <LinearLayout
+        android:id="@+id/profileFoot"
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="14dp"
+        android:layout_marginBottom="10dp"
+        android:orientation="horizontal"
+        app:layout_constraintTop_toBottomOf="@id/profileChips"
+        app:layout_constraintBottom_toBottomOf="parent"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintEnd_toEndOf="parent">
+
+        <TextView
+            android:id="@+id/profileBack"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:background="@drawable/bg_ob_glass"
+            android:gravity="center"
+            android:paddingStart="20dp"
+            android:paddingTop="14dp"
+            android:paddingEnd="20dp"
+            android:paddingBottom="14dp"
+            android:text="← 返回"
+            android:textColor="@color/mf_primary"
+            android:textSize="15sp"
+            android:textStyle="bold" />
+
+        <TextView
+            android:id="@+id/profileNext"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:layout_marginStart="12dp"
+            android:background="@drawable/ob_btn_primary"
+            android:gravity="center"
+            android:paddingTop="15dp"
+            android:paddingBottom="15dp"
+            android:text="下一步 →"
+            android:textColor="@color/mf_on_primary"
+            android:textSize="15sp"
+            android:textStyle="bold" />
+    </LinearLayout>
+
+</androidx.constraintlayout.widget.ConstraintLayout>

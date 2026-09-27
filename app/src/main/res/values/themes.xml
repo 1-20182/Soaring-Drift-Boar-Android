@@ -8,6 +8,10 @@
     <!--   - 系统栏 / 窗口背景跟随 ?attr/colorSurface                  -->
     <!-- ============================================================ -->
     <style name="Theme.MelodyFlow" parent="Theme.Material3.DayNight.NoActionBar">
+        <!-- v13：滑块/开关/复选等激活色统一品牌紫（SwitchMaterial/Slider 走 colorControlActivated） -->
+        <item name="colorControlActivated">@color/lga_brand_primary</item>
+        <!-- SwitchMaterial 未选中 thumb（默认取 colorOnSurface 深色→黑球，旧 UI 残留根因） -->
+        <item name="colorSwitchThumbNormal">#E8E2F0</item>
         <!-- Primary -->
         <item name="colorPrimary">@color/md_theme_primary</item>
         <item name="colorOnPrimary">@color/md_theme_onPrimary</item>
@@ -42,8 +46,9 @@
         <item name="colorOutline">@color/md_theme_outline</item>
         <item name="colorOutlineVariant">@color/md_theme_outlineVariant</item>
 
-        <!-- 系统栏透明 + 深色窗口背景（Mineradio 沉浸式） -->
-        <item name="android:windowBackground">@color/md_theme_surface</item>
+        <!-- 系统栏透明 + 启动窗口背景 = 蓝夜壁纸（bg_window_boot 底层仍是 #0B1430 深色兜底）。
+             2026-09-25：由纯色改为壁纸 —— 消除冷启动「纯色帧 → 壁纸」的一次跳变闪屏。 -->
+        <item name="android:windowBackground">@drawable/bg_window_boot</item>
         <item name="android:statusBarColor">@android:color/transparent</item>
         <item name="android:navigationBarColor">@android:color/transparent</item>
         <item name="android:windowLayoutInDisplayCutoutMode" tools:targetApi="o_mr1">shortEdges</item>
@@ -70,11 +75,26 @@
         <item name="windowNoTitle">true</item>
     </style>
 
-    <!-- Splash 专用主题：windowBackground 与 MainActivity 一致，避免深→浅突变闪烁（光敏安全） -->
+    <!-- Player 变体：全屏沉浸式播放页（透明系统栏 + 短边刘海避让），继承 NoActionBar -->
+    <style name="Theme.MelodyFlow.Player" parent="Theme.MelodyFlow.NoActionBar">
+        <item name="android:windowFullscreen">false</item>
+        <item name="android:windowTranslucentStatus">false</item>
+        <item name="android:windowTranslucentNavigation">false</item>
+        <!-- 播放页兜底底图（2026-09-26 用户指定紫蓝玻璃图；有自定义背景时 BackgroundManager 会清窗口底）。
+             横屏由 values-land/themes.xml 覆盖为 bg_player_landscape -->
+        <item name="android:windowBackground">@drawable/bg_player_portrait</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+    </style>
+
+    <!-- Splash 专用主题：windowBackground 与 MainActivity **同源**（都是蓝夜壁纸 bg_window_boot），
+         避免「纯色 → 壁纸」的突变闪烁。
+         2026-09-25：windowDisablePreview 由 true 改为 false —— 它会让 <API 31 设备在启动瞬间
+         完全没有 preview 可画、直接露黑屏（用户反馈的"纯黑闪屏"）；现在 preview 自身就画壁纸。 -->
     <style name="Theme.MelodyFlow.Splash" parent="Theme.MelodyFlow.NoActionBar">
         <item name="android:windowIsTranslucent">false</item>
-        <item name="android:windowBackground">@color/md_theme_surface</item>
-        <item name="android:windowDisablePreview">true</item>
+        <item name="android:windowBackground">@drawable/bg_window_boot</item>
+        <item name="android:windowDisablePreview">false</item>
     </style>
 
     <!-- Dialog 变体：供 InfoDialogActivity / CacheProgressActivity 使用 -->

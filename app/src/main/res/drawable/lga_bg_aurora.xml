@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  L0 背景层 · 页面级极光渐变
+  对应 —grad-aurora-bg: radial-gradient(120% 80% at 20% 0%, #EDE7FF 0%, #F7F6FB 55%, #E9F0FF 100%)
+  Android 无法表达椭圆焦点 radial，用 radial + 叠加 linear 近似 20% 0% 的偏心光源。
+-->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <!-- 底：页面基色 -->
+    <item>
+        <shape android:shape="rectangle">
+            <solid android:color="@color/lga_bg_base" />
+        </shape>
+    </item>
+
+    <!-- 左上偏心紫光源（20% 0%） -->
+    <item android:top="-360dp" android:start="-200dp" android:end="80dp" android:bottom="120dp">
+        <shape android:shape="oval">
+            <gradient
+                android:type="radial"
+                android:gradientRadius="60%p"
+                android:startColor="@color/lga_grad_bg_start"
+                android:centerColor="#66EDE7FF"
+                android:endColor="#00EDE7FF" />
+        </shape>
+    </item>
+
+    <!-- 右下蓝光源 -->
+    <item android:top="200dp" android:start="120dp" android:end="-180dp" android:bottom="-320dp">
+        <shape android:shape="oval">
+            <gradient
+                android:type="radial"
+                android:gradientRadius="60%p"
+                android:startColor="@color/lga_grad_bg_end"
+                android:centerColor="#66E9F0FF"
+                android:endColor="#00E9F0FF" />
+        </shape>
+    </item>
+
+</layer-list>

@@ -1,0 +1,69 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- ===== 主屏通用 ===== -->
+    <string name="tab_home">发现</string>
+    <string name="mf_feedback">反馈</string>
+    <string name="mf_settings">设置</string>
+    <string name="mf_refresh">刷新</string>
+    <string name="mf_play">播放</string>
+    <string name="mf_play_now">立即播放</string>
+    <string name="mf_sec_more">更多</string>
+
+    <!-- ===== 首页 hero ===== -->
+    <string name="mf_greet_default">早上好呀主人～☀️</string>
+    <string name="mf_greet_sub_default">呜～人家准备了好多好歌，快来听嘛～🥺</string>
+
+    <!-- ===== 个性电台 ===== -->
+    <string name="mf_radio_title">个性电台</string>
+    <string name="mf_radio_netease_title">音乐电台</string>
+    <string name="mf_radio_qq_title">开放音源电台</string>
+    <string name="mf_radio_login_hint">登录后解锁个性电台 ›</string>
+    <string name="mf_radio_login_btn">登录</string>
+
+    <!-- ===== 今日推荐（A9） ===== -->
+    <string name="mf_fan_default_title">—</string>
+    <string name="mf_fan_default_sub">先去听听歌～</string>
+    <string name="mf_fan_hint">左右拖动翻看 · 点中间封面沉浸式播放</string>
+    <string name="mf_fan_left_label">今日推荐</string>
+    <string name="mf_fan_left_sub">点亮此刻\n专属心情歌单</string>
+    <string name="mf_fan_count">7 首</string>
+
+    <!-- ===== 快捷入口 ===== -->
+    <string name="mf_sec_feat">快捷入口</string>
+    <string name="mf_tile_together">听歌识曲</string>
+    <string name="mf_tile_together_sub">识别正在播放的歌曲</string>
+    <string name="mf_tile_mood">情绪电台</string>
+    <string name="mf_tile_mood_sub">按心情听歌</string>
+    <string name="mf_tile_trail">音迹报告</string>
+    <string name="mf_tile_trail_sub">你的听歌足迹</string>
+    <string name="mf_tile_time">音乐时光机</string>
+    <string name="mf_tile_time_sub">回到某天</string>
+    <string name="mf_tile_astrology">音乐星座命盘</string>
+    <string name="mf_tile_astrology_sub">听歌数据映射</string>
+    <string name="mf_tile_stats">听歌统计</string>
+    <string name="mf_tile_stats_sub">四维 + 人格</string>
+
+    <!-- ===== 飙升榜 ===== -->
+    <string name="mf_sec_chart_feature">飙升榜</string>
+    <string name="mf_feat_big">—</string>
+    <string name="mf_feat_big_sub">榜单加载中…</string>
+    <string name="mf_feat_side1">—</string>
+    <string name="mf_feat_side1_sub">轻快</string>
+    <string name="mf_feat_side2">—</string>
+    <string name="mf_feat_side2_sub">助眠</string>
+
+    <!-- ===== 歌单 Tab 页 ===== -->
+    <string name="nav_playlists">歌单</string>
+    <string name="mf_tab_playlists">歌单</string>
+    <string name="mf_tab_playlists_sub">墙 · 最近 · 排行</string>
+    <string name="mf_sec_playlist_wall">歌单墙</string>
+
+    <!-- ===== 歌单墙 ===== -->
+    <string name="mf_sec_playlists">歌单墙</string>
+    <string name="mf_pl_lofi">—</string>
+    <string name="mf_pl_lofi_sub">榜单未就绪</string>
+    <string name="mf_pl_pink">—</string>
+    <string name="mf_pl_pink_sub">榜单未就绪</string>
+    <string name="mf_pl_cloud">—</string>
+    <string name="mf_pl_cloud_sub">榜单未就绪</string>
+</resources>
