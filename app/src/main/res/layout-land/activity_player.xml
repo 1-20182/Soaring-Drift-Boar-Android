@@ -205,7 +205,7 @@
         android:layout_height="0dp"
         android:layout_marginStart="18dp"
         android:layout_marginEnd="18dp"
-        android:layout_marginBottom="12dp"
+        android:layout_marginBottom="56dp"
         android:background="@drawable/bg_glass_field"
         android:elevation="1dp"
         app:layout_constraintBottom_toTopOf="@id/bottomBar"
@@ -215,6 +215,7 @@
 
         <androidx.recyclerview.widget.RecyclerView
             android:id="@+id/rvLyricsPreview"
+            android:tag="mf_lyric_managed"
             android:layout_width="match_parent"
             android:layout_height="match_parent"
             android:clipToPadding="false"
@@ -236,6 +237,18 @@
     </FrameLayout>
 
     <!-- 2026-09-22 性能大改：ParticleProgressView 已删除（旧音乐驱动动画，待重做） -->
+
+    <!-- 2026-09-26：流星式进度条（与竖屏同款；声明在 SeekBar 之前，触摸仍归 SeekBar） -->
+    <com.melodyflow.app.ui.view.MeteorProgressBar
+        android:id="@+id/meteorProgress"
+        android:layout_width="0dp"
+        android:layout_height="36dp"
+        android:layout_marginStart="24dp"
+        android:layout_marginEnd="24dp"
+        android:layout_marginBottom="10dp"
+        app:layout_constraintBottom_toTopOf="@id/bottomBar"
+        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintStart_toStartOf="parent" />
 
     <SeekBar
         android:id="@+id/seekBarProgress"
@@ -390,6 +403,7 @@
 
         <androidx.recyclerview.widget.RecyclerView
             android:id="@+id/rvLyricsFocus"
+            android:tag="mf_lyric_managed"
             android:layout_width="0dp"
             android:layout_height="0dp"
             android:clipToPadding="false"

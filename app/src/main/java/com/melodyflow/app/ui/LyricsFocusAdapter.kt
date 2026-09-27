@@ -15,6 +15,24 @@ class LyricsFocusAdapter : RecyclerView.Adapter<LyricsFocusAdapter.LyricViewHold
     // V3.6: 封面色彩渗透 — null 时回退主题色
     private var colorScheme: com.melodyflow.app.util.CoverPalette.CoverColorScheme? = null
 
+    // 2026-09-27（修复"歌词字体回退"）：本 adapter 此前**完全没有**接用户歌词样式——
+    // 字体族/字号/颜色三项全是硬编码系统默认值，于是横屏歌词预览面永远显示"原本的字体"。
+    // 现在与 LyricAdapter 共用同一套真源（LyricStyleManager），四个歌词渲染面口径一致。
+    private var lyricScale = com.melodyflow.app.util.LyricStyleManager.getScale()
+    private var lyricTypeface = com.melodyflow.app.util.LyricStyleManager.getLyricTypeface()
+    private var lyricStyledTypeface = com.melodyflow.app.util.LyricStyleManager.styledLyricTypeface()
+    /** 用户强制歌词色；0 = 未指定 → 走封面色彩渗透（与原行为一致）。 */
+    private var userLyricColor = com.melodyflow.app.util.LyricStyleManager.getLyricColor()
+
+    /** 歌词字体/字号/颜色变化后调用（设置页改完、或从后台回到播放页时）。 */
+    fun applyStyle() {
+        lyricScale = com.melodyflow.app.util.LyricStyleManager.getScale()
+        lyricTypeface = com.melodyflow.app.util.LyricStyleManager.getLyricTypeface()
+        lyricStyledTypeface = com.melodyflow.app.util.LyricStyleManager.styledLyricTypeface()
+        userLyricColor = com.melodyflow.app.util.LyricStyleManager.getLyricColor()
+        notifyDataSetChanged()
+    }
+
     companion object {
         private const val ACTIVE_SIZE = 20f
         private const val NEXT_SIZE = 15f
@@ -68,7 +86,8 @@ class LyricsFocusAdapter : RecyclerView.Adapter<LyricsFocusAdapter.LyricViewHold
 
     override fun getItemCount() = lyrics.size
 
-    class LyricViewHolder(itemView: View) : RecyclerView.ViewHolder(itemView) {
+    /** inner：让 ViewHolder 能直接读 adapter 的歌词样式真源（字体族/字号/用户色）。 */
+    inner class LyricViewHolder(itemView: View) : RecyclerView.ViewHolder(itemView) {
         private val tvLyricLine: TextView = itemView.findViewById(R.id.tvLyricLine)
 
         fun bind(
@@ -82,19 +101,35 @@ class LyricsFocusAdapter : RecyclerView.Adapter<LyricsFocusAdapter.LyricViewHold
             when {
                 position == currentIndex -> {
                     tvLyricLine.alpha = ACTIVE_ALPHA
-                    tvLyricLine.textSize = ACTIVE_SIZE
-                    // ponytail: 跟随封面色，null 时回退主题色
-                    tvLyricLine.setTextColor(scheme?.textPrimary ?: ContextCompat.getColor(itemView.context, R.color.text_primary))
+                    tvLyricLine.textSize = ACTIVE_SIZE * lyricScale
+                    // 2026-09-27：当前行用「守卫后的用户字重字体」——与 LyricAdapter 口径一致
+                    tvLyricLine.typeface = lyricStyledTypeface
+                    // ponytail: 跟随封面色，null 时回退主题色；用户显式指定歌词色时优先用户色
+                    tvLyricLine.setTextColor(
+                        userLyricColor.takeIf { it != 0 }
+                            ?: scheme?.textPrimary
+                            ?: ContextCompat.getColor(itemView.context, R.color.text_primary)
+                    )
                 }
                 position == currentIndex + 1 -> {
                     tvLyricLine.alpha = INACTIVE_ALPHA + 0.1f
-                    tvLyricLine.textSize = NEXT_SIZE
-                    tvLyricLine.setTextColor(scheme?.textSecondary ?: ContextCompat.getColor(itemView.context, R.color.text_secondary))
+                    tvLyricLine.textSize = NEXT_SIZE * lyricScale
+                    tvLyricLine.typeface = lyricTypeface
+                    tvLyricLine.setTextColor(
+                        userLyricColor.takeIf { it != 0 }
+                            ?: scheme?.textSecondary
+                            ?: ContextCompat.getColor(itemView.context, R.color.text_secondary)
+                    )
                 }
                 else -> {
                     tvLyricLine.alpha = INACTIVE_ALPHA
-                    tvLyricLine.textSize = INACTIVE_SIZE
-                    tvLyricLine.setTextColor(scheme?.textSecondary ?: ContextCompat.getColor(itemView.context, R.color.text_tertiary))
+                    tvLyricLine.textSize = INACTIVE_SIZE * lyricScale
+                    tvLyricLine.typeface = lyricTypeface
+                    tvLyricLine.setTextColor(
+                        userLyricColor.takeIf { it != 0 }
+                            ?: scheme?.textSecondary
+                            ?: ContextCompat.getColor(itemView.context, R.color.text_tertiary)
+                    )
                 }
             }
         }

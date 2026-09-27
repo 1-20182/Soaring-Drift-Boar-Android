@@ -120,6 +120,8 @@ class PlayerActivity : AppCompatActivity() {
     private var vinylDiscView: com.melodyflow.app.ui.view.VinylDiscView? = null
     // V21: 叠加透明 SeekBar（可拖动）
     private var seekBarProgress: android.widget.SeekBar? = null
+    // 2026-09-26: 流星式进度条（可见视觉；拖拽仍由上层透明 SeekBar 承担）
+    private var meteorProgress: com.melodyflow.app.ui.view.MeteorProgressBar? = null
     private var isSeeking = false
     // V14: cover-flow 队列 overlay + 旋转转场目标
     private var rootLayout: View? = null
@@ -346,6 +348,7 @@ class PlayerActivity : AppCompatActivity() {
                         if (!isSeeking) {
                             seekBarProgress?.max = duration
                             seekBarProgress?.progress = position
+                            meteorProgress?.setProgress(ratio)
                         }
                     }
 
@@ -845,6 +848,17 @@ class PlayerActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
+        // 2026-09-26 字体拆分：从设置页改完「歌词字体」（族/字号/颜色/字重）返回播放页时，
+        // 让歌词立即套用新样式，不必等下次切歌。
+        // 2026-09-27 补齐：四个歌词渲染面必须一起刷新，此前只刷了 rvLyricsFocus 一个，
+        // 另外三个（横屏预览 / 内嵌 LyricViewX / 沉浸式歌词）留在旧字体上 → 用户看到"字体不一致/回退"。
+        if (::lyricsFocusAdapter.isInitialized) {
+            runCatching { lyricsFocusAdapter.applyStyle() }
+        }
+        if (::lyricsPreviewAdapter.isInitialized) {
+            runCatching { lyricsPreviewAdapter.applyStyle() }
+        }
+        runCatching { applyLyricTypeface() }
         (application as? com.melodyflow.app.MelodyFlowApp)?.onActivityResumed(this)
         // 鸣潮视频背景：回前台续播（仅 prepared 后生效，VideoBackgroundView 内部有状态守卫）
         (backgroundView as? com.melodyflow.app.ui.view.VideoBackgroundView)?.onActivityResume()
@@ -1112,6 +1126,8 @@ class PlayerActivity : AppCompatActivity() {
         setupBackground()
         // V21: 叠加透明 SeekBar（可拖动）
         seekBarProgress = findViewById(R.id.seekBarProgress)
+        // 2026-09-26: 流星进度条（显示层）
+        meteorProgress = findViewById(R.id.meteorProgress)
         // V14: 旋转转场目标
         rootLayout = findViewById(R.id.rootLayout)
         // 封面模糊背景（ivAlbumBg 在 galaxyView 之下，scale(1.4) 覆盖边缘）
@@ -1132,6 +1148,9 @@ class PlayerActivity : AppCompatActivity() {
             lv.setNormalTextSize(16f * density)
             lv.setCurrentTextSize(19f * density)
             lv.setLabel("暂无歌词")
+            // 2026-09-27 修复"歌词字体回退"：内嵌歌词此前**完全没接**用户「歌词字体」，
+            // 永远渲染 LyricViewX 的库默认字体。库确实提供 setLyricTypeface（已对 1.3.1 字节码核实）。
+            lv.setLyricTypeface(com.melodyflow.app.util.LyricStyleManager.getLyricTypeface())
         }
         // ponytail: 黑胶唱片 — 绑定并接入双击唤起播放队列
         vinylDiscView = findViewById(R.id.vinylDiscView)
@@ -1579,6 +1598,9 @@ class PlayerActivity : AppCompatActivity() {
         // V21: 透明 SeekBar 拖动进度
         seekBarProgress?.setOnSeekBarChangeListener(object : android.widget.SeekBar.OnSeekBarChangeListener {
             override fun onProgressChanged(seekBar: android.widget.SeekBar?, progress: Int, fromUser: Boolean) {
+                val max0 = seekBar?.max?.coerceAtLeast(1) ?: 1
+                // 2026-09-26: 流星头跟手走（拖动与程序推进都同步，视觉永远一致）
+                meteorProgress?.setProgress(progress.toFloat() / max0)
                 if (fromUser) {
                     val max = seekBar?.max?.coerceAtLeast(1) ?: 1
                     val ratio = progress.toFloat() / max
@@ -1591,11 +1613,14 @@ class PlayerActivity : AppCompatActivity() {
             }
             override fun onStartTrackingTouch(seekBar: android.widget.SeekBar?) {
                 isSeeking = true
+                // 拖动期间冻结尾焰呼吸，避免"手指在拖、尾巴在抖"的割裂感
+                meteorProgress?.setPlaying(false)
             }
             override fun onStopTrackingTouch(seekBar: android.widget.SeekBar?) {
                 isSeeking = false
                 val progress = seekBar?.progress ?: 0
                 musicService?.seekTo(progress)
+                meteorProgress?.setPlaying(musicService?.isPlaying() == true)
             }
         })
 
@@ -1983,6 +2008,8 @@ class PlayerActivity : AppCompatActivity() {
     }
 
     private fun updatePlayButtonState(isPlaying: Boolean) {
+        // 2026-09-26: 流星进度条随播放态呼吸 / 静止
+        meteorProgress?.setPlaying(isPlaying)
         // V22: AVD morph animation（play ↔ pause path 平滑变形）
         try {
             val avd = androidx.vectordrawable.graphics.drawable.AnimatedVectorDrawableCompat.create(
@@ -2332,6 +2359,24 @@ class PlayerActivity : AppCompatActivity() {
             val pos = (lastLyricPosition + currentLyricOffsetMs).toLong().coerceAtLeast(0L)
             lv.updateTime(pos)
         }
+    }
+
+    /**
+     * 2026-09-27：把用户「歌词字体」同步到**非 RecyclerView 的两个歌词渲染面**——内嵌 LyricViewX
+     * 与横屏沉浸式 4 行歌词；RecyclerView 面（rvLyricsFocus / rvLyricsPreview）由各自 adapter 的
+     * applyStyle() 负责。四个面合起来才覆盖播放页全部歌词显示路径。
+     *
+     * 当前行用 [com.melodyflow.app.util.LyricStyleManager.styledLyricTypeface]（带字重 + 字体族守卫），
+     * 其余行用常规字重，与 LyricAdapter 口径完全一致。
+     */
+    private fun applyLyricTypeface() {
+        val tf = com.melodyflow.app.util.LyricStyleManager.getLyricTypeface()
+        val styled = com.melodyflow.app.util.LyricStyleManager.styledLyricTypeface()
+        lyricViewX?.setLyricTypeface(tf)
+        immLyricPrev?.typeface = tf
+        immLyricNext?.typeface = tf
+        immLyricNext2?.typeface = tf
+        immLyricCurrent?.typeface = styled
     }
 
     /**

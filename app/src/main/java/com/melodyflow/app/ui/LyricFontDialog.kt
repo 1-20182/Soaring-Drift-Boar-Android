@@ -69,7 +69,8 @@ class LyricFontDialog(
                     LinearLayout.LayoutParams.WRAP_CONTENT
                 ).apply { marginEnd = dp(8f).toInt() }
                 setOnClickListener {
-                    LyricStyleManager.setFamily(font.key)
+                    // 2026-09-26 拆分后：播放页这个快捷入口只改**歌词**字体，不动全局字体
+                    LyricStyleManager.setLyricFamily(font.key)
                     refreshPreview()
                     onStyleChanged()
                     updateSelection(chipContainer, font.key)

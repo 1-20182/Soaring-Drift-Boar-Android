@@ -44,6 +44,20 @@ object FontManager {
 
     private const val PREFS = "mf_prefs"
     private const val KEY = "mf_font"
+
+    /**
+     * 2026-09-27：歌词文字的"归属标记"。
+     *
+     * 歌词的字体族/字号/颜色/字重由 [LyricStyleManager] 一套真源管，与全局字体**互不串味**。
+     * 但本类的 [applyToView] 会遍历整棵视图树（含歌词 RecyclerView 及其子项）并把每个 TextView
+     * 刷成**全局字体** —— 于是每次 Activity 启动、每次列表项挂载，歌词字体都被悄悄覆盖回全局字体。
+     * 用户观感即"已播放/正在播放那句歌词字体回退为原本的字体"（尤其当全局字体是系统默认时）。
+     *
+     * 约定：item_lyric.xml / item_lyric_focus.xml 的歌词 TextView 带 `android:tag="@string/..."`，
+     * 本类识别该标记后**整体跳过**，不再干预。
+     */
+    const val LYRIC_MANAGED_TAG = "mf_lyric_managed"
+
     private val cache = HashMap<String, Typeface?>()
     @Volatile private var currentId = "default"
     private val installed = WeakHashMap<LayoutInflater, Boolean>()
@@ -96,13 +110,13 @@ object FontManager {
     fun currentOption(): FontOption = OPTIONS.firstOrNull { it.id == currentId } ?: OPTIONS[0]
 
     /**
-     * V26：全局字体真源改为 LyricStyleManager（设置→字体 的选择）。
+     * 全局字体真源（2026-09-26 拆分后指向「全局字体」那套键，与歌词字体互不影响）。
      * 返回 null 表示系统默认（applyFont 会回退 DEFAULT 并保留粗斜体样式）。
      */
     fun getTypeface(context: Context): Typeface? {
-        val key = LyricStyleManager.getFamily()
+        val key = LyricStyleManager.getGlobalFamily()
         if (key == "default") return null
-        return LyricStyleManager.getActiveTypeface()
+        return LyricStyleManager.getGlobalTypeface()
     }
 
     /**
@@ -113,6 +127,8 @@ object FontManager {
      * 解决「列表项不套字体」问题（工厂注入仅覆盖就地 inflate 的项）。
      */
     fun applyToView(view: View) {
+        // 歌词区整体让路：歌词字体由 LyricStyleManager 独占，全局注入器不碰（见 LYRIC_MANAGED_TAG）
+        if (view.tag == LYRIC_MANAGED_TAG) return
         if (view is TextView) {
             applyFont(view)
             return
@@ -142,10 +158,29 @@ object FontManager {
         for (i in 0 until rv.childCount) applyToView(rv.getChildAt(i))
     }
 
+    /**
+     * 全局字号基准尺寸缓存：`TextView` 首次套用时记下其原始 px 字号，
+     * 之后每次按 [LyricStyleManager.getGlobalScale] 乘算。**必须缓存基准值**，
+     * 否则反复 applyFont（每次 Activity 启动都会全树遍历）会把字号越乘越大。
+     */
+    private val baseTextSizes = WeakHashMap<TextView, Float>()
+
     private fun applyFont(tv: TextView) {
+        if (tv.tag == LYRIC_MANAGED_TAG) return
         val tf = getTypeface(tv.context)
         val style = tv.typeface?.style ?: Typeface.NORMAL
         tv.typeface = tf?.let { Typeface.create(it, style) } ?: Typeface.create(Typeface.DEFAULT, style)
+        // 全局字号（2026-09-26）：View 页（播放页等）也要跟随「全局字体 → 字号」
+        val scale = LyricStyleManager.getGlobalScale()
+        val base = baseTextSizes[tv] ?: tv.textSize.also { baseTextSizes[tv] = it }
+        if (scale == 1f) {
+            if (tv.textSize != base) tv.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, base)
+        } else {
+            val target = base * scale
+            if (kotlin.math.abs(tv.textSize - target) > 0.5f) {
+                tv.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, target)
+            }
+        }
     }
 
     private fun installFactory(activity: Activity) {

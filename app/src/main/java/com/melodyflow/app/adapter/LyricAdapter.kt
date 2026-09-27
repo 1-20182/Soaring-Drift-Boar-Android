@@ -48,6 +48,13 @@ class LyricAdapter : RecyclerView.Adapter<LyricAdapter.LyricViewHolder>() {
     // V3.9: 歌词自定义样式 — 字号倍率 + 字体族（缓存放内存，避免逐帧读 SP）
     private var lyricScale = LyricStyleManager.getScale()
     private var lyricTypeface: Typeface = LyricStyleManager.getActiveTypeface()
+    /**
+     * 2026-09-27：**带用户字重且经过字体族守卫**的歌词字体。
+     * 原实现在当前行用 `setTypeface(lyricTypeface, BOLD)`，自定义字（尤其中文艺术字）缺 Bold 时
+     * Android 会静默塌回系统默认粗体 → 用户看到"正在播放/已播放那句字体跳回原来的"。
+     * 现在统一走 [LyricStyleManager.styledLyricTypeface]（内部做了塌回守卫 + 缓存）。
+     */
+    private var lyricStyledTypeface: Typeface = LyricStyleManager.styledLyricTypeface()
 
     fun activeSize(): Float = BASE_ACTIVE * lyricScale
     fun inactiveSize(): Float = BASE_INACTIVE * lyricScale
@@ -56,6 +63,7 @@ class LyricAdapter : RecyclerView.Adapter<LyricAdapter.LyricViewHolder>() {
     fun applyStyle() {
         lyricScale = LyricStyleManager.getScale()
         lyricTypeface = LyricStyleManager.getActiveTypeface()
+        lyricStyledTypeface = LyricStyleManager.styledLyricTypeface()
         notifyDataSetChanged()
     }
 
@@ -89,10 +97,29 @@ class LyricAdapter : RecyclerView.Adapter<LyricAdapter.LyricViewHolder>() {
     private fun withAlpha(color: Int, alpha: Float): Int =
         (color and 0x00FFFFFF) or ((alpha * 255).toInt().coerceIn(0, 255) shl 24)
 
-    // ponytail: 颜色跟随封面色彩渗透，null 时回退白色保证可读性
-    private fun getActiveColor(): Int = colorScheme?.textPrimary ?: android.graphics.Color.WHITE
-    private fun getPastColor(): Int = withAlpha(colorScheme?.textSecondary ?: android.graphics.Color.WHITE, ALPHA_PAST)
-    private fun getFutureColor(): Int = withAlpha(colorScheme?.textPrimary ?: android.graphics.Color.WHITE, ALPHA_FUTURE)
+    /**
+     * 用户自定义歌词颜色（设置 → 歌词字体 → 颜色）。
+     * 0 = 未指定 → 走原来的「跟随封面色彩渗透」；非 0 = 强制使用该颜色（解决紫底紫字看不清等场景）。
+     */
+    private fun userLyricColor(): Int = LyricStyleManager.getLyricColor()
+
+    // ponytail: 颜色跟随封面色彩渗透，null 时回退白色保证可读性；用户显式指定颜色时优先用户色
+    private fun getActiveColor(): Int {
+        val u = userLyricColor()
+        return if (u != 0) u else (colorScheme?.textPrimary ?: android.graphics.Color.WHITE)
+    }
+
+    private fun getPastColor(): Int {
+        val u = userLyricColor()
+        return if (u != 0) withAlpha(u, ALPHA_PAST)
+        else withAlpha(colorScheme?.textSecondary ?: android.graphics.Color.WHITE, ALPHA_PAST)
+    }
+
+    private fun getFutureColor(): Int {
+        val u = userLyricColor()
+        return if (u != 0) withAlpha(u, ALPHA_FUTURE)
+        else withAlpha(colorScheme?.textPrimary ?: android.graphics.Color.WHITE, ALPHA_FUTURE)
+    }
     private fun getActiveBgColor(): Int = withAlpha(colorScheme?.primary ?: android.graphics.Color.WHITE, 0.12f)
 
     /** ponytail: 封面色变化时调用，全量刷新让所有行更新颜色 */
@@ -203,7 +230,7 @@ class LyricAdapter : RecyclerView.Adapter<LyricAdapter.LyricViewHolder>() {
                 tvTranslation.text = lyric.translation
                 tvTranslation.visibility = View.VISIBLE
                 // ponytail: F4 — 翻译行跟随用户自定义字体族与字号倍率（正常字重），避免字体切换只影响原文行
-                tvTranslation.setTypeface(lyricTypeface, Typeface.NORMAL)
+                tvTranslation.setTypeface(lyricTypeface)
                 tvTranslation.textSize = (BASE_INACTIVE * lyricScale) * TRANSLATION_SIZE_RATIO
                 tvTranslation.setTextColor(withAlpha(colorScheme?.primary ?: android.graphics.Color.WHITE, 0.6f))
             } else {
@@ -214,7 +241,7 @@ class LyricAdapter : RecyclerView.Adapter<LyricAdapter.LyricViewHolder>() {
                 tvRomanization.text = lyric.romanization
                 tvRomanization.visibility = View.VISIBLE
                 // ponytail: F4 — 罗马音行同样跟随自定义字体族与字号倍率
-                tvRomanization.setTypeface(lyricTypeface, Typeface.NORMAL)
+                tvRomanization.setTypeface(lyricTypeface)
                 tvRomanization.textSize = (BASE_INACTIVE * lyricScale) * ROMANIZATION_SIZE_RATIO
                 tvRomanization.setTextColor(withAlpha(colorScheme?.primary ?: android.graphics.Color.WHITE, 0.4f))
             } else {
@@ -231,7 +258,7 @@ class LyricAdapter : RecyclerView.Adapter<LyricAdapter.LyricViewHolder>() {
             if (isCurrent) {
                 currentLyricView = tvLyric
                 tvLyric.setTextColor(getActiveColor())
-                tvLyric.setTypeface(lyricTypeface, Typeface.BOLD)
+                tvLyric.setTypeface(lyricStyledTypeface)
                 tvLyric.alpha = 1f
                 tvLyric.scaleX = 1f
                 tvLyric.scaleY = 1f
@@ -241,7 +268,7 @@ class LyricAdapter : RecyclerView.Adapter<LyricAdapter.LyricViewHolder>() {
                     dpToPx(8f).toInt(), dpToPx(4f).toInt()
                 )
             } else {
-                tvLyric.setTypeface(lyricTypeface, Typeface.NORMAL)
+                tvLyric.setTypeface(lyricTypeface)
                 tvLyric.background = null
                 tvLyric.setPadding(0, 0, 0, 0)
                 tvLyric.scaleX = INACTIVE_RATIO
@@ -290,14 +317,14 @@ class LyricAdapter : RecyclerView.Adapter<LyricAdapter.LyricViewHolder>() {
 
             // 字体/背景立即切换（动画开销不值得）
             if (isCurrent) {
-                tvLyric.setTypeface(lyricTypeface, Typeface.BOLD)
+                tvLyric.setTypeface(lyricStyledTypeface)
                 tvLyric.background = createRoundedBackground()
                 tvLyric.setPadding(
                     dpToPx(8f).toInt(), dpToPx(4f).toInt(),
                     dpToPx(8f).toInt(), dpToPx(4f).toInt()
                 )
             } else {
-                tvLyric.setTypeface(lyricTypeface, Typeface.NORMAL)
+                tvLyric.setTypeface(lyricTypeface)
                 tvLyric.background = null
                 tvLyric.setPadding(0, 0, 0, 0)
                 tvLyric.setShadowLayer(0f, 0f, 0f, Color.TRANSPARENT)

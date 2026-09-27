@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ProvideTextStyle
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.dynamicDarkColorScheme
 import androidx.compose.material3.dynamicLightColorScheme
@@ -24,11 +25,13 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.text.TextStyle
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import com.kyant.backdrop.backdrops.layerBackdrop
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop
+import com.melodyflow.app.glass.GlassGlobalFont
 import com.melodyflow.app.glass.LocalLiquidGlassBackdrop
 import io.github.fletchmckee.liquid.rememberLiquidState
 
@@ -136,10 +139,25 @@ fun OperitTheme(
             }
 
             // ② 内容层：与背景层并列的兄弟（玻璃卡在此采样背景层）
+            //
+            // ⚠️ 全局字体有**两个**都必须满足的条件（缺一个用户就看到"改了不生效"）：
+            //   ① 层级：必须注入在 MaterialTheme **内侧**。Material3 的 MaterialTheme 内部会调
+            //      ProvideTextStyle(typography.bodyLarge)，把外层 ProvideGlobalFont 设的
+            //      LocalTextStyle **整个覆盖掉**——此前 ProvideGlobalFont 挂在 MaterialTheme 外面，
+            //      等于全部白设。
+            //   ② 响应：必须读 `GlassGlobalFont.familyKey` 这个 state。`currentFamily()` 只是普通
+            //      函数（直接读 LyricStyleManager），**不订阅任何 Compose 状态**；若直接把它塞进
+            //      ProvideTextStyle，切换字体时本作用域不会重组，字体仍然不动。
+            //      故这里用 remember(familyKey) 读取，让"设置→全局字体"的 refresh() 能驱动重组。
+            // ProvideTextStyle 是 merge 语义：只覆盖 fontFamily，保留 bodyLarge 的字号/行高。
+            val globalFamily = remember(GlassGlobalFont.familyKey) { GlassGlobalFont.currentFamily() }
             MaterialTheme(
                 colorScheme = colorScheme,
-                content = content,
-            )
+            ) {
+                ProvideTextStyle(TextStyle(fontFamily = globalFamily)) {
+                    content()
+                }
+            }
         }
     }
 }

@@ -10,6 +10,7 @@
 
     <TextView
         android:id="@+id/tvLyric"
+        android:tag="mf_lyric_managed"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:gravity="center"
@@ -23,6 +24,7 @@
     <!-- ponytail: C1 — 歌词翻译行，仅当有翻译时显示 -->
     <TextView
         android:id="@+id/tvLyricTranslation"
+        android:tag="mf_lyric_managed"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:gravity="center"
@@ -37,6 +39,7 @@
     <!-- ponytail: F1 — 罗马音/音译行，仅当有罗马音时显示，样式更淡 -->
     <TextView
         android:id="@+id/tvLyricRomanization"
+        android:tag="mf_lyric_managed"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:gravity="center"

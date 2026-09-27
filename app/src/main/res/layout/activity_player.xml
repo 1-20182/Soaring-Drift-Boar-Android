@@ -198,7 +198,8 @@
         android:layout_width="0dp"
         android:layout_height="0dp"
         android:layout_marginHorizontal="24dp"
-        android:layout_marginTop="14dp"
+        android:layout_marginTop="20dp"
+        android:layout_marginBottom="52dp"
         android:visibility="gone"
         app:lrcPadding="10dp"
         app:layout_constraintTop_toBottomOf="@id/coverRingView"
@@ -228,6 +229,19 @@
         app:layout_constraintStart_toStartOf="parent" />
 
     <!-- 2026-09-22 性能大改：PcmWaveformView / ParticleProgressView 已删除（旧音乐驱动动画，待重做） -->
+
+    <!-- 2026-09-26：流星式进度条（补回被删掉的可见进度视觉）。声明在 SeekBar 之前 →
+         SeekBar 叠在上层继续吃触摸，本 View 只负责显示，既有 seek 逻辑一行未动。 -->
+    <com.melodyflow.app.ui.view.MeteorProgressBar
+        android:id="@+id/meteorProgress"
+        android:layout_width="0dp"
+        android:layout_height="36dp"
+        android:layout_marginStart="20dp"
+        android:layout_marginEnd="72dp"
+        android:layout_marginBottom="12dp"
+        app:layout_constraintBottom_toTopOf="@id/bottomBar"
+        app:layout_constraintEnd_toStartOf="@id/tvControlTime"
+        app:layout_constraintStart_toStartOf="parent" />
 
     <SeekBar
         android:id="@+id/seekBarProgress"
@@ -396,6 +410,7 @@
 
         <androidx.recyclerview.widget.RecyclerView
             android:id="@+id/rvLyricsFocus"
+            android:tag="mf_lyric_managed"
             android:layout_width="0dp"
             android:layout_height="0dp"
             android:clipToPadding="false"
