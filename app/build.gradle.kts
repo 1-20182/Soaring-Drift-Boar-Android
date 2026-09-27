@@ -30,6 +30,15 @@ android {
         // 属"跟 Operit / 改规矩"升级的连带影响；2026 年 API21-22（Android 5.0/5.1）设备占比 <0.1%，可忽略。
         minSdk = 23
         targetSdk = 34
+
+        // SIZE(2026-09-26)：剔除 x86 / x86_64 模拟器 ABI——只投放 ARM 真机（arm64-v8a + armeabi-v7a）。
+        // 依赖 AAR 里带 4 套 .so，此前只靠 splits.abi.include 过滤，**实测 universal 包仍打进 x86/x86_64**
+        // （tensorflow 3.8M + quickjs 1.0M + acrcloud 0.3M 各一套），白占 ~11.4MB。
+        // ndk.abiFilters 才是对所有产物（含 universal）生效的硬过滤，与下方 splits.abi 并行不冲突。
+        // 本机调试设备（120332d0 / 85d56ea6）均为 arm64；模拟器包在另一发布渠道单独出。
+        ndk {
+            abiFilters += listOf("arm64-v8a", "armeabi-v7a")
+        }
         // J3: androidTest 需要 JUnit4 runner（默认 android.test.InstrumentationTestRunner 不支持 BaselineProfileRule）
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         // PERF/SIZE：仅保留中/英资源限定符，剥离第三方依赖打包进来的其他语言/密度资源，减小 APK 体积。
@@ -130,8 +139,8 @@ android {
         //   31034：V30 性能大改 + 背景固定化——删除全部旧音乐驱动动画，MfDynamicBackground 静态化并
         //     disabled，滚动期冻结看穿取样，首页滚动 50th 17ms / Janky ~11%，≤20ms 达成；
         //     全局默认背景固定为蓝夜钢琴壁纸，去启动闪烁、去强制模糊、横竖屏 centerCrop 适配。
-        versionCode = 31043
-        versionName = "2.0.28"
+        versionCode = 31044
+        versionName = "2.0.29"
 
         // ponytail: 一起听歌异地模式 Supabase Realtime 配置（开发者填一次，终端用户开箱即用）
         // 创建步骤：https://supabase.com/ → 新建项目 → Settings → API → 复制 URL 和 anon key 填下方
