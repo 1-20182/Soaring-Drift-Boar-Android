@@ -107,7 +107,7 @@
             <ImageView
                 android:layout_width="28dp"
                 android:layout_height="28dp"
-                android:src="@drawable/ic_repeat"
+                android:src="@drawable/ic_play_sequence"
                 android:contentDescription="播放模式"
                 app:tint="@color/text_primary"/>
 

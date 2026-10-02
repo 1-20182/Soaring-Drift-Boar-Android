@@ -57,7 +57,9 @@ class MeteorProgressBar @JvmOverloads constructor(
         private const val FRAME_MS = 33L
     }
 
-    private val trackPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0x33FFFFFF }
+    // 2026-09-29：播放页底色改纯白后，未播轨道由「半透明白」(0x33FFFFFF) 翻转为
+    // 「半透明深灰」，否则白底上整条轨道隐形。彗尾/头部仍是品牌紫系，白底上对比充足。
+    private val trackPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0x33201C2E }
     private val playedPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val tailPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val glowPaint = Paint(Paint.ANTI_ALIAS_FLAG)

@@ -24,6 +24,8 @@ import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import android.view.ViewOutlineProvider
+import android.view.WindowInsets
+import android.view.WindowInsetsController
 import android.widget.ImageButton
 import android.widget.ImageView
 import android.widget.GridLayout
@@ -165,15 +167,48 @@ class PlayerActivity : AppCompatActivity() {
     // ==================================================================
     private var immersiveOverlay: View? = null
     private var immMetaView: View? = null
-    private var immLyricPrev: TextView? = null
-    private var immLyricCurrent: TextView? = null
-    private var immLyricNext: TextView? = null
-    private var immLyricNext2: TextView? = null
+    // 2026-09-30：沉浸歌词由「四行固定卡」改为滚动歌词列表（rvImmLyrics + ImmersiveLyricAdapter）。
+    // 旧字段 immLyricPrev/Current/Next/Next2 及其布局节点已一并移除。
+    private var rvImmLyrics: androidx.recyclerview.widget.RecyclerView? = null
+    private var immLyricAdapter: com.melodyflow.app.adapter.ImmersiveLyricAdapter? = null
+    /** 用户手指正压在沉浸歌词列表上拖动时，暂停「跟随播放进度自动滚动」，松手后恢复。 */
+    private var immLyricUserScrolling = false
+    /**
+     * 刚换过歌词表，下一次行号校正也要走「无动画落位」而不是平滑滚动。
+     * 见 [updateImmersiveLyric]：换表后锚点取自上一首的遗留下标，若用平滑滚动校正，
+     * 就会看到歌词从旧位置一路滑到新位置（滑动期间当前行不在屏内 = 整屏无高亮）。
+     */
+    private var immLyricNeedsInstantJump = false
+    /**
+     * 已灌入沉浸歌词列表的内容签名（songId + 行数 + 首行文本）。
+     * 与当前歌词的签名不同才整表同步，否则只推进 [ImmersiveLyricAdapter.setCurrentIndex]。
+     * 用三元组而非单独的 songId：同一首歌在「无歌词 → 纯文本歌词 → 逐行 LRC」的替换链路上
+     * songId 不变而行数/内容会变，只看 songId 会漏掉这几次替换，歌词列停在旧内容上。
+     * 用 Triple 而非拼接字符串：文本里可能带任意字符，拼接后存在分隔符歧义。
+     */
+    private var immLyricSignature: Triple<String?, Int, String?>? = null
+    /** 尚在排队的「无动画对中」请求；同一时刻只允许存在一个（见 [jumpToCurrentAfterNextLayout]）。 */
+    private var immLyricPendingJump: Runnable? = null
+    /** 与 [immLyricPendingJump] 配套的布局完成监听器，取消时必须一并摘除，否则会在 ViewTreeObserver 上泄漏。 */
+    private var immLyricPendingLayoutListener: android.view.ViewTreeObserver.OnGlobalLayoutListener? = null
     private var immTitle: TextView? = null
     private var immArtist: TextView? = null
     private var immPlayPause: ImageButton? = null
     private var immPlayModeBtn: ImageButton? = null
     private var isImmersiveActive = false
+    // 2026-09-29 恢复：沉浸背景层（封面切片 + Ken Burns + 斜线分割）与贴底实时频谱
+    //（2026-09-22 性能大改曾删除，用户要求「全量恢复」；依赖 PcmWaveEngine / bg_immersive_right 均在）
+    private var immBackdrop: com.melodyflow.app.ui.view.ImmersiveBackdropView? = null
+    private var immViz: com.melodyflow.app.ui.view.ImmersiveVizView? = null
+    /** 沉浸层左上黑胶唱片（复用 VinylDiscView，封面作盘心、播放时旋转） */
+    private var immDisc: com.melodyflow.app.ui.view.VinylDiscView? = null
+    /** 沉浸态临时的 cutout 模式备份（API 28+；-1=未进入沉浸） */
+    private var savedCutoutMode = -1
+    /** 沉浸态临时清零前备份的 rootLayout padding */
+    private var savedPadLeft = 0
+    private var savedPadTop = 0
+    private var savedPadRight = 0
+    private var savedPadBottom = 0
 
     private val handler = Handler(Looper.getMainLooper())
 
@@ -275,6 +310,8 @@ class PlayerActivity : AppCompatActivity() {
                         backgroundView?.setPlaying(isPlaying)
                         // ponytail: 黑胶唱片跟随播放/暂停旋转
                         vinylDiscView?.setPlaying(isPlaying)
+                        // 2026-09-29：沉浸层黑胶唱片同步旋转
+                        immDisc?.setPlaying(isPlaying)
                         // V19: 粒子进度条圆点呼吸动画
                         // V28: 沉浸式迷你控制条播放态同步
                         immPlayPause?.setImageResource(if (isPlaying) R.drawable.ic_pause else R.drawable.ic_play)
@@ -311,6 +348,28 @@ class PlayerActivity : AppCompatActivity() {
     private var sharedEnterReleased = false
 
     /**
+     * 入场动画的「待放行」队列（2026-09-27 · 导航与动画同步修复）。
+     *
+     * 病灶：共享元素进入时窗口被 [postponeEnterTransition] 挂起（等封面位图解码，可能 200~600ms），
+     * 但入场动画原先在 onCreate / onResume 里**立即**开跑 —— 于是整段动画在「尚不可见的窗口」上播完，
+     * 等窗口真正显示时只剩尾巴。用户观感 = 页面创建瞬间「实底砸出」+ 封面单独闪一下 = 割裂。
+     *
+     * 修法：把两类入场动画都缓存成 lambda，由 [releaseSharedEnterTransition] 在
+     * `startPostponedEnterTransition()` 之后**同一帧统一放行**，保证正确次序：
+     * 「页面创建 → 窗口可见 → 动画开始」。二者同帧启动 ⇒ 封面 morph 与非封面内容共用一条时间轴。
+     *
+     * 安全性：lambda 只在 [sharedEnterPending] 为真时挂起，而该路径**必有** 600ms 兜底放行
+     * （onCreate 里 `postDelayed({ releaseSharedEnterTransition() }, 600L)`）⇒ 永不悬挂导致内容卡死。
+     */
+    private var pendingEnterMorph: (() -> Unit)? = null
+    private var pendingEnterReveal: (() -> Unit)? = null
+
+    /** 退出编排门闩：退出动画播放期间置 true，禁止再次触发导航（连按返回不再叠加双动画 / 双 finish）。 */
+    private var exitAnimating = false
+    /** 退出收尾幂等闸：morph 结束回调与超时兜底都调 [endExitAndFinish]，只允许真正 finish 一次。 */
+    private var exitFinished = false
+
+    /**
      * 放行被 [postponeEnterTransition] 推迟的窗口转场。
      * 由封面位图上屏（[updateCoverView] 的 Glide 回调）或 600ms 兜底计时器触发，二者先到先得、幂等。
      */
@@ -320,6 +379,19 @@ class PlayerActivity : AppCompatActivity() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
             startPostponedEnterTransition()
         }
+        // 窗口放行后的**下一帧**才启动入场动画 —— 保证动画画在「已经可见的窗口」上，
+        // 而不是被 postpone 期间在不可见窗口里空转（2026-09-27 割裂感修复）。
+        // 封面 morph 与内容缓入在此同帧开始，因此共享同一条时间轴。
+        window.decorView.post { runPendingEnterAnimations() }
+    }
+
+    /**
+     * 统一启动被 [releaseSharedEnterTransition] 放行的入场动画。
+     * 幂等：lambda 取出即置空，重复调用（兜底计时器 + 封面就绪回调先到先得）不会重播。
+     */
+    private fun runPendingEnterAnimations() {
+        pendingEnterMorph?.let { it(); pendingEnterMorph = null }
+        pendingEnterReveal?.let { it(); pendingEnterReveal = null }
     }
 
     // V3.6: 当前视觉预设
@@ -584,14 +656,98 @@ class PlayerActivity : AppCompatActivity() {
      * 补间播完自行 finish；无补间可用（非封面入口 / 位图未就绪 / 减少动效）时直接 finish。
      */
     private fun playExitAndFinish() {
+        // 门闩①：退出动画播放期间再次按返回 → 直接忽略，不再叠加第二次导航。
+        // （此前无此闸：连按返回会启动第二个 morph + 第二次 finish，页面上出现两条飞行封面。）
+        if (exitAnimating) return
         if (!LgaTransitionController.transitionAnimEnabled(this) || LgaMotion.reducedMotion(this)) {
+            MfPageTransitions.close(this)
             finish()
             return
         }
-        // 视频背景退出不做重采样（性能优先）；其"瞬间消失"由封面 morph 的视觉重心掩盖。
-        galaxyContainer?.visibility = View.INVISIBLE
-        if (playSharedCoverReturnIfNeeded()) return
+        exitAnimating = true
+
+        // ===== 退出编排（2026-09-27 · 整体退场）=====
+        // 目标：封面 / 频谱环 / 歌词 / 控制区 / 视频背景 走**同一条时间轴**，
+        //       全部播完才执行导航（finish）—— 即"动画结束后再导航"。
+        // 旧实现的两个病灶已消除：
+        //   ① `galaxyContainer.visibility = INVISIBLE` 立即执行 → 视频背景比封面早 400ms 消失；
+        //   ② 除封面外全部静止，morph 一结束整页硬切 → "封面单独飞走、页面瞬间消失"。
+        playExitReveal()                       // 非封面内容整体退场（与封面 morph 并行、同时长）
+        if (playSharedCoverReturnIfNeeded()) return   // 封面回程 morph 会自行调用 endExitAndFinish()
+        // 无回程 morph 可用（非封面入口 / 位图未就绪）：等内容退场播完 + 余量再收尾。
+        rootLayout?.postDelayed({ endExitAndFinish() }, MfMotion.D_REVEAL + 40L)
+    }
+
+    /**
+     * 退出编排的**唯一收尾点**：所有退场动画播完后才真正执行导航。
+     *
+     * 幂等闸 [exitFinished]：morph 的结束回调与 [playExitAndFinish] 的超时兜底可能都调到这里，
+     * 只允许第一到达者真正 finish。
+     *
+     * 窗口转场交给 [MfPageTransitions.close]，与全 App 导航手感一致 —— 它负责退掉**根底图**
+     * （rootLayout 的静态背景 / 窗口背景），露出下层主页；app 内动画负责内容与封面。
+     */
+    private fun endExitAndFinish() {
+        if (exitFinished || isFinishing || isDestroyed) return
+        exitFinished = true
+        MfPageTransitions.close(this)
         finish()
+    }
+
+    /**
+     * 退出侧的**非封面内容整体退场** —— [animateSharedNonCoverContent] 的严格镜像（2026-09-27）。
+     *
+     * 与入场逐项对称：同一时长（[MfMotion.D_REVEAL]）、同一曲线（decelerate）、反向位移（上浮 → 下沉）。
+     * 与封面回程 morph **并行启动、同时结束**，因此用户看到的是"整页一起退、封面领着退"，
+     * 而不是旧实现的"封面单独飞走、其余原地不动、然后整页硬切"。
+     *
+     * ⚠️ 刻意**不碰** rootLayout 的整体 alpha：封面回程 morph 的临时 ImageView 是 rootLayout 的子节点，
+     * 整体淡出会把它一起淡掉（即"一边飞一边淡"，正是进入侧注释里要避免的双动画叠加）。
+     * 根底图改由窗口转场 [endExitAndFinish] 收尾，形成"内容先退、底色后退"的自然纵深。
+     */
+    private fun playExitReveal() {
+        val shift = 10f * resources.displayMetrics.density
+        val dur = MfMotion.D_REVEAL.toLong()
+        val interp = LgaMotion.decelerate(this)
+
+        // ① 频谱环：渐隐（**不再瞬时 alpha=0**）。封面圆由回程 morph 的飞行 ImageView 于同位置接管，
+        //    该 ImageView 挂在 rootLayout 最上层会盖住环内封面圆，故不会出现"两个封面"的重影。
+        coverRingView?.let { ring ->
+            ring.animate().cancel()
+            ring.animate().alpha(0f).setDuration(dur).setInterpolator(interp).start()
+        }
+        // ② 视频背景：与整体同步淡出（旧代码在此处 `visibility = INVISIBLE`，是"提前消失"的元凶之一）。
+        galaxyContainer?.let { gc ->
+            gc.animate().cancel()
+            gc.animate().alpha(0f).setDuration(dur).setInterpolator(interp).start()
+        }
+        // ③ 封面气息底图（"玻璃背景"的一部分）：随整体退。
+        //    注意字段名是 bgBlurImage（承载 R.id.ivAlbumBg），不是 ivAlbumBg。
+        listOfNotNull(bgBlurImage, ivAlbumBgPrev, vinylDiscView).forEach { v ->
+            v.animate().cancel()
+            v.animate().alpha(0f).setDuration(dur).setInterpolator(interp).start()
+        }
+        // ④ 主内容块：控制条 → 歌词面板，与入场同序（保持整体感）。
+        listOfNotNull(
+            findViewById<View>(R.id.bottomBar),
+            findViewById<View>(R.id.lyricsPreviewContainer),
+            findViewById<View>(R.id.lyricViewX)
+        ).forEach { v ->
+            v.animate().cancel()
+            v.animate().alpha(0f).translationY(shift)
+                .setDuration(dur).setInterpolator(interp).start()
+        }
+        // ⑤ 顶部图标行
+        listOfNotNull(btnClose, btnMore, btnLyrics, btnQuality).forEach { v ->
+            v.animate().cancel()
+            v.animate().alpha(0f).setDuration(dur).setInterpolator(interp).start()
+        }
+        // ⑥ 标题 / 歌手 / 来源
+        listOfNotNull(tvTitle, tvArtist, tvSource).forEach { v ->
+            v.animate().cancel()
+            v.animate().alpha(0f).translationY(shift)
+                .setDuration(dur).setInterpolator(interp).start()
+        }
     }
 
     private fun setupPlayerUI() {
@@ -634,14 +790,25 @@ class PlayerActivity : AppCompatActivity() {
         val ring = coverRingView ?: return
         if (url.isNullOrBlank() || src == null) return
         sharedCoverSrcRect = android.graphics.Rect(src)
-        ring.post {
-            // 终点取「封面圆」的精确矩形，而非整个 coverRingView：
-            // View 里封面只占中心 60%（外圈是波形环），用整 View 当终点会让飞入的封面大一圈、
-            // 落位瞬间"啪"地缩小 —— 这就是"进播放器那下不平滑"的来源。
-            val target = android.graphics.Rect()
-            if (!ring.coverCircleBounds(target)) return@post
+        val startMorph: () -> Unit = {
+            ring.post {
+                // 终点取「封面圆」的精确矩形，而非整个 coverRingView：
+                // View 里封面只占中心 60%（外圈是波形环），用整 View 当终点会让飞入的封面大一圈、
+                // 落位瞬间"啪"地缩小 —— 这就是"进播放器那下不平滑"的来源。
+                val target = android.graphics.Rect()
+                if (!ring.coverCircleBounds(target)) { ring.alpha = 1f; return@post }
+                ring.alpha = 0f
+                runCoverMorph(url, null, src, target) { ring.alpha = 1f }
+            }
+        }
+        if (sharedEnterPending && !sharedEnterReleased) {
+            // 进入转场尚未放行（窗口尚不可见）：**先藏真封面** ——
+            // 否则窗口显示的那一帧会在终点位置闪一下「根本没开始飞」的封面；随后挂起 morph，
+            // 等 [releaseSharedEnterTransition] 放行后与内容缓入同帧起飞。
             ring.alpha = 0f
-            runCoverMorph(url, null, src, target) { ring.alpha = 1f }
+            pendingEnterMorph = startMorph
+        } else {
+            startMorph()
         }
     }
 
@@ -657,12 +824,14 @@ class PlayerActivity : AppCompatActivity() {
         // 起点同样取「封面圆」矩形（理由见 playSharedCoverTransitionIfNeeded 的注释）
         val from = android.graphics.Rect()
         if (!ring.coverCircleBounds(from)) return false
-        ring.alpha = 0f
+        // 注意：这里**不再** `ring.alpha = 0f`（瞬时）。环的隐藏已由 [playExitReveal] 以 D_REVEAL
+        // 渐隐承接；若在此瞬时归零，用户列的"频谱环"就会在封面起飞的同一帧突兀消失。
         runCoverMorph(null, bmp, from, src) {
             // ⚠️ 此处**不要**恢复 ring.alpha —— 封面已经"飞回"迷你条/列表原位，
             // 若恢复可见，平台执行 exit 淡出的那 ~200ms 里封面会弹回全屏原位，
             // 把"同一张封面连续飞回去"打断（实测：飞完约 200ms 内可见封面回到全屏位，再整体淡出）。
-            if (!isFinishing) finish()
+            // 补间播完 → 整体退场已到时间轴末端 → 由门闩执行导航（"动画结束后再导航"）。
+            if (!isFinishing) endExitAndFinish()
         }
         return true
     }
@@ -810,6 +979,10 @@ class PlayerActivity : AppCompatActivity() {
         // 旧代码 super 在最前，View 树拆卸时 VideoBackgroundView.onSurfaceTextureDestroyed
         // → MediaPlayer.release() 在主线程同步阻塞（切歌后视频正在 prepareAsync 时尤为严重）→ ANR/卡死。
         // 现按「停回调→释放播放器→解绑服务→清 View 引用」顺序，最后才 super。
+        // 沉浸歌词的排队任务同样必须在这里清掉：它们持有 Activity 引用，
+        // 且会往 RecyclerView 上发滚动指令，页面销毁后不应再跑。
+        immLyricUserScrolling = false
+        cancelPendingImmersiveLyricJump()
         handler.removeCallbacks(updateProgressRunnable)
         stateFlowObserverJob?.cancel()
         queueObserverJob?.cancel()
@@ -848,6 +1021,14 @@ class PlayerActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
+        // 2026-09-29：兜底——非沉浸态必须确保系统栏可见+根布局吃 inset。旋转重建等场景
+        // 沉浸态字段会重置为 false，若不恢复，会卡在「无栏/异形挖孔」的白边白屏态。
+        if (!isImmersiveActive) {
+            showSystemBarsAfterImmersive()
+            // 旋转重建等场景若残留 FLAG_LAYOUT_NO_LIMITS，一并清掉（正常窗口边界）
+            window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS)
+            // padding 不在此还原：新实例由 insets 派发自动重算，只有 exitImmersive 按备份还原
+        }
         // 2026-09-26 字体拆分：从设置页改完「歌词字体」（族/字号/颜色/字重）返回播放页时，
         // 让歌词立即套用新样式，不必等下次切歌。
         // 2026-09-27 补齐：四个歌词渲染面必须一起刷新，此前只刷了 rvLyricsFocus 一个，
@@ -904,27 +1085,42 @@ class PlayerActivity : AppCompatActivity() {
                     (backgroundView as? com.melodyflow.app.ui.view.VideoBackgroundView)?.onActivityPause()
                     galaxyContainer?.visibility = View.VISIBLE
                     galaxyContainer?.alpha = 0f
-                    if (!shared) {
-                        // 非共享元素入口：整页 Fade + Scale 入场（硬件层合成，alpha/scale 只做单张纹理合成）
-                        rv.setLayerType(View.LAYER_TYPE_HARDWARE, null)
-                        rv.alpha = 0f; rv.scaleX = 0.96f; rv.scaleY = 0.96f
-                        rv.animate().alpha(1f).scaleX(1f).scaleY(1f)
-                            .setDuration(MfMotion.D_REVEAL.toLong())
-                            .setInterpolator(LgaMotion.emphasized(this@PlayerActivity))
-                            .withEndAction { rv.setLayerType(View.LAYER_TYPE_NONE, null) }.start()
-                    } else {
-                        // 共享元素入口（迷你条 / 列表行 → 播放页）：非封面内容补一次与封面同档的缓入。
-                        // 不加这段的话，除封面外的一切都在 0ms 内"实底砸出"——用户观感即
-                        // "从迷你条进来特别快、很突兀"（2026-09-25 用户反馈）。
-                        revealSharedNonCoverContent()
+                    // 入场「揭示」主体（显式标 Unit：尾句 postDelayed 返回 Boolean，需收敛类型）。
+                    // 必须与封面 morph 同帧启动，否则又是一次"内容先跑完、封面单独飞"。
+                    val reveal: () -> Unit = {
+                        if (!shared) {
+                            // 非共享元素入口：整页 Fade + Scale 入场（硬件层合成，alpha/scale 只做单张纹理合成）
+                            rv.setLayerType(View.LAYER_TYPE_HARDWARE, null)
+                            rv.alpha = 0f; rv.scaleX = 0.96f; rv.scaleY = 0.96f
+                            rv.animate().alpha(1f).scaleX(1f).scaleY(1f)
+                                .setDuration(MfMotion.D_REVEAL.toLong())
+                                .setInterpolator(LgaMotion.emphasized(this@PlayerActivity))
+                                .withEndAction { rv.setLayerType(View.LAYER_TYPE_NONE, null) }.start()
+                        } else {
+                            // 共享元素入口（迷你条 / 列表行 → 播放页）：非封面内容补一次与封面同档的缓入。
+                            // 不加这段的话，除封面外的一切都在 0ms 内"实底砸出"——用户观感即
+                            // "从迷你条进来特别快、很突兀"（2026-09-25 用户反馈）。
+                            animateSharedNonCoverContent()
+                        }
+                        animateStaggerText()
+                        // 视频恢复统一挂在转场时间轴末端（共享元素 morph 与框架 Fade 同为 D_REVEAL 档）
+                        rv.postDelayed({
+                            if (isFinishing || isDestroyed) return@postDelayed
+                            (backgroundView as? com.melodyflow.app.ui.view.VideoBackgroundView)?.onActivityResume()
+                            revealVideoAfterTransition()
+                        }, MfMotion.D_REVEAL.toLong())
                     }
-                    staggerTextEntrance()
-                    // 视频恢复统一挂在转场时间轴末端（共享元素 morph 与框架 Fade 同为 D_REVEAL 档）
-                    rv.postDelayed({
-                        if (isFinishing || isDestroyed) return@postDelayed
-                        (backgroundView as? com.melodyflow.app.ui.view.VideoBackgroundView)?.onActivityResume()
-                        revealVideoAfterTransition()
-                    }, MfMotion.D_REVEAL.toLong())
+                    // 共享元素入口且窗口仍被 postpone → 揭示挂到放行队列，与封面 morph 同帧起飞；
+                    // 否则（非共享入口 / 已放行）立即播放，保持原行为。
+                    if (shared && sharedEnterPending && !sharedEnterReleased) {
+                        // 内容初值必须在窗口可见**之前**落地（否则会先露出终态一帧、再突降归零 = 闪烁）；
+                        // 动画本体挂起，等放行后与封面 morph 同帧启动。
+                        prepareSharedNonCoverContent()
+                        prepareStaggerText()
+                        pendingEnterReveal = reveal
+                    } else {
+                        reveal()
+                    }
                 }
             }
         }
@@ -940,13 +1136,16 @@ class PlayerActivity : AppCompatActivity() {
      */
     private fun bindAudioFeeds() {
         val ring = coverRingView
+        val viz = immViz
         // PERF：PCM 总线节流到 ~33ms（≈30fps）仅喂封面环，降低 CPU/GPU 占用、延长续航。
+        // 沉浸态下同时把同一份 PCM 喂给贴底频谱（不额外订阅，复用单订阅者总线）。
         var lastFeedMs = 0L
         com.melodyflow.app.audio.PcmSource.listener = listener@{ data ->
             val now = System.currentTimeMillis()
             if (now - lastFeedMs < 33L) return@listener
             lastFeedMs = now
             ring?.feedPcmData(data)
+            if (isImmersiveActive) viz?.feedPcmData(data)
         }
     }
 
@@ -960,12 +1159,27 @@ class PlayerActivity : AppCompatActivity() {
     }
 
     /**
-     * 入场文字错峰淡入（MD §PLAYER TRANSITION：Text staggered fade）。
+     * 文字错峰入场的**初值**（透明 + 下移 8dp）。
+     * ⚠️ 必须与动画启动分离（见 [animateStaggerText]）：共享元素进入时窗口被 postpone，
+     * 初值要在**窗口可见之前**落地 —— 否则内容会先以 alpha=1 露出一帧，
+     * 等放行后再被突降到 0 重新淡入 = 一次可见的闪烁。
+     */
+    private fun prepareStaggerText() {
+        val shift = 8f * resources.displayMetrics.density
+        listOfNotNull(tvTitle, tvArtist, tvSource).forEach { v ->
+            v.alpha = 0f
+            v.translationY = shift
+        }
+    }
+
+    /**
+     * 入场文字错峰淡入（MD §PLAYER TRANSITION：Text staggered fade）—— **动画段**。
      * 标题 / 歌手 / 来源依次轻微上移 + 淡入，营造"信息逐层浮现"的层次，而非整体硬切。
      * 在 galaxyContainer 整体淡入之上叠加，三层文字各自错峰（间隔 70ms）。
+     * 放行后调用；内部重设初值，故可独立调用（初值提前落地见 [prepareStaggerText]）。
      */
-    private fun staggerTextEntrance() {
-        val targets = listOf(tvTitle, tvArtist, tvSource).mapNotNull { it }
+    private fun animateStaggerText() {
+        val targets = listOfNotNull(tvTitle, tvArtist, tvSource)
         if (targets.isEmpty()) return
         val shift = 8f * resources.displayMetrics.density
         targets.forEachIndexed { i, v ->
@@ -980,7 +1194,27 @@ class PlayerActivity : AppCompatActivity() {
     }
 
     /**
-     * 共享元素入口的**非封面内容缓入**（2026-09-25）。
+     * 共享入口非封面内容的**初值**（alpha=0 + 下移 10dp）。
+     * ⚠️ 与动画启动分离的原因同 [prepareStaggerText]：初值必须先于窗口可见落地，
+     * 否则会"先以终态可见一帧 → 突降归零 → 再淡入"，反而制造一次闪烁。
+     */
+    private fun prepareSharedNonCoverContent() {
+        val shift = 10f * resources.displayMetrics.density
+        listOfNotNull(
+            findViewById<View>(R.id.bottomBar),
+            findViewById<View>(R.id.lyricsPreviewContainer),
+            findViewById<View>(R.id.lyricViewX)
+        ).forEach { v ->
+            v.alpha = 0f
+            v.translationY = shift
+        }
+        listOfNotNull(btnClose, btnMore, btnLyrics, btnQuality).forEach { v ->
+            v.alpha = 0f
+        }
+    }
+
+    /**
+     * 共享元素入口的**非封面内容缓入**（2026-09-25；2026-09-27 拆出动画段）—— **动画段**。
      *
      * 背景：共享入口把 `window.enterTransition` 压成 **1ms** —— 那是为了向平台声明"本页自带上场动画"，
      * 防止平台自行叠加默认窗口交叉淡入、把封面 morph 冲淡（见 onCreate 转场设置处的长注释）。
@@ -990,23 +1224,26 @@ class PlayerActivity : AppCompatActivity() {
      * 修法：给这些非封面元素补一次与封面**同档**（[MfMotion.D_REVEAL]）的淡入 + 轻微上移，并按 60ms
      * 级错峰，让"封面飞行"与"内容浮现"落在同一条时间轴上。刻意**不碰** ivAlbumBg / scrim 这类
      * 自带固定 alpha 的图层（对它们写 alpha=1 会破坏设计好的透明层次）。
+     *
+     * 本函数只负责**动画段**；初值由 [prepareSharedNonCoverContent] 在窗口可见前预置。
      */
-    private fun revealSharedNonCoverContent() {
+    private fun animateSharedNonCoverContent() {
         val shift = 10f * resources.displayMetrics.density
+        val dur = MfMotion.D_REVEAL.toLong()
+        val interp = LgaMotion.decelerate(this)
         // 主内容块：底部控制条 → 歌词面板（横屏 lyricsPreviewContainer / 竖屏 lyricViewX），依次 60ms 错峰
-        val blocks = listOfNotNull(
+        listOfNotNull(
             findViewById<View>(R.id.bottomBar),
             findViewById<View>(R.id.lyricsPreviewContainer),
             findViewById<View>(R.id.lyricViewX)
-        )
-        blocks.forEachIndexed { i, v ->
+        ).forEachIndexed { i, v ->
             v.animate().cancel()
             v.alpha = 0f
             v.translationY = shift
             v.animate().alpha(1f).translationY(0f)
                 .setStartDelay(i * 60L)
-                .setDuration(MfMotion.D_REVEAL.toLong())
-                .setInterpolator(LgaMotion.decelerate(this))
+                .setDuration(dur)
+                .setInterpolator(interp)
                 .start()
         }
         // 顶部图标行：稍早于内容块浮现，避免"图标已经在那、控制条还在往上浮"的割裂
@@ -1015,8 +1252,8 @@ class PlayerActivity : AppCompatActivity() {
             v.alpha = 0f
             v.animate().alpha(1f)
                 .setStartDelay(40L + i * 40L)
-                .setDuration(MfMotion.D_REVEAL.toLong())
-                .setInterpolator(LgaMotion.decelerate(this))
+                .setDuration(dur)
+                .setInterpolator(interp)
                 .start()
         }
     }
@@ -1141,7 +1378,7 @@ class PlayerActivity : AppCompatActivity() {
         // V3: 内嵌新拟物歌词 — LyricViewX（竖屏/横屏布局同 id，横屏为 null 安全跳过）
         lyricViewX = findViewById(R.id.lyricViewX)
         lyricViewX?.let { lv ->
-            // 深底玻璃：普通行浅灰紫、当前行品牌紫；字号按 dp 换算 px
+            // 纯白底（2026-09-29）：普通行中灰、当前行品牌紫；字号按 dp 换算 px
             val density = resources.displayMetrics.density
             lv.setNormalColor(ContextCompat.getColor(this, R.color.player_ink_lyric))
             lv.setCurrentColor(ContextCompat.getColor(this, R.color.player_accent))
@@ -1180,15 +1417,72 @@ class PlayerActivity : AppCompatActivity() {
         // V28 沉浸式覆盖层绑定（仅横屏布局有这些 ID；竖屏 findViewById 全 null 安全跳过）
         // ==================================================================
         immersiveOverlay = findViewById(R.id.immersiveOverlay)
-        immMetaView = findViewById(R.id.immMeta)
-        immLyricPrev = findViewById(R.id.immLyricPrev)
-        immLyricCurrent = findViewById(R.id.immLyricCurrent)
-        immLyricNext = findViewById(R.id.immLyricNext)
-        immLyricNext2 = findViewById(R.id.immLyricNext2)
+        immMetaView = findViewById(R.id.immTopLeft)
+        immDisc = findViewById(R.id.immDisc)
+        // 沉浸歌词滚动列表（横屏专属；竖屏 find 返回 null，此处全部 null-safe）
+        rvImmLyrics = findViewById(R.id.rvImmLyrics)
+        // ⚠️ 必须关掉 ItemAnimator。默认 DefaultItemAnimator 在 notifyItemChanged 时会
+        // `oldHolder.itemView.setAlpha(0)` 并跑自己的 change 动画，与 adapter 内部给当前行做的
+        // 「alpha 0→1 淡入」互相取消/覆盖 → 当前行最终停在 alpha=0，**整行不可见**
+        //（实测：日志每次 bind CURRENT 都正常，但截图上当前行是一片空白）。
+        // 沉浸歌词的视觉完全由 ImmersiveLyricAdapter 自己控，不需要 RecyclerView 的项动画。
+        rvImmLyrics?.itemAnimator = null
+        // 让**首行与末行也能滚到可视区正中**（歌中段的当前行位置不受影响，见 applyImmersiveLyricEdgePadding）。
+        // ⚠️ 必须 post 到布局结束之后再做：直接在 onLayoutChange 里 setPadding 会调 requestLayout，
+        // 而此时正处于布局过程中，RecyclerView.requestLayout 会把它记成 mLayoutWasDefered 而不再补跑，
+        // 结果是 padding 值变了、子视图仍按旧 padding 排布（实测：日志显示 pad=405 已设，首行却仍在顶部）。
+        rvImmLyrics?.addOnLayoutChangeListener { _, _, top, _, bottom, _, oldTop, _, oldBottom ->
+            // 只在**高度真的变了**时重算：沉浸态的频谱/装饰动画会让本视图频繁重排，
+            // 不判高就会每秒 post 一次（虽然会被下面的等值 guard 短路，但白产生垃圾）。
+            if (bottom - top != oldBottom - oldTop) rvImmLyrics?.post { applyImmersiveLyricEdgePadding() }
+        }
+        immLyricAdapter = com.melodyflow.app.adapter.ImmersiveLyricAdapter(this).also { adapter ->
+            rvImmLyrics?.adapter = adapter
+            rvImmLyrics?.layoutManager = androidx.recyclerview.widget.LinearLayoutManager(this)
+            // 只有**真实手指触摸**才算"用户在滚动"。
+            // ⚠️ 不能用 OnScrollListener 的 SCROLL_STATE_SETTLING 判断：平滑滚动本身就是 SETTLING，
+            // 会把自动跟随误判成用户操作，而 IDLE 时的"补偿再滚"又立刻把它推回 SETTLING ——
+            // 于是 immLyricUserScrolling 长期为 true，updateImmersiveLyric 的滚动分支被永久跳过，
+            // 实测表现为「歌词列表不再跟随、当前行越飘越靠下」（22:05 日志定位）。
+            rvImmLyrics?.addOnItemTouchListener(
+                object : androidx.recyclerview.widget.RecyclerView.SimpleOnItemTouchListener() {
+                    override fun onInterceptTouchEvent(
+                        rv: androidx.recyclerview.widget.RecyclerView,
+                        e: android.view.MotionEvent
+                    ): Boolean {
+                        when (e.actionMasked) {
+                            android.view.MotionEvent.ACTION_DOWN -> {
+                                immLyricUserScrolling = true
+                                // 手指接手 → 后续定位不再享受"无动画"特权，一律按平滑滚动走
+                                immLyricNeedsInstantJump = false
+                                // 手指一按下就掐掉正在排队的"无动画对中"，否则它会在本次拖动途中触发，
+                                // 把列表从指下拽走。
+                                cancelPendingImmersiveLyricJump()
+                            }
+                            android.view.MotionEvent.ACTION_UP,
+                            android.view.MotionEvent.ACTION_CANCEL -> {
+                                // 松手后不再单独排"拉回中心"的任务：进度心跳（200ms 一次）里的
+                                // ensureImmersiveLyricCentered 会在惯性滚停（IDLE）后自动把当前行拉回
+                                // 正中。少一条并行路径 = 少一处"两条代码抢同一个滚动"的机会。
+                                immLyricUserScrolling = false
+                            }
+                        }
+                        return false // 不拦截，RecyclerView 照常处理手势
+                    }
+                }
+            )
+        }
+        // ⚠️ 定行高必须放在 adapter 创建**之后**：applyImmersiveLyricEdgePadding 要把算出的行高
+        // 注入 ImmersiveLyricAdapter（setLineHeight），adapter 还没建时调用会整条落空，
+        // 之后视口高度不再变化 → layoutChange 不再触发 → 行高永远停在 XML 兜底的 46dp（= 满屏 11 行）。
+        rvImmLyrics?.post { applyImmersiveLyricEdgePadding() }
         immTitle = findViewById(R.id.immTitle)
         immArtist = findViewById(R.id.immArtist)
         immPlayPause = findViewById(R.id.immPlayPause)
         immPlayModeBtn = findViewById(R.id.immPlayMode)
+        // 2026-09-29 恢复：沉浸背景层 + 贴底频谱（横屏专属，竖屏 find 返回 null 自动跳过）
+        immBackdrop = findViewById(R.id.immBackdrop)
+        immViz = findViewById(R.id.immViz)
         findViewById<TextView?>(R.id.btnImmersive)?.setOnClickListener { enterImmersive() }
         findViewById<View?>(R.id.btnExitImmersive)?.setOnClickListener { exitImmersive() }
         // 沉浸式迷你控制条：复用主控制条的动作（performClick 保持单一行为真源）
@@ -1202,6 +1496,7 @@ class PlayerActivity : AppCompatActivity() {
             immersiveOverlay?.visibility = View.VISIBLE
             immersiveOverlay?.alpha = 1f
             immersiveOverlay?.translationX = 0f
+            applyImmersiveTextColors()
             updateImmersiveLyric()
         }
 
@@ -1346,6 +1641,7 @@ class PlayerActivity : AppCompatActivity() {
             backgroundView?.setCoverBitmapClear(null)
             vinylDiscView?.setCoverBitmap(null)
             ivControlCover?.setImageResource(R.drawable.ic_music_note)
+            immBackdrop?.setCoverBitmap(null)
             return
         }
 
@@ -1362,11 +1658,15 @@ class PlayerActivity : AppCompatActivity() {
                             (resource as? android.graphics.drawable.BitmapDrawable)?.bitmap?.let { bmp ->
                                 lifecycleScope.launch {
                                     val blurred = withContext(Dispatchers.IO) {
-                                        com.melodyflow.app.util.BlurUtil.blurCover(bmp, sampleSize = 8, brightness = 0.22f, saturation = 1.6f)
+                                        // 2026-09-29：底图改纯白后，封面气息不能再"压暗"（压暗叠白底 = 一层灰脏水，
+                                        // 实测整页从 #FFFFFF 掉到 #E1E1E1）。改为**向白提亮**的极淡气息，
+                                        // 只保留一丝封面配色倾向，页面主体仍为干净纯白。
+                                        com.melodyflow.app.util.BlurUtil.blurCoverToWhite(bmp, sampleSize = 8, tint = 0.86f, saturation = 1.35f)
                                     }
                                     bgImage.setImageBitmap(blurred)
-                                    // 2026-09-25：竖屏保持极淡"封面气息"(0.16)；横屏改为可见的封面模糊底(0.45)。
-                                    val bgTargetAlpha = if (resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE) 0.45f else 0.16f
+                                    // 2026-09-29：底图改纯白后，封面气息统一压到极淡 0.12（横竖同值），
+                                    // 只留一丝配色氛围，不再有"封面模糊铺满"的花哨感。
+                                    val bgTargetAlpha = 0.12f
                                     ivAlbumBgPrev?.let { prev ->
                                         bgBlurImage?.drawable?.let { oldDrawable ->
                                             prev.setImageDrawable(oldDrawable)
@@ -1444,6 +1744,11 @@ class PlayerActivity : AppCompatActivity() {
                                 gv?.setCoverBitmapClear(null)
                                 coverRingView?.setCoverBitmap(bmp)
                             }
+                            // 2026-09-29 恢复：沉浸式左侧封面切片同步（横屏专属，竖屏为 null 跳过）
+                            immBackdrop?.setCoverBitmap(bmp)
+                            // 2026-09-29：沉浸式左上黑胶唱片同步封面（复用封面盘心）
+                            immDisc?.setCoverBitmap(bmp)
+                            immDisc?.setTint(0xFF7A63C4.toInt())   // 品牌紫辉光，贴合 App 主题
                             // B4 共享元素：目标封面位图已就绪 → 放行被 postpone 的进入转场。
                             // 放下一帧（post）确保位图真正完成绘制，否则 morph 起点仍可能是上一帧的空封面。
                             coverRingView?.post { releaseSharedEnterTransition() }
@@ -1456,7 +1761,7 @@ class PlayerActivity : AppCompatActivity() {
                                 // V3.6: 封面色彩渗透 — 背景/文字/按钮/状态栏全部跟随封面色
                                 val scheme = com.melodyflow.app.util.CoverPalette.extractScheme(bmp)
                                         // ponytail: 极简白底——停用封面全屏染色（PlayerColorBinder 曾用 SRC_ATOP
-                                        // 把模糊背景刷成封面色，制造暖橙大色块，与深底玻璃冲突）。仅保留逐元素取色。
+                                        // 把模糊背景刷成封面色，制造暖橙大色块，与纯白底冲突）。仅保留逐元素取色。
                                         // V3.6: 歌词颜色同步封面色彩渗透
                                 lyricsFocusAdapter.setColorScheme(scheme)
                                 lyricsPreviewAdapter.setColorScheme(scheme)
@@ -1481,21 +1786,13 @@ class PlayerActivity : AppCompatActivity() {
         }
     }
 
-    // V13: 歌曲名渐变（primary→secondary 同步歌词）— brighten 提升暗色封面可读性 + 暗阴影兜底
+    // 2026-09-29：底图改纯白后，标题不再上渐变 shader（花哨来源之一），统一纯色墨字。
+    // 保留方法签名与 brighten 依赖，避免影响调用方与取色链路。
     private fun applyTitleGradient(primary: Int, secondary: Int) {
-        val bp = brighten(primary)
-        val bs = brighten(secondary)
+        tvTitle.paint.shader = null
         tvTitle.setTextColor(ContextCompat.getColor(this, R.color.player_ink))
-        // token-audit-exempt-begin 文字阴影色属光学常量（阴影需近黑，非设计取值）
-        tvTitle.setShadowLayer(6f, 0f, 2f, 0xCC000000.toInt())
-        // token-audit-exempt-end
-        tvTitle.post {
-            val w = tvTitle.width.toFloat().coerceAtLeast(1f)
-            tvTitle.paint.shader = android.graphics.LinearGradient(
-                0f, 0f, w, 0f, bp, bs, android.graphics.Shader.TileMode.CLAMP
-            )
-            tvTitle.invalidate()
-        }
+        tvTitle.setShadowLayer(0f, 0f, 0f, 0)
+        tvTitle.invalidate()
     }
 
     private fun brighten(argb: Int): Int {
@@ -1691,9 +1988,37 @@ class PlayerActivity : AppCompatActivity() {
      */
     private var swipeDismissSpring: MfSpringFloat? = null
 
+    /**
+     * 本次手势是否起于底部控制条（[R.id.bottomBar] 内的 HorizontalScrollView）。
+     *
+     * 2026-09-28 修复「播放页手势抢方向」：底栏 7 个控制键（收藏/评论/上一首/播放/下一首/
+     * 列表/模式）总宽约 308dp，窄屏（320dp）下放不下 → 必须能横滑；但横滑会先被
+     * [GestureDetector.onFling] 认成「左滑进入歌词页」而抢走方向，导致末尾的播放模式键
+     * **永远够不着**。故凡落点在控制条上的手势，本帧不再喂给 gestureDetector。
+     * 用屏幕坐标（[MotionEvent.rawX]/[rawY]）比对，避免 rootLayout 在下滑关闭时被
+     * 平移（translationY）导致窗口坐标与视图坐标错位。
+     */
+    private var gestureStartedOnControlBar = false
+
+    private fun isTouchOnControlBar(ev: MotionEvent): Boolean {
+        val bar = findViewById<android.view.View>(R.id.bottomBar) ?: return false
+        if (bar.visibility != android.view.View.VISIBLE) return false
+        val loc = IntArray(2)
+        bar.getLocationOnScreen(loc)
+        return ev.rawX >= loc[0] && ev.rawX <= loc[0] + bar.width &&
+            ev.rawY >= loc[1] && ev.rawY <= loc[1] + bar.height
+    }
+
     override fun dispatchTouchEvent(ev: MotionEvent?): Boolean {
         if (ev != null) {
-            gestureDetector.onTouchEvent(ev)
+            // 只在新手势起点（ACTION_DOWN）重新判定归属；MOVE/UP 沿用同一判定，
+            // 否则手指滑出控制条范围后判定会翻转、把半截手势喂给 fling。
+            if (ev.actionMasked == MotionEvent.ACTION_DOWN) {
+                gestureStartedOnControlBar = isTouchOnControlBar(ev)
+            }
+            if (!gestureStartedOnControlBar) {
+                gestureDetector.onTouchEvent(ev)
+            }
             // V22: 下滑关闭手势处理（仅竖屏 + 非歌词模式）
             handleSwipeDownDismiss(ev)
         }
@@ -1931,10 +2256,15 @@ class PlayerActivity : AppCompatActivity() {
             rvLyricsPreview?.let { previewRv ->
                 smoothScrollToCenter(previewRv, newIndex)
             }
-
-            // V28: 沉浸式歌词卡同步（模糊淡入在 helper 内）
-            updateImmersiveLyric()
         }
+
+        // V28: 沉浸歌词卡同步。
+        // ⚠️ 必须放在上面的 if **之外** —— 每 200ms 一次的心跳刷新，是"某次对中被丢弃/被打断"
+        // 这类失败唯一的自愈通道（见 updateImmersiveLyric / ensureImmersiveLyricCentered）。
+        // 放在 if 里就只在"行号变化"时才刷，一次失败的定位会一直烂到下一句歌词（实测换歌采样
+        // 中 10 帧里有 2 帧落在"整屏无高亮"）。方法内部幂等，行号没变时只做一次比较 + 一次
+        // findViewByPosition 查询，开销可忽略。
+        updateImmersiveLyric()
 
         // V3: 内嵌 LyricViewX — 每进度 tick 驱动当前行高亮（与 newIndex 变化解耦，不随 if 分支跳过）
         lyricViewX?.updateTime(adjusted.toLong())
@@ -2051,12 +2381,70 @@ class PlayerActivity : AppCompatActivity() {
             .start()
         // 频谱归零重新起势；PCM 汇点必须在此重挂——onResume 挂的汇点不含沉浸分支，
         // 若只在 onResume 挂，进入沉浸后 PcmSource 单订阅者总线仍只喂波形、频谱永远无数据
+        immViz?.resetViz()
         bindAudioFeeds()
+        applyImmersiveTextColors()
         updateImmersiveLyric()
+        // 进入沉浸后强制对中一次（放到下一帧，让 overlay 的 VISIBLE 布局先生效）：
+        // 沉浸层 GONE → VISIBLE 会整体重跑一次布局，RecyclerView 的滚动位置可能已经丢了，
+        // 此时单靠 updateImmersiveLyric 的「内容没变 → smoothScroll」路径会表现为"歌词从别处滑过来"。
+        immersiveOverlay?.post { if (isImmersiveActive) applyImmersiveLyricEdgePadding(forceCenter = true) }
+        // 2026-09-29：左上黑胶唱片进入即按当前播放态旋转（播放态流不一定立即重发；
+        // 封面由 Glide 回调 setCoverBitmap 喂入，无需在此重取）
+        immDisc?.setPlaying(retainedIsPlaying)
+        // 2026-09-29：真全屏——隐藏状态栏+导航栏，否则 rootLayout 的 fitsSystemWindows
+        // 把布局 inset 一圈，透明系统栏背后露出白底 window → 沉浸层四周白边。
+        hideSystemBarsForImmersive()
+        // 2026-09-29 关键：MIUI 在窗口/显示层强制把横屏挖孔区裁掉并填白（实测左白条 161px，
+        // 单纯改 fitsSystemWindows / cutoutMode / padding 都救不了——app 窗口本身被 inset）。
+        // 唯一有效手段是 FLAG_LAYOUT_NO_LIMITS（全屏视频/沉浸游戏的标准做法），让窗口无视
+        // cutout 与导航栏整体铺满显示区；退出成对清除。
+        window.addFlags(android.view.WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS)
+        // 2026-09-29 补：挖孔屏横屏左侧白边根因——cutout inset。横屏默认 cutoutMode 不允许
+        // 内容进入挖孔区，且 fitsSystemWindows 会把 cutout 算进 padding（实测左白条 161px）。
+        // 注意 shortEdges 只放行「短边」挖孔（竖屏顶部）；横屏挖孔在长边（左侧）必须 ALWAYS
+        //（API 30+，实测 shortEdges 下左白条依旧）。API 28-29 退回 SHORT_EDGES。
+        // 与临时关 fitsSystemWindows 成对，退出还原。
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            savedCutoutMode = window.attributes.layoutInDisplayCutoutMode
+            window.attributes = window.attributes.apply {
+                layoutInDisplayCutoutMode =
+                    android.view.WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
+            }
+        } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            savedCutoutMode = window.attributes.layoutInDisplayCutoutMode
+            window.attributes = window.attributes.apply {
+                layoutInDisplayCutoutMode =
+                    android.view.WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+            }
+        }
+        rootLayout?.let { rl ->
+            // 2026-09-29：fitsSystemWindows=false 不会清掉「已应用」的 cutout padding
+            //（实测左白条 161px 就是 rootLayout 自己的白背景从 padding 里露出来），
+            // 必须显式清零，退出时按备份还原。
+            savedPadLeft = rl.paddingLeft; savedPadTop = rl.paddingTop
+            savedPadRight = rl.paddingRight; savedPadBottom = rl.paddingBottom
+            rl.fitsSystemWindows = false
+            rl.setPadding(0, 0, 0, 0)
+        }
         // 进场 stagger（定稿口径：0.18/0.28/0.38/0.48 错峰浮起）
         staggerIn(findViewById(R.id.immLyricCard), 180L)
         staggerIn(immMetaView, 280L)
+        staggerIn(immViz, 380L)
         staggerIn(findViewById(R.id.immControls), 480L)
+        // 防御：入场 stagger 完成后补一次同步。覆盖两种「进入时歌词空白」场景：
+        // ① 歌曲暂停在 0s、播放进度 tick 未触发（updateLyricsFocusPosition 不跑）→ 不会刷歌词；
+        // ② 歌词异步加载晚于 enterImmersive 调用 → 进入瞬间 lyricsList 仍空。
+        // 700ms 晚于最后一档 stagger(480)+DUR_SLOW(400) 收尾，确保卡片已可见后再兜底喂词。
+        immersiveOverlay?.postDelayed({
+            if (isImmersiveActive && !isFinishing && !isDestroyed) updateImmersiveLyric()
+        }, 700L)
+        // 防御：退出沉浸按钮在横屏布局声明即 VISIBLE，但任何动态改动/布局覆盖都在此兜底，
+        // 保证进入沉浸后「退出沉浸」药丸一定可见可点（用户反馈横屏沉浸看不到退出按钮）。
+        findViewById<View?>(R.id.btnExitImmersive)?.let { b ->
+            b.visibility = View.VISIBLE
+            b.bringToFront()
+        }
     }
 
     /** 退出沉浸式：反向擦幕收场，播完才 GONE（杜绝硬切） */
@@ -2064,6 +2452,9 @@ class PlayerActivity : AppCompatActivity() {
         val overlay = immersiveOverlay ?: return
         if (!isImmersiveActive) return
         isImmersiveActive = false
+        // 退出沉浸：撤掉还在排队的"无动画对中"，
+        // 避免页面已经收场、还有回调去滚动一个正在滑出的列表。
+        cancelPendingImmersiveLyricJump()
         val w = rootLayout?.width?.takeIf { it > 0 } ?: resources.displayMetrics.widthPixels
         overlay.animate().translationX(w.toFloat())
             .setDuration(LgaMotion.DUR_XSLOW)
@@ -2073,10 +2464,54 @@ class PlayerActivity : AppCompatActivity() {
                 overlay.translationX = 0f
                 // 恢复标准底栏（与 enterImmersive 的隐藏成对，保证退出沉浸后控制条回来）
                 findViewById<View>(R.id.bottomBar)?.visibility = View.VISIBLE
+                // 恢复 cutout 模式、fitsSystemWindows 与 padding（与 enterImmersive 成对；动画结束后再还原避免滑出过程露白）
+                rootLayout?.let { rl ->
+                    rl.fitsSystemWindows = true
+                    rl.setPadding(savedPadLeft, savedPadTop, savedPadRight, savedPadBottom)
+                }
+                // 清除 FLAG_LAYOUT_NO_LIMITS（与 enterImmersive 成对，恢复普通窗口边界）
+                window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS)
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P && savedCutoutMode >= 0) {
+                    window.attributes = window.attributes.apply {
+                        layoutInDisplayCutoutMode = savedCutoutMode
+                    }
+                    savedCutoutMode = -1
+                }
             }
             .start()
-        // 退出沉浸：汇点还原为仅封面环（coverRing 仍接）
+        // 退出沉浸：汇点还原为仅封面环（coverRing 仍接）；频谱清零避免残留
+        immViz?.resetViz()
         bindAudioFeeds()
+        // 2026-09-29：恢复状态栏+导航栏（与 enterImmersive 的隐藏成对）
+        showSystemBarsAfterImmersive()
+    }
+
+    /** 沉浸态真全屏：隐藏状态栏与导航栏（BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE 让上滑临时唤出，不退出应用） */
+    private fun hideSystemBarsForImmersive() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            window.insetsController?.let { c ->
+                c.hide(WindowInsets.Type.systemBars())
+                c.systemBarsBehavior =
+                    WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+            }
+        } else {
+            @Suppress("DEPRECATION")
+            window.decorView.systemUiVisibility = (
+                View.SYSTEM_UI_FLAG_FULLSCREEN
+                    or View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
+                    or View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
+                )
+        }
+    }
+
+    /** 退出沉浸：恢复状态栏与导航栏 */
+    private fun showSystemBarsAfterImmersive() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            window.insetsController?.show(WindowInsets.Type.systemBars())
+        } else {
+            @Suppress("DEPRECATION")
+            window.decorView.systemUiVisibility = View.SYSTEM_UI_FLAG_VISIBLE
+        }
     }
 
     /** 进场错峰浮起：alpha 0→1 + 轻微上移 */
@@ -2094,39 +2529,361 @@ class PlayerActivity : AppCompatActivity() {
         }, delayMs)
     }
 
-    /** 沉浸式歌词卡（V28.1 扩为 4 行：上一行/当前/下一行/下下行），当前行变化时淡入上滑 */
+    /**
+     * 沉浸层文字色显式重设（2026-09-30）。
+     *
+     * 背景：沉浸覆盖层铺的是深酒红渐变 + 封面切片，文字刻意用「浅字 + 品牌粉当前行」。
+     * 但 [com.melodyflow.app.util.BackgroundManager] 的自动对比色会在 onResume / 换背景时
+     * 递归遍历整个 content 树按「最近的不透明背景」重算文字色；沉浸层自己的渐变背景被判为
+     * 非不透明，于是父级纯白 rootLayout 的底色一路继承 → 粉字/浅字全被改写成 contrast_ink
+     * #1D1B20（浅底深字）→ 深酒红底上「黑歌词、黑歌名、黑退出按钮」（用户报「点进沉浸模式
+     * 歌词是黑色的」）。BackgroundManager 侧已按 id 跳过该子树；此处再做一次显式兜底，
+     * 保证任何时序（换背景 / 旋转重建 / 深色模式刷新）下进入沉浸的文字色都正确。
+     */
+    private fun applyImmersiveTextColors() {
+        val primary = ContextCompat.getColor(this, R.color.overlay_text_primary)
+        val secondary = ContextCompat.getColor(this, R.color.overlay_text_secondary)
+        immTitle?.setTextColor(primary)
+        immArtist?.setTextColor(secondary)
+        findViewById<TextView?>(R.id.btnExitImmersive)?.setTextColor(primary)
+        // 歌词行的三档颜色（当前行 chart_pink / 邻行 secondary / 远行 muted）由
+        // ImmersiveLyricAdapter 在 bind 时**直接用 code 色值**写入，不读 XML 属性；
+        // 这里只让 adapter 重绑一次做兜底（RecyclerView 只会重建可见项，开销可忽略）。
+        immLyricAdapter?.refreshColors()
+    }
+
+    /**
+     * 沉浸歌词刷新（2026-09-30 重构：四行固定卡 → 滚动歌词列表）。
+     *
+     * 旧实现只替换 4 个 TextView 的文本、且仅当前行淡入 → 观感是"闪一下"而非"滚动"，用户多次
+     * 反馈"不平滑"。现在数据交给 [com.melodyflow.app.adapter.ImmersiveLyricAdapter]，当前行变化时由
+     * [smoothScrollImmersiveLyric] 把该行**平滑**滚到可视区中心（与全屏歌词页同一套中心对齐口径，
+     * 但时间曲线更缓）。用户手指拖动期间不自作主张滚动（[immLyricUserScrolling]）。
+     *
+     * 本方法**每个进度心跳（200ms）都会被调用一次**，因此必须幂等且廉价：
+     * - 内容未变时只做一次 `Triple` 比较 + 一次下标比较，不触发任何通知；
+     * - 只有"行号真的变了"才起平滑补间；其余情况交给 [ensureImmersiveLyricCentered] 兜底自愈。
+     * 这样即使某次对中被丢弃 / 被打断，也能在 200ms 内自愈，而不是烂到下一句歌词。
+     */
     private fun updateImmersiveLyric() {
-        val cur = immLyricCurrent ?: return
         if (!isImmersiveActive) return
-        val line = lyricsList.getOrNull(currentLyricIndex)
-        val prev = lyricsList.getOrNull(currentLyricIndex - 1)
-        val next = lyricsList.getOrNull(currentLyricIndex + 1)
-        val next2 = lyricsList.getOrNull(currentLyricIndex + 2)
-        if (line == null) {
-            cur.text = ""
-            immLyricPrev?.text = ""
-            immLyricNext?.text = ""
-            immLyricNext2?.text = ""
-            return
+        val rv = rvImmLyrics ?: return
+        val adapter = immLyricAdapter ?: return
+        // ⚠️ 用兜底重算过的行号，**不能直接用 currentLyricIndex**（切歌瞬间它往往还是上一首的
+        // 下标，详见 [immersiveLyricAnchorIndex] 的 KDoc）——这是「换歌后整屏无高亮 + 顶行被
+        // 齐腰裁掉」的根因。
+        val idx = immersiveLyricAnchorIndex()
+        // 内容签名：songId + 行数 + 首行文本。三者任一变化都视为"换了歌词"，需要整表同步。
+        // ⚠️ 只比 songId 会漏掉「同一首歌的歌词被后续增量替换」这条链路
+        //（无歌词 → 纯文本歌词 → 逐行 LRC，网络/本地缓存先后到达时都会发生），
+        // 那时 songId 没变但内容变了，歌词列会一直停在旧内容上。
+        val signature = Triple(activeLyricSongId, lyricsList.size, lyricsList.firstOrNull()?.text)
+        val dataChanged = immLyricSignature != signature
+        if (dataChanged) {
+            immLyricSignature = signature
+            // 换歌：上一首歌可能还有一段平滑滚动在跑，它对新的歌词列表已经无意义。
+            // 不停掉的话，紧接着的"无动画对中"会因为让位而推迟，表现为切歌后歌词要等一两秒才归位。
+            // 注意别打断用户正在进行的拖动（此时本来就该以手指为准）。
+            if (!immLyricUserScrolling) rv.stopScroll()
+            // 直接带上当前行：避免"先全部按远行样式渲染一帧、再补高亮"造成的闪烁
+            // （adapter 内部会把越界下标收敛成 -1，不会因此画出错行）
+            adapter.setLyrics(lyricsList, idx)
+            if (lyricsList.isEmpty()) {
+                // 新歌无词：表已清空，别让在途的"无动画对中"拿着旧行号再跑一趟
+                cancelPendingImmersiveLyricJump()
+                return
+            }
         }
-        if (cur.text.toString() != line.text) {
-            cur.text = line.text
-            cur.animate().cancel()
-            cur.alpha = 0f
-            cur.translationY = 10f
-            cur.animate().alpha(1f).translationY(0f)
-                .setDuration(LgaMotion.DUR_XSLOW)
-                .setInterpolator(LgaMotion.decelerate(this))
-                .start()
+        if (idx < 0) return
+        // setLyrics 已把 currentIndex 设成 idx，故这里要先取值再比较，才能知道"行号有没有真的变"
+        val indexChanged = adapter.getCurrentIndex() != idx
+        adapter.setCurrentIndex(idx)
+        if (immLyricUserScrolling) return
+        when {
+            // 新数据：无动画把当前行摆到可视区中部（否则从第 0 行一路滚到第 80 行要一两秒）。
+            // setLyrics → notifyDataSetChanged 也会触发一次布局，故要等布局跑完再定位。
+            dataChanged -> {
+                // 换表后落位的行号取自"上一首遗留的 currentLyricIndex"，对新表未必是正确行；
+                // 紧接着的第一次行号校正因此也必须**无动画**，否则会从旧锚点一路"滑"过去 ——
+                // 滑动期间当前行不在屏内，观感就是"换歌后一两秒整屏没有高亮"。
+                immLyricNeedsInstantJump = true
+                jumpToCurrentAfterNextLayout()
+            }
+            indexChanged -> if (immLyricNeedsInstantJump) {
+                immLyricNeedsInstantJump = false
+                jumpToCurrentAfterNextLayout()
+            } else {
+                smoothScrollImmersiveLyric(idx)
+            }
+            // 行号没变：兜底自愈（对中被丢弃/被打断的情况，见 ensureImmersiveLyricCentered）
+            else -> ensureImmersiveLyricCentered(idx)
         }
-        immLyricPrev?.text = prev?.text ?: ""
-        immLyricNext?.text = next?.text ?: ""
-        immLyricNext2?.text = next2?.text ?: ""
+    }
+
+    /**
+     * 沉浸歌词要落位的行号 —— **一定在 `lyricsList` 范围内**（列表为空时返回 -1）。
+     *
+     * ⚠️ 为什么不直接用 [currentLyricIndex]：它在"刚换歌"的窗口里是**上一首**的下标，两个已知成因：
+     * 1. `applyLyricsToUI`（歌词换表）早于进度 tick —— 新歌歌词（磁盘缓存命中时是毫秒级）先落地，
+     *    而 `currentLyricIndex` 要等下一次 `updateLyricsFocusPosition`（200ms 一次）才重算；
+     * 2. 上一首**没有歌词**时 `updateLyricsFocusPosition` 会在 `lyricsList.isEmpty()` 处提前
+     *    `return`，下标就此**冻结**在更早那首歌的值上（能冻在很靠后的行号）。
+     *
+     * 越界下标会造成两个叠加故障（实测于「谜底」切歌后）：
+     * - [ImmersiveLyricAdapter.setLyrics] 把它收敛成 -1 → **整屏没有任何一行是高亮**；
+     * - 本方法原来紧跟着 `if (idx >= lyricsList.size) return`，**归位也被跳过** →
+     *   列表保留上一首歌的滚动锚点，窗口落在一段无关的行上、顶部露出一行被齐腰裁掉的歌词。
+     *
+     * 兜底策略：**回到第 0 行**。这里刻意不用播放进度反推 —— `lastLyricPosition` 同样要等
+     * 下一次 tick 才更新，换歌瞬间它还是上一首的值，反推可能直接落在**末行**，观感是
+     * "歌词先闪到末尾、再滚回开头"。锚定第 0 行则是最小惊讶：换歌后本就是从第一句开始看，
+     * 而真正的纠正由紧随其后的进度 tick（≤200ms）完成，两者不会冲突。
+     */
+    private fun immersiveLyricAnchorIndex(): Int {
+        val size = lyricsList.size
+        if (size == 0) return -1
+        if (currentLyricIndex in 0 until size) return currentLyricIndex
+        // 兜底分支被走到 = "换歌瞬间拿到了上一首的越界下标"，属于降级路径：这一帧没法按进度
+        // 定位，只能锚第 0 行、把纠正让给紧接着的进度 tick。按项目口径（禁静默失败）留一条日志，
+        // 便于日后定位"换歌后歌词跳一下"这类偶发反馈。
+        Logger.e(
+            "PlayerActivity",
+            "immersiveLyricAnchorIndex FALLBACK: stale idx=$currentLyricIndex size=$size " +
+                "song=$activeLyricSongId -> anchor 0"
+        )
+        return 0
+    }
+
+    /**
+     * 给歌词列表定行高 + 上下补对称 padding。
+     *
+     * ## 每屏句数（用户 2026-09-30 追加口径："每次只出 3 到 4 句歌词就行了"）
+     * 行高 **不写死在 XML**，而是 `视口高 ÷ [IMM_LYRIC_VISIBLE_LINES]`（3.6）。原因：沉浸只有
+     * 横屏布局，同一份 dp 在平板（本机 891px 视口）与手机横屏（≈600px）下占屏比例差一倍，
+     * 写死会在其中一端失准。取 3.6 而非整数 4：当前行居中后上下各铺 1.8 行，视觉上是
+     * **3 行完整 + 首尾各半行淡出**，既满足"3~4 句"又保留"列表还在滚"的暗示。
+     * （旧值 46dp 在 891px 视口里能塞 11 行，用户反馈太密。）
+     *
+     * ## 为什么必须补 padding（首/末行居中）
+     * RecyclerView 的滚动上限是 `内容高 + paddingTop + paddingBottom − 视口高`。上下 padding 为 0
+     * 时，滚动到列表末尾只能是「末项的底边对齐视口底边」—— 实测播到最后一支歌词（idx=63/64）
+     * 时日志为 `first=53 last=63`，当前行**贴在列表最底部**，与中段「当前行恒在正中」的口径
+     * 不一致（这是滚动列表替代四行固定卡后新引入的问题）。
+     *
+     * 补 `(视口高 − 行高)/2` 后：
+     * - 首行可被推到正中（顶部那份 padding 就是它的"上家"）；
+     * - 末行的中心可达 `H/2`（需要 `pad ≥ (H − 末行高)/2`，此处恰好取等）；
+     * - `calculateDtToFit` 的 box 变成 `[pad, H − pad]`，**中心恒为 H/2**，与 padding 前完全一致
+     *   → 歌中段的当前行位置一分不动，只修末端。
+     *
+     * 依赖 XML 上已设的 `android:clipToPadding="false"`（否则 padding 区被裁剪，余量不生效）。
+     */
+    private fun applyImmersiveLyricEdgePadding(forceCenter: Boolean = false) {
+        val rv = rvImmLyrics ?: return
+        val h = rv.height
+        if (h <= 0) return
+        val itemH = immersiveLyricItemHeight()
+        // ⚠️ 行高注入与 padding 设置必须**各自判等**，不能共用一条 early-return：
+        // 曾经写成"padding 相等就 return"，结果一旦 padding 恰好已经正确，adapter 的
+        // setLineHeight 就被整条吞掉，lineHeightPx 永远停在 0（行高退回 XML 的 46dp 兜底）。
+        val lineHeightChanged = immLyricAdapter?.setLineHeight(itemH) == true
+        val pad = ((h - itemH) / 2).coerceAtLeast(0)
+        val paddingChanged = rv.paddingTop != pad || rv.paddingBottom != pad
+        if (paddingChanged) {
+            // 用 setPaddingRelative 保留 XML 的 paddingEnd（右侧让位给斜线分割）
+            rv.setPaddingRelative(rv.paddingStart, pad, rv.paddingEnd, pad)
+        }
+        // 行高 / 滚动上限变了，已落位的当前行需要重新对中（无动画，避免进沉浸就先滑一下）。
+        // forceCenter 供「进入沉浸」使用：沉浸层 GONE → VISIBLE 会整体重跑一次布局，
+        // 滚动位置可能已经丢了，此时即使行高与 padding 都没变也必须重新对中。
+        if (forceCenter || paddingChanged || lineHeightChanged) jumpToCurrentAfterNextLayout()
+    }
+
+    /**
+     * 等「当前这次布局」真正跑完，再 post 一帧把当前行无动画对中。
+     *
+     * ⚠️ 为什么不能直接 `rv.post { jump }`：`setPaddingRelative` / `setLineHeight` 刚触发过
+     * `requestLayout`，此刻 RecyclerView 处于 `mLayoutWasDefered` 状态，紧接着调
+     * `scrollToPositionWithOffset` 会被它**当成本次布局的一部分而丢弃** —— 实测日志为
+     * `afterJump pos=1 vTop=284 vCenter=345 scrollY=0 first=0 last=0`（`last=0` = 当时压根还没
+     * 布出子项），当前行因此停在中线下方整整一个行高。（与 `setPadding` 那个坑同源。）
+     * 这里用 `OnGlobalLayoutListener` 等价于"布局完成回调"，再 `post` 一帧把定位放到布局之外。
+     */
+    private fun jumpToCurrentAfterNextLayout() {
+        val rv = rvImmLyrics ?: return
+        // 同一时刻只允许存在一个"待对中"请求。叠加调用会挂上多个 GlobalLayoutListener、
+        // 排多个 postDelayed，各自再发一次 scrollToPositionWithOffset —— 后发的覆盖先发的，
+        // 观感就是"刚对齐又被顶走一下"。
+        cancelPendingImmersiveLyricJump()
+        // 用「我还是不是最新的那个请求」代替一次性布尔量：jump 可能因为让位给正在跑的补间
+        // 而需要重试，一次性布尔量没法表达"重试时仍然有效"。
+        val jump = object : Runnable {
+            private var retries = 0
+
+            override fun run() {
+                // 已被更晚的请求（或 cancel）顶掉 → 直接退出，避免旧请求把新状态滚错。
+                if (immLyricPendingJump !== this) return
+                val idx = immLyricAdapter?.getCurrentIndex() ?: -1
+                if (idx < 0 || immLyricUserScrolling || !isImmersiveActive) {
+                    immLyricPendingJump = null
+                    return
+                }
+                if (rv.scrollState != androidx.recyclerview.widget.RecyclerView.SCROLL_STATE_IDLE) {
+                    // 还有补间在跑。本请求是"换歌/换表后的强制对中"，旧补间已无意义
+                    // （用户拖动的情况上面已经让路了）→ 先停掉它，再等下一拍落位。
+                    // ⚠️ 不能只靠"重试到上限就放弃"：一旦放弃，当前行会停在半截，
+                    // 一直等到下一次歌词推进才被纠正（实测：切歌后 5s 仍偏下 91px）。
+                    rv.stopScroll()
+                    if (++retries <= IMM_LYRIC_JUMP_MAX_RETRY) {
+                        rv.postDelayed(this, IMM_LYRIC_JUMP_RETRY_MS)
+                    } else {
+                        immLyricPendingJump = null
+                    }
+                    return
+                }
+                immLyricPendingJump = null
+                jumpImmersiveLyricToCenter(idx)
+            }
+        }
+        immLyricPendingJump = jump
+        val listener = object : android.view.ViewTreeObserver.OnGlobalLayoutListener {
+            override fun onGlobalLayout() {
+                detachImmersiveLyricLayoutListener(rv)
+                rv.post(jump)
+            }
+        }
+        immLyricPendingLayoutListener = listener
+        rv.viewTreeObserver.addOnGlobalLayoutListener(listener)
+        // 兜底：万一本次没有新的 layout 周期（例如行高与 padding 都没变），别让定位彻底落空
+        rv.postDelayed(jump, IMM_LYRIC_JUMP_FALLBACK_MS)
+    }
+
+    /**
+     * 撤掉尚在排队的"无动画对中"请求（布局监听器 + 延迟任务 + 待执行的 Runnable）。
+     *
+     * 必须在「用户开始拖动」「平滑滚动接管」「退出沉浸」「Activity 销毁」四处调用：
+     * 否则会残留一个挂在 ViewTreeObserver 上的监听器（直到下次布局才被摘掉）
+     * 和一个 postDelayed 回调，随时可能把用户的手势或正在跑的补间顶掉。
+     */
+    private fun cancelPendingImmersiveLyricJump() {
+        immLyricPendingJump?.let { rvImmLyrics?.removeCallbacks(it) }
+        immLyricPendingJump = null
+        detachImmersiveLyricLayoutListener(rvImmLyrics)
+    }
+
+    /** 摘除 [immLyricPendingLayoutListener]。ViewTreeObserver 可能已不可用，故整体 runCatching。 */
+    private fun detachImmersiveLyricLayoutListener(rv: androidx.recyclerview.widget.RecyclerView?) {
+        val listener = immLyricPendingLayoutListener ?: return
+        immLyricPendingLayoutListener = null
+        runCatching { rv?.viewTreeObserver?.removeOnGlobalLayoutListener(listener) }
+    }
+
+    /**
+     * 自愈：确保第 [position] 行确实落在可视区**正中**，偏离就补一次平滑滚动。
+     *
+     * 为什么需要它：沉浸歌词的刷新此前只在「行号变化」时被调用（见
+     * [updateLyricsFocusPosition]），而"把当前行摆到正中"这一步依赖 RecyclerView 的滚动 ——
+     * 滚动请求可能被丢弃（换表竞态下的 `mLayoutWasDefered`）、被打断（另一次平滑滚动接管），
+     * 一旦失败就**没有任何补偿**：当前行会一直停在可视区之外，观感是"整屏没有一行高亮"，
+     * 要等到下一句歌词推进才恢复（实测：10 次换歌采样里有 2 帧落在这种状态）。
+     *
+     * 现在由进度心跳每 200ms 调一次本方法兜底，代价只是一次 `findViewByPosition` 查询：
+     * - 补间正在跑（`scrollState != IDLE`）→ 直接返回，绝不插队打断动画；
+     * - 用户手指还压着 → 由调用方 [updateImmersiveLyric] 提前 return，以手指为准；
+     * - 偏离量不足半行 → 不动，避免"每 tick 起一次补间"导致画面抖。
+     */
+    private fun ensureImmersiveLyricCentered(position: Int) {
+        val rv = rvImmLyrics ?: return
+        if (rv.height <= 0) return
+        if (rv.scrollState != androidx.recyclerview.widget.RecyclerView.SCROLL_STATE_IDLE) return
+        val lm = rv.layoutManager as? LinearLayoutManager ?: return
+        val view = lm.findViewByPosition(position)
+        val rowCenter = if (view != null) (view.top + view.bottom) / 2 else Int.MIN_VALUE
+        val drift = kotlin.math.abs(rowCenter - rv.height / 2)
+        // 容差取行高的 1/4（≈31px）而非 1/2：2026-10-01 真机实测，**退出→重进沉浸**时
+        // 落位请求若被在途滚动打断，会停在距中心约 40~60px 处；这个量落在 1/2 容差（≈61px）
+        // 之内 → 心跳判定"够近了"→ 永不自愈，视觉上当前行明显偏半行（round3 实测 366 vs 324）。
+        // 收紧到 1/4 后这类半行偏移会被心跳拉回；而滚动/字形本身带来的 ±15px 探针读数抖动
+        // 仍在容差内，不会引发无谓的反复滚动。
+        val tolerance = immersiveLyricItemHeight() / 4
+        if (rowCenter == Int.MIN_VALUE || drift > tolerance) {
+            smoothScrollImmersiveLyric(position)
+        }
+    }
+
+    /**
+     * 沉浸歌词的单行行高（px）：视口高 ÷ 每屏句数。
+     * rv 尚未量出高度时（首次 post 可能早于 layout）退回 XML 兜底行高
+     * [IMM_LYRIC_ITEM_H_DP] —— 后续 [applyImmersiveLyricEdgePadding] 会在拿到真实高度后重算。
+     */
+    private fun immersiveLyricItemHeight(): Int {
+        val h = rvImmLyrics?.height ?: 0
+        return if (h > 0) {
+            (h / IMM_LYRIC_VISIBLE_LINES).toInt()
+        } else {
+            (resources.displayMetrics.density * IMM_LYRIC_ITEM_H_DP).toInt()
+        }
+    }
+
+    /**
+     * 无动画定位：把第 [position] 行摆到列表可视区中部。
+     * 仅用于「首次进入沉浸 / 换歌灌入新歌词」——此时用平滑滚动会让整列从顶部一路滑过来，
+     * 既不必要也拖沓；后续行切换才走 [smoothScrollImmersiveLyric] 的平滑补间。
+     */
+    private fun jumpImmersiveLyricToCenter(position: Int) {
+        if (position < 0) return
+        val rv = rvImmLyrics ?: return
+        val lm = rv.layoutManager as? LinearLayoutManager ?: return
+        // 防御：位置超出当前表长时（换表竞态）直接放弃，避免 RecyclerView 落在不存在的行上
+        val count = immLyricAdapter?.itemCount ?: 0
+        if (position >= count) return
+        // ⚠️ offset 必须减掉 paddingTop。scrollToPositionWithOffset 的语义是
+        // 「item 顶 = paddingTop + offset」（探针实测：padTop=161、offset=161 → vTop=322），
+        // 而 [applyImmersiveLyricEdgePadding] 补的 paddingTop 本身就是 (rvH − itemH)/2 ——
+        // 也就是**居中量已经由 padding 付过了**。不减就会多顶一个 padding，当前行落到中线下方
+        // 整整一个 padding（实测 vCenter=383，rvH/2 只有 222）。
+        // padding 尚未注入时（padTop=0）该式自动退化成 (rvH − itemH)/2，即居中所需的完整偏移。
+        val offset = ((rv.height - immersiveLyricItemHeight()) / 2 - rv.paddingTop).coerceAtLeast(0)
+        lm.scrollToPositionWithOffset(position, offset)
+    }
+
+    /**
+     * 把第 [position] 行平滑滚到歌词列表的垂直中心。
+     *
+     * 与 [smoothScrollToCenter] 同源（都走 LinearSmoothScroller + center 对齐），但时间曲线不同：
+     * 全屏歌词页用的是库默认的"按像素速度"（`calculateSpeedPerPixel`），在本页 30sp 大字号 + 行高不
+     * 一致的排版下会显得抢拍；这里改为**按距离给补间时长**（每像素 2.2ms，夹在 180–520ms），
+     * 用户要求的"滚动再平滑一点"由此落地。
+     */
+    private fun smoothScrollImmersiveLyric(position: Int) {
+        val rv = rvImmLyrics ?: return
+        val lm = rv.layoutManager as? LinearLayoutManager ?: return
+        // 平滑滚动优先：撤掉还在排队的"无动画对中"，否则它会在补间跑到一半时把列表瞬移走。
+        cancelPendingImmersiveLyricJump()
+        val scroller = object : LinearSmoothScroller(rv.context) {
+            override fun calculateTimeForScrolling(dx: Int): Int =
+                (Math.abs(dx) * IMM_LYRIC_MS_PER_PX).toInt().coerceIn(IMM_LYRIC_MIN_MS, IMM_LYRIC_MAX_MS)
+
+            override fun calculateDtToFit(
+                viewStart: Int,
+                viewEnd: Int,
+                boxStart: Int,
+                boxEnd: Int,
+                snapPreference: Int
+            ): Int {
+                // 行高不一致（当前行 30sp、远行 17sp），故按「view 中心 ↔ 容器中心」算距离
+                return (boxStart + (boxEnd - boxStart) / 2) - (viewStart + (viewEnd - viewStart) / 2)
+            }
+        }
+        scroller.targetPosition = position
+        lm.startSmoothScroll(scroller)
     }
 
     private fun updatePlayModeIcon(mode: MusicService.PlayMode) {
         val modeIcon = when (mode) {
-            MusicService.PlayMode.SEQUENCE -> R.drawable.ic_repeat
+            // 顺序播放用「列表+箭头」专用图标：原先与 LOOP 共用 ic_repeat，两者图标一致 →
+            // 用户看不出「播到列表末尾会停」还是「回卷循环」。
+            MusicService.PlayMode.SEQUENCE -> R.drawable.ic_play_sequence
             MusicService.PlayMode.RANDOM -> R.drawable.ic_shuffle
             MusicService.PlayMode.SINGLE -> R.drawable.ic_repeat_one
             MusicService.PlayMode.LOOP -> R.drawable.ic_repeat
@@ -2194,6 +2951,7 @@ class PlayerActivity : AppCompatActivity() {
 
                 // K1: 负缓存命中（本曲已确认无词，TTL 内不再请求）
                 if (LyricsCache.isMissCached(song.id)) {
+                    Logger.e("PlayerActivity", "loadLyrics MISS-CACHE id=${song.id} src=${song.source} name=${song.name} artist=${song.artist} -> showNoLyrics")
                     lyricsList = emptyList()
                     viewModel.updateLyrics(emptyList())
                     showNoLyrics()
@@ -2212,13 +2970,17 @@ class PlayerActivity : AppCompatActivity() {
                 // K1.5: 磁盘缓存命中——进程重启/内存缓存被回收后仍能秒显，
                 // 避免每次进播放器都重新走网络（表现为「歌词延后出现 / 切换时短暂消失」）
                 val disk = lyricDiskCache.get(song.id)
-                if (disk != null) {
+                // 2026-09-30：disk.lrc 现在可空（旧版本/别的构建写过的文件可能缺字段）——
+                // 非空判断必须显式做，绝不能把 null 传给 LyricParser.parse(lrcText: String)（会崩）。
+                val diskLrc = disk?.lrc
+                if (!diskLrc.isNullOrBlank()) {
                     val parsed = com.melodyflow.app.util.LyricParser.parse(
-                        disk.lrc,
+                        diskLrc,
                         if (showTranslation) disk.translation else null,
                         if (showRomanization) disk.romaji else null
                     ).let { lines ->
-                        if (!disk.yrc.isNullOrBlank()) com.melodyflow.app.util.LyricParser.attachWords(lines, disk.yrc) else lines
+                        val yrc = disk.yrc
+                        if (!yrc.isNullOrBlank()) com.melodyflow.app.util.LyricParser.attachWords(lines, yrc) else lines
                     }
                     if (parsed.isNotEmpty()) {
                         lyricsList = parsed
@@ -2261,11 +3023,12 @@ class PlayerActivity : AppCompatActivity() {
                 }
                 // K1: 整条兜底链确认无词——写入负缓存，下次直接跳过
                 LyricsCache.putMissing(song.id)
+                Logger.e("PlayerActivity", "loadLyrics FALLBACK-NO-LYRICS id=${song.id} src=${song.source} name=${song.name} artist=${song.artist} -> putMissing+showNoLyrics")
                 lyricsList = emptyList()
                 viewModel.updateLyrics(emptyList())
                 showNoLyrics()
             } catch (e: Exception) {
-                Logger.e("PlayerActivity", "Failed to load lyrics for ${song.id}", e)
+                Logger.e("PlayerActivity", "loadLyrics EXCEPTION id=${song.id} src=${song.source} name=${song.name} artist=${song.artist}", e)
                 lyricsList = emptyList()
                 viewModel.updateLyrics(emptyList())
                 showNoLyrics()
@@ -2321,9 +3084,14 @@ class PlayerActivity : AppCompatActivity() {
             }
         }
         if (lastException != null) {
+            // 全部重试均因网络/IO 异常失败：抛给上层 catch 处理（显示「加载失败」但不写负缓存）。
+            // 根因修复：此前异常被吞成 return null，上层无法区分「网络抖动/镜像超时」与「歌曲真无词」，
+            // 统统 putMissing 写入负缓存 → 10 分钟内该歌永远「加载失败」（用户报「有歌词的歌找不到」即此）。
+            // 只有 getLyrics 明确返回 null（非异常）才算真无词，走下方 return null → putMissing。
             Logger.e("PlayerActivity", "loadLyrics all $maxRetries retries failed for $songId", lastException)
+            throw lastException
         }
-        return null
+        return null // 真无词（getLyrics 明确返回 null，非异常）
     }
 
     private fun applyLyricsToUI(parsed: List<LyricLine>) {
@@ -2332,15 +3100,28 @@ class PlayerActivity : AppCompatActivity() {
         lyricsPreviewAdapter.setLyrics(parsed)
         lyricLoaded = true
         // V3: 内嵌 LyricViewX 喂入 LRC 文本并显示（横屏复用同 id）
+        // 2026-09-30 防御：LyricViewX.loadLyric 是第三方库，个别输入/状态可能抛异常；
+        // 必须单独 try-catch，绝不能让它冒泡到 loadLyrics 的 catch 被误判为「歌词加载失败」
+        // （主歌词已解析成功，只是某个渲染面炸了）——否则歌词其实有却显示「加载失败」。
         lyricViewX?.let { lv ->
-            lv.loadLyricDedup(buildLrcText(parsed))
-            lv.visibility = View.VISIBLE
+            try {
+                lv.loadLyricDedup(buildLrcText(parsed))
+                lv.visibility = View.VISIBLE
+            } catch (le: Exception) {
+                Logger.e("PlayerActivity", "applyLyricsToUI: LyricViewX load failed id=${activeLyricSongId}", le)
+            }
         }
         tvNoLyricsFocus.visibility = View.GONE
         rvLyricsFocus.visibility = View.VISIBLE
         tvNoLyricsInline?.visibility = View.GONE
         tvNoLyricsPreview?.visibility = View.GONE
         rvLyricsPreview?.visibility = View.VISIBLE
+        // 2026-09-29 修复：歌词异步加载（网络 fetch 实测 ~2.2s）若晚于 enterImmersive 调用才抵达，
+        // enterImmersive 的 700ms 兜底补同步早已跑过、lyricsList 当时仍空 → 沉浸歌词永久空白，
+        // 只能等下一行进度变化才刷新（暂停时永不刷新）。此处歌词一落盘立即补一次沉浸歌词刷新，
+        // 与进度 tick 的刷新互为冗余，保证「进入沉浸后歌词才到」也能即时可见。updateImmersiveLyric
+        // 自带 isImmersiveActive 守卫，常规播放页为 no-op。
+        updateImmersiveLyric()
         if (isLyricsFocusMode) {
             lyricsFocusAdapter.notifyDataSetChanged()
             lyricsPreviewAdapter.notifyDataSetChanged()
@@ -2371,12 +3152,11 @@ class PlayerActivity : AppCompatActivity() {
      */
     private fun applyLyricTypeface() {
         val tf = com.melodyflow.app.util.LyricStyleManager.getLyricTypeface()
-        val styled = com.melodyflow.app.util.LyricStyleManager.styledLyricTypeface()
         lyricViewX?.setLyricTypeface(tf)
-        immLyricPrev?.typeface = tf
-        immLyricNext?.typeface = tf
-        immLyricNext2?.typeface = tf
-        immLyricCurrent?.typeface = styled
+        // 沉浸歌词**不参与**这里的字体同步：用户 2026-09-30 拍板沉浸模式固定用「志莽行书」艺术字
+        //（见 ImmersiveLyricAdapter.ART_FONT_ASSET）。之前这里把 immLyric* 四个 TextView 一并
+        // 设成设置里的歌词字体，正是"沉浸模式没有艺术字"的原因；RecyclerView 面的字体统一在
+        // 各自 adapter 的 bind 阶段取，避免两处口径打架。
     }
 
     /**
@@ -3142,3 +3922,31 @@ class PlayerActivity : AppCompatActivity() {
 
 // ponytail: V6 双击封面唤起 3D 架的间隔阈值
 private const val DOUBLE_CLICK_INTERVAL_MS = 350L
+
+// 2026-09-30：沉浸歌词滚动的时间曲线（用户诉求「滚动再平滑一点」）。
+// 每像素 2.2ms；按 3.6 句/屏算单行约 240px → 单次推进 ≈530ms（夹到 520ms 上限），
+// 跨段跳转同样封顶，避免长距离时"嗖"地掠过。见 PlayerActivity.smoothScrollImmersiveLyric()。
+private const val IMM_LYRIC_MS_PER_PX = 2.2f
+private const val IMM_LYRIC_MIN_MS = 180
+private const val IMM_LYRIC_MAX_MS = 520
+
+/**
+ * 「无动画对中」的兜底延迟（ms）：等 [PlayerActivity.jumpToCurrentAfterNextLayout] 的
+ * 布局完成回调；若本次压根没有新的 layout 周期（例如行高与 padding 都没变），
+ * 由这个延迟把定位补上，避免"当前行停在半截"。
+ */
+private const val IMM_LYRIC_JUMP_FALLBACK_MS = 400L
+
+/** 「无动画对中」撞上正在跑的平滑滚动时的重试间隔（ms）与次数上限（合计最多多等约 1s）。 */
+private const val IMM_LYRIC_JUMP_RETRY_MS = 250L
+private const val IMM_LYRIC_JUMP_MAX_RETRY = 4
+
+/**
+ * 沉浸歌词"每屏句数"（用户 2026-09-30 追加口径："每次只出 3 到 4 句歌词就行了"）。
+ * 行高 = 视口高 ÷ 本值，见 PlayerActivity.immersiveLyricItemHeight()。
+ * 取 3.6 = 3 行完整 + 首尾各半行淡出；调大行更矮更密，调小行更高更疏。
+ */
+private const val IMM_LYRIC_VISIBLE_LINES = 3.6f
+
+/** 沉浸歌词 item 的兜底行高（dp）：视口尚未量出高度时先用它，量到后会被真实行高覆盖。 */
+private const val IMM_LYRIC_ITEM_H_DP = 46f

@@ -6,6 +6,7 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -29,6 +30,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
@@ -147,19 +149,36 @@ fun GlassSongListScreen(
         // 高达 6 万 dp —— 玻璃的圆角裁剪（clip 会建离屏层）/ 边缘高光 / 廉价取样路径全部在这个
         // 尺寸上逐帧栅格化，滚动时 GPU 直接过载（用户反馈「歌单滑动掉帧特别严重」）。
         // 现在背板只占一屏，歌曲行改由**单层** LazyColumn 直接虚拟化（不再嵌套第二层 LazyColumn）。
-        Box(
-            contentMod
-                .padding(horizontal = hPad)
-                .padding(top = topPad, bottom = bottomPad)
-        ) {
-            GlassCard(modifier = Modifier.fillMaxSize(), cheap = true) { }
+        //
+        // ⚠️⚠️ 2026-09-28 修复「二级歌单的玻璃框和其它页面不一样」（用户点名的问题）：
+        //
+        // ① **背板与列表必须共用同一份裁剪视口**。此前两者只是"padding 恰好相同"的两个兄弟节点，
+        //    谁也没有裁剪约束 —— 滚动时行会从背板顶边**逃逸**出去、直接画在壁纸上：实测滚动后
+        //    「郑润泽」那一行悬空出现在顶栏正下方，同一屏里同时存在「壁纸底」与「玻璃底」两种底色，
+        //    中间一道断层。这正是"那个玻璃框怎么和其他页面不一样"的像素级来源。
+        //    其余走 [PageScaffold] 的页面里，行永远被卡片包住、不可能出现在卡片之外。
+        //    把 padding + 圆角裁剪收进同一个 [viewport] 修饰符给两侧复用，可视区即背板边界。
+        // ② **去掉 cheap**。全项目 `cheap = true` 仅此一处，它走的是"零离屏"廉价路径：
+        //    无折射环带、无边缘高光、无 lens —— 于是整个 App 里只有这一块玻璃材质是"哑"的。
+        //    当初用它是因为那张卡高达 6 万 dp；现在背板只有**一屏高**，不存在那个离屏开销，
+        //    直接走标准 [GlassCard] 即可与所有其它卡（顶栏 Hero / 分区卡 / 列表卡）材质一致。
+        // ③ 背板**不再在底部内缩**：其余页面的列表卡都是一直铺到屏幕底、让底部浮条压在玻璃上，
+        //    此前背板止于浮条之上会留一条裸壁纸缝，看着像列表被"截断"。
+        //    「最后一行别被浮条挡住」改由列表自身的 [contentPadding] 承担 —— 滚到底时最后一行
+        //    仍能完整露在浮条之上，而背板本身与屏幕底齐平。
+        val viewport = contentMod
+            .padding(horizontal = hPad)
+            .padding(top = topPad)
+            .clip(RoundedCornerShape(GlassTokens.RadiusCard))
+
+        Box(modifier = viewport) {
+            GlassCard(modifier = Modifier.fillMaxSize()) { }
         }
 
         LazyColumn(
             state = listState,
-            modifier = contentMod
-                .padding(horizontal = hPad)
-                .padding(top = topPad, bottom = bottomPad)
+            contentPadding = PaddingValues(bottom = bottomPad),
+            modifier = viewport
         ) {
             item(key = "header") {
                 HeaderCard(

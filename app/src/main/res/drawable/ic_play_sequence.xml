@@ -1,0 +1,11 @@
+<!-- 顺序播放图标：列表 + 右向箭头（与 ic_repeat 的「循环」语义区分开。
+     此前 SEQUENCE 与 LOOP 共用 ic_repeat，用户无法从图标看出当前是「播完即停」还是「列表循环」） -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <path
+        android:fillColor="#FF000000"
+        android:pathData="M3,6h11v2H3zM3,11h11v2H3zM3,16h7v2H3zM15.5,8.5L21,12l-5.5,3.5z" />
+</vector>

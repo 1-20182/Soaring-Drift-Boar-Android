@@ -20,19 +20,30 @@ import kotlin.math.max
  * 1. **白底 + 彩色光斑**：v19 定稿的白底体系，光斑提供色彩层次。
  * 2. **锐利细节层**（横线/斜线/圆环/点阵）刻意保持清晰——这是玻璃能"看见"的命门：
  *    没有锐利细节，玻璃卡模糊前后一样，视觉上等于不存在。
- * 3. 生成 3 份位图：清晰原图（铺底）+ 6px 模糊（内容卡用）+ 40px 模糊（浮层用）。
+ * 3. 生成 2 份位图：清晰原图（铺底）+ 预模糊（玻璃卡与浮层共用的采样源）。
  *    一次生成多处复用，避免每张卡各自模糊导致的卡顿。
  */
 object GlassBackdrop {
 
-    /** 背景三件套 */
+    /**
+     * 背景两件套（2026-09-28 精简）。
+     *
+     * ⚠️ 原为**三件套**，第三件 `blurLarge`（40px 模糊）已删除：全项目搜索确认它
+     * **只有定义与赋值、零消费点** —— 每次 [build] 都白算一张全屏模糊（≈10MB 内存 +
+     * 一次完整 boxBlur）。磨砂浮层（MiniPlayer / 底部 Tab / 抽屉）实际走的是
+     * `GlassSurface` 的 `frostBlur` GPU 侧模糊与**同一张 blurSmall**，从不读 blurLarge。
+     * 删掉它是纯粹的净收益，无任何观感变化。
+     */
     data class Bitmaps(
-        /** 清晰原图，铺在整个屏幕最底层 */
+        /** 清晰原图，铺在整个屏幕最底层（也是自适应字色的采样源，见 AdaptiveInk） */
         val base: Bitmap,
-        /** 6px 模糊版本：内容卡（真透明玻璃）取样用 */
-        val blurSmall: Bitmap,
-        /** 40px 模糊版本：浮层（MiniPlayer / 底部 Tab，磨砂）取样用 */
-        val blurLarge: Bitmap
+        /**
+         * 预模糊版本：既是 kyant 捕获层（玻璃卡 drawBackdrop 采样），
+         * 也是廉价路径（cheap）直接 blit 的源。
+         * ⚠️ 尺寸必须**等于屏幕像素尺寸**：cheap 路径按窗口坐标 1:1 平移取样，
+         * 一旦降采样就会整片错位（见 GlassSurface 的 drawImage 注释），故不可压缩存放。
+         */
+        val blurSmall: Bitmap
     )
 
     /**
@@ -53,8 +64,7 @@ object GlassBackdrop {
         }
         return Bitmaps(
             base = base,
-            blurSmall = blur(base, GlassTokens.ContentBlurPx),
-            blurLarge = blur(base, GlassTokens.FloatBlurPx)
+            blurSmall = blur(base, GlassTokens.ContentBlurPx)
         )
     }
 
@@ -62,16 +72,27 @@ object GlassBackdrop {
     // 官方背景：白底 + 光斑 + 锐利细节
     // ------------------------------------------------------------------
 
+    /**
+     * 默认背景：**极浅冷白渐变** + 极淡光斑 + 极淡锐利细节（2026-09-28 用户口径）。
+     *
+     * 背景：此前默认壁纸是一张 jpg（`bg_default_night` 蓝夜钢琴照），用户反馈
+     * 「花里胡哨」且带来一笔开机即付的固定成本 —— 解码 940×1672 位图 ≈6MB 常驻 +
+     * 首帧同步解码耗时。现改为**纯代码绘制**：零资源解码、零 IO、首帧即得。
+     *
+     * 配色口径「极浅冷白」：底色只在纯白到极淡冷蓝之间走一个很窄的跨度，
+     * 光斑与细节层的透明度压到原来的约 1/3 —— 保留的这一点点明暗层次是**玻璃的命门**
+     * （没有可折射的内容，玻璃卡就退化成塑料白片），但整体观感是干净的白。
+     */
     private fun renderGradientBackdrop(w: Int, h: Int): Bitmap {
         val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bmp)
 
-        // 1) 白底（参考图为极淡冷青白，用渐变替代纯白以提供玻璃折射的色调底）
+        // 1) 极浅冷白底：纯白 → 极淡冷蓝（跨度刻意收窄，避免出现明显的"蓝底"）
         val basePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             shader = LinearGradient(
                 0f, 0f, w.toFloat(), h.toFloat(),
-                android.graphics.Color.argb(255, 245, 250, 255),
-                android.graphics.Color.argb(255, 210, 234, 255),
+                android.graphics.Color.argb(255, 255, 255, 255),
+                android.graphics.Color.argb(255, 238, 244, 251),
                 Shader.TileMode.CLAMP
             )
         }
@@ -87,7 +108,7 @@ object GlassBackdrop {
             blobPaint.shader = RadialGradient(
                 cx, cy, radius,
                 android.graphics.Color.argb(
-                    172,
+                    GlassTokens.GradientBlobAlpha,
                     (from.red * 255).toInt(), (from.green * 255).toInt(), (from.blue * 255).toInt()
                 ),
                 android.graphics.Color.argb(
@@ -267,7 +288,19 @@ object GlassBackdrop {
         return out
     }
 
-    private const val VIBRANT_BLUR_PX = 0f
+    /**
+     * 鲜艳图源背景的轻模糊半径（2026-09-28 修正）。
+     *
+     * ⚠️ 此前这里是 `0f` —— **注释写着"② 极轻模糊"、代码却完全不模糊**，属于文档与实现自相矛盾。
+     * 后果有两处，都是用户能直接看到的：
+     *  ① 文字直接压在照片上（非玻璃卡内的文字，如顶栏返回键 / 裸 Box 标题）对比度完全靠运气；
+     *  ② `rememberBackdropInk`（自适应字色）的采样源就是这里的 base 位图 —— 一张**全锐利**的
+     *     高对比照片会让"亮底配深字 / 暗底配浅字"的判定在相邻元素间来回翻转，观感就是字色抖。
+     * 取 12f 而非其它值，是**刻意的性能选择**：见 [blur] 的降采样分档 ——
+     * `r >= 12f` 走 0.35 倍降采样（像素量约为 10f 档 0.60 倍降采样的 1/3），
+     * 所以 12px 模糊反而比 10px 更快，同时比默认冲淡管线的 14f 更轻、更不伤鲜艳度。
+     */
+    private const val VIBRANT_BLUR_PX = 12f
     private const val VIBRANT_SCRIM_ALPHA = 0.06f
 
     private fun centerCrop(src: Bitmap, targetW: Int, targetH: Int): Bitmap {

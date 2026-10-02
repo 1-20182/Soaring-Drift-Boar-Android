@@ -110,9 +110,10 @@ object BackgroundManager {
         // ponytail: 延迟执行——onCreate 时 Fragment/ViewPager 子 View 尚未创建，
         // 必须等 post 回调里再跑一次清除（保证渐变不被父布局不透明背景挡住）+ 文字对比度
         // 只在 post 中执行一次，避免同步+异步双重调用导致文字闪烁。
-        // 2026-09-26：默认态保护播放页根背景（bg_player_portrait 位图资产）——
-        // 位图不是 GradientDrawable，会被下方的「中间容器清底」误杀，导致播放页永远只剩
-        // 主题兜底 #0C0A14（用户看到的"黑黑的"）。有自定义背景时仍清（自定义图在 content 层）。
+        // 2026-09-26：默认态保护播放页根背景（原为 bg_player_portrait 位图资产；
+        // 2026-09-29 该底图已换成纯白 @color/player_bg_white）——根 View 背景是刻意设置的
+        // 播放页底色，不能被下方「中间容器清底」误杀，否则会露出主题兜底（用户看到的"黑黑的"）。
+        // 2026-09-29 注意：现在是 ColorDrawable（不是 GradientDrawable），保护逻辑同样必需。有自定义背景时仍清。
         content.post {
             if (content.childCount > 0) {
                 clearIntermediateBackgrounds(
@@ -437,6 +438,14 @@ object BackgroundManager {
      *   实际内容区的背景由 GlassCard 等实色卡片提供
      */
     private fun resolveTextColors(view: View, parentBgColor: Int?) {
+        // 2026-09-30：沉浸覆盖层整棵子树跳过（用户报「点进沉浸模式歌词是黑的」）。
+        // 该层自带深色设计底（bg_immersive_right 深酒红渐变 + 封面切片），浅字/品牌粉是刻意取值；
+        // 而本函数按「最近的不透明背景色」算对比度，沉浸层的渐变背景被 isOpaqueBackground()
+        // 判为非不透明 → 父级 rootLayout 的纯白底(player_bg_white)一路继承进来 →
+        // 粉字(#EC4899)/浅字被当成「白底上的低对比字」改写成 contrast_ink(#1D1B20) →
+        // 深酒红底上出现黑歌词、黑歌名、黑「退出沉浸」。该层文字色改由
+        // PlayerActivity.applyImmersiveTextColors() 显式维持，不参与自动对比。
+        if (view.id == com.melodyflow.app.R.id.immersiveOverlay) return
         val ownBg = extractBgColor(view)
         // 只在有实色不透明背景时才更新 bgColor；半透明/渐变不传递
         val bgColor = if (ownBg != null && isOpaqueBackground(view)) ownBg else parentBgColor

@@ -9,10 +9,17 @@ import java.util.concurrent.CopyOnWriteArrayList
 // 保留可见：NETEASE / QQ（2026-08-20 起仅这两源真正可播，KUGOU/MIGU 等只做了搜索逻辑、无法稳定播放，一并封存）。
 // 2026-09-21 青听逆向接入：kugou/bilibili 已有直连播放实现、migu 走 meting server=migu 可播、
 // kuwo 新增 antiserver 直连（实机验证搜索/播放CDN/歌词全通），四源全部解封为「可见可播」常态源。
+// 2026-09-28 酷我降级：kuwo 实测直连虽可出链，但用户侧「经常回退报错、播不出来」，故关闭其可见性
+// （移出 UNSEALED_USABLE，见下方注释）。
 // 仅保留无真实实现的占位源封存：audius/radio（占位空实现）、qishui（汽水依赖 douyin 解析，无人稳定可播）。
 val SEALED_SOURCES: Set<String> = setOf("migu", "bilibili", "audius", "radio", "qishui", "kugou", "kuwo")
 // ponytail: 常态解封（可见可播）的源。留动态判断而非硬编码集合，便于审计。
-val UNSEALED_USABLE: Set<String> = setOf("kugou", "bilibili", "migu", "kuwo")
+// 2026-09-28 关闭酷我（用户口径：酷我直连经常回退报错、无法播放）：
+//   从 UNSEALED_USABLE 移除 → kuwo 落入 PRESEALED_ONLY（isSealed=true）→ 不出现在源选择器 /
+//   不参与聚合搜索 / 不作为跨源回退目标 / 不参与连通性探测。
+//   仅保留 KuWoApi 直连实现与 getSongUrl 的 KUWO 分支，服务**历史歌**（song.source=="kuwo"）兜底，
+//   失败时快速跨源回退网易云，不再白等 meting=kuwo。
+val UNSEALED_USABLE: Set<String> = setOf("kugou", "bilibili", "migu")
 val PRESEALED_ONLY: Set<String> = SEALED_SOURCES - UNSEALED_USABLE
 
 // ponytail: 音源插件市场（2026-08-26，Round 落雪插件）。默认封存但「有真实解析实现」的源可作

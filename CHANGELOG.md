@@ -5,6 +5,119 @@
 格式基于 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.0.0/)，
 并且本项目遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [2.0.33] - 2026-09-29 · 播放页「去花哨」改纯白底 + 沉浸模式全量恢复
+
+> versionName 2.0.33 ｜ versionCode 31048 ｜ 基线 2.0.32 (31047)
+> 本版做两件事：把播放页的花哨背景换成清爽纯白，且把 2026-09-22「性能大改」中删掉的沉浸式频谱与封面背景整块找回。
+
+### Changed
+
+- **播放页背景改纯白**（`layout/activity_player.xml` / `layout-land/activity_player.xml`）：`rootLayout` 底图由 `@drawable/bg_player_portrait`（蓝紫玻璃 JPG）/ `bg_player_landscape` 改为 `@color/player_bg_white`；`values/themes.xml` 与 `values-land/themes.xml` 的 `Theme.MelodyFlow.Player.windowBackground` 同步改纯白（**同源**，防冷启动闪深色）。封面气息层 `ivAlbumBg` / `ivAlbumBgPrev` 保留但统一压到极淡 `alpha=0.12`（原竖屏 0.16 / 横屏 0.45），只留一丝配色氛围。
+- **标题去渐变**（`PlayerActivity.applyTitleGradient`）：不再上 `LinearGradient` shader 与文字阴影，统一纯色墨字（保留方法签名与 `brighten` 依赖，不影响取色链路）。
+- **白底连锁配色反转**（关键，否则白底上控件与文字全部隐形）：
+  - `colors.xml`：`player_ink` `#F2F1F8`→`#2A2733`、`player_ink_sub` `#B4AFC4`→`#6B6678`（`player_ink_lyric` / `player_accent` 白底可用，保持）。
+  - 玻璃资产由「半透明白 + 白边」翻为「浅灰 + 灰边」：`bg_glass_circle` / `bg_glass_pill` / `bg_glass_field` / `bg_glass_panel`；`glass_ctrl_start/center/end`（`bg_control_bar_glass`）同步翻转为浅灰调。
+  - `MeteorProgressBar.trackPaint`：未播轨道 `0x33FFFFFF`→`0x33201C2E`（白底上原轨道隐形）。
+
+### Added
+
+- **纯白底专用的「极淡封面气息」生成**（`util/BlurUtil.blurCoverToWhite`）：新增向白混合模式（`out = src*(1-tint) + 255*tint`，`tint=0.86`），保留封面配色倾向但把亮度拉到接近白。修复实测「白底变灰脏水」：原 `blurCover(brightness=0.22)` 是**乘性压暗**（为深底设计），叠在纯白底上使整页从 `#FFFFFF` 掉到 `#E1E1E1`。全屏歌词页背景的 `blurCover` 调用**保持不动**（那里确实需要压暗）。
+- **沉浸式贴底实时频谱恢复**（`ui/view/ImmersiveVizView.kt`，246 行）：从 `0a0daf1^`（tag `v2.0.19`）取回。数据链 ExoPlayer PCM → `PcmSource` → `PcmWaveEngine`（TarsosDSP FFT，40 频段）→ Choreographer 实时绘制；56 根柱、白→粉渐变 + 底部渐隐倒影 + 白色峰值帽、顶部频率折线 + 数据点 + 心跳波形，空闲自动停帧省电。
+- **沉浸式封面切片背景恢复**（`ui/view/ImmersiveBackdropView.kt`，184 行）：同源取回。左侧专辑封面斜线裁切 + Ken Burns 26s 推拉、左缘可读性暗纱、斜线分割辉光呼吸（4.5s）+ 红青平行缘线、两颗漂浮光斑（18s 游移）。
+- **接线**（`PlayerActivity.kt` / `layout-land/activity_player.xml`）：`immersiveOverlay` 内加回 `immBackdrop` / `immViz`（背景层在最下、频谱在其上）；字段声明与 `findViewById` 绑定；`bindAudioFeeds()` 增沉浸分支（同一份 PCM 复用总线喂频谱，不额外订阅）；`enterImmersive` 增 `resetViz()` + `staggerIn(immViz, 380L)`（对齐定稿 0.18/0.28/0.38/0.48 错峰）；`exitImmersive` 增 `resetViz()`；封面加载回调 `galaxyCoverTarget` 与无歌清空分支同步 `immBackdrop.setCoverBitmap`。
+
+### 验证
+
+- 构建 `BUILD SUCCESSFUL`；依赖链核查：`PcmWaveEngine`（含 `feed/advance/render/isIdle/reset/setSampleRate`）、`PcmSource.sampleRate`、`bg_immersive_right` 均在位。
+- **真机验证通过**（设备 `120332d0`，v2.0.33 / 31048）：
+  - 竖屏播放页背景逐像素实测 **#FCFCFC~#FFFFFF**（四角纯白 `#FFFFFF`），深色文字/浅灰玻璃控件正确显示；旧灰底 `#E1E1E1` 已消除。
+  - 横屏播放页同样纯白；「沉浸播放」胶囊与「更多」键不再重合。
+  - **沉浸模式**：打开后截图确认左侧封面切片（Ken Burns）+ 斜线分割辉光 + 贴底实时 FFT 频谱 + 深酒红右栏（`bg_immersive_right` 实测 `#310D24`）+ 歌名/歌手 + 迷你控制条全部在位。
+  - **频谱实时性**：两帧相隔 1.2s 逐像素比对，频谱区 **139/888 像素变化 → LIVE**（非冻结）。
+  - 退出沉浸并转回竖屏正常，无崩溃（进程存活）。
+
+## [2.0.32] - 2026-09-28 · 播放顺序 / 定时关闭「真正生效」收口
+
+> versionName 2.0.32 ｜ versionCode 31047 ｜ 基线 2.0.31 (31046)
+> 本版把两处「看着有、其实不生效」的功能补成真功能：播放模式（顺序 / 随机 / 单曲 / 列表循环）与定时关闭的「播完当前列表再关闭」。
+
+### Fixed
+
+- **顺序播放不再等于列表循环**（`MusicService.playNext`）：此前 `PlayMode.SEQUENCE` 与 `PlayMode.LOOP` 共用 `(index+1) % size` 同一个分支 → 「播到列表末尾是停还是回卷」这条唯一差异根本不存在，「顺序播放」名不副实。现在自动播完到末曲时走新增的 `stopAtPlaylistEnd()`：停在末曲（`seekTo(0)`，按播放键从末曲重播）、**不回卷**；**手动点「下一首」在末曲仍回卷**（`playNext(fromCompletion = false)`），与通用播放器手感一致。补 `stopAtPlaylistEnd` 而非复用 `pause()`，因为本曲已播完时 player 非 playing 态，`pause()` 会整体空转（通知与播放态都不更新，UI 看起来「卡在播放中」）。
+- **播放模式不持久化**（`MusicService.onCreate` / `setPlayMode`）：`playMode` 此前只活在内存里，冷启动必然回落 `SEQUENCE` —— 用户切的单曲 / 列表循环退出 App 就没了（「设置不生效」的来源之一）。现写入 / 读取 `play_mode` pref，并在 `onCreate` 打 `restored playMode=X` 便于观测。
+- **顺序播放与列表循环图标相同**（`PlayerActivity.updatePlayModeIcon`）：两者都用 `ic_repeat`，用户无从分辨当前处于哪个模式。新增 `ic_play_sequence`（列表 + 右向箭头）供顺序播放使用，`dialog_player_more.xml` 的播放模式卡片图标同步。
+- **定时关闭「播完当前列表再关闭」是假开关**：`sleep_timer_finish_playlist` 只写不读（`SleepTimerActivity` 负责持久化，`MusicService` 侧无任何消费者），勾选后到点依旧硬切。现真实接线 —— `performSleepPause()` 首查新增的 `deferStopToPlaylistEnd()`：固定时长到点时若开关为 ON 且不在末曲，**撤销可能已启动的渐弱、把模式转成 `AFTER_SONGS`**（剩余曲数 = 列表剩余量），等这一轮列表播完再停，末曲最后阶段照常渐弱。仅对 `FIXED_TIME` 生效，不改写用户显式选择的「本曲结束」。
+- **`maybeStartSleepFade` 合分支导致的潜伏 bug**：`END_OF_SONG` 与 `AFTER_SONGS` 共用 `remaining in 1..fadeMs` 分支 → `AFTER_SONGS` 模式下**每一首**播到末尾都会启动渐弱，而渐弱回调会 `pause()` + `cancelSleepTimer()`，整张列表只响第一首。因 UI 此前从未设置过 `AFTER_SONGS`（本次接线才第一次可达），该 bug 一直不可见。现 `AFTER_SONGS` 追加 `remainingSongsCount <= 1` 前置条件，仅末曲渐弱。
+
+### Changed
+
+- `SleepTimerActivity`：`AFTER_SONGS` 倒计时文案由「本曲」改为「列表」（不再误报）；点「开始定时」时一并落盘两个开关（渐弱 / 播完列表）；类注释纠正「播完当前列表开关仅持久化、行为留 Phase 4」的过时说明。
+- `MusicService.maybePreloadNext`：顺序播放处于末曲时不再预取首曲（末曲之后会自动停，预取纯属浪费流量）。
+
+### 验证
+
+- **真机已验证**（设备 `120332d0`，v2.0.31 基线）：顺序模式点「下一首」→ 确定性切到列表下一首；切「随机」后连点 3 次 → 歌曲 id 非连续（随机生效）。证明模式切换真实抵达服务并改变行为。
+- **真机已验证**：`SleepTimerActivity` 由播放页「更多 → 定时关闭」真实入口打开；页面显示注入的 `01:00` 自定义时长；点「开始定时」后服务日志 `setSleepTimer: minutes=1` + `alarm scheduled via AlarmManager for 1 minutes`。
+- **代码级定论**：末曲停止、模式持久化、假开关接线、渐弱分支修复。
+- **未跑完整的一环**：AlarmManager 触发 → 渐弱 → 暂停。测试期间设备被外部进程反复 `am_kill` / `pm disable`（`pm list packages -d` 中一度出现本应用）并进入安全锁屏，长窗口真机验证无法完成，留待用户实机过检。
+
+## [2.0.31] - 2026-09-28 · 音源「实事求是」收口：移除落雪插件 + 关闭酷我 + 取链清理
+
+> versionName 2.0.31 ｜ versionCode 31046 ｜ 基线 2.0.30 (31045)
+> 本版不新增功能，只做「把不能用的拿掉、把死链路清掉」：移除跑不通的落雪插件整块、关闭经常回退报错的酷我音源、清掉已整站 521 的网易镜像死环节。
+
+### Removed
+
+- **落雪（LX）插件整块移除**：删除 `LxPluginManager` / `LxJsRuntimePlugin` / `LxPluginManagerDialog`、音源管理页「落雪插件」入口，以及 `MusicService` 里的插件分发分支。**判据（真机确证）**：注入一个标准 LX v2 插件后启动，日志为 `DIAG 插件=T1v2 rows=0 err=null` —— 取不到任何结果且不报错（静默失效）。根因有两条：① 本栈取处理器用 `__lxHandlers['search']` / `['getMusicUrl']`，而真实 LX v2 插件只注册单一 `__lxHandlers['request']`、靠 `action` 字段区分，键名对不上；② 更深一层，LX 插件本质是**多平台适配器**（一个插件声明 netease / qq / kw 等多个平台），而本 App 是**单源模型**，模型层不匹配 —— 不是补几段 glue 能解决的。加之内置 8 个 pdone 源的后端多已失效（`huibq` / `ikun` 依赖的共享网关 `lxmusicapi.onrender.com` 已 `503 Service Suspended`），保留即半残死功能，且搜索入口本就从未接入主链路。
+- **关闭酷我音源**：`kuwo` 移出 `UNSEALED_USABLE`，不再出现在音源选择器、不参与聚合搜索（`ACROSS_SOURCES` / chips 同步移除）、不作为跨源回退目标、不参与连通性探测。原因：用户侧反馈酷我「经常回退报错、播不出来」。仅保留 `KuWoApi` 直连实现与取链分支，服务**历史歌**兜底。
+
+### Changed
+
+- **网易取链清理死环节**：移除已实测**整站 521** 的 163api 镜像层（`musicapi.qijieya.cn/song/url`）—— 它夹在官方直连与 Meting 之间，每轮取播都要白等约 385ms 才落下一步。现链路为「官方直连 → 齐杰 Meting」。
+- **酷我直连失败不再白等**：取链失败不再 fall through 到 `meting/?server=kuwo`（公网 Meting 无此 server，必然空转），直接返回 `null` 触发跨源回退，切歌更快。
+
+### 实测结论（音源可用性，2026-09-28）
+
+- **齐杰 Meting 是网易 VIP 曲的唯一可播通道**：以《大象的葬礼》（徐佳莹）验证 —— 网易官方直连返回 `code=-110`（`url=null`，VIP 拿不到），163api 镜像 `521`，**只有齐杰 `api.qijieya.cn/meting/?server=netease` 返回 `206 audio/mpeg`**（重定向至 `m801.music.126.net`）。
+- **齐杰对 QQ 部分可用**：同为《大象的葬礼》，徐佳莹原版两条链均拿不到（版权曲），但 71canto 版 / DJ 阿若版经齐杰返回 `206 audio/mpeg`（`aqqmusic.tc.qq.com`）。
+- **实测可出声的第三方源**：`bilibili`（maotoumao 官方，MusicFree 格式）—— 但该格式与本栈运行时**不兼容**（`LxJsRuntimePlugin` 已移除即为佐证），未接入；本栈的 B 站直连（`BiliApi`）已可用。
+
+## [2.0.30] - 2026-09-28 · 浅色默认背景 + 性能无感优化 + 备份加固 + 设计规范化
+
+> versionName 2.0.30 ｜ versionCode 31045 ｜ 基线 2.0.29 (31044)
+> 本版聚焦：默认背景由蓝夜壁纸换成「极浅冷白渐变」（不花哨、开机零解码）、一批**用户无感**的性能瘦身、播放页手势与控制条的冲突修复、备份链四道闸门加固与真实状态展示、音源列表「实事求是」隐藏空实现占位源、二级歌单玻璃框与全站设计规范化。
+
+### Changed
+
+- **默认背景改为极浅冷白渐变**：默认背景不再是一张 jpg 照片（蓝夜钢琴 `bg_default_night`），改为**纯代码绘制**的极浅冷白渐变（纯白 → 极淡冷蓝，跨度刻意收窄）。冷启动窗口（`bg_window_boot`）、**系统启动画面**（`windowSplashScreenBackground`）、开屏页（`SplashActivity`）、首次引导页（`activity_onboarding`）四处同步换成同源浅色（`bg_default_light` / `mf_window_bg`），**开机全程无跳变帧**，且不再有图片解码。光斑与锐利细节层透明度压到约 1/3 —— 保留刚好够玻璃折射的层次，整体观感是「干净的白」。
+- **播放页手势让位控制条**：底栏 7 个控制键在窄屏下总宽超过屏宽、必须能横滑，但横滑此前会被「左滑进歌词页」抢走方向，导致末尾的播放模式键**永远够不着**。现凡落点在控制条的横滑手势不再喂给翻页手势识别器，控制条可正常横向滚动。
+- **二级歌单玻璃框与全站统一**：二级歌单（歌曲列表）是唯一不走 `PageScaffold`、自带满屏背板的页面，此前它用了全站唯一一处「廉价玻璃」（无折射/无高光/无 lens，材质偏哑），且背板与列表各自独立、滚动时歌行会**逃逸出背板边界**画在背景上（出现底色断层）。现背板与列表共用同一裁剪视口、改用标准玻璃、背板铺满屏幕底，材质与其余页面完全一致。
+- **弹窗族与抽屉横屏可滚动**：全局信息弹窗、歌单导出弹窗、侧边栏补上高度上限 + 垂直滚动 —— 此前横屏可用高低时常溢出，「完成 / 导出」按钮**永远点不到**；侧边栏同时把版本号固定在底部。
+
+### Added
+
+- **手动备份毫秒留档**：网盘页「立即备份」每次产出带**毫秒**时间戳的独立备份文件（`melodyflow_backup_yyyyMMdd_HHmmss_SSS.json`），同一秒内连点两次也各留一份、绝不互相覆盖；手动备份**不受自动备份开关约束**（用户点了就执行）。
+- **备份状态如实展示**：网盘页新增「上次自动备份 / 上次手动备份」的真实状态行（时间 + 成败 + 原因）—— 此前备份结果只写不读，用户无从得知到底跑没跑。
+
+### Fixed
+
+- **冷启动深色闪帧**：默认背景变浅后，原深色兜底（`mf_window_bg` #0B1430 / Compose 首帧兜底色）会造出「深蓝一闪再变浅」。已将**窗口兜底色、Compose 首帧兜底色、系统启动画面背景**一并改为与默认背景同源的浅色（#EEF4FB）—— 原「开机深底色」红线由「**禁改浅**」反转为「**禁改深**」（其「防白闪」前提随背景变浅而消失，深色反而成了闪帧元凶）。
+- **自动备份从未触发（四道闸门全缺）**：① 无「所有文件访问」权限判定 → 写盘抛异常被静默吞掉；② 失败路径零日志；③ 指纹去重不看目标文件是否存在 → 文件被删后永久跳过；④ `mkdirs()` 返回值未判。四道闸门全部补齐，并把每轮结果落盘供网盘页展示。
+- **启动初始化链单点失败拖垮后续**：`initHeavyWork` 内多步串行裸调用，任一步抛异常都会让后续步骤（含桌面图标重断言）集体消失。现每一步加独立护栏（`safeInitStep`），一步失败只记日志、不阻断其余；自动备份**独立于**该链启动，不再挂在别人的异常半径里。
+- **播放页转场同步**：入场动画改由窗口放行后同一帧统一启动（此前在不可见窗口里空转，窗口显示时只剩尾巴 → 竖屏页「实底砸出」）；退出侧补齐整体退场编排（频谱环 / 视频背景 / 歌词面板 / 控制条 / 图标同一条时间轴），并加导航门闩，**动画播完才 finish**，连按返回不再叠加双动画。
+
+### Performance
+
+- **删除零消费的全屏位图**：背景渲染原生成三张全屏位图，其中第三张「40px 模糊」(`blurLarge`) 全项目只有定义与赋值、**零消费点** —— 每次冷启动都白算一张全屏模糊（约 10MB 内存 + 一次完整模糊）。已删除，纯净收益。
+- **默认背景零解码**：退役 940×1672 的默认壁纸 jpg（约 6MB 常驻位图 + 首帧同步解码），改纯代码渐变后这笔开机固定成本归零。
+- **背景调性统一**：老层页面此前对普通自定义背景误走「鲜艳管线」（不降饱和、无白蒙层），与主页的「调性管线」观感分裂；现按主页口径统一（只有图片预设才走鲜艳管线），可读性保障一致。
+
+### Removed
+
+- 删除死资源：默认壁纸 `bg_default_night.jpg`（约 344KB）、窗口兜底纯色 `bg_app_gradient.xml`（已无任何活引用）。
+- 删除 `GlassTokens.FloatBlurPx` 及其唯一消费者 `blurLarge`（见上）。
+- 音源列表**隐藏空实现占位源**：`AUDIUS` / `RADIO` 两个无任何解析实现的占位源（原以「未接入·暂不支持」显示）不再出现在音源列表 —— 软件做了哪些音源就显示哪些，实事求是。
+
 ## [2.0.29] - 2026-09-27 · 像素级自适应字色 + 省流量模式 + 字体/歌词/彩蛋修复
 
 > versionName 2.0.29 ｜ versionCode 31044 ｜ 基线 2.0.28 (31043)

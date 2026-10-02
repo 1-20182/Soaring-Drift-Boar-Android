@@ -115,58 +115,19 @@ fun rememberGlassBackdrop(source: Bitmap? = null, vibrant: Boolean = false, blur
     return bitmaps
 }
 
-/**
- * 默认壁纸（蓝夜钢琴 `bg_default_night`，项目背景红线）的按需降采样解码。
+/*
+ * ⚠️ 2026-09-28：默认壁纸（蓝夜钢琴 `bg_default_night`）已**退役**，
+ * 原「进程级单例解码 + rememberDefaultWallpaper」整块删除。两个原因：
  *
- * 主页与老层页面（走 [GlassActivityRoot]）共用这一份实现 —— 同一张图、同一套降采样策略，
- * 保证两处的壁纸与玻璃取样色调完全一致。解码只做一次（`remember`）；失败返回 null，
- * 调用方回落资源内的官方光斑渐变。
+ * ① **产品口径**：用户要求默认背景换成「极浅冷白渐变」，不要那张花哨的照片
+ *    （"花花里胡哨"）。
+ * ② **性能**：那是一笔开机即付的固定成本 —— 解码 940×1672 位图（≈6MB 常驻内存），
+ *    且首帧同步解码要顶掉一帧；删除后这条成本归零。
+ *
+ * 现在「默认背景」= `source == null`，由 [GlassBackdrop.renderGradientBackdrop]
+ * 纯代码绘制：零解码、零 IO、零常驻位图。两个曾消费它的调用点已同步简化：
+ * [GlassHomeActivity] 与 [GlassActivityRoot]（以及 [com.melodyflow.app.MelodyFlowApp] 的预热）。
  */
-/**
- * 默认壁纸的**进程级单例**解码（2026-09-25 冷启动闪屏修复）。
- *
- * 为什么必须是单例：`GlassBackdropCache` 的缓存 key 用 `System.identityHashCode(source)`
- * 比对 Bitmap **实例**。旧实现放在 `remember {}` 里 —— 每次 Activity 组合都解码出一张新 Bitmap，
- * identity 每次不同 → 缓存**必然 miss** → `rememberGlassBackdrop` 首帧拿到 null →
- * 屏幕只剩 `GlassTokens.BackdropFallback` 纯色。用户观感就是"开屏壁纸 → 纯色 → 壁纸"的闪屏。
- *
- * 现在全局只解码一张、identity 恒定，于是 [com.melodyflow.app.MelodyFlowApp] 在启动时预热的那份
- * 能被主页首帧**直接命中**，纯色 fallback 再无暴露窗口。
- */
-@Volatile
-private var defaultWallpaperSingleton: Bitmap? = null
-private val defaultWallpaperLock = Any()
-
-internal fun defaultWallpaper(context: android.content.Context): Bitmap? {
-    defaultWallpaperSingleton?.let { return it }
-    return synchronized(defaultWallpaperLock) {
-        defaultWallpaperSingleton?.let { return it }
-        val bmp = runCatching {
-            val res = context.resources
-            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-            BitmapFactory.decodeResource(res, R.drawable.bg_default_night, bounds)
-            // 最长边降采样到 ≥1600px：够 centerCrop 铺满且不浪费内存
-            var sample = 1
-            while (maxOf(bounds.outWidth, bounds.outHeight) / (sample * 2) >= 1600) sample *= 2
-            BitmapFactory.decodeResource(
-                res,
-                R.drawable.bg_default_night,
-                BitmapFactory.Options().apply {
-                    inSampleSize = sample
-                    inPreferredConfig = Bitmap.Config.ARGB_8888
-                }
-            )
-        }.getOrNull()
-        defaultWallpaperSingleton = bmp
-        bmp
-    }
-}
-
-@Composable
-internal fun rememberDefaultWallpaper(): Bitmap? {
-    val ctx = LocalContext.current
-    return remember { defaultWallpaper(ctx) }
-}
 
 // ==================================================================
 // 背景模糊强度（BUG-02）：外观页「背景模糊强度」滑块持久化 + 读取

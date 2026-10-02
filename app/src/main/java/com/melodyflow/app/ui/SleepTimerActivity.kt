@@ -43,7 +43,8 @@ import kotlinx.coroutines.withContext
  * AudioManager 激活真实音量捕获）。
  *
  * 天花板: localNightMode=NO 固定浅色（设计稿为浅色页），系统切暗色不重建（configChanges 无 uiMode，
- *   重建后仍 localNightMode=NO）。播完当前列表开关仅持久化，行为留 Phase 4（MusicService 无对应 API）。
+ *   重建后仍 localNightMode=NO）。「播完当前列表再关闭」开关已真实接线：MusicService 在定时到点时
+ *   读到 sleep_timer_finish_playlist=true 会把模式转成 AFTER_SONGS，等这一轮列表播完再停。
  */
 class SleepTimerActivity : AppCompatActivity() {
 
@@ -165,7 +166,7 @@ class SleepTimerActivity : AppCompatActivity() {
             override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
         })
 
-        // 开关持久化（fade_enabled 已有 key，finish_playlist 新增留 Phase 4 行为）
+        // 开关持久化（两个 key 都由 MusicService 在运行时读取，非「只写不读」的假开关）
         binding.switchFade.isChecked = prefs.getBoolean("sleep_timer_fade_enabled", true)
         binding.switchFade.setOnCheckedChangeListener { _, checked ->
             prefs.edit().putBoolean("sleep_timer_fade_enabled", checked).apply()
@@ -274,10 +275,14 @@ class SleepTimerActivity : AppCompatActivity() {
                     binding.textCountdown.text = fmtCountdown(remainingSec)
                     binding.fadeCurveView.setRemainingSeconds(remainingSec)
                 }
-                MusicService.SleepTimerMode.END_OF_SONG,
-                MusicService.SleepTimerMode.AFTER_SONGS -> {
+                MusicService.SleepTimerMode.END_OF_SONG -> {
                     state = STATE_RUNNING
                     binding.textCountdown.text = "本曲"
+                }
+                // AFTER_SONGS：到点后已转为「等列表播完」——显示「列表」而非误报「本曲」
+                MusicService.SleepTimerMode.AFTER_SONGS -> {
+                    state = STATE_RUNNING
+                    binding.textCountdown.text = "列表"
                 }
                 else -> state = STATE_RUNNING
             }
@@ -351,9 +356,12 @@ class SleepTimerActivity : AppCompatActivity() {
             }
             svc?.setSleepTimer(minutes)
         }
-        // 持久化渐弱开关（MusicService 读同一 key）
+        // 持久化渐弱开关与「播完当前列表」开关（MusicService 读同一批 key）
         getSharedPreferences("MelodyFlow", Context.MODE_PRIVATE)
-            .edit().putBoolean("sleep_timer_fade_enabled", binding.switchFade.isChecked).apply()
+            .edit()
+            .putBoolean("sleep_timer_fade_enabled", binding.switchFade.isChecked)
+            .putBoolean("sleep_timer_finish_playlist", binding.switchPlaylist.isChecked)
+            .apply()
         Toast.makeText(this, "已设置定时", Toast.LENGTH_SHORT).show()
         updateUi()
     }

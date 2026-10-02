@@ -252,12 +252,9 @@ object SourceConnectivityProbe {
             "酷狗端点" to "https://songsearch.kugou.com/song_search_v2?keyword=a&page=1&pagesize=1" +
                 "&userid=0&clientver=&platform=WebFilter&filter=2&iscorrection=1&privilege_filter=0&area_code=1"
         )
-        MusicSource.KUWO -> listOf(
-            "酷我端点" to "http://search.kuwo.cn/r.s?client=kt&all=a&pn=0&rn=1&uid=794762570" +
-                "&ver=kwplayer_ar_9.2.2.1&vipver=1&show_copyright_off=1&newver=1&ft=music" +
-                "&cluster=0&strategy=2012&encoding=utf8&rformat=json&vermerge=1&mobi=1&issubtitle=1"
-        )
         MusicSource.BILI -> listOf("B站端点" to "https://api.bilibili.com/x/web-interface/view?aid=1")
+        // 2026-09-28：酷我已关闭 → 跳过端点阶段（也不在连通性页列出，见 GlassConnectivityScreen）
+        MusicSource.KUWO -> emptyList()
         // 咪咕（需签名）/ 汽水（自有链路）/ 自定义 / 封存源：跳过端点阶段
         else -> emptyList()
     }

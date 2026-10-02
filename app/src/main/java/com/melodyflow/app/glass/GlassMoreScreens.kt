@@ -25,6 +25,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.requiredWidth
@@ -44,6 +45,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
@@ -84,10 +86,6 @@ import java.io.File
 import kotlin.math.roundToInt
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Slider
-import androidx.compose.ui.platform.LocalLifecycleOwner
-import androidx.lifecycle.lifecycleScope
-import com.melodyflow.app.ui.LxPluginManagerDialog
-import com.melodyflow.app.data.LxPluginManager
 
 /**
  * 批次 4 全量二级页（Compose 落地）
@@ -1057,6 +1055,46 @@ private fun DoneRow(title: String, tag: String, ci: Int, isLast: Boolean = false
 // ============================================================
 // 网盘
 // ============================================================
+
+/**
+ * 启动自动备份状态文案（2026-09-27）：把「跑没跑、成没成、为什么没成」如实说清楚。
+ * 背景：autoBackup 原先失败完全无痕（裸 catch 无日志），且 last_auto_backup 全项目无读取点，
+ * 用户只能靠翻备份目录猜 —— 这正是「自动备份一次都没触发过」这一观感的另一半来源。
+ */
+/** 备份失败原因的人话翻译（自动 / 手动两条链路共用，避免口径分裂）。 */
+private fun backupFailureText(reason: String): String = when (reason) {
+    "missing_storage_permission" -> "缺少「所有文件访问」权限"
+    "mkdir_failed" -> "备份目录创建失败"
+    "" -> "未知原因"
+    else -> reason
+}
+
+private fun autoBackupStateText(s: Triple<Long, Boolean, String>?): String {
+    if (s == null) return "读取中…"
+    val (at, ok, reason) = s
+    if (at == 0L) return "本次启动尚未执行（备份在应用冷启动时进行）"
+    val time = java.text.SimpleDateFormat("MM-dd HH:mm", java.util.Locale.getDefault())
+        .format(java.util.Date(at))
+    if (!ok) return "上次失败（$time）：${backupFailureText(reason)}"
+    return if (reason == "unchanged") "上次成功（$time）：内容无变化，已跳过重写"
+    else "上次成功（$time）"
+}
+
+/**
+ * 手动备份状态文案（2026-09-27）。
+ *
+ * 与自动备份一样必须留下回声 —— 用户亲手按下按钮，就该知道成没成、为什么没成。
+ * 从未手动备份过（时间戳 0）时返回空串，由调用方决定是否显示整行。
+ */
+private fun manualBackupStateText(s: Triple<Long, Boolean, String>?): String {
+    if (s == null || s.first == 0L) return ""
+    val (at, ok, reason) = s
+    val time = java.text.SimpleDateFormat("MM-dd HH:mm", java.util.Locale.getDefault())
+        .format(java.util.Date(at))
+    if (!ok) return "上次失败（$time）：${backupFailureText(reason)}"
+    return "已生成新备份（$time）"
+}
+
 @Composable
 fun GlassCloudDriveScreen(
     selectedTab: Int = 0,
@@ -1092,25 +1130,45 @@ fun GlassCloudDriveScreen(
         onDispose { lifecycleOwner.lifecycle.removeObserver(obs) }
     }
     var storageGranted by remember { mutableStateOf(true) }
+    // 启动自动备份的真实状态（2026-09-27）：时间 / 成败 / 原因，随 permTick 一并刷新
+    var autoState by remember { mutableStateOf<Triple<Long, Boolean, String>?>(null) }
+    // 手动备份（2026-09-27）：「程序再智能，最终决策还是用户」——
+    // 自动备份负责保底，手动备份把「什么时候留档」的决定权交还用户。
+    // 与自动备份分开记时：分得清「用户自己点的」和「冷启动自己跑的」。
+    val bkManager = remember { com.melodyflow.app.data.BackupManager.getInstance(ctx.applicationContext) }
+    val scope = rememberCoroutineScope()
+    var manualBusy by remember { mutableStateOf(false) }
+    var manualState by remember { mutableStateOf<Triple<Long, Boolean, String>?>(null) }
+    // 备份目录扫描：首次加载与手动备份后刷新共用同一份逻辑，避免两处口径漂移
+    val scanBackups: suspend () -> List<Bk> = {
+        withContext(Dispatchers.IO) {
+            runCatching {
+                val dir = java.io.File(android.os.Environment.getExternalStorageDirectory(), "悠音流/悠音流备份")
+                (dir.listFiles() ?: emptyArray())
+                    .filter { it.isFile && it.name.endsWith(".json") }
+                    .sortedByDescending { it.lastModified() }
+                    .map { file ->
+                        val df = java.text.SimpleDateFormat("yyyy-MM-dd HH:mm", java.util.Locale.getDefault())
+                        Bk(file.name, fmtSize(file.length()), df.format(java.util.Date(file.lastModified())), file.absolutePath)
+                    }
+            }.getOrDefault(emptyList())
+        }
+    }
     LaunchedEffect(permTick) {
         val granted = withContext(Dispatchers.IO) {
             runCatching { (ctx.applicationContext as? MelodyFlowApp)?.cacheManager?.hasStoragePermission() == true }
                 .getOrDefault(false)
         }
         storageGranted = granted
+        // 无论有无权限都要读——权限缺失恰恰是最需要如实告知的失败态之一
+        autoState = withContext(Dispatchers.IO) {
+            runCatching { bkManager.lastAutoBackupState() }.getOrNull()
+        }
+        manualState = withContext(Dispatchers.IO) {
+            runCatching { bkManager.lastManualBackupState() }.getOrNull()
+        }
         if (granted) {
-            backups = withContext(Dispatchers.IO) {
-                runCatching {
-                    val dir = java.io.File(android.os.Environment.getExternalStorageDirectory(), "悠音流/悠音流备份")
-                    (dir.listFiles() ?: emptyArray())
-                        .filter { it.isFile && it.name.endsWith(".json") }
-                        .sortedByDescending { it.lastModified() }
-                        .map { file ->
-                            val df = java.text.SimpleDateFormat("yyyy-MM-dd HH:mm", java.util.Locale.getDefault())
-                            Bk(file.name, fmtSize(file.length()), df.format(java.util.Date(file.lastModified())), file.absolutePath)
-                        }
-                }.getOrDefault(emptyList())
-            }
+            backups = scanBackups()
         }
     }
     PageScaffold(title = "网盘", selectedTab = selectedTab, onTabSelected = onTabSelected, onBack = onBack, onSearch = { filterOpen = !filterOpen }) {
@@ -1159,12 +1217,72 @@ fun GlassCloudDriveScreen(
                         Spacer(Modifier.height(2.dp))
                         Text("悠音流/悠音流备份", fontSize = GlassTokens.Type.Micro.fontSize, color = GlassTokens.InkSub)
                     }
+                    // V29（2026-09-27）：手动备份按钮 —— 自动备份管保底，最终决定权交还用户。
+                    // 刻意**不受**「自动备份」开关约束：用户既然亲手点了，就执行，不替用户否决自己。
+                    // 每次生成带时间戳的独立文件（melodyflow_backup_yyyyMMdd_HHmmss_SSS.json），可回溯、可单删。
+                    // 毫秒精度：连点两次也各留一份，不会被「同一秒」吃掉任何一次。
+                    PillButton(if (manualBusy) "备份中…" else "立即备份") {
+                        if (manualBusy) return@PillButton
+                        manualBusy = true
+                        scope.launch {
+                            val created = withContext(Dispatchers.IO) {
+                                runCatching { bkManager.manualBackup() }.getOrNull()
+                            }
+                            manualState = withContext(Dispatchers.IO) {
+                                runCatching { bkManager.lastManualBackupState() }.getOrNull()
+                            }
+                            if (created != null) {
+                                // 立刻重扫目录：新备份文件要马上出现在下方「已备份」列表里，
+                                // 否则用户点了按钮却看不到任何新东西 = 又一次「无声的成功」。
+                                backups = scanBackups()
+                                android.widget.Toast.makeText(
+                                    ctx, "已备份：${created.name}", android.widget.Toast.LENGTH_SHORT
+                                ).show()
+                            } else {
+                                android.widget.Toast.makeText(
+                                    ctx,
+                                    "备份失败：${backupFailureText(manualState?.third ?: "")}",
+                                    android.widget.Toast.LENGTH_LONG
+                                ).show()
+                            }
+                            manualBusy = false
+                        }
+                    }
                 }
                 if (backups.isNotEmpty()) {
                     Divider(Modifier.padding(vertical = 14.dp))
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                         Text("共 ${backups.size} 份备份", fontSize = GlassTokens.Type.Label.fontSize, fontWeight = FontWeight.W700, color = GlassTokens.Ink)
                         Text("最新：${backups.first().date}", fontSize = GlassTokens.Type.Label.fontSize, fontWeight = FontWeight.W700, color = GlassTokens.Brand)
+                    }
+                }
+                // 启动自动备份仪表盘（2026-09-27）：此前这条链路失败无痕、也无任何读取点，
+                // 用户无法验证它是否真的跑过。现在时间 / 成败 / 原因一目了然。
+                Divider(Modifier.padding(vertical = 14.dp))
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    Text("启动自动备份", fontSize = GlassTokens.Type.Label.fontSize, fontWeight = FontWeight.W700, color = GlassTokens.Ink)
+                    Spacer(Modifier.height(3.dp))
+                    Text(
+                        autoBackupStateText(autoState),
+                        fontSize = GlassTokens.Type.Micro.fontSize,
+                        color = if (autoState?.first != 0L && autoState?.second == false) GlassTokens.DangerSoft else GlassTokens.InkSub,
+                        lineHeight = GlassTokens.Type.Micro.lineHeight
+                    )
+                }
+                // 手动备份的回声（2026-09-27）：用户亲手按下的按钮，必须能看到它落到了哪里。
+                // 只在真手动备份过（时间戳非 0）时显示，避免空占位。
+                val ms = manualState
+                if (ms != null && ms.first != 0L) {
+                    Spacer(Modifier.height(10.dp))
+                    Column(modifier = Modifier.fillMaxWidth()) {
+                        Text("上次手动备份", fontSize = GlassTokens.Type.Label.fontSize, fontWeight = FontWeight.W700, color = GlassTokens.Ink)
+                        Spacer(Modifier.height(3.dp))
+                        Text(
+                            manualBackupStateText(ms),
+                            fontSize = GlassTokens.Type.Micro.fontSize,
+                            color = if (ms.second) GlassTokens.SuccessSoft else GlassTokens.DangerSoft,
+                            lineHeight = GlassTokens.Type.Micro.lineHeight
+                        )
                     }
                 }
             }
@@ -1245,7 +1363,7 @@ fun GlassCloudDriveScreen(
         }
         // V25b：确认删除旧备份（删文件 → 更新本地备份列表）
         confirmDelete?.let { bk ->
-            val scope = rememberCoroutineScope()
+            // 复用页面级 scope（生命周期覆盖弹窗：删除中途关掉弹窗也不会把协程掐断）
             androidx.compose.ui.window.Dialog(onDismissRequest = { confirmDelete = null }) {
                 GlassCard(modifier = Modifier.fillMaxWidth()) {
                     Column(modifier = Modifier.fillMaxWidth().padding(20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -1548,39 +1666,6 @@ fun GlassSourcesScreen(
     @Suppress("UNUSED_VARIABLE")
     val srcTickRead = srcTick
     val current = com.melodyflow.app.model.MusicSourceManager.getCurrentSource()
-    // BUG-04（插件管理点不开）：新增「落雪插件」入口，复用 LxPluginManagerDialog。
-    // 旧版 SourcesActivity 才有该入口，新 Compose 音源管理页遗漏，导致插件管理无法打开。
-    val ctx = LocalContext.current
-    val lifecycleOwner = LocalLifecycleOwner.current
-    var pluginDialog by remember { mutableStateOf<LxPluginManagerDialog?>(null) }
-    val pluginPicker = rememberLauncherForActivityResult(
-        ActivityResultContracts.GetContent()
-    ) { uri ->
-        uri ?: return@rememberLauncherForActivityResult
-        lifecycleOwner.lifecycleScope.launch {
-            val name = runCatching {
-                ctx.contentResolver.query(uri, null, null, null, null)?.use { c ->
-                    if (c.moveToFirst()) {
-                        val i = c.getColumnIndex(android.provider.OpenableColumns.DISPLAY_NAME)
-                        if (i >= 0) c.getString(i) else null
-                    } else null
-                }
-            }.getOrNull()?.removeSuffix(".js")?.ifBlank { null } ?: "本地插件"
-            val js = try {
-                ctx.contentResolver.openInputStream(uri)?.bufferedReader()?.readText().orEmpty()
-            } catch (e: Exception) {
-                android.widget.Toast.makeText(ctx, "读取失败：${e.message}", android.widget.Toast.LENGTH_SHORT).show()
-                return@launch
-            }
-            val r = withContext(Dispatchers.IO) { LxPluginManager.importLocal(name, js) }
-            android.widget.Toast.makeText(
-                ctx,
-                if (r.ok) "已导入插件：${r.name}" else "导入失败：${r.error}",
-                android.widget.Toast.LENGTH_SHORT
-            ).show()
-            pluginDialog?.refresh()
-        }
-    }
     PageScaffold(title = "音源管理", selectedTab = selectedTab, onTabSelected = onTabSelected, onBack = onBack) {
         Text(
             "解析失败时自动回退到下一个可用音源 · 当前：${current.displayName}",
@@ -1621,27 +1706,13 @@ fun GlassSourcesScreen(
                             showDivider = index != sources.lastIndex,
                             onChange = { on -> com.melodyflow.app.model.MusicSourceManager.setPluginEnabled(src, on) }
                         )
-                    } else {
-                        ListRow(
-                            src.displayName,
-                            "未接入 · 暂不支持",
-                            glyph = Glyph.SOURCE,
-                            showDivider = index != sources.lastIndex
-                        )
                     }
+                    // 2026-09-28「实事求是」（用户口径）：**空实现占位源直接不显示**。
+                    // 原先这里还有一支 else 分支，把 AUDIUS / RADIO 两个纯占位源（无任何解析实现）
+                    // 以「未接入 · 暂不支持」列出来 —— 用户明确要求"软件做了哪些功能就显示哪些功能"，
+                    // 列出永远点不动的死行只会让人以为有半成品。枚举本体保留（承载封存逻辑与回归测试）。
+                    // 判据：封存 且 不是插件候选 ⇒ 一定是无实现占位源。
                 }
-                // BUG-04（插件管理点不开）：落雪插件管理入口，复用 LxPluginManagerDialog
-                ListRow(
-                    "落雪插件",
-                    "管理 / 安装第三方音源插件",
-                    glyph = Glyph.SOURCE,
-                    showDivider = false,
-                    onClick = {
-                        val dlg = LxPluginManagerDialog(ctx) { pluginPicker.launch("*/*") }
-                        pluginDialog = dlg
-                        dlg.show(lifecycleOwner.lifecycleScope)
-                    }
-                )
             }
         }
     }
@@ -2195,7 +2266,21 @@ fun GlassSettingsScreen(
                         onOpenSub("lansync")
                     }
                     ListRow("缓存管理", cacheLabel, glyph = Glyph.CACHED, showDivider = true, onClick = { onOpenSub("cached") })
-                    SwitchRow("自动备份", "每周日 02:00", glyph = Glyph.CLOUD, initialOn = true, showDivider = true)
+                    // V26（2026-09-27）：此处原为「假开关」——desc 写着「每周日 02:00」，但既无定时任务、
+                    // 也不落盘（见 GlassPageScaffold.kt 对「假开关」的说明）。用户因此以为存在周期备份，
+                    // 而实际只有冷启动那一次、且那次还可能静默失败。现改用真·持久化开关 PrefSwitchRow：
+                    // ① 不再承诺不存在的「每周日 02:00」，如实说明「每次启动应用时核对并备份」；
+                    // ② 键位与 BackupManager.autoBackup() 读取的完全一致（melodyflow_settings /
+                    //    auto_backup_enabled），切换即落盘、重进页面读回真实值。
+                    PrefSwitchRow(
+                        title = "自动备份",
+                        desc = "每次启动应用时核对并备份",
+                        glyph = Glyph.CLOUD,
+                        prefsName = "melodyflow_settings",
+                        prefsKey = "auto_backup_enabled",
+                        defaultOn = true,
+                        showDivider = true
+                    )
                     // V25-补：接 LocalScanService 真实扫描目录（默认 + 自定义可增删）
                     ListRow("扫描目录管理", "$scanDirCount 个目录", glyph = Glyph.DISK, showDivider = true) {
                         showScanDirs = true
@@ -2401,9 +2486,26 @@ private fun GlassInfoDialog(
     onDismiss: () -> Unit,
     content: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit
 ) {
+    // 2026-09-28 修复「弹窗内容滑不动」（用户点名要系统排查的"冷门功能也滑不动"）：
+    //   本骨架此前**没有滚动容器**，内容一旦高于对话框窗口就会被直接裁掉且无法滚动 ——
+    //   最典型的受害者是「全局字体 / 歌词字体」：11 个字体族按每行 3 个排 = 4 行，
+    //   再加预览区 + 字号档 + 颜色/字重，横屏可用高度仅约 400dp，末尾的字体与
+    //   「完成」按钮就永远够不着。定时关闭 / 纪念日 / 扫描目录 / 歌词微调 / 源数量
+    //   等弹窗同样受影响。
+    //   在**骨架层**一处加「高度上限 + 垂直滚动」，全族弹窗一并生效（一处修补、全链生效）。
+    // ⚠️ heightIn 必须排在 verticalScroll **之前**：先用上限钉住约束，滚动容器才知道自己
+    //   最多能有多高；反过来写滚动容器会拿到窗口约束、上限不生效。
+    // ⚠️ 不用 weight：本骨架不在 weight 作用域内，且 weight 与滚动流互斥（见抽屉修复）。
+    val maxDialogH = (LocalConfiguration.current.screenHeightDp * 0.82f).dp
     androidx.compose.ui.window.Dialog(onDismissRequest = onDismiss) {
         GlassCard(modifier = Modifier.fillMaxWidth()) {
-            Column(modifier = Modifier.fillMaxWidth().padding(20.dp)) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(max = maxDialogH)
+                    .verticalScroll(rememberScrollState())
+                    .padding(20.dp)
+            ) {
                 Text(title, fontSize = GlassTokens.Type.Title2.fontSize, fontWeight = FontWeight.W800, color = GlassTokens.Ink)
                 if (subtitle != null) {
                     Spacer(Modifier.height(4.dp))
@@ -3604,6 +3706,26 @@ fun GlassDrawer(
                     val x = if (fromEnd) slidePx + cornerPx else -(slidePx + cornerPx)
                     IntOffset(x = x.roundToInt(), y = 0)
                 }
+                // 2026-09-28：**水平滑动关闭** —— 向屏外方向拖过阈值即关闭（用户口径「侧边栏要能滑」）。
+                // 说明两个刻意的取舍：
+                //  ① 手势只挂在**面板**上，不挂遮罩：遮罩已有"点任意处关闭"，再叠滑动手势会与
+                //     面板边缘抢事件，且遮罩区域用户本来不会去滑。
+                //  ② 只在**关闭方向**有效（竖屏左滑 / 横屏右滑）。反向滑（即"滑得更开"）没有意义，
+                //     面板已贴满屏且主页已退让到位。
+                // 用累积位移而非单帧位移判定：滑得慢也能被识别，不必依赖甩动速度。
+                .pointerInput(fromEnd) {
+                    var acc = 0f
+                    detectHorizontalDragGestures(
+                        onDragStart = { acc = 0f },
+                        onDragEnd = {
+                            val threshold = 64.dp.toPx()
+                            // fromEnd（面板在右）时，向右滑 = acc 为正 = 向屏外
+                            val outward = if (fromEnd) acc > threshold else acc < -threshold
+                            if (outward) onClose()
+                        },
+                        onHorizontalDrag = { _, delta -> acc += delta }
+                    )
+                }
         ) {
             // 2026-09-27（用户新口径，覆盖 V25 的"近实心白背板"）：
             //   原先这里是 SurfaceSolid（纯白）写死背板 —— 用户反馈"呼出侧边栏永远是白色，
@@ -3616,16 +3738,26 @@ fun GlassDrawer(
                 modifier = Modifier.fillMaxSize(),
                 radius = cornerDp,
             ) {
+                // 2026-09-28 修复「侧边栏滑不动」：
+                // ① 条目区改为**可滚动**。原实现是固定 Column —— 9 个条目 + 用户卡在横屏
+                //    （可用高度仅约 400dp）下会溢出屏底，而这里没有任何滚动容器，
+                //    于是末尾的「反馈 / 关于」永远够不着。用户观感就是"滑不动"。
+                // ② 原先用 `Spacer(weight(1f))` 把版本号顶到底部，但 **weight 与 verticalScroll
+                //    互斥**（滚动容器给子项无限高约束，weight 无法解析）。故把版本号移出滚动流、
+                //    改为固定贴在面板底部，滚动内容单独给它留出高度（见下方 bottom padding）。
+                Box(Modifier.fillMaxSize()) {
                 Column(
                     Modifier
                         .fillMaxSize()
+                        .verticalScroll(rememberScrollState())
                         // fromEnd 时内容贴右缘：内边距镜像（corner 让位在 end 侧）
                         .padding(
                             start = if (fromEnd) 16.dp else 18.dp + cornerDp,
                             end = if (fromEnd) 18.dp + cornerDp else 16.dp
                         )
                         .statusBarsPadding() // V24：抽屉内容避开状态栏，不再硬编码 top=54
-                        .padding(top = 20.dp, bottom = 28.dp)
+                        // bottom 留白加大到 52dp：底部固定版本号（约 18dp + 28dp 边距）不再压住最后一条
+                        .padding(top = 20.dp, bottom = 52.dp)
                 ) {
                     DrawerUserCard(progress = progress, slideDir = if (fromEnd) 1f else -1f)
                     Spacer(Modifier.height(22.dp))
@@ -3649,15 +3781,21 @@ fun GlassDrawer(
                         }
                         if (i != items.lastIndex) Spacer(Modifier.height(4.dp))
                     }
-                    Spacer(Modifier.weight(1f))
-                    Text(
-                        "MelodyFlow · v${com.melodyflow.app.BuildConfig.VERSION_NAME}",
-                        fontSize = GlassTokens.Type.Caption.fontSize,
-                        color = GlassTokens.Ink3,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .graphicsLayer { alpha = progress }
-                    )
+                }
+                // 版本号：固定在面板底部（不随内容滚动），水平内边距与滚动内容镜像一致
+                Text(
+                    "MelodyFlow · v${com.melodyflow.app.BuildConfig.VERSION_NAME}",
+                    fontSize = GlassTokens.Type.Caption.fontSize,
+                    color = GlassTokens.Ink3,
+                    modifier = Modifier
+                        .align(if (fromEnd) Alignment.BottomEnd else Alignment.BottomStart)
+                        .padding(
+                            start = if (fromEnd) 16.dp else 18.dp + cornerDp,
+                            end = if (fromEnd) 18.dp + cornerDp else 16.dp
+                        )
+                        .padding(bottom = 28.dp)
+                        .graphicsLayer { alpha = progress }
+                )
                 }
             }
         }

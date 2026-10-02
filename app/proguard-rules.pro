@@ -12,6 +12,10 @@
 -keepclassmembers class * {
     @com.google.gson.annotations.SerializedName <fields>;
 }
+# 歌词磁盘缓存模型（util 包，不被下面的 db/data/model keep 覆盖）：
+# 2026-09-30 事故——字段被 R8 重命名后 JSON 键失配 → lrc=null → LyricParser.parse(String) NPE
+# → loadLyrics 兜成「歌词加载失败」，且坏缓存文件不自愈，单曲永久无词。
+-keep class com.melodyflow.app.util.LyricDiskCache$LyricBundle { *; }
 
 # ============================================================
 # ACRCloud SDK — keep JNI classes/methods (R8 会剥离被 so 反射调用的类)

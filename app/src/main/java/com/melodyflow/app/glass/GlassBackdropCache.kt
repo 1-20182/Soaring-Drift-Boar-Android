@@ -5,16 +5,27 @@ import android.graphics.Bitmap
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
 /**
  * v19 玻璃背景缓存。
  *
- * 背景三件套（清晰 / 6px / 40px）按屏幕尺寸生成，且官方渐变不随时间变化，
- * 因此可以在 [MelodyFlowApp.onCreate] 中提前生成并缓存。这样 glass 首页首帧即可
- * 拿到真实背景，避免先出现白色 fallback 卡片、0.5s 后再切换到液态玻璃的问题。
+ * 背景两件套（清晰底图 / 预模糊源）按屏幕尺寸生成。默认背景（极浅冷白渐变）与
+ * 用户自定义图在会话期内都不随时间变化，因此可以在 [com.melodyflow.app.MelodyFlowApp.onCreate]
+ * 中提前生成并缓存 —— 让 glass 首页首帧就能拿到真实背景，避免先出现白色 fallback 卡片。
+ *
+ * ## 2026-09-28：单条缓存 → LRU 多条目
+ *
+ * 原实现只有一个 `cached: Entry?` 槽位。后果：**每换一次背景就把上一份挤掉**，
+ * 于是「默认渐变 → 自定义图 → 切回默认」这种来回操作每次都要重跑一遍
+ * [GlassBackdrop.build]（全屏位图绘制 + 一次全屏 boxBlur，都在几百 ms 量级），
+ * 期间主页只能拿 fallbackBaseColor 顶住 —— 用户观感就是切背景时"闪一下 + 卡一下"。
+ *
+ * 现改为**访问序 LRU**（容量 [MAX_ENTRIES]）：
+ * - 三处消费方（主页 / 老层页面 / Application 预热）用同一个 key 命中同一条目；
+ * - 默认渐变、自定义图、图片预设最多 3 种背景可同时驻留，来回切换零重建。
+ * 容量刻意压得很小 —— 每一条目都是**两张全屏 ARGB_8888**（1080×2400 约 10MB/张），
+ * 缓存住 3 条约 60MB 已接近上限，再多就有 OOM 风险。
  */
 object GlassBackdropCache {
 
@@ -26,18 +37,23 @@ object GlassBackdropCache {
         val blurPx: Float
     )
 
-    private data class Entry(
-        val key: Key,
-        val bitmaps: GlassBackdrop.Bitmaps?
-    )
+    /** 同时驻留的背景数上限（默认渐变 / 自定义图 / 图片预设，三选足矣）。 */
+    private const val MAX_ENTRIES = 3
 
-    private val mutex = Mutex()
-    @Volatile
-    private var cached: Entry? = null
+    private val lock = Any()
 
     /**
-     * 异步预热官方背景（source=null）。应在 [Application.onCreate] 中尽早调用，
-     * 不阻塞主线程；glass 首页启动时大概率已准备就绪。
+     * 访问序 LinkedHashMap = LRU。`accessOrder = true` 让每次 [Map.get] 都把条目移到队尾，
+     * 于是 [removeEldestEntry] 淘汰的永远是**最久未被使用**的那条。
+     */
+    private val cache = object : LinkedHashMap<Key, GlassBackdrop.Bitmaps?>(8, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<Key, GlassBackdrop.Bitmaps?>): Boolean =
+            size > MAX_ENTRIES
+    }
+
+    /**
+     * 异步预热默认背景（source=null 的极浅冷白渐变）。应在 [com.melodyflow.app.MelodyFlowApp.onCreate]
+     * 中尽早调用，不阻塞主线程；glass 首页启动时大概率已准备就绪。
      */
     fun preload(context: Context, scope: CoroutineScope, source: Bitmap? = null, vibrant: Boolean = false) {
         scope.launch(Dispatchers.Default) {
@@ -46,30 +62,37 @@ object GlassBackdropCache {
     }
 
     /**
-     * 同步读取缓存。如缓存未命中则返回 null，调用方可以走自己的异步生成路径。
-     * cached 为 @Volatile，直接读取即可，无需持锁。
+     * 同步读取缓存（首帧路径）。未命中返回 null，调用方走自己的异步生成路径。
+     * 全程持锁：LinkedHashMap 的访问序变更不是线程安全的。
      */
     fun current(context: Context, source: Bitmap? = null, vibrant: Boolean = false, blurPx: Float = GlassTokens.TonePipeline.BlurPx): GlassBackdrop.Bitmaps? {
         val key = makeKey(context, source, vibrant, blurPx)
-        return cached?.takeIf { it.key == key }?.bitmaps
+        synchronized(lock) {
+            // 用 containsKey 区分「未缓存」与「已生成但为 null（生成失败）」：
+            // 后者若也走重建路径，会在失败时形成每次遍历都重算的死循环。
+            if (!cache.containsKey(key)) return null
+            return cache[key]
+        }
     }
 
     /**
-     * 获取或生成背景三件套。未命中时会在 Dispatchers.Default 中生成。
+     * 获取或生成背景两件套。未命中时在 Dispatchers.Default 中生成。
      */
     suspend fun get(context: Context, source: Bitmap? = null, vibrant: Boolean = false, blurPx: Float = GlassTokens.TonePipeline.BlurPx): GlassBackdrop.Bitmaps? {
         val key = makeKey(context, source, vibrant, blurPx)
 
-        // 1) 快速路径：缓存命中
-        mutex.withLock { cached?.takeIf { it.key == key } }?.let { return it.bitmaps }
+        // 1) 快速路径：缓存命中（含失败态，语义同 current()）
+        synchronized(lock) {
+            if (cache.containsKey(key)) return cache[key]
+        }
 
-        // 2) 缓存未命中：后台生成（官方背景通常已由 MelodyFlowApp 预热，这里极少走到）
+        // 2) 缓存未命中：后台生成（默认渐变通常已由 MelodyFlowApp 预热，这里极少走到）
         val result = withContext(Dispatchers.Default) {
             runCatching { GlassBackdrop.build(key.width, key.height, source, key.vibrant, key.blurPx) }.getOrNull()
         }
 
         // 3) 写入缓存（允许并发生成时后来者覆盖，结果等价）
-        mutex.withLock { cached = Entry(key, result) }
+        synchronized(lock) { cache[key] = result }
         return result
     }
 

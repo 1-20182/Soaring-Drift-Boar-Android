@@ -5,12 +5,16 @@
     ## 为什么需要这个文件
     从 API 31 起，系统会在 App 首帧之前**强制**绘制一张启动画面（"starting window"）。其背景色
     通过 `android:windowSplashScreenBackground` 配置；**未配置时默认取 `?android:colorBackground`**。
-    本项目为强制浅色主题（`android:colorBackground` = `@color/md_theme_background` = `#FEF7FF`，近白），
-    于是每次冷启动都会先闪一帧**近白底 + 应用图标**，再进入深蓝的 SplashActivity —— 即用户反馈的
-    「开屏一瞬间白屏闪烁」。
+
+    ⚠️ 背景色必须与本 App 的默认背景**同源**，否则冷启动会先闪一帧异色。
+    历史（v2.0.29 及以前）：默认背景是深色蓝夜壁纸，而 `?android:colorBackground` 为近白
+    （`md_theme_background = #FEF7FF`）→ 冷启动先闪一帧近白底再进深色壁纸，即用户反馈的
+    「开屏一瞬间白屏闪烁」；当时的正解是把背景显式设成深色兜底 `@color/mf_window_bg`（#0B1430）。
+    现状（2026-09-28，v2.0.30）：默认背景已改为**极浅冷白渐变**，前提翻转 —— 此时深色兜底反而
+    造成「深蓝一闪再变浅」，故 `mf_window_bg` 同步改为浅色 #EEF4FB，启动画面 / 开屏页 / 主页全同源浅色。
 
     `android:windowDisablePreview` 在 API 31+ 对系统启动画面**无效**，压制不了它；唯一正解是把背景
-    显式设成蓝夜兜底色 `@color/mf_window_bg`（与 `bg_app_gradient` / 壁纸暗部同值）。
+    显式设成与默认背景同源的浅色 `@color/mf_window_bg`。
 
     ## 维护注意
     `Theme.MelodyFlow.Splash` 在此**重复声明**（同名的 v31 限定资源会整体替换 base 定义），
@@ -24,12 +28,12 @@
         <item name="android:windowBackground">@drawable/bg_window_boot</item>
         <item name="android:windowDisablePreview">false</item>
 
-        <!-- ↓ API 31+ 系统启动画面：2026-09-25 由纯色 @color/mf_window_bg 改为壁纸 bg_window_boot。
-             系统启动画面是**应用首帧之前**画的第一帧，用纯色时用户会先看到一帧纯色再看到壁纸 —— 即"冷启动闪屏"。
-             换成壁纸后，启动画面 → 开屏页 → 主页三处背景同源，全程无纯色帧。
-             bg_window_boot 底层仍保留 #0B1430 深色兜底，不违背"禁改浅防白闪"红线。 -->
-        <item name="android:windowSplashScreenBackground">@drawable/bg_window_boot</item>
-        <!-- 让系统图标淡出得快一点，尽快露出 SplashActivity 的壁纸 -->
+        <!-- ↓ API 31+ 系统启动画面：背景与 SplashActivity / 主页同源（浅色兜底 @color/mf_window_bg）。
+             系统启动画面是**应用首帧之前**画的第一帧，背景不一致时用户会先看到一帧异色 —— 即"冷启动闪屏"。
+             2026-09-28：默认背景改浅后这里也改用浅色兜底（原为深色 bg_window_boot，会在浅背景前闪一下）。
+             用**纯色**而非 layer-list：实测系统对 layer-list 只取第一层，直接给纯色最稳、也最省。 -->
+        <item name="android:windowSplashScreenBackground">@color/mf_window_bg</item>
+        <!-- 让系统图标淡出得快一点，尽快露出 SplashActivity 的同源浅色背景 -->
         <item name="android:windowSplashScreenAnimationDuration">120</item>
     </style>
 

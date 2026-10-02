@@ -11,9 +11,13 @@ import com.melodyflow.app.model.MusicSource
  * 职责：
  * - [init]：App 启动时注册内置插件（路线3 规格化的落地）。
  * - [pluginForSource]：内置源按 server 取插件，供源选择/播放分发复用。
- * - 路线2（自定义源成独立可切换插件）与路线1（落雪式 JS 插件）为后续阶段。
  *
  * 只增不改：本类只向 PluginRegistry 增补实例，不触碰 MusicRepository 主链路。
+ *
+ * 2026-09-28「实事求是」：原「路线1 落雪式 JS 插件」整块已移除（LxPluginManager /
+ * LxJsRuntimePlugin / LxPluginManagerDialog）。判据：真机确证标准 LX v2 插件在本栈内
+ * `rows=0`（App 取 `__lxHandlers['search']`，而 v2 插件只注册 `__lxHandlers['request']`，
+ * 且插件本质是「多平台适配器」而本 App 是「单源模型」，模型层不匹配）——保留即死功能。
  */
 object PluginManager {
     private const val TAG = "PluginManager"
@@ -24,15 +28,10 @@ object PluginManager {
         register(MetingPlugin(repo, "tencent", "QQ音乐", MusicSource.QQ))
         Log.i(TAG, "已注册内置插件: ${PluginRegistry.all().map { it.id }}")
 
-        // ponytail: 落雪 JS 插件（路线1）——初始化市场管理并按需恢复已启用插件注册
-        com.melodyflow.app.data.LxPluginManager.init(context)
-
         // ponytail: 一次性 DEBUG 自检——插件契约回归的最小可运行检查。
         // 若将来搜索/取址/歌词/歌单任一能力映射被误改，这里会立刻暴露。
         if (com.melodyflow.app.BuildConfig.DEBUG) {
             selfCheck()
-            // ponytail: JS 运行时端到端自检（内联插件，后台线程执行，详见 LxPluginManager）
-            com.melodyflow.app.data.LxPluginManager.debugRuntimeSelfCheck()
         }
     }
 
@@ -46,7 +45,7 @@ object PluginManager {
     private fun selfCheck() {
         val missing = setOf("netease", "tencent") - PluginRegistry.all().map { it.id }.toSet()
         check(missing.isEmpty()) { "插件注册表缺内置源: $missing" }
-        // ponytail: 仅校验两个内置源为完整 MetingPlugin；JS 插件（LxJsRuntimePlugin）类型不同，不在此断言
+        // ponytail: 仅校验两个内置源为完整 MetingPlugin（JS 插件路径已移除，见类注释）
         check(PluginRegistry.byId("netease") is MetingPlugin) { "内置源 netease 应为 MetingPlugin" }
         check(PluginRegistry.byId("tencent") is MetingPlugin) { "内置源 tencent 应为 MetingPlugin" }
         Log.i(TAG, "插件自检通过: ${PluginRegistry.all().map { "${it.id}:${it.name}" }}")

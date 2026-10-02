@@ -12,11 +12,14 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -29,6 +32,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -757,9 +761,18 @@ private fun ExportPlaylistDialog(
     onDismiss: () -> Unit
 ) {
     val ctx = LocalContext.current
+    // 2026-09-28：与 [GlassInfoDialog] 同一口径 —— 导出弹窗正文（3 个通道行 + 说明 + 取消）
+    // 在横屏可用高约 400dp 时已接近满窗，文案折行就会溢出且**无法滚动**。补高度上限 + 滚动。
+    val maxDialogH = (LocalConfiguration.current.screenHeightDp * 0.82f).dp
     androidx.compose.ui.window.Dialog(onDismissRequest = onDismiss) {
         GlassCard(modifier = Modifier.fillMaxWidth()) {
-            Column(modifier = Modifier.fillMaxWidth().padding(22.dp)) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(max = maxDialogH)
+                    .verticalScroll(rememberScrollState())
+                    .padding(22.dp)
+            ) {
                 Text(
                     "导出歌单",
                     fontSize = GlassTokens.Type.Title2.fontSize,

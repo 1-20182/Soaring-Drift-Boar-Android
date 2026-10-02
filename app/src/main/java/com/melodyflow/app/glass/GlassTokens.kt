@@ -77,8 +77,10 @@ object GlassTokens {
     // ---------------- 浮层（液态玻璃，仅多一丝体色） ----------------
     /** --f-tint —— 浮层体色。磨砂化后 blur 变强、体色需略提，保证浮层文字可读 */
     const val FloatTint = 0.18f
-    /** --f-blur:40px —— 保留，但浮层也允许背景锐利看穿 */
-    const val FloatBlurPx = 40f
+    // ⚠️ 2026-09-28：原 `FloatBlurPx = 40f` 已删除。它唯一的下游是
+    // `GlassBackdrop.build()` 里生成 `blurLarge`（第三张全屏位图），而 blurLarge
+    // 全项目零消费点（浮层实走 `FloatFrostBlur` 的 GPU 侧模糊）。令牌与它的消费者
+    // 一起退场，避免留下"看着像在用、其实没人读"的悬空常量。
     /** --f-sat:120% —— 浮层锐利看穿，几乎不额外提色 */
     const val FloatSaturation = 1.20f
     /** --f-refract:28 */
@@ -100,8 +102,8 @@ object GlassTokens {
     // ---------------- 抽屉 / 大面板（磨砂玻璃） ----------------
     /**
      * 抽屉面板**必须**挡住后面的主页内容，否则两边文字叠在一起不可读。
-     * 因此取 40px 模糊背景（blurLarge）而非清晰 base，并叠加较高不透明度的白底。
-     * 0.72 = 磨砂玻璃体色：既保留玻璃质感，又保证面板内文字 100% 可读。
+     * 因此叠加较高不透明度的白底（0.72 = 磨砂玻璃体色），既保留玻璃质感，
+     * 又保证面板内文字 100% 可读；面板自身的磨砂由 `PanelFrostBlur` 的 GPU 侧模糊提供。
      */
     const val PanelTint = 0.72f
     /**
@@ -158,6 +160,13 @@ object GlassTokens {
     val Brand2 = Color(0xFFA98FE0)
 
     // ---------------- 背景光斑 ----------------
+    /**
+     * 光斑整体不透明度（0-255）。2026-09-28 用户口径「换成极浅冷白渐变、别花里胡哨」：
+     * 由 172 压到 60（约 1/3）。保留这么一点点是为了**给玻璃留可折射的内容**——
+     * 全白背景下玻璃卡会退化成塑料白片，观感反而更差；但整体观感必须是"干净的白"。
+     */
+    const val GradientBlobAlpha = 60
+
     /** 光斑配色：低饱和晕染，避免整体过蓝 */
     val BlobColors: List<Pair<Color, Color>> = listOf(
         Color(0xFFD6C8FF) to Color(0xFFF0E8FF), // 淡紫 → 近白
@@ -186,19 +195,26 @@ object GlassTokens {
     )
 
     // ---------------- 锐利细节层（玻璃折射的"证据"） ----------------
+    /**
+     * 2026-09-28 用户口径「不花里胡哨」：本组透明度整体压到原来的约 40%。
+     *
+     * 它们的存在意义是**给玻璃提供可折射的高频内容**（纯色背景上玻璃会看不见），
+     * 但此前 0.34–0.46 的透明度足以让它们在白底上显形为肉眼可见的线条与圆环 ——
+     * 这正是"花里胡哨"的一半来源。压淡后：静止细看仍有极淡纹理，整体则是干净的白。
+     */
     object SharpDetail {
         /** 横向细线（浅蓝紫），穿过卡片区域 */
         val LineColor = Color(0xFFAEBEEA)
-        const val LineAlpha = 0.38f
+        const val LineAlpha = 0.15f
         /** 斜线（浅青），位于屏幕下方 */
         val DiagonalColor = Color(0xFF9BD4EC)
-        const val DiagonalAlpha = 0.46f
+        const val DiagonalAlpha = 0.18f
         /** 圆环（浅紫蓝） */
         val RingColor = Color(0xFFBCC8F0)
-        const val RingAlpha = 0.44f
+        const val RingAlpha = 0.17f
         /** 点阵（浅灰蓝） */
         val DotColor = Color(0xFF9BA6CE)
-        const val DotAlpha = 0.34f
+        const val DotAlpha = 0.13f
     }
 
     // ---------------- 用户自定义背景的调性管线 ----------------
@@ -394,14 +410,14 @@ object GlassTokens {
     // ---------------- 统一语义色（消除重复手抄的品牌紫/分隔线/轨道） ----------------
 
     /**
-     * 冷启动背景兜底色（= `res/values/colors.xml` 的 `mf_window_bg` / `bg_app_gradient`）。
+     * 冷启动背景兜底色（= `res/values/colors.xml` 的 `mf_window_bg`，值 #EEF4FB）。
      *
      * 用途：背景位图（[GlassBackdropCache] 的磨砂源 / 锐利壁纸）在**冷启动首帧尚未就绪**时，
-     * 留在屏幕上的底色。历史值走 Operit 原生的 `Color.White` 兜底 → 每次开屏闪一帧白，
-     * 故本项目显式覆写为蓝夜壁纸的暗部色。
-     * **禁改浅色**：一浅，开屏白闪立即复现（见 docs/audit §13）。
+     * 留在屏幕上的底色。2026-09-28：默认背景改为极浅冷白渐变后，本兜底色同步由深蓝 #0B1430
+     * 改浅（红线3 松绑，详见 colors.xml）——原「白闪」风险随背景变浅而消失，新的风险是
+     * 「深色闪」，故 **禁改深色**。
      */
-    val BackdropFallback: Color = Color(0xFF0B1430)
+    val BackdropFallback: Color = Color(0xFFEEF4FB)
 
     /**
      * 分隔线。原本各页手写 `Color(0xFF7A63C4).copy(alpha = 0.09f)`，

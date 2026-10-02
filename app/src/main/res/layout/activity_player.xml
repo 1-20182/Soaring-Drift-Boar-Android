@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- ============================================================ -->
-<!-- MelodyFlow — PlayerActivity (竖屏) 深底玻璃 v4（对齐主站）      -->
-<!-- 深蓝夜底 + 封面气息；玻璃圆钮/玻璃面板；品牌紫强调；内嵌歌词    -->
+<!-- MelodyFlow — PlayerActivity (竖屏) 纯白底 v5（2026-09-29）    -->
+<!-- 纯白背景 + 极淡封面气息；玻璃圆钮/玻璃面板；品牌紫强调；内嵌歌词  -->
 <!-- 普通歌曲：封面居中 / 歌名作者居中 / 歌词居中 / 底部 6 键控制      -->
 <!-- 鸣潮视频（代码切换）：封面隐藏 / 歌名作者上方居中 / 歌词正中       -->
 <!-- 所有 ID 与 PlayerActivity 绑定一一对应，禁止删名                  -->
@@ -11,17 +11,17 @@
     android:id="@+id/rootLayout"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="@drawable/bg_player_portrait"
+    android:background="@color/player_bg_white"
     android:clipToPadding="false"
     android:fitsSystemWindows="true">
 
-    <!-- ========== 底层：封面气息（淡，极简白基调下仅留一丝配色） ========== -->
+    <!-- ========== 底层：极淡封面气息（2026-09-29 纯白基调，运行时 alpha≈0.12） ========== -->
     <ImageView
         android:id="@+id/ivAlbumBgPrev"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
         android:scaleType="centerCrop"
-        android:alpha="0.32"
+        android:alpha="0.12"
         android:scaleX="1.4"
         android:scaleY="1.4"
         android:visibility="gone" />
@@ -31,11 +31,11 @@
         android:layout_width="match_parent"
         android:layout_height="match_parent"
         android:scaleType="centerCrop"
-        android:alpha="0.32"
+        android:alpha="0.12"
         android:scaleX="1.4"
         android:scaleY="1.4" />
 
-    <!-- 动态背景容器：鸣潮彩蛋视频塞入，普通歌曲运行时置空露出浅底 -->
+    <!-- 动态背景容器：鸣潮彩蛋视频塞入，普通歌曲运行时置空露出白底 -->
     <FrameLayout
         android:id="@+id/galaxyView"
         android:layout_width="match_parent"

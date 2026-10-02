@@ -43,15 +43,14 @@ class MelodyFlowApp : Application() {
     override fun onCreate() {
         super.onCreate()
         instance = this
-        // v19 玻璃体系冷启动优化：后台预热背景三件套，glass 首页首帧即可透明。
+        // v19 玻璃体系冷启动优化：后台预热背景两件套，glass 首页首帧即可透明。
         // SplashActivity 展示期间即可完成，避免首帧纯色 fallback 闪烁。
         //
-        // ⚠️ 必须传**与主页同源的默认壁纸单例**，不能传 null：GlassBackdropCache 的缓存 key 用
-        // `System.identityHashCode(source)` 区分不同背景源；传 null 生成的是「官方光斑渐变」那一份，
-        // 与主页 `source = 默认壁纸` 的 key **不匹配** → 缓存恒 miss → 主页首帧仍是纯色 fallback。
-        // 这正是「开屏壁纸之后闪一下纯色再出壁纸」的根因。
-        val bootWallpaper = com.melodyflow.app.glass.defaultWallpaper(this)
-        GlassBackdropCache.preload(this, appScope, bootWallpaper, vibrant = bootWallpaper != null)
+        // ⚠️ 背景源必须与主页 / 老层页面**完全同源**：GlassBackdropCache 的缓存 key 用
+        // `System.identityHashCode(source)` 区分不同背景源。2026-09-28 起「默认壁纸」
+        // （蓝夜钢琴 jpg）已退役，默认背景 = `source = null` 的**极浅冷白渐变**，
+        // 因此这里也传 null —— 三处 key 一致（identity 均为 null）→ 首帧直接命中缓存。
+        GlassBackdropCache.preload(this, appScope, source = null, vibrant = false)
         // 资料库计数预热：收藏 / 历史两个 COUNT。原先由资料库页自己查（且以 0 为初始值），
         // 冷启动进页必先看到「0 首」再跳成真实值。这里提前到 Splash 展示期算好。
         com.melodyflow.app.data.LibraryStatsCache.prewarm(this, appScope)
@@ -92,12 +91,27 @@ class MelodyFlowApp : Application() {
         // 全部 IO 安全（SharedPreferences / 磁盘 / 网络），下沉到 appScope(Dispatchers.IO)，
         // 不阻塞 Splash→MainActivity 首帧。SupervisorJob 隔离子任务异常，单点失败不拖垮其余。
         appScope.launch { initHeavyWork() }
+
+        // ponytail(2026-09-27)：自动备份**独立于 initHeavyWork** 启动。
+        // 根因：initHeavyWork 内 9 步串行裸调用，任一步抛异常即中断后续 —— 备份原本排在链路中部，
+        // 前面任何一步失败它就永不执行；而 appScope 是 SupervisorJob，子协程异常会被
+        // installCrashHandler 当「子线程异常已吞掉」静默处理，排查线索几乎为零。
+        // 备份是用户数据的最后一道保险，不能挂在别人的异常半径里，故单独 launch。
+        appScope.launch {
+            com.melodyflow.app.data.BackupManager.getInstance(this@MelodyFlowApp).autoBackup()
+        }
     }
 
     /**
      * PERF: 冷启动重活集合。从主线程移出，避免首帧被 DB 打开 / 鉴权 / 插件注册同步阻塞。
      * 这些初始化与首屏渲染无强同步依赖（SplashActivity 直接 launchMain，不等待），
      * 后台完成即生效；UI 首次访问 repository 时若已预热则零成本，否则 lazy 兜底。
+     *
+     * ⚠️ 2026-09-27：本函数内每一步都必须经 [safeInitStep] 包裹。
+     * appScope 是 SupervisorJob，但它只隔离 `launch` 出去的**子协程**，
+     * **不隔离函数体内的串行调用** —— 原先 9 步裸调用中任一步抛异常，都会让排在后面的步骤
+     * （含末位的桌面图标重断言）集体消失，而异常又被 installCrashHandler 当
+     * 「子线程异常已吞掉」处理，排查时几乎无痕。这是「启动自动备份一次都没触发过」的成因之一。
      */
     private fun initHeavyWork() {
         Log.i(TAG, "版本: ${BuildConfig.VERSION_NAME ?: "unknown"}")
@@ -111,48 +125,61 @@ class MelodyFlowApp : Application() {
         }
 
         // Initialize NetEase / QQ / KuGou auth managers + provider
-        NeteaseAuthManager.init(this)
-        QqAuthManager.init(this)
-        com.melodyflow.app.data.KuGouApi.init(this)
-        com.melodyflow.app.util.MelodyFlowAppProvider.init(this)
+        safeInitStep("NeteaseAuthManager") { NeteaseAuthManager.init(this) }
+        safeInitStep("QqAuthManager") { QqAuthManager.init(this) }
+        safeInitStep("KuGouApi") { com.melodyflow.app.data.KuGouApi.init(this) }
+        safeInitStep("MelodyFlowAppProvider") { com.melodyflow.app.util.MelodyFlowAppProvider.init(this) }
         Log.i(TAG, "Auth managers 初始化完成")
 
         // ponytail: 启动时自动刷新网易云 Cookie——163api 的 MUSIC_U 有时效性，
         // POST 接口（创建歌单等）过期后返回 code=301，需用保存的凭据重新登录
-        refreshNeteaseCookieIfNeeded()
+        safeInitStep("refreshNeteaseCookie") { refreshNeteaseCookieIfNeeded() }
 
         // Initialize Qishui device ID
-        repository.initQishuiDeviceId(this)
+        safeInitStep("QishuiDeviceId") { repository.initQishuiDeviceId(this) }
 
         // Initialize unplayable songs holder - CLEAR ALL previously saved unplayable songs
-        UnplayableSongsHolder.clear()
-        UnplayableSongsHolder.init(this)
-        Log.i(TAG, "UnplayableSongsHolder 初始化完成，所有不可播放记录已清除")
+        safeInitStep("UnplayableSongsHolder") {
+            UnplayableSongsHolder.clear()
+            UnplayableSongsHolder.init(this)
+            Log.i(TAG, "UnplayableSongsHolder 初始化完成，所有不可播放记录已清除")
+        }
 
         // 插件化：注册内置音源插件（只增不改，走 PluginRegistry）
-        com.melodyflow.app.plugin.PluginManager.init(this)
+        safeInitStep("PluginManager") { com.melodyflow.app.plugin.PluginManager.init(this) }
 
         // ponytail: 启动时异步校验缓存一致性——清扫 ghost entry + 孤立文件
         appScope.launch { cacheManager.verifyCacheConsistency() }
 
-        // ponytail: 每次启动核对备份——有新增才重写，无新增跳过（连上次 5min 节流也省掉，
-        // 指纹即闸门，无新数据时 collect 后比对直达 return，开销仅为一次轻量查库）。
-        val backupManager = com.melodyflow.app.data.BackupManager.getInstance(this)
-        appScope.launch { backupManager.autoBackup() }
+        // 注意：自动备份**已从此处移出**（2026-09-27）。它曾排在链路中部，前面任何一步抛异常
+        // 都会把它连带阻断；现改为在 onCreate 中独立 launch，不再挂在别人的异常半径里。
 
         // ponytail: 特殊日期管理器初始化（生日/纪念日祝福系统）
-        com.melodyflow.app.data.SpecialDateManager.init(this)
+        safeInitStep("SpecialDateManager") { com.melodyflow.app.data.SpecialDateManager.init(this) }
 
         // V24 彩蛋：启动时重断言桌面图标三选一（2026-09-26）。覆盖安装后系统保留各组件
         // 用户启停状态，旧版本可能残留「两个 enabled LAUNCHER」→ 桌面双图标；此处按
         // 已激活彩蛋模式归一（仅操作 alias，开销为 3 次 PM 调用，不触发进程重启）。
-        runCatching {
+        safeInitStep("EggModeLauncherIcon") {
             com.melodyflow.app.util.EggModeManager.applyLauncherIcon(
                 this, com.melodyflow.app.util.EggModeManager.getActive(this)
             )
         }
 
         Log.i(TAG, "MelodyFlow 异步初始化完成")
+    }
+
+    /**
+     * 初始化单步守卫：某一步失败只记日志并跳过，绝不阻断后续步骤。
+     * 见 [initHeavyWork] 头部说明——SupervisorJob 不隔离函数体内的串行调用，
+     * 故这里需要显式的一步一护栏。
+     */
+    private fun safeInitStep(name: String, block: () -> Unit) {
+        try {
+            block()
+        } catch (e: Exception) {
+            Log.e(TAG, "初始化步骤失败[$name]，已跳过以保护后续步骤", e)
+        }
     }
 
     /** 强制本进程动画时长缩放=1，绕过系统「移除动画」(ANIMATOR_DURATION_SCALE=0)。

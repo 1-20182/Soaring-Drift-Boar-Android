@@ -8,13 +8,15 @@
     android:layout_height="match_parent"
     android:fitsSystemWindows="true">
 
-    <!-- 蓝夜壁纸铺满，centerCrop 同时适配横竖屏 -->
+    <!-- 默认背景（极浅冷白渐变）铺满。
+         2026-09-28：由蓝夜壁纸 jpg 换为浅色渐变（用户口径「默认背景换浅色」）。
+         用 background 而非 src：ShapeDrawable 无固有尺寸，centerCrop 对它失效，
+         只有 background 才能稳定填满整个约束区。 -->
     <ImageView
         android:id="@+id/onboardingBg"
         android:layout_width="0dp"
         android:layout_height="0dp"
-        android:scaleType="centerCrop"
-        android:src="@drawable/bg_default_night"
+        android:background="@drawable/bg_default_light"
         app:layout_constraintTop_toTopOf="parent"
         app:layout_constraintBottom_toBottomOf="parent"
         app:layout_constraintStart_toStartOf="parent"

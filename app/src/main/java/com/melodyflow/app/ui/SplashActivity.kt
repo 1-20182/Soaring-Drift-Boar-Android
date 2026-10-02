@@ -12,7 +12,8 @@ import androidx.appcompat.app.AppCompatActivity
 /**
  * v13 欢迎开屏（用户要求：开屏问候与首页打招呼文案**同池同时段联动**）。
  *
- *  - 蓝夜壁纸底（bg_default_night，centerCrop 适配横竖屏）
+ *  - 极浅冷白渐变底（bg_default_light，与冷启动窗口 / 引导页 / 主页同源；
+ *    2026-09-28 由蓝夜壁纸 bg_default_night 换成纯 XML 渐变，零解码零 IO）
  *  - 居中品牌 + 时段问候（与 HomeFragmentV3 同一 16 条 C1 文案池、同一时段算法——
  *    同一分钟内启动，开屏与首页问候必然一致）
  *  - 版本更新公告（Changelog.SPLASH_ANNOUNCEMENT_*，按日期窗口显示）
@@ -94,18 +95,13 @@ class SplashActivity : AppCompatActivity() {
     /** 升级开屏：versionCode 变化后首启在开屏底部展示最新版本更新日志 */
     private fun buildSplashView(showChangelog: Boolean): android.view.View {
         val dp = resources.displayMetrics.density
+        // 2026-09-28：默认背景换成极浅冷白渐变（用户口径「不花哨的浅色」）。
+        // 原先此处铺一张蓝夜壁纸（bg_default_night，940×1672 jpg）+ 深色根背景，
+        // 现在直接以同源的纯 XML 渐变为根背景 —— 少一次位图解码，且与冷启动窗口、
+        // 引导页、主页背景同源，开机全程无跳变帧。
         val root = android.widget.FrameLayout(this).apply {
-            background = getDrawable(R.drawable.bg_app_gradient)
+            background = getDrawable(R.drawable.bg_default_light)
         }
-        // 铺满真实蓝夜壁纸，centerCrop 同时适配横竖屏
-        val bg = android.widget.ImageView(this).apply {
-            scaleType = android.widget.ImageView.ScaleType.CENTER_CROP
-            setImageResource(R.drawable.bg_default_night)
-        }
-        root.addView(bg, android.widget.FrameLayout.LayoutParams(
-            android.widget.FrameLayout.LayoutParams.MATCH_PARENT,
-            android.widget.FrameLayout.LayoutParams.MATCH_PARENT
-        ))
         val column = android.widget.LinearLayout(this).apply {
             orientation = android.widget.LinearLayout.VERTICAL
             gravity = android.view.Gravity.CENTER

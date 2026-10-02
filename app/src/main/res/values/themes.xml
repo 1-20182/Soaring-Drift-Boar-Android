@@ -46,8 +46,9 @@
         <item name="colorOutline">@color/md_theme_outline</item>
         <item name="colorOutlineVariant">@color/md_theme_outlineVariant</item>
 
-        <!-- 系统栏透明 + 启动窗口背景 = 蓝夜壁纸（bg_window_boot 底层仍是 #0B1430 深色兜底）。
-             2026-09-25：由纯色改为壁纸 —— 消除冷启动「纯色帧 → 壁纸」的一次跳变闪屏。 -->
+        <!-- 系统栏透明 + 启动窗口背景 = 默认浅色渐变（bg_window_boot 两层均为浅色）。
+             2026-09-25：由纯色改为 drawable，消除冷启动「纯色帧 → 正式背景」的一次跳变闪屏。
+             2026-09-28：默认背景改浅后，本主题的 windowBackground 也随 bg_window_boot 变浅。 -->
         <item name="android:windowBackground">@drawable/bg_window_boot</item>
         <item name="android:statusBarColor">@android:color/transparent</item>
         <item name="android:navigationBarColor">@android:color/transparent</item>
@@ -80,9 +81,9 @@
         <item name="android:windowFullscreen">false</item>
         <item name="android:windowTranslucentStatus">false</item>
         <item name="android:windowTranslucentNavigation">false</item>
-        <!-- 播放页兜底底图（2026-09-26 用户指定紫蓝玻璃图；有自定义背景时 BackgroundManager 会清窗口底）。
-             横屏由 values-land/themes.xml 覆盖为 bg_player_landscape -->
-        <item name="android:windowBackground">@drawable/bg_player_portrait</item>
+        <!-- 播放页兜底底图（2026-09-29 用户指定改纯白；有自定义背景时 BackgroundManager 会清窗口底）。
+             横屏由 values-land/themes.xml 覆盖，保持同源纯白 -->
+        <item name="android:windowBackground">@color/player_bg_white</item>
         <item name="android:statusBarColor">@android:color/transparent</item>
         <item name="android:navigationBarColor">@android:color/transparent</item>
     </style>

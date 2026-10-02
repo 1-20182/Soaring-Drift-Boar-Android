@@ -1,13 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- 玻璃胶囊：播放页音质/字体 chip 的底。999dp 全圆，体色白 .12 + 边白 .25。
-     与 bg_glass_circle/panel 同一套玻璃参数；替代共用但语义不同的纯白 mf_pill_bg。 -->
+<!-- 玻璃胶囊：白底上的浅灰玻璃 + 淡灰描边（2026-09-29 播放页底改白后同步反转）。 -->
 <!-- token-audit-exempt-begin 玻璃/遮罩资产实现：体色与描边为光学常量，非设计取值 -->
 <shape xmlns:android="http://schemas.android.com/apk/res/android"
     android:shape="rectangle">
     <corners android:radius="999dp" />
-    <solid android:color="#1FFFFFFF" />
+    <solid android:color="#14201C2E" />
     <stroke
         android:width="1dp"
-        android:color="#40FFFFFF" />
+        android:color="#28201C2E" />
 </shape>
 <!-- token-audit-exempt-end -->

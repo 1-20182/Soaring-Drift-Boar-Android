@@ -1,23 +1,19 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-    冷启动窗口背景（替代原纯色 @drawable/bg_app_gradient）。
+    冷启动窗口背景。
 
-    为什么必须换成壁纸：冷启动时系统会在**应用首帧之前**先画一帧窗口背景（API 31+ 的系统启动画面
-    同样取这个值）。原实现是纯色 #0B1430 —— 用户先看到一帧纯色，再看到 SplashActivity 的壁纸，
-    形成「纯色闪屏」；用户自定义背景后这种跳变尤其刺眼。
-    现在直接铺同一张蓝夜壁纸：系统启动画面 → 开屏页 → 主页 三处背景同源，全程没有纯色帧。
+    历史：原为一张独立纯色 drawable（bg_app_gradient，#0B1430，已随本次清理删除），后改为铺蓝夜壁纸 bg_default_night，
+    理由是「系统启动画面 → 开屏页 → 主页」三处背景同源，全程没有纯色跳变。
 
-    底线：第一层仍是 @color/mf_window_bg 深底色（保留原「深色兜底、杜绝开机白闪」红线），
-    壁纸只叠在它之上 —— 万一位图解码失败，看到的仍是深色而不是白色。
+    2026-09-28（用户口径：默认背景换成不花哨的浅色）：第二层壁纸由 jpg 换成
+    **同源的极浅冷白渐变**（@drawable/bg_default_light，纯 XML，零解码）。
+    三处同源关系不变 —— 只是源从「蓝夜照片」变成「浅色渐变」，依旧没有跳变帧。
+
+    2026-09-28（续，红线3 松绑）：第一层兜底色也由深蓝 #0B1430 改为浅色 #EEF4FB。
+    背景整体变浅后，深色兜底会造出「深蓝一闪再变浅」的跳变，故同步改浅 ——
+    现在两层都是浅色，无论系统渲染哪一层都不会出现深色帧。禁改深，一深即闪。
 -->
 <layer-list xmlns:android="http://schemas.android.com/apk/res/android">
     <item android:drawable="@color/mf_window_bg" />
-    <item>
-        <!-- gravity 的合法值里没有 centerCrop（那是 ImageView scaleType 的概念）；
-             窗口背景本身就会拉伸铺满整个窗口，故用 fill —— 壁纸 940×1672 → 1200×1920
-             的拉伸比例相近，深色夜景图上肉眼不可辨。 -->
-        <bitmap
-            android:gravity="fill"
-            android:src="@drawable/bg_default_night" />
-    </item>
+    <item android:drawable="@drawable/bg_default_light" />
 </layer-list>

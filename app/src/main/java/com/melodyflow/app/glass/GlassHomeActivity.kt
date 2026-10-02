@@ -433,21 +433,21 @@ class GlassHomeActivity : FragmentActivity() {
                 onBgBlurChanged = null
             }
         }
-        // 背景三件套：清晰底图 + 6px 模糊（内容卡取样）+ 40px 模糊（浮层取样）。
-        // 默认（未选自定义图/鲜艳预设时）：内置蓝夜壁纸鲜艳源，走 blur + 折射管线不被冲淡。
-        val defaultNight = rememberDefaultWallpaper()
-        // ① 首帧兜底 backdrop = 默认壁纸那份。它已被 MelodyFlowApp 启动时预热 → 命中缓存 → **同步就有值**，
-        //    因此 Compose 第一帧就能画出真实壁纸，不会露出 fallbackBaseColor 纯色。
+        // 背景两件套：清晰底图 + 预模糊（玻璃卡 / 浮层共用的采样源）。
+        // 2026-09-28：默认壁纸（蓝夜钢琴 jpg）已退役，默认背景 = `source = null` 的
+        // **极浅冷白渐变**（纯代码绘制，零解码零 IO）。详见 GlassTheme.kt 顶部说明。
+        // ① 首帧兜底 backdrop = 默认渐变那份。它已被 MelodyFlowApp 启动时预热 → 命中缓存 → **同步就有值**，
+        //    因此 Compose 第一帧就能画出真实背景，不会露出 fallbackBaseColor 纯色。
         val baseBackdrop = rememberGlassBackdrop(
-            source = defaultNight,
-            vibrant = defaultNight != null,
+            source = null,
+            vibrant = false,
             blurPx = bgBlurPx
         )
-        // ② 用户实际想要的背景（自定义图 / 鲜艳预设 / 默认壁纸）。自定义源的三件套是**异步**生成的。
-        val wantedSource = customVibrant ?: custom ?: defaultNight
+        // ② 用户实际想要的背景（自定义图 / 鲜艳预设 / 默认渐变）。自定义源的两件套是**异步**生成的。
+        val wantedSource = customVibrant ?: custom
         val activeBackdrop = rememberGlassBackdrop(
             source = wantedSource,
-            vibrant = customVibrant != null || (custom == null && defaultNight != null),
+            vibrant = customVibrant != null,
             blurPx = bgBlurPx
         )
         // ③ 异步未就绪时先用兜底那份顶住 —— 否则自定义/预设背景用户会看到
@@ -456,7 +456,8 @@ class GlassHomeActivity : FragmentActivity() {
         CompositionLocalProvider(LocalGlassBackdrop provides backdrop) {
             com.melodyflow.app.glass.operit.OperitTheme(
                 // 兜底色：冷启动 backdrop 位图未就绪时留在屏幕上的底色。
-                // 不传就走 Operit 原生的纯白兜底 → 每次开屏闪白（见 GlassTokens.BackdropFallback）。
+                // 2026-09-28：改为与默认背景同源的浅色（见 GlassTokens.BackdropFallback）——
+                // 背景已变浅，再用深色兜底会造出「深蓝一闪再变浅」，故同步改浅。
                 fallbackBaseColor = GlassTokens.BackdropFallback,
                 backgroundContent = {
                     // ① 捕获层 = **预模糊磨砂源**：玻璃卡 drawBackdrop 采样的就是这一层。
@@ -1002,8 +1003,10 @@ class GlassHomeActivity : FragmentActivity() {
         }
     }
 
-    // 默认蓝夜壁纸的解码已上收到 GlassTheme.kt:rememberDefaultWallpaper()（单一真源），
-    // 使主页与老层页面（GlassActivityRoot）共用同一份实现与同一套降采样策略。
+    // 2026-09-28：默认壁纸（蓝夜钢琴 jpg）已退役 —— 默认背景改为
+    // GlassBackdrop.renderGradientBackdrop 的**极浅冷白渐变**（纯代码绘制，零解码零 IO）。
+    // 原先上收到 GlassTheme.kt 的 `rememberDefaultWallpaper()` 进程级单例解码块已随之整块删除；
+    // 现在主页与老层页面（GlassActivityRoot）统一以 `source = null` 表示「默认背景」，无需任何解码。
 }
 
 /** 玻璃体系主路由：决定底部三 Tab 与二级页的切换 */

@@ -31,8 +31,8 @@ import com.melodyflow.app.glass.operit.OperitTheme
  * ## 背景源（与主页严格同源）
  * 优先复用 [GlassHomeActivity] 维护的 App 级 pending 背景 —— **同一个 Bitmap 实例**，
  * 因此命中同一个 [GlassBackdropCache] 条目，不重复做 CPU 模糊；
- * 未选自定义背景时回落默认蓝夜壁纸（项目背景红线：`bg_default_night`）。
- * 参数取值也照抄主页：`vibrant = source != null`，保证同一张图在两处走同一条渲染管线。
+ * 未选自定义背景时 `source = null` → 极浅冷白渐变（2026-09-28 起默认壁纸已退役）。
+ * 参数取值也照抄主页：**只有图片预设才 vibrant**，保证同一张图在两处走同一条渲染管线。
  */
 @Composable
 fun GlassActivityRoot(
@@ -40,20 +40,28 @@ fun GlassActivityRoot(
     content: @Composable BoxScope.() -> Unit
 ) {
     val context = LocalContext.current
-    // 背景源在本页生命周期内视为不变：切换背景发生在主页 / 外观页，返回本页时会重建整个 Composable
-    val wallpaper = rememberDefaultWallpaper()
-    val custom = remember { customBackgroundSource() }
-    val source = custom ?: wallpaper
+    // 背景源在本页生命周期内视为不变：切换背景发生在主页 / 外观页，返回本页时会重建整个 Composable。
+    // 2026-09-28：默认壁纸已退役 → 未选自定义图时 source = null，走极浅冷白渐变（纯代码绘制）。
+    //
+    // ⚠️ 同时修掉一处**与主页的口径分裂**：原实现是 `vibrant = source != null`，
+    // 于是本页（以及所有走本根的老层页面）的**普通自定义背景**也被送进「鲜艳管线」
+    // （不降饱和、无白蒙层，可读性保障弱）；而主页对同一张图走的是「调性管线」
+    // （降饱和 0.62 + 42% 白蒙层）。同一张背景在两处呈现两种观感 —— 现已按主页口径
+    // 分开判定：只有**图片预设**（pendingVibrant）才走鲜艳管线。
+    val vibrantBg = remember { GlassHomeActivity.pendingVibrantBackground }
+    val customBg = remember { GlassHomeActivity.pendingCustomBackground }
+    val source = vibrantBg ?: customBg
     val blurPx = remember(context) { getBgBlurPx(context) }
     val backdrop = rememberGlassBackdrop(
         source = source,
-        vibrant = source != null,
+        vibrant = vibrantBg != null,
         blurPx = blurPx
     )
 
     CompositionLocalProvider(LocalGlassBackdrop provides backdrop) {
         OperitTheme(
-            // 同主页：兜底改蓝夜暗部色，避免 backdrop 未就绪时露白（老层页面的开屏白闪同源）
+            // 同主页：兜底色与默认背景同源（浅色，见 GlassTokens.BackdropFallback）——
+            // 2026-09-28 由蓝夜暗部深色改浅，避免 background 未就绪时与浅色背景形成深色闪帧。
             fallbackBaseColor = GlassTokens.BackdropFallback,
             backgroundContent = {
                 // ① 捕获层 = 预模糊磨砂源：整屏只做一次 CPU 模糊（GlassBackdrop.blurSmall），
@@ -84,7 +92,3 @@ fun GlassActivityRoot(
         }
     }
 }
-
-/** App 级自定义背景源。与 [GlassHomeActivity] 同源、同实例，故共享同一缓存条目。 */
-private fun customBackgroundSource(): Bitmap? =
-    GlassHomeActivity.pendingVibrantBackground ?: GlassHomeActivity.pendingCustomBackground

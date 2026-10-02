@@ -1,8 +1,10 @@
 package com.melodyflow.app.data
 
 import android.content.Context
-import android.util.Log
+import android.content.pm.PackageManager
+import android.os.Build
 import android.os.Environment
+import android.util.Log
 import com.google.gson.Gson
 import com.google.gson.GsonBuilder
 import com.melodyflow.app.db.*
@@ -105,28 +107,98 @@ class BackupManager private constructor(context: Context) {
     // Export
     // ============================================================
 
-    /** ponytail: 云备份复用本导出数据（纯内存 JSON，不落盘）。 */
-    suspend fun collectBackupJson(): String = withContext(Dispatchers.IO) {
-        gson.toJson(collectBackupData())
+    /**
+     * 手动备份（2026-09-27；取代原全项目零调用方的 `exportBackup()`）。
+     *
+     * 与 [autoBackup] 是一对分工明确的兄弟，不是重复：
+     *  - **autoBackup** = 守夜人 —— 冷启动核对一次，**指纹去重**（内容没变就跳过），
+     *    恒定覆盖单文件 `melodyflow_auto_backup.json`。它管「保底」。
+     *  - **manualBackup** = 用户的手 —— 按下即执行，**绝不去重**：每次产出带时间戳的
+     *    独立文件 `melodyflow_backup_yyyyMMdd_HHmmss_SSS.json`。它管「留档」，可回溯、可单份删。
+     *    时间戳精确到**毫秒**（2026-09-27 用户拍板）：秒级精度下同一秒内连点两次会互相覆盖，
+     *    那正是「绝不去重」这条承诺的漏洞 —— 既然承诺了每次都产出一份，就不能有任何一次被静默吃掉。
+     *
+     * 设计原则（用户诉求：「程序再智能，最终决策还是用户」）：手动备份**不受**
+     * `auto_backup_enabled` 开关约束 —— 用户既然点了，就执行，不替用户否决自己的意志。
+     *
+     * ⚠️ 原 `exportBackup()` 的四道闸门**全缺**（与 autoBackup 加固前同一形态）：
+     * 无权限判定、`mkdirs()` 不判返回值、无日志、无结果记录。现全部补齐。
+     *
+     * @return 成功返回新生成的备份文件；失败返回 null（原因见 [lastManualBackupState]）。
+     */
+    suspend fun manualBackup(): File? = withContext(Dispatchers.IO) {
+        try {
+            if (!hasStoragePermission()) {
+                Log.e(TAG, "manualBackup：缺少「所有文件访问」权限，无法写 ${BACKUP_DIR.absolutePath}")
+                recordManualResult(ok = false, reason = "missing_storage_permission")
+                return@withContext null
+            }
+            if (!BACKUP_DIR.exists() && !BACKUP_DIR.mkdirs()) {
+                Log.e(TAG, "manualBackup：备份目录创建失败 ${BACKUP_DIR.absolutePath}")
+                recordManualResult(ok = false, reason = "mkdir_failed")
+                return@withContext null
+            }
+            val data = collectBackupData()
+            // 毫秒精度（SSS）：同一秒内连点两次也各留一份，不互相覆盖。
+            // 字典序仍与时间序一致（定长格式），故按文件名排序也正确。
+            val dateFormat = SimpleDateFormat("yyyyMMdd_HHmmss_SSS", Locale.getDefault())
+            val file = File(BACKUP_DIR, "${BACKUP_PREFIX}${dateFormat.format(Date())}.json")
+            file.writeText(gson.toJson(data))
+            recordManualResult(ok = true, reason = "written")
+            Log.i(TAG, "manualBackup：写入成功 ${file.absolutePath}（${file.length()}B）")
+            file
+        } catch (e: Exception) {
+            Log.e(TAG, "manualBackup 失败：${e.javaClass.simpleName}: ${e.message}", e)
+            recordManualResult(ok = false, reason = e.javaClass.simpleName)
+            null
+        }
     }
 
-    suspend fun exportBackup(): File = withContext(Dispatchers.IO) {
-        val data = collectBackupData()
-        val json = gson.toJson(data)
-
-        BACKUP_DIR.mkdirs()
-        val dateFormat = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.getDefault())
-        val file = File(BACKUP_DIR, "${BACKUP_PREFIX}${dateFormat.format(Date())}.json")
-        file.writeText(json)
-        file
+    /** 记录本轮手动备份结果，供网盘页展示「上次手动备份」状态。 */
+    private fun recordManualResult(ok: Boolean, reason: String) {
+        try {
+            appContext.getSharedPreferences("melodyflow_backup", 0).edit()
+                .putLong("last_manual_backup_at", System.currentTimeMillis())
+                .putBoolean("last_manual_backup_ok", ok)
+                .putString("last_manual_backup_reason", reason)
+                .apply()
+        } catch (_: Exception) {
+            // 结果记录自身失败不影响备份主流程
+        }
     }
 
+    /**
+     * 启动时自动备份（每次冷启动核对一次）。
+     *
+     * ⚠️ 2026-09-27 加固：此前本方法**四道闸门同时失守**，导致「一次都没触发过」且完全无痕：
+     *  ① **无存储权限判定** —— 直接 `mkdirs()` + `writeText()`。Android 11+ 写外置公共目录必须持有
+     *     MANAGE_EXTERNAL_STORAGE，未授予时 `writeText()` 抛 FileNotFoundException(EACCES)，
+     *     被下方裸 catch 吞掉。`CacheManager.ensureWritable()` 早已踩过同一坑并补齐闸门（注释写着
+     *     「无权限或目录建不出时静默失败」），此处是漏网之鱼。
+     *  ② **catch 静默** —— 原实现 `catch (e: Exception) { false }` 零日志，失败不可观测，
+     *     用户只能靠翻备份目录猜（而目录里什么都没有）。
+     *  ③ **指纹闸门不看文件存在性** —— 备份文件被删/被清理后 prefs 里指纹仍在，
+     *     内容未变即永久跳过 → 「文件没了也永远不再生成」。
+     *  ④ **`mkdirs()` 返回值未判** —— 返回 false 不抛异常，目录建不出时静默失败。
+     * 现全部补齐，并把本轮结果（成败/原因/时间）落到 melodyflow_backup，供网盘页如实展示。
+     */
     suspend fun autoBackup(): Boolean = withContext(Dispatchers.IO) {
         try {
-            // ponytail: auto_backup_enabled 存在 melodyflow_settings（SettingsViewModel 管理），
+            // ponytail: auto_backup_enabled 存在 melodyflow_settings（设置页写入），
             // last_backup_fingerprint / last_auto_backup 存在 melodyflow_backup（本类管理）
             val settingsPrefs = appContext.getSharedPreferences("melodyflow_settings", 0)
-            if (!settingsPrefs.getBoolean("auto_backup_enabled", true)) return@withContext false
+            if (!settingsPrefs.getBoolean("auto_backup_enabled", true)) {
+                Log.i(TAG, "autoBackup：已在设置中关闭，跳过")
+                return@withContext false
+            }
+
+            // ① 权限闸门：与 CacheManager.hasStoragePermission() 同一判据，避免两处口径打架
+            if (!hasStoragePermission()) {
+                Log.e(TAG, "autoBackup：缺少「所有文件访问」权限，无法写 ${BACKUP_DIR.absolutePath}")
+                recordResult(ok = false, reason = "missing_storage_permission")
+                return@withContext false
+            }
+
             val prefs = appContext.getSharedPreferences("melodyflow_backup", 0)
 
             // 每次启动核对 —— 有新增才重写备份，无新增直接跳过（不产生多余备份）。
@@ -134,19 +206,95 @@ class BackupManager private constructor(context: Context) {
             // exportDate 是每次生成都变的时间戳，归一化到 0 后才作内容指纹，
             // 否则指纹永远不同 → 永远误判"有新增" → 每次启动都重写备份。
             val fp = fingerprint(gson.toJson(data.copy(exportDate = 0L)))
-            if (fp == prefs.getString("last_backup_fingerprint", null)) return@withContext true
+            val target = File(BACKUP_DIR, AUTO_BACKUP_FILE)
 
-            BACKUP_DIR.mkdirs()
-            File(BACKUP_DIR, AUTO_BACKUP_FILE).writeText(gson.toJson(data))
+            // ③ 指纹 + 文件存在性双闸门：内容没变**且目标文件确实在位**才跳过。
+            // 只看指纹不看文件，会撞上「用户清了备份目录 → 指纹还在 → 永远不再生成」。
+            if (fp == prefs.getString("last_backup_fingerprint", null) &&
+                target.exists() && target.length() > 0L
+            ) {
+                Log.i(TAG, "autoBackup：内容未变化且备份文件在位，跳过（fp=${fp.take(8)}）")
+                recordResult(ok = true, reason = "unchanged")
+                return@withContext true
+            }
 
+            // ④ 目录创建：mkdirs() 失败只返回 false 不抛异常，必须显式判返回值
+            if (!BACKUP_DIR.exists() && !BACKUP_DIR.mkdirs()) {
+                Log.e(TAG, "autoBackup：备份目录创建失败 ${BACKUP_DIR.absolutePath}")
+                recordResult(ok = false, reason = "mkdir_failed")
+                return@withContext false
+            }
+
+            target.writeText(gson.toJson(data))
             prefs.edit()
                 .putString("last_backup_fingerprint", fp)
                 .putLong("last_auto_backup", System.currentTimeMillis())
                 .apply()
+            recordResult(ok = true, reason = "written")
+            Log.i(TAG, "autoBackup：写入成功 ${target.absolutePath}（${target.length()}B）")
             true
         } catch (e: Exception) {
+            // ② 不再静默：原实现让所有失败无痕，线上无法定位
+            Log.e(TAG, "autoBackup 失败：${e.javaClass.simpleName}: ${e.message}", e)
+            recordResult(ok = false, reason = e.javaClass.simpleName)
             false
         }
+    }
+
+    /** 把本轮自动备份结果落到 melodyflow_backup，供网盘页展示「上次自动备份」状态。 */
+    private fun recordResult(ok: Boolean, reason: String) {
+        try {
+            appContext.getSharedPreferences("melodyflow_backup", 0).edit()
+                .putLong("last_auto_backup_at", System.currentTimeMillis())
+                .putBoolean("last_auto_backup_ok", ok)
+                .putString("last_auto_backup_reason", reason)
+                .apply()
+        } catch (_: Exception) {
+            // 结果记录自身失败不影响备份主流程
+        }
+    }
+
+    /**
+     * 能否写外置公共目录。
+     * Android 11+（API 30+）只认 MANAGE_EXTERNAL_STORAGE（`Environment.isExternalStorageManager()`）；
+     * 低版本走运行时 WRITE_EXTERNAL_STORAGE。与 [CacheManager.hasStoragePermission] 同源，
+     * 两处必须保持一致判据，否则会出现「缓存写得出、备份写不出」的口径分裂。
+     */
+    fun hasStoragePermission(): Boolean {
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            Environment.isExternalStorageManager()
+        } else {
+            appContext.checkSelfPermission(android.Manifest.permission.WRITE_EXTERNAL_STORAGE) ==
+                PackageManager.PERMISSION_GRANTED
+        }
+    }
+
+    /**
+     * 上次自动备份的 (时间戳, 是否成功, 原因)。从未跑过时时间戳为 0。
+     * 此前 `last_auto_backup` 只有写入、全项目无任何读取点 —— 用户无从得知备份到底跑没跑，
+     * 这是「一次都没触发过」这个观感的另一半来源。现供网盘页消费。
+     */
+    fun lastAutoBackupState(): Triple<Long, Boolean, String> {
+        val p = appContext.getSharedPreferences("melodyflow_backup", 0)
+        return Triple(
+            p.getLong("last_auto_backup_at", 0L),
+            p.getBoolean("last_auto_backup_ok", false),
+            p.getString("last_auto_backup_reason", "") ?: ""
+        )
+    }
+
+    /**
+     * 上次**手动**备份的 (时间戳, 是否成功, 原因)。从未手动备份过时时间戳为 0。
+     * 与 [lastAutoBackupState] 分开存：手动与自动是两条独立时间轴，混在一起会分不清
+     * 「用户自己点的」还是「冷启动自己跑的」—— 而这两者对用户的含义完全不同。
+     */
+    fun lastManualBackupState(): Triple<Long, Boolean, String> {
+        val p = appContext.getSharedPreferences("melodyflow_backup", 0)
+        return Triple(
+            p.getLong("last_manual_backup_at", 0L),
+            p.getBoolean("last_manual_backup_ok", false),
+            p.getString("last_manual_backup_reason", "") ?: ""
+        )
     }
 
     /** MD5 十六进制，作为一份备份内容的稳定指纹（不变则不重写）。 */

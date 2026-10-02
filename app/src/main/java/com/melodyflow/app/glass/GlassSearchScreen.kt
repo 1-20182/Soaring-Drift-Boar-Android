@@ -545,10 +545,11 @@ private fun SourceBadge(source: String?) {
     }
 }
 
-// 聚合搜索覆盖的 6 个常态源（与 SEALED/UNSEALED 解封语义一致）
+// 聚合搜索覆盖的 5 个常态源（与 SEALED/UNSEALED 解封语义一致）。
+// 2026-09-28：酷我已关闭（移出 UNSEALED_USABLE），从聚合与 chips 一并移除，避免白发一轮空请求。
 private val ACROSS_SOURCES = listOf(
     MusicSource.NETEASE, MusicSource.QQ, MusicSource.KUGOU,
-    MusicSource.KUWO, MusicSource.MIGU, MusicSource.BILI
+    MusicSource.MIGU, MusicSource.BILI
 )
 
 // 音源选择 chips：(server, 标签)。null = 聚合全部。
@@ -556,7 +557,6 @@ private val SOURCE_OPTIONS: List<Pair<String?, String>> = listOf(
     null to "聚合全部",
     "netease" to "网易云",
     "tencent" to "QQ",
-    "kuwo" to "酷我",
     "kugou" to "酷狗",
     "migu" to "咪咕",
     "bilibili" to "B站"

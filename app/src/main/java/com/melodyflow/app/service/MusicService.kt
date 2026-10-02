@@ -441,6 +441,8 @@ class MusicService : MediaBrowserServiceCompat() {
         if (!enablePreload) return
         if (playlist.isEmpty()) return
         if (playMode == PlayMode.RANDOM || playMode == PlayMode.SINGLE) return
+        // 顺序播放的末曲没有「下一首」可预取（会自动停），预取首曲纯属浪费流量
+        if (playMode == PlayMode.SEQUENCE && currentIndex >= playlist.size - 1) return
         val duration = try { player.duration } catch (e: Exception) { return } ?: return
         val position = try { player.currentPosition } catch (e: Exception) { return } ?: return
         // ponytail: 提前预缓存窗口——剩余<90s 或 进度>25% 即铺下一首整曲，比旧60s/45%窗口更早，弱网不怕切歌等待
@@ -564,6 +566,14 @@ class MusicService : MediaBrowserServiceCompat() {
         spatialAudioEnabled = getSharedPreferences("MelodyFlow", MODE_PRIVATE)
             .getBoolean("spatial_audio_enabled", true)
         _spatialAudioEnabledFlow.value = spatialAudioEnabled
+        // ponytail: 播放模式持久化恢复——此前 playMode 只活在内存里，每次冷启动都静默回落
+        // 「顺序播放」，用户切的「单曲循环/列表循环」出了 App 就没了（=设置不生效的观感）。
+        playMode = getSharedPreferences("MelodyFlow", MODE_PRIVATE)
+            .getString("play_mode", null)
+            ?.let { runCatching { PlayMode.valueOf(it) }.getOrNull() }
+            ?: PlayMode.SEQUENCE
+        _playMode.value = playMode
+        android.util.Log.i("MusicService", "restored playMode=$playMode")
     }
 
     /**
@@ -1101,23 +1111,11 @@ class MusicService : MediaBrowserServiceCompat() {
 
                 // Get song URLs - try specific source or fallback to all sources
                 // ponytail: 根据歌曲 source 字段直接选源，避免网易云源超时后再回退 QQ 源（7分钟延迟）
-                // ponytail: 标准音源（netease/tencent/migu/kugou...）一律走下方 MusicRepository 按优先级串行直连（raceMetingUrl），
-                // 不能被同 id 的 MetingPlugin 拦截——MetingPlugin.getSongUrl 是单源委托、无并发回退、不稳定，
-                // 且插件失败会直接 markSongFailed 绕过下方死曲跳过闸门。插件路径仅留给非标准音源（如落雪 lx 插件）。
-                val isStandardSource = com.melodyflow.app.model.MusicSource.entries.any { it.server == song.source }
-                val plugin = if (isStandardSource) null else com.melodyflow.app.plugin.PluginRegistry.byId(song.source)
-                if (plugin != null) {
-                    val pluginUrl = plugin.getPlayUrl(song)
-                    if (pluginUrl != null) {
-                        android.util.Log.i("MusicService", "插件播放确认: song=${song.id} source=${song.source} plugin=${plugin.name} url=$pluginUrl")
-                        startPlayback(song, pluginUrl, false)
-                        return@launch
-                    } else {
-                        markSongFailed(song.id)
-                        notifyError("插件【${plugin.name}】无法解析播放链接")
-                        return@launch
-                    }
-                }
+                // 2026-09-28「实事求是」：（原）落雪 JS 插件的 PluginRegistry 分发分支整块移除。
+                // 判据：真机确证本栈跑不通标准 LX v2 插件（App 取 `__lxHandlers['search']`，v2 插件
+                // 只注册 `__lxHandlers['request']`，且插件是多平台适配器、本 App 是单源模型，模型不匹配）。
+                // 移除后，非标准源的歌统一走下方 MusicRepository 的直连 + 跨源回退，链路更健壮、
+                // 并消除了「插件解析失败 → 直接 markSongFailed 判死、绕过死曲跳过闸门」这一死角。
                 val songSource = song.source.let { src ->
                     com.melodyflow.app.model.MusicSource.entries.find { it.server == src || it.name.lowercase() == src }
                 }
@@ -1503,7 +1501,8 @@ class MusicService : MediaBrowserServiceCompat() {
                         else -> {
                             // ponytail: 直接切歌而非 postDelayed 300ms — 延迟期间若 app 在后台，
                             // MediaPlayer 可能被回收导致 playNext 操作已损坏的 player 崩溃
-                            try { playNext() } catch (e: Exception) {
+                            // fromCompletion=true：顺序播放到列表末尾应停，而非回卷重播
+                            try { playNext(fromCompletion = true) } catch (e: Exception) {
                                 android.util.Log.e("MusicService", "Auto playNext failed", e)
                             }
                         }
@@ -1681,7 +1680,12 @@ class MusicService : MediaBrowserServiceCompat() {
         }
     }
 
-    private fun playNext() {
+    /**
+     * 下一首。
+     * @param fromCompletion true=由「本曲自动播完」触发（顺序模式在末曲应停）；
+     *   false=用户手动切歌 / 跳过错歌（顺序模式在末曲仍回卷第一首，符合通用播放器手感）。
+     */
+    private fun playNext(fromCompletion: Boolean = false) {
         if (playlist.isEmpty()) return
         // V22: 电台模式 — 不循环，到末尾时追加新歌后继续
         if (isRadioMode && currentIndex >= playlist.size - 1) {
@@ -1720,6 +1724,16 @@ class MusicService : MediaBrowserServiceCompat() {
                         currentIndex = (currentIndex + 1) % playlist.size
                     }
                 }
+                // 顺序播放 vs 列表循环的**唯一真实差异**：自动播完到末曲时，顺序播放停住不回卷。
+                // 此前两者共用 `(index+1) % size` 分支，行为完全一致 → 「顺序播放」名不副实。
+                PlayMode.SEQUENCE -> {
+                    if (currentIndex >= playlist.size - 1 && fromCompletion) {
+                        stopAtPlaylistEnd()
+                        return
+                    }
+                    currentIndex = (currentIndex + 1) % playlist.size
+                }
+                // 列表循环：无脑回卷
                 else -> currentIndex = (currentIndex + 1) % playlist.size
             }
         }
@@ -1728,6 +1742,34 @@ class MusicService : MediaBrowserServiceCompat() {
         // ponytail: 切到下一首=换了新歌，重置同曲瞬态重试预算，避免把上一首的计数带进新歌
         retryCountForCurrentSong = 0
         playCurrent()
+    }
+
+    /**
+     * 顺序播放走到列表末尾：停在末曲，不回卷、不自动续播。
+     * 与 pause() 的区别：本曲已播完时 player 处于非 playing 态，pause() 会整体空转
+     * （通知/播放态都不更新，UI 看起来「卡在播放中」），故这里无条件收尾。
+     * seekTo(0) 让用户按播放键时从末曲开头重播，而不是停在波形尾部一动不动。
+     */
+    private fun stopAtPlaylistEnd() {
+        android.util.Log.i("MusicService", "SEQUENCE: playlist finished, stop at end (no wrap)")
+        handler.removeCallbacks(updateProgressRunnable)
+        try {
+            mediaPlayer?.let { player ->
+                if (player.isPlaying) player.pause()
+                player.seekTo(0)
+            }
+        } catch (e: Exception) {
+            android.util.Log.w("MusicService", "stopAtPlaylistEnd player teardown failed: ${e.message}")
+        }
+        updatePlaybackState(PlaybackStateCompat.STATE_PAUSED)
+        try {
+            stopForeground(false)
+            val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+            nm.notify(NOTIFICATION_ID, buildNotification())
+        } catch (e: Exception) {
+            android.util.Log.w("MusicService", "stopAtPlaylistEnd notify failed: ${e.message}")
+        }
+        notifyPlayStateChanged(false)
     }
 
     private fun playPrevious() {
@@ -1746,7 +1788,14 @@ class MusicService : MediaBrowserServiceCompat() {
         }
     }
 
-    fun setPlayMode(mode: PlayMode) { playMode = mode; _playMode.value = mode }
+    fun setPlayMode(mode: PlayMode) {
+        playMode = mode
+        _playMode.value = mode
+        // 持久化：跨进程/重启保留（无此步则退出 App 后回到「顺序播放」）
+        getSharedPreferences("MelodyFlow", MODE_PRIVATE).edit()
+            .putString("play_mode", mode.name).apply()
+        android.util.Log.i("MusicService", "setPlayMode: $mode (persisted)")
+    }
     fun getPlayMode(): PlayMode = playMode
     fun getCurrentSong(): Song? = if (playlist.isNotEmpty() && currentIndex < playlist.size) playlist[currentIndex] else null
     fun getCurrentIndex(): Int = currentIndex
@@ -1941,8 +1990,14 @@ class MusicService : MediaBrowserServiceCompat() {
                 val msUntilTimerEnd = sleepTimerEndTime - System.currentTimeMillis()
                 msUntilTimerEnd in 1..fadeMs
             }
-            SleepTimerMode.END_OF_SONG, SleepTimerMode.AFTER_SONGS -> {
+            SleepTimerMode.END_OF_SONG -> {
                 remaining in 1..fadeMs
+            }
+            // AFTER_SONGS: 只有**最后一首**才该渐弱。此前与 END_OF_SONG 同分支 →
+            // 前几首播到末尾就渐弱并被回调 pause() 掉，整列表只响第一首（潜伏 bug，
+            // 由「播完当前列表再关闭」接线后才会暴露）。
+            SleepTimerMode.AFTER_SONGS -> {
+                remainingSongsCount <= 1 && remaining in 1..fadeMs
             }
             else -> false
         }
@@ -1960,7 +2015,41 @@ class MusicService : MediaBrowserServiceCompat() {
         }
     }
 
+    /**
+     * 睡眠定时 · 「播完当前列表再关闭」（sleep_timer_finish_playlist）。
+     *
+     * 语义：固定时长到点时不打断正在播的歌，改为把当前播放列表**这一轮**播完再停。
+     * 实现：把定时模式转成 AFTER_SONGS，剩余曲数 = 列表剩余量；到末曲自然触发
+     * performSleepPause（此时 mode 已非 FIXED_TIME，不会再次延迟）。
+     *
+     * 只对 FIXED_TIME 生效 —— 用户显式选「本曲结束」时不该被这个开关改写意图。
+     * 到点时若渐弱已启动（fadeMs 与定时窗口有重叠），必须撤销渐弱并复原音量，
+     * 否则渐弱回调会在列表中途把播放停掉，与本开关语义相反。
+     *
+     * @return true = 已接管定时（调用方不得再暂停）
+     */
+    private fun deferStopToPlaylistEnd(): Boolean {
+        if (sleepTimerMode != SleepTimerMode.FIXED_TIME) return false
+        val finishPlaylist = getSharedPreferences("MelodyFlow", MODE_PRIVATE)
+            .getBoolean("sleep_timer_finish_playlist", false)
+        if (!finishPlaylist) return false
+        // 列表为空或已在末曲 → 没有「播完列表」可等，直接按固定时长停
+        if (playlist.isEmpty() || currentIndex >= playlist.size - 1) return false
+        volumeFader?.cancel()
+        volumeFader = null
+        isSleepFadeInProgress = false
+        sleepTimerMode = SleepTimerMode.AFTER_SONGS
+        remainingSongsCount = (playlist.size - currentIndex).coerceAtLeast(1)
+        android.util.Log.i(
+            "MusicService",
+            "Sleep timer: defer stop until playlist end (remaining=$remainingSongsCount)"
+        )
+        return true
+    }
+
     private fun performSleepPause() {
+        // 「播完当前列表再关闭」优先：仅对固定时长定时生效，到点不硬切，改为等列表播完再停
+        if (deferStopToPlaylistEnd()) return
         val fadeMs = getSleepFadeDurationMs()
         val isPlaying = try { mediaPlayer?.isPlaying == true } catch (_: Exception) { false }
         if (fadeMs > 0 && !isSleepFadeInProgress && isPlaying) {

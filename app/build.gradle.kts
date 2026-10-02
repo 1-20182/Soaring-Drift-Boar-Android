@@ -139,8 +139,39 @@ android {
         //   31034：V30 性能大改 + 背景固定化——删除全部旧音乐驱动动画，MfDynamicBackground 静态化并
         //     disabled，滚动期冻结看穿取样，首页滚动 50th 17ms / Janky ~11%，≤20ms 达成；
         //     全局默认背景固定为蓝夜钢琴壁纸，去启动闪烁、去强制模糊、横竖屏 centerCrop 适配。
-        versionCode = 31044
-        versionName = "2.0.29"
+        //   31045（2.0.30）：体验收口——① 默认背景换「极浅冷白渐变」（纯代码绘制，退役蓝夜壁纸 jpg，
+        //     省 344KB 死资源与开机解码）；② 性能无感优化（删零消费的 blurLarge 全屏位图、锐利细节层
+        //     与光斑透明度压到约 1/3）；③ 播放页手势让位控制条横滑；④ 备份四道闸门加固 +
+        //     手动备份毫秒留档 + 网盘页真实状态；⑤ 音源列表「实事求是」隐藏空实现占位源；⑥ 二级歌单
+        //     玻璃框与全站统一（去 cheap + 背板裁剪视口）；⑦ 弹窗族/抽屉横屏可滚动。
+        //   31046（2.0.31）：音源「实事求是」收口——① 移除「落雪插件」整块（LxPluginManager /
+        //     LxJsRuntimePlugin / LxPluginManagerDialog + 音源页入口 + MusicService 分发分支）；
+        //     判据：真机确证标准 LX v2 插件在本栈内 `rows=0`（App 取 `__lxHandlers['search']`，
+        //     v2 插件只注册 `__lxHandlers['request']`；且插件是多平台适配器、本 App 是单源模型）。
+        //     ② 关闭酷我音乐源（移出 UNSEALED_USABLE → 不再出现于选择器/聚合/跨源回退/连通性探测）；
+        //     直连失败也不再白等 meting=kuwo，直接跨源回退。③ 网易取链清理：移除已整站 521 的
+        //     163api 镜像层（musicapi.qijieya.cn），每轮省约 385ms；齐杰 Meting 仍是网易 VIP 曲
+        //     唯一可播通道（官方直连对 VIP 返回 code=-110）。
+        // v2.0.32：播放顺序与定时关闭「真正生效」收口——
+        //     ① 顺序播放 vs 列表循环此前共用 `(index+1)%size` 分支、行为完全相同；现顺序播放
+        //     自动播完到末曲即停（不回卷；手动切歌仍回卷）；
+        //     ② 播放模式持久化（此前 playMode 只活在内存，退出 App 即回落顺序播放）；
+        //     ③ 顺序播放换成专用图标（原先与列表循环共用 ic_repeat，看不出当前模式）；
+        //     ④ 定时关闭「播完当前列表再关闭」开关此前只写 prefs 无人读（假开关），现真实接线：
+        //     到点不硬切，转 AFTER_SONGS 等这一轮列表播完再停；并修正 maybeStartSleepFade
+        //     把 END_OF_SONG/AFTER_SONGS 合分支导致的「每首末尾都渐弱并停」潜伏 bug。
+        // v2.0.33：播放页视觉大改 —— ① 背景「去花哨」：蓝紫玻璃底图 → 纯白
+        //     （rootLayout + windowBackground 同源改白，封面气息统一压到极淡 0.12、去标题渐变 shader）；
+        //     ② 白底连锁反转：player_ink/sub/lyric 由「深底浅字」翻为「白底深字」，
+        //     玻璃资产（circle/pill/panel/field/control_bar + meteor 轨道）由「半透明白」翻为「浅灰」，
+        //     否则白底上控件与文字全部隐形；③ 沉浸模式全量恢复：取回 2026-09-22 性能大改删除的
+        //     ImmersiveVizView（贴底实时 FFT 频谱）+ ImmersiveBackdropView（封面切片/Ken Burns/斜线辉光/光斑），
+        //     重接 PCM 汇点、进场 stagger、封面同步。
+        //     ★ 白底实测根因：封面气息曾走 BlurUtil.blurCover（乘性压暗 brightness=0.22，为深底设计），
+        //     叠在纯白底上 = 一层灰脏水，整页从 #FFFFFF 掉到 #E1E1E1；改用新增
+        //     BlurUtil.blurCoverToWhite（向白混合 tint=0.86）后实测 #FCFCFC~#FFFFFF（极淡气息保留）。
+        versionCode = 31048
+        versionName = "2.0.33"
 
         // ponytail: 一起听歌异地模式 Supabase Realtime 配置（开发者填一次，终端用户开箱即用）
         // 创建步骤：https://supabase.com/ → 新建项目 → Settings → API → 复制 URL 和 anon key 填下方

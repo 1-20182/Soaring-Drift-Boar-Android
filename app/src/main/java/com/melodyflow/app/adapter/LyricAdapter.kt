@@ -33,7 +33,7 @@ import com.melodyflow.app.util.LyricStyleManager
  *    `scale` 是纯绘制相位属性，**零 measure、零 layout**。
  *    布局等价性已核实：`item_lyric.xml` 的 `minHeight=52dp` 大于 18sp/14sp 两种行高，
  *    因此主/次行高度本就相同，统一字号**不改变任何行的测量结果**，也不会造成滚动跳变。
- * 3. **透明度对齐需求规范**：上一句 [MfMotion.ALPHA_LYRIC_PAST]（0.3）/ 下一句
+ * 3. **透明度对齐需求规范**：上一句 [MfMotion.ALPHA_LYRIC_PAST]（0.45）/ 下一句
  *    [MfMotion.ALPHA_LYRIC_FUTURE]（0.6）。
  *
  * 动画器下沉到 ViewHolder 级别（修复旧行动画被新行取消的闪烁 bug）；
@@ -74,9 +74,9 @@ class LyricAdapter : RecyclerView.Adapter<LyricAdapter.LyricViewHolder>() {
         val BASE_ACTIVE = 18f
         val BASE_INACTIVE = 14f
 
-        /** Phase 9：透明度令牌统一出自 MfMotion（0.3 / 0.6），此处仅作兼容别名 */
-        const val ALPHA_PAST = 0.3f
-        const val ALPHA_FUTURE = 0.6f
+        /** Phase 9：透明度令牌统一出自 MfMotion（上一句 0.45 / 下一句 0.6） */
+        const val ALPHA_PAST = MfMotion.ALPHA_LYRIC_PAST
+        const val ALPHA_FUTURE = MfMotion.ALPHA_LYRIC_FUTURE
 
         /** 歌词行切换时长（保留常量供外部引用；弹簧化后由物理参数决定实际收敛时间） */
         const val ANIM_DURATION = MfMotion.D_LYRIC
@@ -104,21 +104,30 @@ class LyricAdapter : RecyclerView.Adapter<LyricAdapter.LyricViewHolder>() {
     private fun userLyricColor(): Int = LyricStyleManager.getLyricColor()
 
     // ponytail: 颜色跟随封面色彩渗透，null 时回退白色保证可读性；用户显式指定颜色时优先用户色
+    // 2026-09-30（用户诉求「保留封面取色，只加可读性兜底」）：播放页自 2026-09-29 起是纯白底，
+    // 封面取色的亮色系落到近白面板上会被冲淡（实测淡行对比度仅 ~2.2:1）→ 封面取色这一支统一
+    // 过 CoverPalette.ensureReadableOnLight：它返回**不透明基色**，判据是「该色以调用方的 alpha
+    // 合成到白底后的最终观感」达标，因此仍由下面 bind/animateToState 叠一次 view alpha（不是两次）。
+    // 用户显式歌词色、以及 scheme 未就绪时的白色回退都不钳制（保持原行为）。
     private fun getActiveColor(): Int {
         val u = userLyricColor()
-        return if (u != 0) u else (colorScheme?.textPrimary ?: android.graphics.Color.WHITE)
+        if (u != 0) return u
+        val c = colorScheme?.textPrimary ?: return android.graphics.Color.WHITE
+        return CoverPalette.ensureReadableOnLight(c, alpha = 1f, minRatio = 4.5)
     }
 
     private fun getPastColor(): Int {
         val u = userLyricColor()
-        return if (u != 0) withAlpha(u, ALPHA_PAST)
-        else withAlpha(colorScheme?.textSecondary ?: android.graphics.Color.WHITE, ALPHA_PAST)
+        if (u != 0) return withAlpha(u, ALPHA_PAST)
+        val c = colorScheme?.textSecondary ?: return android.graphics.Color.WHITE
+        return CoverPalette.ensureReadableOnLight(c, alpha = ALPHA_PAST, minRatio = 3.0)
     }
 
     private fun getFutureColor(): Int {
         val u = userLyricColor()
-        return if (u != 0) withAlpha(u, ALPHA_FUTURE)
-        else withAlpha(colorScheme?.textPrimary ?: android.graphics.Color.WHITE, ALPHA_FUTURE)
+        if (u != 0) return withAlpha(u, ALPHA_FUTURE)
+        val c = colorScheme?.textPrimary ?: return android.graphics.Color.WHITE
+        return CoverPalette.ensureReadableOnLight(c, alpha = ALPHA_FUTURE, minRatio = 3.0)
     }
     private fun getActiveBgColor(): Int = withAlpha(colorScheme?.primary ?: android.graphics.Color.WHITE, 0.12f)
 

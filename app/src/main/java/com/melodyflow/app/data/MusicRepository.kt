@@ -1030,37 +1030,17 @@ class MusicRepository private constructor(context: Context) {
                 // Meting 对 VIP 只返回约 30s 试播片段（见 CacheManager 时长校验）。
                 // 163api 失败/返回空 URL 时回退下方 Meting 并发解析，零回归。
                 if (currentSource == MusicSource.NETEASE) {
-                    // 2026-09-25：**官方直连优先**。镜像 musicapi.qijieya.cn 本机整站 521，
-                    // 旧顺序每次取播都要先白等一轮镜像超时才落 Meting。官方接口不经第三方，应在最前。
+                    // 官方直连优先：不经第三方，应在最前。普通歌直接返回完整 CDN 链。
                     getOfficialNeteaseSongUrl(id)?.let {
                         android.util.Log.i("MusicRepo", "Netease OFFICIAL full URL for $id: ${it.take(60)}")
                         return@withContext it
                     }
-                    try {
-                        val body = neteaseApi.getSongUrl(id = id, timestamp = System.currentTimeMillis())
-                            .string().trimStart('\uFEFF', '\uFFFD', ' ')
-                        val json = try {
-                            gson.fromJson(body, com.google.gson.JsonObject::class.java)
-                        } catch (_: Exception) { null }
-                        val data0 = json
-                            ?.getAsJsonArray("data")?.firstOrNull()?.asJsonObject
-                        val url = data0?.get("url")?.asString?.trim()
-                        // ponytail: freeTrialInfo 非空 = 免费账号拿到 VIP 歌的试听 URL（30s 片段），
-                        // 必须拒收——qijieya Meting 对网易云 VIP 可解析完整版，拒收后落 Meting 才能播整曲。
-                        val isTrial = data0?.get("freeTrialInfo")?.let { !it.isJsonNull } == true
-                        if (url != null && url.startsWith("http", ignoreCase = true) && !isTrial) {
-                            android.util.Log.i("MusicRepo", "Netease official full URL for $id: ${url.take(60)}")
-                            return@withContext url
-                        }
-                        if (isTrial) {
-                            android.util.Log.w("MusicRepo", "163api song/url returned TRIAL clip (freeTrialInfo) for $id, fallback to Meting")
-                        } else {
-                            android.util.Log.w("MusicRepo", "163api song/url returned no URL for $id, fallback to Meting")
-                        }
-                    } catch (e: Exception) {
-                        android.util.Log.w("MusicRepo", "163api song/url failed for $id: ${e.message}, fallback to Meting")
-                    }
-                    // fall through 到下方 Meting 并发解析
+                    // 2026-09-28 链路清理：原「163api song/url（musicapi.qijieya.cn）」这一层已实测**整站 521**
+                    // （网关活着、后端全挂），每轮取播都要白等约 385ms 才落到 Meting —— 已整块移除。
+                    // 实测（《大象的葬礼》徐佳莹）：官方直连对 VIP 歌返回 `code=-110`（url=null）拿不到；
+                    // 此后的 **齐杰 Meting**（api.qijieya.cn/meting/?server=netease）才是网易 VIP 曲的
+                    // 唯一可播通道（实测 `206 audio/mpeg` → 重定向到 m801.music.126.net）。
+                    // fall through 到下方 Meting 解析。
                 }
 
                 // G5: B站音源直连 DASH 音频流（不走 Meting）
@@ -1088,7 +1068,12 @@ class MusicRepository private constructor(context: Context) {
                             return@withContext standardUrl
                         }
                     }
-                    android.util.Log.w("MusicRepo", "KuWo direct failed, fallback to Meting for $id")
+                    // 2026-09-28：酷我已关闭可见性（见 MusicSource.UNSEALED_USABLE）。此分支仅为
+                    // **历史歌**（song.source=="kuwo"）保留兜底。直连失败不再 fall through 到
+                    // meting=kuwo —— 齐杰 Meting 无 server=kuwo，那一步必然白等一轮超时。
+                    // 直接返回 null，让 MusicService 立刻走跨源回退（网易/QQ/酷狗/咪咕）。
+                    android.util.Log.w("MusicRepo", "KuWo direct failed for $id, return null for cross-source fallback")
+                    return@withContext null
                 }
 
                 // ponytail: 酷狗走 gateway.kugou.com 直连——Meting server=kugou 不稳定（搜索端已绕开）

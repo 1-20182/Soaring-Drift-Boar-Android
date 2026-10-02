@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    默认背景（浅色）—— 纯代码渐变，零资源解码。
+
+    与 GlassBackdrop.renderGradientBackdrop 的底色**同源**（纯白 → 极浅冷蓝，跨度刻意收窄），
+    供启动期三处使用：冷启动窗口（bg_window_boot）、开屏页（SplashActivity）、首次引导页
+    （activity_onboarding）。它们此前都铺同一张 jpg 壁纸（bg_default_night，蓝夜钢琴），
+    2026-09-28 用户口径改为「不花哨的白色默认背景」后一并替换。
+
+    用 drawable 而非代码绘制的原因：启动期这三处分别处于「窗口背景 / 原生 View / 引导页」
+    三种非 Compose 环境，无法共享 GlassBackdrop 的位图，用同色渐变保持视觉连续即可。
+-->
+<shape xmlns:android="http://schemas.android.com/apk/res/android"
+    android:shape="rectangle">
+    <!-- 左上 → 右下：与 Kotlin 侧 LinearGradient(0,0 → w,h) 方向一致 -->
+    <gradient
+        android:type="linear"
+        android:angle="315"
+        android:startColor="#FFFFFFFF"
+        android:endColor="#FFEEF4FB" />
+</shape>
