@@ -2645,6 +2645,29 @@
     });
   })();
 
+  /* ---------------- 音源自检 ---------------- */
+  function paintProbe() {
+    if (!bridge || !bridge.sourceHealth) return;
+    var d = parse(bridge.sourceHealth(), null);
+    if (!d || d.loading) { setText('probeState', '检测中…'); setTimeout(paintProbe, 700); return; }
+    var items = d.items || [];
+    setText('probeState', d.okCount + '/' + d.total + ' 可用');
+    setHTML('probeList', items.map(function (s) {
+      var tag = s.ok ? (s.count + ' 首') : (s.error || '失败');
+      return '<div class="src-row"><span class="nm">' + esc(s.name) + '</span>' +
+        '<span class="tag' + (s.ok ? '' : ' off') + '">' + esc(tag) + '</span></div>';
+    }).join('') || '<div class="hint">还没有检测结果</div>');
+  }
+  var _probe = $('btnProbe');
+  if (_probe) _probe.addEventListener('click', function () {
+    if (bridge && bridge.probeSources) {
+      bridge.probeSources();
+      setText('probeState', '检测中…');
+      loadStart();
+      setTimeout(function () { loadEnd(); paintProbe(); }, 1500);
+    }
+  });
+
   var _scan = $('btnScanLocal');
   if (_scan) _scan.addEventListener('click', function () {
     if (bridge && bridge.scanLocal) { loadStart(); bridge.scanLocal(); paintLocal(false); }

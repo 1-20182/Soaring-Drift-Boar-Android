@@ -89,6 +89,7 @@ object MusicSourceManager {
 
     fun init(context: Context) {
         prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        appContext = context.applicationContext
     }
 
     /** 插件音源是否被用户显式启用（默认未启用；非插件/非封存源恒视为可用） */
@@ -108,8 +109,18 @@ object MusicSourceManager {
     }
 
     /** 源选择器可见源：未封存源 + 用户已启用的插件音源，保持枚举声明顺序 */
-    fun getVisibleSources(): List<MusicSource> =
-        MusicSource.entries.filter { !it.isSealed || isPluginEnabled(it) }
+    fun getVisibleSources(): List<MusicSource> {
+        val base = MusicSource.entries.filter { !it.isSealed || isPluginEnabled(it) }
+        // 自检过就只暴露可用源（没探测过时 healthy 为 null，不做限制）
+        val ctx = appContext ?: return base
+        val healthy = SourceHealth.healthyServers(ctx) ?: return base
+        val filtered = base.filter { it.server in healthy }
+        // 全挂时不要清空列表（否则用户连选择器都打不开）
+        return filtered.ifEmpty { base }
+    }
+
+    @Volatile
+    private var appContext: Context? = null
 
     /** 该源是否可选（封存且未启用插件的源不可选） */
     fun isSourceSelectable(source: MusicSource): Boolean =
