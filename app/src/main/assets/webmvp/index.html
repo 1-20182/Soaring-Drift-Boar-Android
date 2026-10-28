@@ -576,6 +576,56 @@
     background: rgba(255, 255, 255, calc(var(--glass-alpha) + 0.12)) !important;
   }
   body.bg-photo .top { background: rgba(242, 242, 245, 0.72); }
+
+  /* 通用输入对话框 */
+  .dlg { position: fixed; inset: 0; z-index: 80; display: grid; place-items: center; }
+  .dlg[hidden] { display: none; }
+  .dlg-scrim { position: absolute; inset: 0; background: rgba(10,10,11,.34); }
+  .dlg-card {
+    position: relative; width: min(360px, 86vw);
+    background: rgba(255,255,255,.94); border-radius: 20px; padding: 18px 16px 12px;
+    box-shadow: 0 30px 60px -30px rgba(10,10,11,.6);
+    transform: translateY(10px) scale(.97); opacity: 0;
+    transition: transform 220ms cubic-bezier(.22,1,.36,1), opacity 180ms ease-out;
+  }
+  .dlg.on .dlg-card { transform: none; opacity: 1; }
+  .dlg-title { font-size: 15px; font-weight: 700; margin-bottom: 10px; }
+  .dlg-input {
+    width: 100%; height: 42px; padding: 0 12px; font-size: 14px;
+    border-radius: 12px; border: 1px solid rgba(10,10,11,.16);
+    background: #fff; color: var(--ink); outline: none;
+  }
+  .dlg-input:focus { border-color: var(--ink); }
+
+  /* 我的歌单行（带重命名/删除） */
+  .pl-row { display: flex; align-items: center; gap: 6px; border-bottom: 1px solid var(--rule-soft); }
+  .pl-row:last-child { border-bottom: 0; }
+  .pl-main {
+    flex: 1; min-width: 0; text-align: left; border: 0; background: transparent;
+    padding: 12px 4px; display: flex; flex-direction: column; gap: 2px;
+  }
+  .pl-main .nm { font-size: 14.5px; font-weight: 600; color: var(--ink-2); }
+  .pl-main .ss { font-size: 11.5px; color: var(--ink-4); }
+  .pl-act {
+    flex: none; width: 34px; height: 34px; border-radius: 10px; border: 1px solid var(--rule);
+    background: transparent; color: var(--ink-3); font-size: 14px; padding: 0;
+  }
+  .pl-act:active { background: rgba(10,10,11,.06); }
+
+  /* 歌单曲目：行 + 移除按钮 */
+  .pl-line { display: flex; align-items: center; gap: 4px; }
+  .pl-line .row { flex: 1; min-width: 0; }
+  .pl-rm {
+    flex: none; width: 30px; height: 30px; border-radius: 50%;
+    border: 1px solid var(--rule); background: transparent;
+    color: var(--ink-4); font-size: 15px; padding: 0;
+  }
+  .pl-rm:active { background: rgba(180,57,44,.1); color: var(--cinnabar); }
+
+  /* 音源行（可点切换） */
+  .src-row { width: 100%; text-align: left; border: 0; background: transparent; }
+  .src-row.is-current .nm { color: var(--ink); font-weight: 700; }
+  .src-row[disabled] { opacity: .55; }
 </style>
 <!-- 播放页专用：卡片化 + 手势驱动（左右切歌 / 上下收起） -->
 <link rel="stylesheet" href="player.css">
@@ -918,6 +968,18 @@
     <div class="hint">正在读取…</div>
   </div>
 </section>
+
+<div class="dlg" id="dlg" hidden>
+  <div class="dlg-scrim" id="dlgScrim"></div>
+  <div class="dlg-card">
+    <div class="dlg-title" id="dlgTitle">新建歌单</div>
+    <input class="dlg-input" id="dlgInput" type="text" placeholder="输入名称">
+    <div class="chip-row" style="justify-content:flex-end;padding-top:6px">
+      <button class="chip" type="button" id="dlgCancel">取消</button>
+      <button class="chip on" type="button" id="dlgOk">确定</button>
+    </div>
+  </div>
+</div>
 
 <section class="pf" id="player" hidden aria-modal="true" role="dialog">
   <div class="pf-aura" id="pfAura"></div>
@@ -1262,6 +1324,40 @@
     return (parse(bridge.searchResult(), {}) || {}).items;
   }
 
+  /* ---------------- 通用输入框 ---------------- */
+  var dlgCb = null;
+  function askText(title, def, cb) {
+    var d = $('dlg'), inp = $('dlgInput');
+    if (!d || !inp) return;
+    $('dlgTitle').textContent = title;
+    inp.value = def || '';
+    d.hidden = false;
+    void d.offsetWidth;
+    d.classList.add('on');
+    dlgCb = cb;
+    setTimeout(function () { try { inp.focus(); } catch (e) {} }, 80);
+  }
+  function closeDlg() {
+    var d = $('dlg');
+    if (!d) return;
+    d.classList.remove('on');
+    setTimeout(function () { d.hidden = true; }, 200);
+    dlgCb = null;
+  }
+  (function bindDlg() {
+    var ok = $('dlgOk'), cancel = $('dlgCancel'), scrim = $('dlgScrim'), inp = $('dlgInput');
+    if (ok) ok.addEventListener('click', function () {
+      var cb = dlgCb, v = inp ? inp.value : '';
+      closeDlg();
+      if (cb) cb(v);
+    });
+    if (cancel) cancel.addEventListener('click', closeDlg);
+    if (scrim) scrim.addEventListener('click', closeDlg);
+    if (inp) inp.addEventListener('keydown', function (e) {
+      if (e.key === 'Enter') { e.preventDefault(); if (ok) ok.click(); }
+    });
+  })();
+
   /* ---------------- 本地音乐 / 已缓存 / 音源 ---------------- */
   function paintLocal(reload) {
     if (!bridge || !bridge.localSongs) return;
@@ -1297,8 +1393,12 @@
     var d = parse(bridge.sources(), null);
     var items = (d && d.items) || [];
     setHTML('sourcesList', items.length ? items.map(function (src) {
-      return '<div class="src-row"><span class="nm">' + esc(src.name) + '</span>' +
-        '<span class="tag' + (src.sealed ? ' off' : '') + '">' + (src.sealed ? '已封存' : '可用') + '</span></div>';
+      var sealed = !!src.sealed, cur = !!src.current;
+      return '<button class="src-row' + (cur ? ' is-current' : '') + '" type="button" data-src="' + esc(src.server) + '"' +
+        (sealed ? ' disabled' : '') + '>' +
+        '<span class="nm">' + esc(src.name) + '</span>' +
+        '<span class="tag' + (sealed ? ' off' : '') + '">' + (sealed ? '已封存' : (cur ? '当前' : '可用')) + '</span>' +
+        '</button>';
     }).join('') : '<div class="hint">没有可用音源</div>');
   }
 
@@ -1312,13 +1412,17 @@
     myPlState = data;
     var items = data.items || [];
     setText('plCountLabel', items.length + ' 张');
-    setHTML('myPlList', items.length ? items.map(function (p, i) {
-      return '<button class="tile" type="button" data-pl="' + i + '">' +
-        '<span class="ico">&#9776;</span>' +
-        '<span class="tx"><span class="tt">' + esc(p.name) + '</span>' +
-        '<span class="ss">' + (p.count || 0) + ' 首' + (p.source === 'daily' ? ' · 每日推荐' : '') + '</span></span>' +
-        '<span class="ar">&#8250;</span></button>';
-    }).join('') : '<div class="hint">还没有歌单，在旧界面新建后会出现在这里</div>');
+    setHTML('myPlList', (items.length ? items.map(function (p, i) {
+      return '<div class="pl-row">' +
+        '<button class="pl-main" type="button" data-pl="' + i + '">' +
+        '<span class="nm">' + esc(p.name) + '</span>' +
+        '<span class="ss">' + (p.count || 0) + ' 首' + (p.source === 'daily' ? ' · 每日推荐' : '') + '</span>' +
+        '</button>' +
+        '<button class="pl-act" type="button" data-plr="' + i + '" aria-label="重命名">&#9998;</button>' +
+        '<button class="pl-act" type="button" data-pld="' + i + '" aria-label="删除">&#10005;</button>' +
+        '</div>';
+    }).join('') : '<div class="hint">还没有歌单，点上面的「新建歌单」</div>')
+      + '<div style="padding:8px 4px"><button class="playall" type="button" id="btnNewPl">新建歌单</button></div>');
   }
 
   function openMyPlaylist(i) {
@@ -1342,7 +1446,18 @@
     var items = data.items || [];
     setText('plTracksTitle', data.title || '歌单');
     setText('plTracksMeta', items.length ? items.length + ' 首' : '暂无曲目');
-    setHTML('plTracksList', listHTML(items, 'my' + index));
+    setHTML('plTracksList', items.length ? items.map(function (song, i) {
+      return '<div class="pl-line">' +
+        '<button class="row" type="button" data-kind="my' + index + '" data-i="' + i + '" data-sid="' + esc(song.id) + '">' +
+        '<span class="idx">' + (i + 1) + '</span>' +
+        '<span class="cv">' + img(song.pic) + '</span>' +
+        '<span class="tx"><span class="tt">' + esc(song.name) + '</span>' +
+        '<span class="ss">' + esc(song.artist) + '</span></span>' +
+        '<span class="dd">' + fmt(song.duration) + '</span>' +
+        '</button>' +
+        '<button class="pl-rm" type="button" data-plrm="' + index + '" data-song="' + i + '" aria-label="移除">&#10005;</button>' +
+        '</div>';
+    }).join('') : '<div class="hint">这张歌单还没有歌</div>');
     plPlayAllKind = 'my' + index;
   }
   var plPlayAllKind = null;
@@ -1745,6 +1860,58 @@
       if (dt) { show(dt, true); return; }
       if (dg) { show(dg, true); return; }
     }
+    // 我的歌单：新建 / 重命名 / 删除
+    if (e.target.closest && e.target.closest('#btnNewPl')) {
+      askText('新建歌单', '', function (name) {
+        if (!name || !name.trim()) return;
+        var ok = bridge && bridge.createPlaylist ? bridge.createPlaylist(name.trim()) : false;
+        toast(ok ? '已新建「' + name.trim() + '」' : '名称重复或创建失败');
+        if (ok) refreshMyPlaylists();
+      });
+      return;
+    }
+    var prn = e.target.closest ? e.target.closest('[data-plr]') : null;
+    if (prn) {
+      var ri = Number(prn.getAttribute('data-plr'));
+      var cur = (myPlState && myPlState.items && myPlState.items[ri]) || {};
+      askText('重命名歌单', cur.name || '', function (name) {
+        if (!name || !name.trim()) return;
+        var ok = bridge && bridge.renamePlaylist ? bridge.renamePlaylist(ri, name.trim()) : false;
+        toast(ok ? '已重命名' : '名称重复或修改失败');
+        if (ok) refreshMyPlaylists();
+      });
+      return;
+    }
+    var pdl = e.target.closest ? e.target.closest('[data-pld]') : null;
+    if (pdl) {
+      var di = Number(pdl.getAttribute('data-pld'));
+      var dname = (myPlState && myPlState.items && myPlState.items[di] && myPlState.items[di].name) || '这张歌单';
+      askText('删除「' + dname + '」？输入 DELETE 确认', '', function (v) {
+        if ((v || '').trim().toUpperCase() !== 'DELETE') { toast('已取消'); return; }
+        var ok = bridge && bridge.deletePlaylist ? bridge.deletePlaylist(di) : false;
+        toast(ok ? '已删除' : '删除失败');
+        if (ok) refreshMyPlaylists();
+      });
+      return;
+    }
+    var prm = e.target.closest ? e.target.closest('[data-plrm]') : null;
+    if (prm) {
+      var pi = Number(prm.getAttribute('data-plrm'));
+      var si = Number(prm.getAttribute('data-song'));
+      var ok2 = bridge && bridge.removePlaylistSong ? bridge.removePlaylistSong(pi, si) : false;
+      toast(ok2 ? '已移除' : '移除失败');
+      return;
+    }
+    // 音源切换
+    var srcBtn = e.target.closest ? e.target.closest('[data-src]') : null;
+    if (srcBtn) {
+      var server = srcBtn.getAttribute('data-src');
+      var ok3 = bridge && bridge.setSource ? bridge.setSource(server) : false;
+      toast(ok3 ? '已切换音源' : '这个音源不可用');
+      paintSources();
+      return;
+    }
+
     var pl = e.target.closest ? e.target.closest('[data-pl]') : null;
     if (pl) { openMyPlaylist(Number(pl.getAttribute('data-pl'))); return; }
 

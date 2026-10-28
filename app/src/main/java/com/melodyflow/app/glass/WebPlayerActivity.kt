@@ -849,6 +849,84 @@ class WebPlayerActivity : androidx.fragment.app.FragmentActivity() {
             runCatching { java.io.File(filesDir, "webmvp/custom_bg.jpg").delete() }
         }
 
+        // ==================== 我的歌单 增删改 ====================
+        /**
+         * 这些方法都用「最多等 800ms」的同步等待把结果带回给 JS：
+         * Room 写操作通常几毫秒就完成，同步返回能让前端立刻刷新列表，
+         * 不必再引入一轮轮询协议（简单、可控）。
+         */
+        private fun plRepo(): com.melodyflow.app.data.CustomPlaylistRepository =
+            com.melodyflow.app.data.CustomPlaylistRepository(
+                com.melodyflow.app.db.MusicDatabase.getInstance(applicationContext)
+            )
+
+        private fun <T> runBlockingShort(timeoutMs: Long = 900, block: suspend () -> T): T? {
+            var out: T? = null
+            val latch = java.util.concurrent.CountDownLatch(1)
+            scope.launch {
+                out = runCatching { withContext(Dispatchers.IO) { block() } }.getOrNull()
+                latch.countDown()
+            }
+            runCatching { latch.await(timeoutMs, java.util.concurrent.TimeUnit.MILLISECONDS) }
+            return out
+        }
+
+        @JavascriptInterface
+        fun createPlaylist(name: String): Boolean {
+            val n = name.trim()
+            if (n.isEmpty()) return false
+            val ok = runBlockingShort {
+                val repo = plRepo()
+                if (repo.isNameTaken(n)) false
+                else { repo.createPlaylist(n); true }
+            } ?: false
+            if (ok) runCatching { loadMyPlaylists() }
+            return ok
+        }
+
+        @JavascriptInterface
+        fun renamePlaylist(index: Int, name: String): Boolean {
+            val n = name.trim()
+            if (n.isEmpty()) return false
+            val id = playlistIdAt(index) ?: return false
+            val ok = runBlockingShort {
+                val repo = plRepo()
+                if (repo.isNameTaken(n, excludeId = id)) false
+                else { repo.renamePlaylist(id, n); true }
+            } ?: false
+            if (ok) runCatching { loadMyPlaylists() }
+            return ok
+        }
+
+        @JavascriptInterface
+        fun deletePlaylist(index: Int): Boolean {
+            val id = playlistIdAt(index) ?: return false
+            val ok = runBlockingShort { plRepo().deletePlaylist(id); true } ?: false
+            if (ok) runCatching { loadMyPlaylists() }
+            return ok
+        }
+
+        /** 从第 [index] 张歌单里移除第 [songIndex] 首。 */
+        @JavascriptInterface
+        fun removePlaylistSong(index: Int, songIndex: Int): Boolean {
+            val id = playlistIdAt(index) ?: return false
+            val ok = runBlockingShort {
+                val repo = plRepo()
+                val entities = repo.getPlaylistSongs(id)
+                val target = entities.getOrNull(songIndex)
+                if (target == null) false else { repo.removeSong(id, target); true }
+            } ?: false
+            if (ok) runCatching { openMyPlaylist(index) }
+            return ok
+        }
+
+        /** 从缓存的「我的歌单」JSON 里取第 index 张的 id。 */
+        private fun playlistIdAt(index: Int): Long? = runCatching {
+            val root = gson.fromJson(myPlaylistsJson, Map::class.java)
+            val items = root["items"] as List<Map<String, Any>>
+            (items.getOrNull(index)?.get("id") as? Number)?.toLong()
+        }.getOrNull()
+
         // ==================== 本地音乐 ====================
         @JavascriptInterface
         fun localSongs(): String = localJson
@@ -951,14 +1029,30 @@ class WebPlayerActivity : androidx.fragment.app.FragmentActivity() {
         // ==================== 音源 ====================
         @JavascriptInterface
         fun sources(): String {
+            val current = runCatching {
+                com.melodyflow.app.model.MusicSourceManager.getCurrentSource().server
+            }.getOrDefault("")
             val list = com.melodyflow.app.model.MusicSource.entries.map { src ->
                 mapOf(
                     "server" to src.server,
                     "name" to src.displayName,
-                    "sealed" to src.isSealed
+                    "sealed" to src.isSealed,
+                    "current" to (src.server == current)
                 )
             }
-            return gson.toJson(mapOf("items" to list))
+            return gson.toJson(mapOf("items" to list, "current" to current))
+        }
+
+        /** 切换当前音源；封存源拒绝切换。 */
+        @JavascriptInterface
+        fun setSource(server: String): Boolean {
+            val src = com.melodyflow.app.model.MusicSource.entries
+                .firstOrNull { it.server == server } ?: return false
+            if (src.isSealed) return false
+            return runCatching {
+                com.melodyflow.app.model.MusicSourceManager.setCurrentSource(src)
+                true
+            }.getOrDefault(false)
         }
 
         @JavascriptInterface
