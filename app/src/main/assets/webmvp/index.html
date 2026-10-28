@@ -563,12 +563,22 @@
   }
   .src-row .tag.off { background: transparent; color: var(--ink-4); border: 1px solid var(--rule); }
 
-  /* 自定义背景图时，内容面板靠玻璃保证可读 */
-  body.bg-photo .frost, body.bg-photo .quick, body.bg-photo .tile,
+  /* 自定义背景图时：面板做成"薄玻璃"而不是白板，壁纸要透得出来 */
+  body.bg-photo .frost, body.bg-photo .quick,
   body.bg-photo .list, body.bg-photo .dock, body.bg-photo .tabbar {
-    background: rgba(255, 255, 255, calc(var(--glass-alpha) + 0.12)) !important;
+    background: rgba(var(--glass-tint), calc(var(--glass-alpha) * 0.34)) !important;
+    -webkit-backdrop-filter: blur(26px) saturate(1.3);
+    backdrop-filter: blur(26px) saturate(1.3);
   }
-  body.bg-photo .top { background: rgba(242, 242, 245, 0.72); }
+  /* 关键：面板内部的每一行不要再叠一层白底，否则两层叠加 = 一块白板 */
+  body.bg-photo .frost .tile,
+  body.bg-photo .frost .pl-row,
+  body.bg-photo .frost .src-row,
+  body.bg-photo .frost .acct-inline {
+    background: transparent !important;
+  }
+  body.bg-photo .top { background: rgba(242, 242, 245, 0.66); }
+  body.bg-photo .head h2, body.bg-photo .sec h3 { text-shadow: 0 1px 8px rgba(255,255,255,.65); }
 
   /* 通用输入对话框 */
   .dlg { position: fixed; inset: 0; z-index: 80; display: grid; place-items: center; }
@@ -760,7 +770,31 @@
   .row .cv { position: relative; background: linear-gradient(152deg, #EFEBE4, #DBD5CC); }
   .row .cv::before { content: "\266A"; position: absolute; inset: 0; display: grid; place-items: center; font-size: 15px; color: rgba(10,10,11,.18); }
   .row .cv img { position: relative; z-index: 1; }
-  .dock .cv { background: linear-gradient(152deg, #EFEBE4, #DBD5CC); }</style>
+  .dock .cv { background: linear-gradient(152deg, #EFEBE4, #DBD5CC); }  /* 壁纸模式：关掉 .ambient 的两团白色光晕（就是用户说的"两个白色大圆圈"） */
+  body.bg-photo .ambient { display: none !important; }
+  /* ================= 统一圆角：不留直角容器 ================= */
+  .row, .pl-row, .src-row, .pl-line, .set-row, .acct-inline,
+  .pk-presets button, .dlg-input, .dlg-card, .pk-card,
+  .list, .frost, .quick, .tile, .dock, .tabbar, .top .hamburger,
+  .pf-card, .pf-sheet, .pf-wheel-item, .pf-art, .pf-func, .pf-play,
+  .chip, .pf-chip, .pf-tool, .playall, .sw, .color-dot, .set-color,
+  .src-row .tag, .toastbar, .hint, .pk-preview {
+    border-radius: var(--r-unified, 14px);
+  }
+  /* 这些本来就要更圆（胶囊/大卡），单独提权保住 */
+  .chip, .pf-chip, .pf-tool, .playall, .toastbar, .src-row .tag,
+  .sw, .pf-func, .pf-play, .pf-halo, .pl-rm, .hamburger { border-radius: 999px !important; }
+  .pf-card { border-radius: 36px !important; }
+  .pf-sheet { border-radius: 28px !important; }
+  .pf-wheel-item { border-radius: 50% !important; }
+  .pf-art { border-radius: 30px !important; }
+  .frost, .quick, .list, .dock, .tabbar { border-radius: var(--card-radius, 26px) !important; }
+  .dlg-card { border-radius: 20px !important; }
+  .pk-card { border-radius: 22px !important; }
+  .row, .pl-row, .src-row, .pl-line { border-radius: 12px !important; }
+  .pk-presets button { border-radius: 8px !important; }
+  .cv, .cv img, .pf-art img { border-radius: inherit; }
+</style>
 <!-- 播放页专用：卡片化 + 手势驱动（左右切歌 / 上下收起） -->
 <link rel="stylesheet" href="player.css">
 </head>
@@ -1426,6 +1460,7 @@
       else items[k].removeAttribute('aria-current');
     }
     if (name === 'playlists' && bridge) refreshMyPlaylists();
+    if (name === 'library' && bridge) refreshMyPlaylists();
     if (name === 'local') paintLocal(true);
     if (name === 'cache') paintCache(true);
     if (name === 'settings') applySettings();
@@ -2440,7 +2475,11 @@
 
     var dislike = $('pDislike');
     if (dislike) dislike.addEventListener('click', function () {
-      if (bridge && bridge.dislike) { bridge.dislike(); toast('已跳过，之后少推这首'); }
+      if (bridge && bridge.dislike) {
+        bridge.dislike();
+        toast('已跳过，之后少推这首');
+        setTimeout(function () { try { refreshHome(); } catch (e) {} }, 900);
+      }
     });
 
     var queueBtn = $('pQueueBtn');
@@ -2479,6 +2518,8 @@
   });
   var _pPlay = $('pPlay'); if (_pPlay) _pPlay.addEventListener('click', function () { if (bridge) bridge.toggle(); });
   var _pFav = $('pFav'); if (_pFav) _pFav.addEventListener('click', function () {
+    // 乐观 UI：先翻，轮询回来再校正（否则点了要等半秒才有反应）
+    _pFav.classList.toggle('on');
     var st = parse(bridge.state(), null);
     if (!st || !st.hasSong) { toast('还没有在播放的歌曲'); return; }
     if (bridge && bridge.toggleFavorite) {

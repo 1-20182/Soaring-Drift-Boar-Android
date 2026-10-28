@@ -76,8 +76,10 @@ class DailyRecommendCoordinator(private val context: Context) {
         // ⚠️ 2026-10-28：原来要求 `cached.size >= target`。候选池不足 30 首时（网络差 / 召回
         // 不全）这条永远不成立 → 每次启动都重算 → 首页要等 8 次搜索网络（实测 1 分钟+）。
         // 现在只要当天有缓存且条数说得过去就直接用，宁可少几首也不再让首屏干等。
+        // 负反馈优先级最高：先把不喜欢的剔掉，再判断缓存是否还够用
+        val disliked = dislikedIds()
         val cached = readCache(profile.signature)
-        if (cached != null && cached.size >= cachedMinimum(target)) {
+        if (cached != null && cached.count { it.id !in disliked } >= cachedMinimum(target)) {
             // 缓存命中也要确保专属歌单存在（用户可能手动删过）
             ensureDailyPlaylist(cached)
             return@withContext cached
@@ -91,7 +93,7 @@ class DailyRecommendCoordinator(private val context: Context) {
         var picked = DailyRecommendEngine.rank(
             candidates = pool,
             profile = profile,
-            excludedIds = profile.playedIds + favoriteIds,
+            excludedIds = profile.playedIds + favoriteIds + dislikedIds(),
             limit = target,
         )
         if (picked.size < target) {
@@ -152,6 +154,12 @@ class DailyRecommendCoordinator(private val context: Context) {
     // ============================================================
     // 画像
     // ============================================================
+
+    /** 「不喜欢」的歌曲 id：来自播放页的负反馈，推荐时直接排除。 */
+    private fun dislikedIds(): Set<String> = runCatching {
+        context.getSharedPreferences("web_dislike", Context.MODE_PRIVATE)
+            .getStringSet("ids", emptySet()) ?: emptySet()
+    }.getOrDefault(emptySet())
 
     private suspend fun buildProfile(): TasteProfile {
         val now = System.currentTimeMillis()

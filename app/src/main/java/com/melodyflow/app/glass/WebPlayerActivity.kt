@@ -94,6 +94,11 @@ class WebPlayerActivity : androidx.fragment.app.FragmentActivity() {
     @Volatile
     private var profileJson: String = "{\"loading\":true}"
 
+    /** 「不喜欢」的歌曲 id 集合（与推荐侧共用同一份 SharedPreferences）。 */
+    private fun dislikedIdSet(): Set<String> = runCatching {
+        getSharedPreferences("web_dislike", MODE_PRIVATE).getStringSet("ids", emptySet()) ?: emptySet()
+    }.getOrDefault(emptySet())
+
     /** 本地音乐（MediaStore 扫描结果）。 */
     @Volatile
     private var localJson: String = "{\"loading\":true,\"scanning\":false,\"items\":[]}"
@@ -438,7 +443,8 @@ class WebPlayerActivity : androidx.fragment.app.FragmentActivity() {
                     "loading" to false,
                     "pending" to false,
                     "failed" to false,
-                    "daily" to payload.daily.map { it.toJs() },
+                    // 不喜欢的歌不再出现在今日推荐里（配合下面的算法排除，双保险）
+                    "daily" to payload.daily.filterNot { it.id in dislikedIdSet() }.map { it.toJs() },
                     "playlists" to payload.playlists.map {
                         mapOf("name" to it.name, "server" to it.server, "id" to it.id)
                     },
@@ -627,11 +633,13 @@ class WebPlayerActivity : androidx.fragment.app.FragmentActivity() {
                         else app.repository.addFavorite(song)
                     }
                 }
-                // 刷新 id 集合，JS 下一次轮询就能校正
+                // 同步刷新 id 集合：之前是异步刷新，JS 下一次轮询（600ms）前状态还是旧的，
+                // 表现就是"收藏点不动 / 取消不掉"。这里直接等 IO 结果再返回。
                 val ids = runCatching {
                     withContext(Dispatchers.IO) { app.repository.getAllFavoritesDirect().map { it.id } }
                 }.getOrDefault(emptyList())
                 favIdsJson = gson.toJson(ids)
+                runCatching { publishState() }
             }
         }
 
