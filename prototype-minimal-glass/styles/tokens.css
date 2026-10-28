@@ -1,0 +1,396 @@
+/* ==========================================================================
+   悠音流 · 极简玻璃原型 —— 设计令牌
+   唯一真源：颜色 / 间距 / 圆角 / 字号 / 动效 / 层叠
+   配色铁律：页面基底（背景 / 导航 / 文本 / 控件）只允许「极简白」与「暗夜黑」，
+             中间值全部是这两色的中性灰阶，不得出现与歌曲无关的色相。
+             封面属用户内容，允许彩色；播放页舞台光只从当前封面色派生。
+   ========================================================================== */
+
+:root {
+  color-scheme: light;
+
+  /* ---------- 两色基元 ---------- */
+  --white: #ffffff;
+  --black: #0a0a0b;
+
+  /* ---------- 墨色（黑的中性灰阶） ---------- */
+  --ink: #0b0b0c;
+  --ink-2: #2e2e31;
+  --ink-3: #616166;
+  --ink-4: #8e8e93;
+  --ink-inverse: #ffffff;
+
+  --line: rgba(10, 10, 11, 0.08);
+  --line-mid: rgba(10, 10, 11, 0.14);
+  --line-strong: rgba(10, 10, 11, 0.26);
+
+  /* ---------- 实心反转（主按钮：白主题用黑，黑主题用白） ---------- */
+  --solid: #0a0a0b;
+  --solid-ink: #ffffff;
+  --solid-soft: rgba(10, 10, 11, 0.10);
+  --solid-softer: rgba(10, 10, 11, 0.05);
+
+  /* 危险操作在双色体系内退化为「实心黑」，不引入红色 */
+  --danger: #0a0a0b;
+
+  /* ---------- 画布 ----------
+     这里的灰不是「设计色」，是玻璃的底片。
+     前三轮一直失败在同一个地方：纯白纸上覆一层白膜，白 + 白 = 看不出介质，
+     玻璃必然退化成「白卡片 + 阴影」。所以浅色主题的画布必须比玻璃暗一档，
+     玻璃（白膜 + 模糊）比画布亮，才读得出「一层透光的物质」。
+     反例留档（实测）：把深灰形体压在纯白上做折射源 —— 人眼只读到污渍，
+     读不到形体；白底上只有「白光」这一种形体是成立的。
+     画布本身仍然只用黑白两色的中性灰阶；彩色只作为封面色派生光出现在播放页。 */
+  --bg-base: #f2f2f5;
+  --bg-mid: #ededf1;
+  --bg-end: #e6e6ea;
+  --ambient-hi: rgba(255, 255, 255, 1);
+  --ambient-hi-2: rgba(255, 255, 255, 0.8);
+  --ambient-lo: rgba(10, 10, 11, 0.26);
+  --ambient-lo-2: rgba(10, 10, 11, 0.16);
+  /* 折射源形体：两块硬边白光。语义与主题无关，值随主题翻转。
+     feDisplacementMap 的位移只发生在玻璃边缘 20~35px 的带子里，
+     所以背景必须有【硬边界】且这条边界要与玻璃边缘斜交/直交；
+     边界与玻璃边平行时只是整体平移，肉眼无差。 */
+  --ambient-form: rgba(255, 255, 255, 0.92);
+
+  /* ---------- 液态玻璃配方 ---------- */
+  /* 薄膜必须「薄」：这层压在折射层之上，覆盖率一高，折射就被洗成白卡片。
+     白底页面上它几乎等于无操作，只在灰盘上方显出一点「奶」——那正是想要的。 */
+  --glass-fill: linear-gradient(
+    152deg,
+    rgba(255, 255, 255, 0.06) 0%,
+    rgba(255, 255, 255, 0.01) 46%,
+    rgba(255, 255, 255, 0.035) 100%
+  );
+  --glass-fill-strong: linear-gradient(
+    152deg,
+    rgba(255, 255, 255, 0.12) 0%,
+    rgba(255, 255, 255, 0.025) 46%,
+    rgba(255, 255, 255, 0.07) 100%
+  );
+  /* 镜面光泽：紧贴内缘的一道细亮线 + 顶部快速衰减，是「液态」的来源。
+     用固定像素而不是百分比：侧栏很高、迷你条很矮，百分比会让亮带高度失控。
+     亮带不能太宽——7px 的白会变成一块白洗，1.5px 才是高光。 */
+  --glass-sheen: linear-gradient(
+      180deg,
+      rgba(255, 255, 255, 0) 0,
+      rgba(255, 255, 255, 0.55) 1.5px,
+      rgba(255, 255, 255, 0.1) 8px,
+      rgba(255, 255, 255, 0) 20px,
+      rgba(10, 10, 11, 0) calc(100% - 16px),
+      rgba(10, 10, 11, 0.03) calc(100% - 5px),
+      rgba(10, 10, 11, 0.045) 100%
+    ),
+    /* 斜向反射：玻璃表面反射的一道柔光，不是均匀白，才有「面」的感觉 */
+    linear-gradient(
+      118deg,
+      rgba(255, 255, 255, 0) 16%,
+      rgba(255, 255, 255, 0.1) 30%,
+      rgba(255, 255, 255, 0.02) 40%,
+      rgba(255, 255, 255, 0) 54%
+    );
+  /* 折射是 20~35px 的像素位移，blur 一旦超过这个量级就会把边界抹平成灰；
+     blur 决定的是「通透感」而不是「折射感」：
+     · 2px 背后内容太清，底栏会和自己压住的列表行文字互相打架，读作噪点；
+     · 7px 以上读作磨砂塑料，玻璃的「透镜」感消失；
+     · 5px 是实测折中：背后形体仍可辨（说明它是透的），但不干扰玻璃自身的文字。
+     这里刻意不写 brightness / contrast：实测它们会把背景往白里压，
+     侧栏会变成一块不透光的白板，折射和后面的形体全部消失。
+     saturate() 也省掉：玻璃背后的画面只在播放页才带封面色，而那部分颜色
+     本来就该原样透出来，再加饱和度既改变封面本色又多付一次颜色矩阵开销。 */
+  --glass-filter: blur(5px);
+  --glass-filter-strong: blur(8px);
+  --glass-hairline: rgba(255, 255, 255, 0.72);
+
+  /* 内缘：外沿镜面亮线 + 向内一圈柔光 + 下沿暗边 —— 厚度与透光的来源。
+     只有「亮」没有「暗」的边在浅色底上等于不存在，所以底部必须压一道暗。 */
+  --glass-rim: inset 0 1.5px 0 rgba(255, 255, 255, 1),
+    inset 0 -1px 1px rgba(10, 10, 11, 0.2),
+    inset 1px 0 0 rgba(255, 255, 255, 0.75),
+    inset -1px 0 0 rgba(10, 10, 11, 0.07),
+    inset 0 18px 26px -20px rgba(255, 255, 255, 0.95),
+    inset 0 -26px 40px -26px rgba(10, 10, 11, 0.3);
+
+  /* 外投影：贴边一像素 + 近贴一层 + 中景一层 + 远景一层，方向统一向下。
+     1px 外环是白底上玻璃唯一能「立起来」的轮廓，0.05 太淡，0.1 才看得见。 */
+  --glass-drop: 0 0 0 1px rgba(10, 10, 11, 0.1),
+    0 1px 2px rgba(10, 10, 11, 0.08),
+    0 12px 28px -12px rgba(10, 10, 11, 0.24),
+    0 40px 88px -46px rgba(10, 10, 11, 0.46);
+
+  --blur-sm: 14px;
+  --blur-md: 24px;
+  --blur-lg: 30px;
+
+  /* 雾面（低预算区域的浅玻璃，不启用 backdrop-filter） */
+  --frost-1: linear-gradient(
+    158deg,
+    rgba(255, 255, 255, 0.74),
+    rgba(255, 255, 255, 0.42)
+  );
+  --frost-2: linear-gradient(
+    158deg,
+    rgba(255, 255, 255, 0.56),
+    rgba(255, 255, 255, 0.28)
+  );
+
+  /* ---------- 阴影层级（纯黑投影） ---------- */
+  --shadow-1: 0 1px 2px rgba(10, 10, 11, 0.05),
+    0 4px 14px -8px rgba(10, 10, 11, 0.22);
+  --shadow-2: 0 2px 6px rgba(10, 10, 11, 0.06),
+    0 16px 36px -20px rgba(10, 10, 11, 0.42);
+  --shadow-3: 0 4px 10px rgba(10, 10, 11, 0.08),
+    0 28px 60px -28px rgba(10, 10, 11, 0.5);
+  --shadow-inset: var(--glass-rim);
+
+  /* ---------- 间距（4pt 基准） ---------- */
+  --sp-1: 4px;
+  --sp-2: 8px;
+  --sp-3: 12px;
+  --sp-4: 16px;
+  --sp-5: 20px;
+  --sp-6: 24px;
+  --sp-7: 32px;
+  --sp-8: 40px;
+  --sp-9: 56px;
+  --sp-10: 72px;
+
+  /* ---------- 圆角 ---------- */
+  --r-xs: 6px;
+  --r-sm: 10px;
+  --r-md: 14px;
+  --r-lg: 20px;
+  --r-xl: 26px;
+  --r-2xl: 32px;
+  --r-pill: 999px;
+
+  /* ---------- 字号阶梯（fluid） ---------- */
+  --fs-display: clamp(28px, 4.6vw, 38px);
+  --fs-h1: clamp(24px, 3.4vw, 30px);
+  --fs-h2: 17px;
+  --fs-h3: 15px;
+  --fs-body: 14px;
+  --fs-sm: 13px;
+  --fs-xs: 12px;
+  --fs-2xs: 11px;
+  --lh-tight: 1.18;
+  --lh-body: 1.55;
+
+  --font-sans: "HarmonyOS Sans SC", "MiSans", "PingFang SC", "Noto Sans SC",
+    "Microsoft YaHei UI", system-ui, -apple-system, sans-serif;
+  --font-serif: "Source Han Serif SC", "Noto Serif SC", "Songti SC", "STSong",
+    Georgia, serif;
+  --font-mono: ui-monospace, "SF Mono", "Cascadia Mono", Consolas, monospace;
+
+  /* ---------- 动效 ---------- */
+  --dur-1: 90ms;   /* 按压反馈 */
+  --dur-2: 160ms;  /* 状态切换 */
+  --dur-3: 220ms;  /* 页面进入 */
+  --dur-4: 320ms;  /* 面板展开 */
+  --ease-out: cubic-bezier(0.22, 0.72, 0.24, 1);
+  --ease-in-out: cubic-bezier(0.4, 0, 0.2, 1);
+  --ease-spring: cubic-bezier(0.2, 0.9, 0.2, 1.05);
+
+  /* ---------- 布局常量 ---------- */
+  --rail-w: 236px;
+  --col-max: 760px;
+  --dock-h: 76px;
+  --tabbar-h: 58px;
+  --safe-b: env(safe-area-inset-bottom, 0px);
+
+  --z-ambient: 0;
+  --z-content: 10;
+  --z-tabbar: 40;
+  --z-dock: 50;
+  --z-overlay: 80;
+  --z-toast: 90;
+}
+
+/* ==========================================================================
+   暗夜黑主题
+   ========================================================================== */
+[data-theme="dark"] {
+  color-scheme: dark;
+
+  --ink: #f5f5f7;
+  --ink-2: #d2d2d6;
+  --ink-3: #9a9aa1;
+  --ink-4: #6f6f76;
+  --ink-inverse: #0a0a0b;
+
+  --line: rgba(255, 255, 255, 0.09);
+  --line-mid: rgba(255, 255, 255, 0.15);
+  --line-strong: rgba(255, 255, 255, 0.28);
+
+  --solid: #f5f5f7;
+  --solid-ink: #0a0a0b;
+  --solid-soft: rgba(255, 255, 255, 0.14);
+  --solid-softer: rgba(255, 255, 255, 0.07);
+  --danger: #f5f5f7;
+
+  --bg-base: #0a0a0c;
+  --bg-mid: #0e0e11;
+  --bg-end: #151519;
+  --ambient-hi: rgba(255, 255, 255, 0.2);
+  --ambient-hi-2: rgba(255, 255, 255, 0.07);
+  --ambient-lo: rgba(0, 0, 0, 0.72);
+  --ambient-lo-2: rgba(255, 255, 255, 0.07);
+  /* 暗底上形体必须反过来用白，否则黑压黑等于没有折射源 */
+  --ambient-form: rgba(255, 255, 255, 0.075);
+
+  --glass-fill: linear-gradient(
+    152deg,
+    rgba(255, 255, 255, 0.09) 0%,
+    rgba(255, 255, 255, 0.03) 46%,
+    rgba(255, 255, 255, 0.06) 100%
+  );
+  --glass-fill-strong: linear-gradient(
+    152deg,
+    rgba(255, 255, 255, 0.13) 0%,
+    rgba(255, 255, 255, 0.05) 46%,
+    rgba(255, 255, 255, 0.09) 100%
+  );
+  --glass-sheen: linear-gradient(
+      180deg,
+      rgba(255, 255, 255, 0.26) 0,
+      rgba(255, 255, 255, 0.05) 7px,
+      rgba(255, 255, 255, 0) 19px,
+      rgba(0, 0, 0, 0) calc(100% - 16px),
+      rgba(0, 0, 0, 0.14) calc(100% - 5px),
+      rgba(0, 0, 0, 0.2) 100%
+    ),
+    linear-gradient(
+      118deg,
+      rgba(255, 255, 255, 0) 16%,
+      rgba(255, 255, 255, 0.07) 30%,
+      rgba(255, 255, 255, 0.015) 40%,
+      rgba(255, 255, 255, 0) 54%
+    );
+  --glass-filter: blur(5px);
+  --glass-filter-strong: blur(8px);
+  --glass-hairline: rgba(255, 255, 255, 0.18);
+
+  --glass-rim: inset 0 1.5px 0 rgba(255, 255, 255, 0.4),
+    inset 0 -1px 1px rgba(0, 0, 0, 0.8),
+    inset 1px 0 0 rgba(255, 255, 255, 0.18),
+    inset -1px 0 0 rgba(255, 255, 255, 0.1),
+    inset 0 18px 26px -20px rgba(255, 255, 255, 0.16),
+    inset 0 -26px 40px -24px rgba(0, 0, 0, 0.9);
+
+  --glass-drop: 0 0 0 1px rgba(255, 255, 255, 0.05),
+    0 1px 2px rgba(0, 0, 0, 0.6),
+    0 14px 30px -14px rgba(0, 0, 0, 0.84),
+    0 42px 88px -48px rgba(0, 0, 0, 0.95);
+
+  --frost-1: linear-gradient(
+    158deg,
+    rgba(255, 255, 255, 0.12),
+    rgba(255, 255, 255, 0.05)
+  );
+  --frost-2: linear-gradient(
+    158deg,
+    rgba(255, 255, 255, 0.08),
+    rgba(255, 255, 255, 0.03)
+  );
+
+  --shadow-1: 0 1px 2px rgba(0, 0, 0, 0.4),
+    0 6px 16px -10px rgba(0, 0, 0, 0.7);
+  --shadow-2: 0 2px 8px rgba(0, 0, 0, 0.45),
+    0 20px 44px -24px rgba(0, 0, 0, 0.85);
+  --shadow-3: 0 6px 14px rgba(0, 0, 0, 0.5),
+    0 34px 70px -32px rgba(0, 0, 0, 0.9);
+}
+
+/* ==========================================================================
+   基础重置
+   ========================================================================== */
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html {
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
+
+body {
+  margin: 0;
+  min-height: 100svh;
+  font-family: var(--font-sans);
+  font-size: var(--fs-body);
+  line-height: var(--lh-body);
+  color: var(--ink);
+  background: var(--bg-base);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  overflow-x: hidden;
+}
+
+h1, h2, h3, p, ul, figure {
+  margin: 0;
+}
+
+ul {
+  padding: 0;
+  list-style: none;
+}
+
+button {
+  font: inherit;
+  color: inherit;
+  background: none;
+  border: 0;
+  padding: 0;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+a {
+  color: inherit;
+  text-decoration: none;
+}
+
+input {
+  font: inherit;
+  color: inherit;
+}
+
+img, svg {
+  display: block;
+}
+
+[hidden] {
+  display: none !important;
+}
+
+:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
+  border-radius: var(--r-xs);
+}
+
+::selection {
+  background: var(--solid-soft);
+}
+
+/* 无障碍：屏幕阅读器专用文本 */
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* 是否允许动画（JS 可读，方便调试） */
+:root {
+  --motion: 1;
+}

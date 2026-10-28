@@ -1,7 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- ============================================================ -->
-<!-- MelodyFlow — PlayerActivity (竖屏) 纯白底 v5（2026-09-29）    -->
-<!-- 纯白背景 + 极淡封面气息；玻璃圆钮/玻璃面板；品牌紫强调；内嵌歌词  -->
+<!-- MelodyFlow — PlayerActivity (竖屏) 玻璃 2.0 · 浮卡 v6         -->
+<!-- 卡外：画布灰基底 + 极淡封面气息；卡内：纯白浮面 + 26dp 圆角    -->
+<!-- 原型真源：prototype-minimal-glass/index.html L343-425         -->
 <!-- 普通歌曲：封面居中 / 歌名作者居中 / 歌词居中 / 底部 6 键控制      -->
 <!-- 鸣潮视频（代码切换）：封面隐藏 / 歌名作者上方居中 / 歌词正中       -->
 <!-- 所有 ID 与 PlayerActivity 绑定一一对应，禁止删名                  -->
@@ -11,7 +12,7 @@
     android:id="@+id/rootLayout"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="@color/player_bg_white"
+    android:background="@color/player_bg_canvas"
     android:clipToPadding="false"
     android:fitsSystemWindows="true">
 
@@ -56,6 +57,35 @@
         android:layout_height="match_parent"
         android:alpha="0"
         android:background="?attr/colorSurface" />
+
+    <!-- ========== 浮卡卡体：整页内容都画在它上面 ==========
+         不重排任何子 View：卡体只是一个铺满（内缩 10dp）的白色圆角面，
+         约束到父容器四边 → 卡外露出画布灰 + 极淡封面气息，卡片靠 1dp 墨边读成"悬浮一层"。 -->
+    <!-- ⚠️ 卡体不能给 android:elevation：同级 View 的绘制顺序按 Z（elevation）排序，
+         14dp 的卡体会整片盖住后面所有 elevation=0 的内容。悬浮感靠 1dp 墨边 + 卡外灰底表达。 -->
+    <View
+        android:id="@+id/playerCard"
+        android:layout_width="0dp"
+        android:layout_height="0dp"
+        android:layout_marginHorizontal="10dp"
+        android:layout_marginVertical="8dp"
+        android:background="@drawable/bg_player_card"
+        app:layout_constraintBottom_toBottomOf="parent"
+        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintTop_toTopOf="parent" />
+
+    <!-- 卡顶 grip：36×4dp 墨色胶囊，提示"这张卡可以往下拖" -->
+    <View
+        android:id="@+id/playerGrip"
+        android:layout_width="36dp"
+        android:layout_height="4dp"
+        android:layout_marginTop="8dp"
+        android:background="@drawable/bg_player_grip"
+        app:layout_constraintEnd_toEndOf="@id/playerCard"
+        app:layout_constraintStart_toStartOf="@id/playerCard"
+        app:layout_constraintTop_toTopOf="@id/playerCard" />
+
 
     <!-- ================= 顶栏：左关闭 / 右更多（精简） ================= -->
     <ImageButton
@@ -119,6 +149,23 @@
         app:layout_constraintEnd_toStartOf="@id/btnMore"
         app:layout_constraintTop_toTopOf="parent" />
 
+    <!-- 原型顶栏中列：11sp eyebrow「正在播放」，与左右玻璃圆键同高居中 -->
+    <TextView
+        android:id="@+id/tvEyebrow"
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:ellipsize="end"
+        android:gravity="center"
+        android:letterSpacing="0.14"
+        android:maxLines="1"
+        android:text="正在播放"
+        android:textColor="@color/player_ink_lyric"
+        android:textSize="11sp"
+        app:layout_constraintBottom_toBottomOf="@id/btnClose"
+        app:layout_constraintEnd_toStartOf="@id/btnQuality"
+        app:layout_constraintStart_toEndOf="@id/btnClose"
+        app:layout_constraintTop_toTopOf="@id/btnClose" />
+
     <!-- ================= 歌名 / 歌手（默认封面之上；视频模式代码上移并改白字） ================= -->
     <TextView
         android:id="@+id/tvTitle"
@@ -127,11 +174,12 @@
         android:layout_marginHorizontal="24dp"
         android:layout_marginTop="6dp"
         android:ellipsize="end"
+        android:fontFamily="serif"
         android:gravity="center"
         android:maxLines="1"
-        android:letterSpacing="0.04"
+        android:letterSpacing="0.01"
         android:textColor="@color/player_ink"
-        android:textSize="25sp"
+        android:textSize="24sp"
         android:textStyle="bold"
         app:layout_constraintEnd_toEndOf="parent"
         app:layout_constraintStart_toStartOf="parent"
@@ -199,7 +247,7 @@
         android:layout_height="0dp"
         android:layout_marginHorizontal="24dp"
         android:layout_marginTop="20dp"
-        android:layout_marginBottom="52dp"
+        android:layout_marginBottom="96dp"
         android:visibility="gone"
         app:lrcPadding="10dp"
         app:layout_constraintTop_toBottomOf="@id/coverRingView"

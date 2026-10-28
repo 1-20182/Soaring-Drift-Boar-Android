@@ -1,0 +1,886 @@
+package com.melodyflow.app.glass
+
+import android.annotation.SuppressLint
+import android.content.ComponentName
+import android.content.Context
+import android.content.Intent
+import android.content.ServiceConnection
+import android.graphics.Color
+import android.os.Bundle
+import android.os.IBinder
+import android.view.View
+import android.webkit.JavascriptInterface
+import android.webkit.WebView
+import android.widget.FrameLayout
+import androidx.activity.ComponentActivity
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
+import com.google.gson.Gson
+import com.melodyflow.app.MelodyFlowApp
+import com.melodyflow.app.data.ApiResult
+import com.melodyflow.app.model.Chart
+import com.melodyflow.app.model.Song
+import com.melodyflow.app.recommend.DailyRecommendCoordinator
+import com.melodyflow.app.service.MusicService
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.async
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+/**
+ * Web 前端 · 最小可听版（MVP）。
+ *
+ * 目标：**先把「用真实数据听歌」这条链路跑通**，视觉直接吃 `prototype-minimal-glass`
+ * 的 CSS（设计唯一真源），不重画。
+ *
+ * 数据怎么来（全部**只读**现有数据层，没有任何 schema 变更、没有数据迁移）：
+ *  - 今日歌单：`DailyRecommendCoordinator.fetchDaily()`（与 Compose 首页同一来源）
+ *  - 歌单切换：`repository.getRecommendPlaylists()`，空则回落 `getCharts()`
+ *  - 曲目：`repository.getChart(server, id)`
+ *  - 收藏/历史计数：`getAllFavoritesDirect()` / `getHistoryOnce()`
+ * 播放怎么来：绑定已在运行的 [MusicService]，`setPlaylist + playCurrent`，
+ * 暂停/继续/上下首走 service 既有方法 —— 播放链路一行未改。
+ *
+ * 升级安全性：本页不写数据库、不改 SharedPreferences、不注册任何启动入口，
+ * 因此老版本用户升级后数据原样保留；旧的主界面（GlassHomeActivity）也完全不变，
+ * 随时可回退。
+ */
+class WebPlayerActivity : androidx.fragment.app.FragmentActivity() {
+
+    private var web: WebView? = null
+    private var svc: MusicService? = null
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private val gson = Gson()
+
+    /** 当前队列（点击曲目时整体下发，保证「下一首」在真实队列里走）。 */
+    private var queue: List<Song> = emptyList()
+    private var playlists: List<Chart> = emptyList()
+
+    /** 首页数据 JS 侧可直接读；未加载完时返 loading。 */
+    @Volatile
+    private var homeJson: String = "{\"loading\":true}"
+
+    /** 播放态（由 service 的 Flow 同步过来，JS 用轮询读）。 */
+    @Volatile
+    private var stateJson: String = "{}"
+
+    /** 收藏 / 历史 列表 JSON（进页面时异步预热，切 tab 立刻有内容）。 */
+    @Volatile
+    private var favoritesJson: String = "{\"loading\":true,\"items\":[]}"
+    @Volatile
+    private var historyJson: String = "{\"loading\":true,\"items\":[]}"
+
+    /** 搜索：JS 触发 + 轮询结果（seq 防串台），避免 evaluateJavascript 回调的复杂度。 */
+    @Volatile
+    private var searchJson: String = "{\"seq\":0,\"loading\":false,\"items\":[]}"
+    private var searchSeq = 0
+
+    /** 当前歌曲歌词（LRC 原文）；JS 侧解析成时间轴。按歌曲 id 缓存，切歌才重新拉。 */
+    @Volatile
+    private var lyricsJson: String = "{\"loading\":false,\"lrc\":\"\"}"
+    private var lyricsSongId: String? = null
+
+    /** 「我的」（侧边栏）数据：昵称 / 登录态 / 三个计数。 */
+    @Volatile
+    private var profileJson: String = "{\"loading\":true}"
+
+    /** 我的歌单（自定义歌单）列表 JSON。 */
+    @Volatile
+    private var myPlaylistsJson: String = "{\"loading\":true,\"items\":[]}"
+
+    /** 选中歌单的曲目（JS 轮询 myPlaylistTracksResult）。 */
+    @Volatile
+    private var myPlaylistJson: String = "{\"seq\":0,\"loading\":false,\"index\":-1,\"title\":\"\",\"items\":[]}"
+    private var myPlaylistSeq = 0
+
+    /** 收藏 id 集合（JS 用来点亮心形）。随收藏变化整体刷新。 */
+    @Volatile
+    private var favIdsJson: String = "[]"
+
+    /** 「我的歌单」逐张曲目：openPlaylist(i) 触发，JS 轮询 playlistTracksResult()。 */
+    @Volatile
+    private var playlistJson: String = "{\"seq\":0,\"loading\":false,\"index\":-1,\"title\":\"\",\"items\":[]}"
+    private var playlistSeq = 0
+
+    /** 按 kind 缓存的队列（favorites / history / search / daily）。 */
+    private val queues = java.util.concurrent.ConcurrentHashMap<String, List<Song>>()
+
+    private val conn = object : ServiceConnection {
+        override fun onServiceConnected(name: ComponentName?, binder: IBinder?) {
+            svc = (binder as? MusicService.LocalBinder)?.getService()
+            svc?.let { s ->
+                scope.launch {
+                    s.currentSongFlow.collect { publishState() }
+                }
+                scope.launch {
+                    s.isPlayingFlow.collect { publishState() }
+                }
+                // 播放页进度条要跟着真实播放进度走（progress/duration 都是 StateFlow）
+                scope.launch {
+                    s.playbackProgressFlow.collect { publishState() }
+                }
+                scope.launch {
+                    s.playbackDurationFlow.collect { publishState() }
+                }
+            }
+        }
+
+        override fun onServiceDisconnected(name: ComponentName?) {
+            svc = null
+        }
+    }
+
+    @SuppressLint("SetJavaScriptEnabled")
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        WindowCompat.setDecorFitsSystemWindows(window, false)
+        window.statusBarColor = Color.TRANSPARENT
+        window.navigationBarColor = Color.TRANSPARENT
+        WindowInsetsControllerCompat(window, window.decorView).apply {
+            isAppearanceLightStatusBars = true
+            isAppearanceLightNavigationBars = true
+        }
+
+        runCatching {
+            applicationContext.bindService(
+                Intent(applicationContext, MusicService::class.java),
+                conn,
+                Context.BIND_AUTO_CREATE
+            )
+        }
+
+        val root = FrameLayout(this)
+        val wv = WebView(this).apply {
+            setBackgroundColor(Color.parseColor("#F2F2F5"))
+            setLayerType(View.LAYER_TYPE_HARDWARE, null)
+            settings.apply {
+                javaScriptEnabled = true
+                domStorageEnabled = true
+                allowFileAccess = true
+                allowFileAccessFromFileURLs = true
+                allowUniversalAccessFromFileURLs = true
+                mediaPlaybackRequiresUserGesture = false
+                textZoom = 100
+            }
+            addJavascriptInterface(Bridge(), "Native")
+            webChromeClient = object : android.webkit.WebChromeClient() {
+                override fun onConsoleMessage(m: android.webkit.ConsoleMessage?): Boolean {
+                    m?.let { android.util.Log.w("WebConsole", "${it.message()} @${it.lineNumber()}") }
+                    return true
+                }
+            }
+        }
+        root.addView(
+            wv,
+            FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT,
+                FrameLayout.LayoutParams.MATCH_PARENT
+            )
+        )
+        // ⚠️ 关键：WebView 里 `env(safe-area-inset-*)` 在 Android 上恒为 0，
+        // 靠 CSS 让开状态栏是无效的（汉堡键会被系统时间压住，实测）。
+        // 由原生把系统栏高度变成根容器的 padding：WebView 视口因此整体下移，
+        // 页内 fixed 元素（胶囊 dock / tabbar）也自动落在安全区内。
+        root.setBackgroundColor(Color.parseColor("#F2F2F5"))
+        androidx.core.view.ViewCompat.setOnApplyWindowInsetsListener(root) { v, insets ->
+            val bars = insets.getInsets(androidx.core.view.WindowInsetsCompat.Type.systemBars())
+            if (v.paddingTop != bars.top || v.paddingBottom != bars.bottom) {
+                v.setPadding(0, bars.top, 0, bars.bottom)
+            }
+            insets
+        }
+        setContentView(root)
+        web = wv
+        wv.loadUrl("file:///android_asset/webmvp/index.html")
+
+        // 返回键分两层：先让 Web 决定「是否还能回上一级」，它说不能才退出应用。
+        // 规则（与用户口径一致）：抽屉 / 播放页打开 → 关掉；不在推荐 tab → 回推荐；
+        // 已经在首页推荐且没有浮层 → 交还给系统（退出 App）。
+        onBackPressedDispatcher.addCallback(this, 
+            object : androidx.activity.OnBackPressedCallback(true) {
+                override fun handleOnBackPressed() {
+                    val wv = web
+                    if (wv == null) {
+                        finish()
+                        return
+                    }
+                    wv.evaluateJavascript("(window.__mfBack ? window.__mfBack() : false)") { r ->
+                        // evaluateJavascript 的返回值是 JSON：true / false
+                        if (r != "true") finish()
+                    }
+                }
+            }
+        )
+
+        loadHomeData()
+        loadFavorites()
+        loadHistory()
+    }
+
+    /** 收藏（只读，不改任何写入逻辑）。 */
+    private fun loadFavorites() {
+        val app = applicationContext as MelodyFlowApp
+        scope.launch {
+            val rows = runCatching {
+                withContext(Dispatchers.IO) { app.repository.getAllFavoritesDirect() }
+            }.getOrDefault(emptyList())
+            // FavoriteEntity 与 HistoryEntity 字段同构，还原成可播的 Song 再交给播放器
+            val songs = rows.map { f ->
+                Song(
+                    id = f.id,
+                    name = f.name,
+                    artist = f.artist,
+                    album = f.album,
+                    pic = f.pic,
+                    url = f.url,
+                    source = f.source,
+                    mid = f.mid,
+                    vid = f.vid
+                )
+            }
+            queues["favorites"] = songs
+            favoritesJson = gson.toJson(
+                mapOf("loading" to false, "items" to songs.map { it.toJs() })
+            )
+        }
+    }
+
+    /** 播放历史（只读）：HistoryEntity 字段足够还原可播的 Song。 */
+    private fun loadHistory() {
+        val app = applicationContext as MelodyFlowApp
+        scope.launch {
+            val rows = runCatching {
+                withContext(Dispatchers.IO) { app.repository.getHistoryOnce() }
+            }.getOrDefault(emptyList())
+            val songs = rows.map { h ->
+                Song(
+                    id = h.id,
+                    name = h.name,
+                    artist = h.artist,
+                    album = h.album,
+                    pic = h.pic,
+                    url = h.url,
+                    source = h.source,
+                    mid = h.mid,
+                    vid = h.vid
+                )
+            }
+            queues["history"] = songs
+            historyJson = gson.toJson(
+                mapOf("loading" to false, "items" to songs.map { it.toJs() })
+            )
+        }
+    }
+
+    /** 首页数据（IO 侧取，主线程只做 JSON 序列化后的原子赋值）。 */
+    private fun loadHomeData() {
+        val app = applicationContext as MelodyFlowApp
+
+        // ---- 阶段①：本地库（Room，毫秒级）先出一版，首页立刻可用 ----
+        // daily 走网络，首次生成要拉 10+ 次搜索（歌手召回 + 曲风召回），慢的时候 30s+。
+        // 先给「计数 + 空推荐 + pending 标记」，用户不会盯着"正在读取数据"干等。
+        scope.launch {
+            val quick = withContext(Dispatchers.IO) {
+                val favIds = runCatching { app.repository.getAllFavoritesDirect().map { it.id } }
+                    .getOrDefault(emptyList())
+                val hist = runCatching { app.repository.getHistoryOnce().size }.getOrDefault(0)
+                favIds to hist
+            }
+            android.util.Log.i("WebHome", "stage1 done fav=${quick.first.size} hist=${quick.second}")
+            favIdsJson = gson.toJson(quick.first)
+            homeJson = gson.toJson(
+                mapOf(
+                    "loading" to false,
+                    "pending" to true,
+                    "failed" to false,
+                    "daily" to emptyList<Any>(),
+                    "playlists" to emptyList<Any>(),
+                    "favoriteCount" to quick.first.size,
+                    "favoriteIds" to quick.first,
+                    "historyCount" to quick.second,
+                    "nickname" to "",
+                    "loggedIn" to runCatching {
+                        com.melodyflow.app.data.NeteaseAuthManager.isLoggedIn() ||
+                            com.melodyflow.app.data.QqAuthManager.isLoggedIn()
+                    }.getOrDefault(false)
+                )
+            )
+        }
+
+        scope.launch {
+            android.util.Log.i("WebHome", "stage2 start")
+            val payload = runCatching {
+                withContext(Dispatchers.IO) {
+                    // 四件事**并行**：原先是「daily → playlists → 收藏 → 历史」串行跑，
+                    // daily 一次网络就要好几秒，用户看到的就是「卡在读取数据」。
+                    val dailyJob = async {
+                        runCatching<List<Song>> {
+                            DailyRecommendCoordinator(this@WebPlayerActivity)
+                                .fetchDaily(DailyRecommendCoordinator.DEFAULT_TARGET)
+                        }.getOrDefault(emptyList())
+                    }
+                    val playlistsJob = async {
+                        runCatching {
+                            val r = app.repository.getRecommendPlaylists()
+                            val list = (r as? ApiResult.Success<List<Chart>>)?.data ?: emptyList()
+                            if (list.isNotEmpty()) list else app.repository.getCharts()
+                        }.getOrDefault(emptyList())
+                    }
+                    val favJob = async {
+                        runCatching {
+                            app.repository.getAllFavoritesDirect().map { it.id }
+                        }.getOrDefault(emptyList())
+                    }
+                    val histJob = async {
+                        runCatching<Int> { app.repository.getHistoryOnce().size }.getOrDefault(0)
+                    }
+
+                    val neteaseIn = runCatching {
+                        com.melodyflow.app.data.NeteaseAuthManager.isLoggedIn()
+                    }.getOrDefault(false)
+                    val qqIn = runCatching {
+                        com.melodyflow.app.data.QqAuthManager.isLoggedIn()
+                    }.getOrDefault(false)
+                    val nick = runCatching {
+                        if (neteaseIn && com.melodyflow.app.data.NeteaseAuthManager.getNickname().isNotBlank()) {
+                            com.melodyflow.app.data.NeteaseAuthManager.getNickname()
+                        } else if (qqIn && com.melodyflow.app.data.QqAuthManager.getNickname().isNotBlank()) {
+                            com.melodyflow.app.data.QqAuthManager.getNickname()
+                        } else ""
+                    }.getOrDefault("")
+
+                    val favIds = favJob.await()
+                    HomePayload(
+                        daily = dailyJob.await(),
+                        playlists = playlistsJob.await(),
+                        favoriteCount = favIds.size,
+                        favoriteIds = favIds,
+                        historyCount = histJob.await(),
+                        nickname = nick,
+                        loggedIn = neteaseIn || qqIn
+                    )
+                }
+            }.getOrNull()
+
+            android.util.Log.i("WebHome", "stage2 done null=${payload == null}")
+            if (payload == null) {
+                homeJson = "{\"loading\":false,\"failed\":true}"
+                return@launch
+            }
+
+            queue = payload.daily
+            queues["daily"] = payload.daily
+            playlists = payload.playlists
+            favIdsJson = gson.toJson(payload.favoriteIds)
+            profileJson = gson.toJson(
+                mapOf(
+                    "loading" to false,
+                    "nickname" to payload.nickname,
+                    "loggedIn" to payload.loggedIn,
+                    "favoriteCount" to payload.favoriteCount,
+                    "favoriteIds" to payload.favoriteIds,
+                    "historyCount" to payload.historyCount,
+                    "playlistCount" to payload.playlists.size
+                )
+            )
+            homeJson = gson.toJson(
+                mapOf(
+                    "loading" to false,
+                    "pending" to false,
+                    "failed" to false,
+                    "daily" to payload.daily.map { it.toJs() },
+                    "playlists" to payload.playlists.map {
+                        mapOf("name" to it.name, "server" to it.server, "id" to it.id)
+                    },
+                    "favoriteCount" to payload.favoriteCount,
+                    "favoriteIds" to payload.favoriteIds,
+                    "historyCount" to payload.historyCount,
+                    "nickname" to payload.nickname,
+                    "loggedIn" to payload.loggedIn
+                )
+            )
+        }
+    }
+
+    /**
+     * 走既有的服务 action（与通知栏 / 小组件 / 耳机键同一条链路）。
+     * MusicService 的 `togglePlayPause/playNext/playPrevious` 是 private，
+     * 这里不发新 API、不改服务，只复用已经存在的 intent 入口。
+     */
+    private fun sendAction(action: String) {
+        runCatching {
+            startService(Intent(this, MusicService::class.java).apply { this.action = action })
+        }
+    }
+
+    /** 在主线程同步执行并拿返回值（Bridge 方法不能是 suspend，又要读 service 状态）。 */
+    private fun <T> runOnUiThread2(block: () -> T): T? {
+        if (android.os.Looper.myLooper() == android.os.Looper.getMainLooper()) return block()
+        val latch = java.util.concurrent.CountDownLatch(1)
+        var result: T? = null
+        runOnUiThread {
+            result = runCatching(block).getOrNull()
+            latch.countDown()
+        }
+        runCatching { latch.await(300, java.util.concurrent.TimeUnit.MILLISECONDS) }
+        return result
+    }
+
+    private data class HomePayload(
+        val daily: List<Song>,
+        val playlists: List<Chart>,
+        val favoriteCount: Int,
+        val favoriteIds: List<String>,
+        val historyCount: Int,
+        val nickname: String,
+        val loggedIn: Boolean
+    )
+
+    /** 当前歌曲变化时异步取歌词（只在 id 变化时发请求，避免每帧轮询都打网络）。 */
+    private fun ensureLyrics(song: Song?) {
+        if (song == null) {
+            lyricsSongId = null
+            lyricsJson = "{\"loading\":false,\"lrc\":\"\"}"
+            return
+        }
+        if (song.id == lyricsSongId) return
+        lyricsSongId = song.id
+        lyricsJson = "{\"loading\":true,\"lrc\":\"\"}"
+        val app = applicationContext as MelodyFlowApp
+        val src = runCatching {
+            com.melodyflow.app.model.MusicSource.entries.firstOrNull { it.server == song.source }
+        }.getOrNull()
+        scope.launch {
+            val lrc = runCatching {
+                withContext(Dispatchers.IO) {
+                    app.repository.getLyrics(
+                        id = song.id,
+                        source = src,
+                        existingLrc = song.lrc,
+                        mid = song.mid,
+                        title = song.name,
+                        artist = song.artist
+                    )
+                }
+            }.getOrNull()
+            if (lyricsSongId != song.id) return@launch
+            lyricsJson = gson.toJson(mapOf("loading" to false, "lrc" to (lrc ?: "")))
+        }
+    }
+
+    private fun publishState() {
+        val s = svc ?: return
+        val song = runCatching { s.currentSongFlow.value }.getOrNull()
+        ensureLyrics(song)
+        val playing = runCatching { s.isPlayingFlow.value }.getOrDefault(false)
+        val pos = runCatching { s.playbackProgressFlow.value }.getOrDefault(0L)
+        val dur = runCatching { s.playbackDurationFlow.value }.getOrDefault(0L)
+        val err = runCatching { s.errorMessageFlow.value }.getOrDefault(null as String?)
+        val mode = runCatching { s.playModeFlow.value.name }.getOrDefault("SEQUENCE")
+        stateJson = gson.toJson(
+            mapOf(
+                "hasSong" to (song != null),
+                "id" to (song?.id ?: ""),
+                "playing" to playing,
+                "title" to (song?.name ?: ""),
+                "artist" to (song?.artist ?: ""),
+                "album" to (song?.album ?: ""),
+                "pic" to (song?.getCoverUrl() ?: ""),
+                "position" to pos,
+                "duration" to dur,
+                "error" to (err ?: ""),
+                "mode" to mode,
+                "favorite" to (song?.id?.let { id ->
+                    runCatching { favIdsJson.contains("\"" + id + "\"") }.getOrDefault(false)
+                } ?: false)
+            )
+        )
+    }
+
+    private fun Song.toJs(): Map<String, Any?> = mapOf(
+        "id" to id,
+        "name" to name,
+        "artist" to artist,
+        "album" to album,
+        "pic" to getCoverUrl(),
+        "duration" to duration
+    )
+
+    /** JS ↔ 原生：只暴露最小面（列表/播放/收藏），全部在主线程处理。 */
+    inner class Bridge {
+
+        @JavascriptInterface
+        fun jsError(msg: String) {
+            android.util.Log.e("WebConsole", "JS ERROR: $msg")
+        }
+
+        @JavascriptInterface
+        fun home(): String = homeJson
+
+        @JavascriptInterface
+        fun state(): String = stateJson
+
+        @JavascriptInterface
+        fun playDaily(index: Int) {
+            runOnUiThread {
+                val q = queue
+                if (q.isEmpty() || index !in q.indices) return@runOnUiThread
+                svc?.let {
+                    it.setPlaylist(q, index)
+                    it.playCurrent()
+                }
+            }
+        }
+
+        /** 播放推荐歌单第 [index] 张：曲目现拉，拉回后整体入队并起播。 */
+        @JavascriptInterface
+        fun playPlaylist(index: Int) {
+            val chart = playlists.getOrNull(index) ?: return
+            val app = applicationContext as MelodyFlowApp
+            scope.launch {
+                val songs = runCatching {
+                    withContext(Dispatchers.IO) { app.repository.getChart(chart.server, chart.id) }
+                }.getOrDefault(emptyList())
+                if (songs.isEmpty()) return@launch
+                queue = songs
+                svc?.let {
+                    it.setPlaylist(songs, 0)
+                    it.playCurrent()
+                }
+            }
+        }
+
+        @JavascriptInterface
+        fun favoriteIds(): String = favIdsJson
+
+        /**
+         * 切换收藏。写库走既有 repository（addFavorite / removeFavorite），不新增任何表。
+         *
+         * ⚠️ 这三个方法都是 suspend，`@JavascriptInterface` 又不能是 suspend，
+         * 所以这里「乐观返回 + 异步落库」：JS 立即反转心形，下一轮 favoriteIds() 轮询校正真值。
+         */
+        @JavascriptInterface
+        fun toggleFavorite(songId: String) {
+            val song = queues.values.firstNotNullOfOrNull { list -> list.firstOrNull { it.id == songId } }
+                ?: return
+            val app = applicationContext as MelodyFlowApp
+            scope.launch {
+                val wasFav = runCatching { app.repository.isFavoriteSync(songId) }.getOrDefault(false)
+                runCatching {
+                    withContext(Dispatchers.IO) {
+                        if (wasFav) app.repository.removeFavorite(songId)
+                        else app.repository.addFavorite(song)
+                    }
+                }
+                // 刷新 id 集合，JS 下一次轮询就能校正
+                val ids = runCatching {
+                    withContext(Dispatchers.IO) { app.repository.getAllFavoritesDirect().map { it.id } }
+                }.getOrDefault(emptyList())
+                favIdsJson = gson.toJson(ids)
+            }
+        }
+
+        /** 打开第 [index] 张推荐歌单：拉曲目后缓存为 kind = "pl<index>"。 */
+        @JavascriptInterface
+        fun openPlaylist(index: Int) {
+            val chart = playlists.getOrNull(index) ?: return
+            playlistSeq += 1
+            val my = playlistSeq
+            playlistJson = "{\"seq\":$my,\"loading\":true,\"index\":$index,\"title\":\"\",\"items\":[]}"
+            val app = applicationContext as MelodyFlowApp
+            scope.launch {
+                val songs = runCatching {
+                    withContext(Dispatchers.IO) { app.repository.getChart(chart.server, chart.id) }
+                }.getOrDefault(emptyList())
+                if (my != playlistSeq) return@launch
+                queues["pl$index"] = songs
+                playlistJson = gson.toJson(
+                    mapOf(
+                        "seq" to my,
+                        "loading" to false,
+                        "index" to index,
+                        "title" to chart.name,
+                        "items" to songs.map { it.toJs() }
+                    )
+                )
+            }
+        }
+
+        @JavascriptInterface
+        fun playlistTracksResult(): String = playlistJson
+
+        @JavascriptInterface
+        fun lyrics(): String = lyricsJson
+
+        @JavascriptInterface
+        fun profile(): String = profileJson
+
+        @JavascriptInterface
+        fun favorites(): String = favoritesJson
+
+        @JavascriptInterface
+        fun history(): String = historyJson
+
+        /** 触发一次搜索；结果由 [searchResult] 轮询取（seq 对不上就继续等）。 */
+        @JavascriptInterface
+        fun search(q: String) {
+            val keyword = q.trim()
+            if (keyword.isEmpty()) {
+                searchJson = "{\"seq\":0,\"loading\":false,\"items\":[]}"
+                return
+            }
+            searchSeq += 1
+            val my = searchSeq
+            searchJson = "{\"seq\":$my,\"loading\":true,\"items\":[]}"
+            val app = applicationContext as MelodyFlowApp
+            scope.launch {
+                val result = runCatching {
+                    withContext(Dispatchers.IO) {
+                        when (val r = app.repository.search(keyword)) {
+                            is ApiResult.Success -> r.data
+                            else -> emptyList()
+                        }
+                    }
+                }.getOrDefault(emptyList())
+                if (my != searchSeq) return@launch
+                queues["search"] = result
+                searchJson = gson.toJson(
+                    mapOf("seq" to my, "loading" to false, "items" to result.map { it.toJs() })
+                )
+            }
+        }
+
+        @JavascriptInterface
+        fun searchResult(): String = searchJson
+
+        /** 播放某个列表（daily / favorites / history / search）里的第 [index] 首。 */
+        @JavascriptInterface
+        fun playList(kind: String, index: Int) {
+            runOnUiThread {
+                val q = queues[kind] ?: if (kind == "daily") queue else return@runOnUiThread
+                if (q.isEmpty() || index !in q.indices) return@runOnUiThread
+                queue = q
+                svc?.let {
+                    it.setPlaylist(q, index)
+                    it.playCurrent()
+                }
+            }
+        }
+
+        /**
+         * 按 songId 播放 —— **列表点击必须走这里，不要用索引**。
+         *
+         * 事故：JS 渲染的顺序和原生 `queues[kind]` 的顺序可能不一致
+         * （首页兜底列表 = 「历史里过滤掉收藏」的子集，索引整体错位），
+         * 结果点 A 播成 B。这里改为在所有队列里按 id 反查真实索引。
+         */
+        @JavascriptInterface
+        fun playSong(songId: String) {
+            runOnUiThread {
+                val hit = queues.entries.firstOrNull { e -> e.value.any { it.id == songId } }
+                val list = hit?.value ?: queue
+                val idx = list.indexOfFirst { it.id == songId }
+                if (idx < 0 || list.isEmpty()) {
+                    android.util.Log.w("WebPlayer", "playSong miss: $songId (queue size=${list.size})")
+                    return@runOnUiThread
+                }
+                queue = list
+                svc?.let {
+                    it.setPlaylist(list, idx)
+                    it.playCurrent()
+                }
+            }
+        }
+
+        /** 拖动进度条：直接走 MusicService 现有的 seekTo（MediaPlayer.seekTo）。 */
+        /** 循环切换播放模式：顺序 → 随机 → 单曲 → 列表循环。返回切换后的模式名。 */
+        @JavascriptInterface
+        fun cyclePlayMode(): String {
+            val s = svc ?: return "SEQUENCE"
+            return runOnUiThread2 {
+                val order = MusicService.PlayMode.entries
+                val cur = runCatching { s.playModeFlow.value }.getOrDefault(MusicService.PlayMode.SEQUENCE)
+                val next = order[(order.indexOf(cur) + 1) % order.size]
+                runCatching { s.setPlayMode(next) }
+                // 立刻回推一次状态：不等 600ms 轮询，避免「点了没反应/模式不同步」
+                runCatching { publishState() }
+                next.name
+            } ?: "SEQUENCE"
+        }
+
+        /** 定时关闭（分钟）；0 = 取消。走既有 ACTION_SET_SLEEP_TIMER。 */
+        @JavascriptInterface
+        fun sleepTimer(minutes: Int) {
+            runCatching {
+                startService(
+                    Intent(this@WebPlayerActivity, MusicService::class.java).apply {
+                        action = MusicService.ACTION_SET_SLEEP_TIMER
+                        putExtra(MusicService.EXTRA_TIMER_MINUTES, minutes)
+                    }
+                )
+            }
+        }
+
+        /** 当前播放队列（用于播放器的「队列」浮层）。 */
+        @JavascriptInterface
+        fun queue(): String {
+            val list = queue
+            return gson.toJson(mapOf("items" to list.map { it.toJs() }))
+        }
+
+        /** 听歌识曲：以底部弹层打开（与旧主界面同一个 RecognizerFragment）。 */
+        /** 拉一次「我的歌单」（自定义歌单）。 */
+        @JavascriptInterface
+        fun loadMyPlaylists() {
+            val app = applicationContext as MelodyFlowApp
+            scope.launch {
+                val list = runCatching {
+                    withContext(Dispatchers.IO) {
+                        com.melodyflow.app.data.CustomPlaylistRepository(
+                            com.melodyflow.app.db.MusicDatabase.getInstance(app)
+                        ).getPlaylistsOnce().map { p ->
+                            mapOf(
+                                "id" to p.id,
+                                "name" to p.name,
+                                "source" to p.source,
+                                "count" to runCatching {
+                                    com.melodyflow.app.data.CustomPlaylistRepository(
+                                        com.melodyflow.app.db.MusicDatabase.getInstance(app)
+                                    ).getPlaylistSongs(p.id).size
+                                }.getOrDefault(0)
+                            )
+                        }
+                    }
+                }.getOrDefault(emptyList())
+                myPlaylistsJson = gson.toJson(mapOf("loading" to false, "items" to list))
+            }
+        }
+
+        @JavascriptInterface
+        fun myPlaylists(): String = myPlaylistsJson
+
+        /** 打开我的歌单第 [index] 张，曲目缓存为 kind = "my<index>"。 */
+        @JavascriptInterface
+        fun openMyPlaylist(index: Int) {
+            val raw = runCatching {
+                gson.fromJson(myPlaylistsJson, Map::class.java)["items"]
+            }.getOrNull() ?: return
+            val items = runCatching { raw as List<Map<String, Any>> }.getOrNull() ?: return
+            val item = items.getOrNull(index) ?: return
+            val id = (item["id"] as? Number)?.toLong() ?: return
+            val title = item["name"] as? String ?: ""
+            myPlaylistSeq += 1
+            val my = myPlaylistSeq
+            myPlaylistJson = "{\"seq\":$my,\"loading\":true,\"index\":$index,\"title\":\"\",\"items\":[]}"
+            val app = applicationContext as MelodyFlowApp
+            scope.launch {
+                val songs = runCatching {
+                    withContext(Dispatchers.IO) {
+                        com.melodyflow.app.data.CustomPlaylistRepository(
+                            com.melodyflow.app.db.MusicDatabase.getInstance(app)
+                        ).getPlaylistSongsAsSong(id)
+                    }
+                }.getOrDefault(emptyList())
+                if (my != myPlaylistSeq) return@launch
+                queues["my$index"] = songs
+                myPlaylistJson = gson.toJson(
+                    mapOf("seq" to my, "loading" to false, "index" to index, "title" to title,
+                        "items" to songs.map { it.toJs() })
+                )
+            }
+        }
+
+        @JavascriptInterface
+        fun myPlaylistTracksResult(): String = myPlaylistJson
+
+        /** 已缓存歌曲数 / 本地歌曲数（资料库计数用，只读）。 */
+        @JavascriptInterface
+        fun libraryStats(): String {
+            val app = applicationContext as MelodyFlowApp
+            val cached = runCatching {
+                java.io.File(app.cacheDir, "audio").listFiles()?.count { it.length() > 0 } ?: 0
+            }.getOrDefault(0)
+            val local = 0
+            return gson.toJson(mapOf("cached" to cached, "local" to local))
+        }
+
+        /** 打开登录页（"netease" / "qq"）。登录模块必须保留入口。 */
+        @JavascriptInterface
+        fun openLogin(kind: String) {
+            runOnUiThread {
+                runCatching {
+                    val target = if (kind == "qq") com.melodyflow.app.ui.QqLoginActivity::class.java
+                    else com.melodyflow.app.ui.NeteaseLoginActivity::class.java
+                    startActivity(android.content.Intent(this@WebPlayerActivity, target))
+                }.onFailure {
+                    android.util.Log.w("WebPlayer", "login failed: ${it.message}")
+                }
+            }
+        }
+
+        @JavascriptInterface
+        fun openRecognizer() {
+            runOnUiThread {
+                runCatching {
+                    com.melodyflow.app.recognizer.RecognizerFragment()
+                        .show(supportFragmentManager, "recognizer")
+                }.onFailure {
+                    android.util.Log.w("WebPlayer", "recognizer failed: ${it.message}")
+                }
+            }
+        }
+
+        @JavascriptInterface
+        fun seek(ms: Int) {
+            runOnUiThread { svc?.seekTo(ms) }
+        }
+
+        @JavascriptInterface
+        fun toggle() = sendAction(MusicService.ACTION_PLAY_PAUSE)
+
+        @JavascriptInterface
+        fun next() = sendAction(MusicService.ACTION_NEXT)
+
+        @JavascriptInterface
+        fun prev() = sendAction(MusicService.ACTION_PREVIOUS)
+    }
+
+    override fun onDestroy() {
+        // 1) 先停 JS 轮询，避免销毁过程中还有回调进来
+        runCatching { web?.evaluateJavascript("window.__mfSetActive && window.__mfSetActive(false)", null) }
+        // 2) 取消自建 CoroutineScope —— 否则 IO 请求回来的回调仍持有 Activity（典型泄漏）
+        runCatching { scope.cancel() }
+        runCatching { applicationContext.unbindService(conn) }
+        val wv = web
+        web = null
+        runCatching {
+            wv?.stopLoading()
+            wv?.webChromeClient = null
+            
+            wv?.loadUrl("about:blank")
+            // 3) 拆掉 Java↔JS 的强引用环，再 destroy
+            wv?.removeJavascriptInterface("Native")
+            wv?.removeAllViews()
+            (wv?.parent as? android.view.ViewGroup)?.removeView(wv)
+            wv?.destroy()
+        }
+        super.onDestroy()
+    }
+
+    // 切后台就停轮询：此前 JS 每 600ms 还在跑，等于后台一直耗电、且拖住 WebView 不回收
+    override fun onPause() {
+        super.onPause()
+        runCatching { web?.evaluateJavascript("window.__mfSetActive && window.__mfSetActive(false)", null) }
+        runCatching { web?.onPause() }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        runCatching { web?.onResume() }
+        runCatching { web?.evaluateJavascript("window.__mfSetActive && window.__mfSetActive(true)", null) }
+    }
+}

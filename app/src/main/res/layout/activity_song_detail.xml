@@ -230,6 +230,7 @@
                     <LinearLayout
                         android:id="@+id/btnShare"
                         android:layout_width="0dp"
+                        app:layout_columnWeight="1"
                         android:layout_height="wrap_content"
                         android:background="?attr/selectableItemBackground"
                         android:clickable="true"
@@ -258,6 +259,7 @@
                     <LinearLayout
                         android:id="@+id/btnCrossSource"
                         android:layout_width="0dp"
+                        app:layout_columnWeight="1"
                         android:layout_height="wrap_content"
                         android:background="?attr/selectableItemBackground"
                         android:clickable="true"
@@ -286,6 +288,7 @@
                     <LinearLayout
                         android:id="@+id/btnLyricCard"
                         android:layout_width="0dp"
+                        app:layout_columnWeight="1"
                         android:layout_height="wrap_content"
                         android:background="?attr/selectableItemBackground"
                         android:clickable="true"
@@ -314,6 +317,7 @@
                     <LinearLayout
                         android:id="@+id/btnAddToPlaylist"
                         android:layout_width="0dp"
+                        app:layout_columnWeight="1"
                         android:layout_height="wrap_content"
                         android:background="?attr/selectableItemBackground"
                         android:clickable="true"
@@ -342,6 +346,7 @@
                     <LinearLayout
                         android:id="@+id/btnPlay"
                         android:layout_width="0dp"
+                        app:layout_columnWeight="1"
                         android:layout_height="wrap_content"
                         android:background="?attr/selectableItemBackground"
                         android:clickable="true"
@@ -370,6 +375,7 @@
                     <LinearLayout
                         android:id="@+id/btnPlayNext"
                         android:layout_width="0dp"
+                        app:layout_columnWeight="1"
                         android:layout_height="wrap_content"
                         android:background="?attr/selectableItemBackground"
                         android:clickable="true"

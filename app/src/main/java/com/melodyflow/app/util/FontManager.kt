@@ -23,6 +23,16 @@ import java.lang.reflect.Field
  * - 通过 LayoutInflater.Factory2 在视图创建时注入 Typeface，覆盖 Activity / Fragment /
  *   RecyclerView 列表项；再于 onActivityStarted 对已完成 inflate 的视图树补一次遍历，双保险全局生效。
  * - 切换字体写入 SharedPreferences，调用方 recreate() 即可整体重排生效（工厂读取最新 currentId）。
+ *
+ * 【字体子集化说明｜2026-10-26，依据《悠音流 v2.0.33 优化规范》第二阶段 1】
+ * assets/fonts 下的两个中文字体原先各含 7017 字形（9.46MB），占 APK 体积近 20%，是最大可削减项。
+ * 已用 fontTools 做子集化裁剪到 **2600 个常用汉字**（项目源码实际用字 1986 个全量保留 +
+ * GB2312 一级常用字补足），并移除 DSIG / OpenType 布局表 / hinting（该字体仅作 UI 展示，
+ * 无连字与复杂排版需求）：mashanzheng 5721KB→2027KB、zhimangxing 3968KB→1421KB，
+ * 合计 9.46MB→3.37MB（-64.4%）。
+ * 代价与兜底：字体外的生僻字（多为歌曲名/歌手名）由 Android 系统字体自动 fallback 渲染，
+ * 表现为单字字形回退而**不是豆腐块**，可读性不受影响；新增中文文案若用到新字，
+ * 需按同一口径重跑 fontTools 子集化（项目全量用字 ∪ GB2312 一级字，上限 2600 汉字）。
  */
 object FontManager {
 

@@ -1,0 +1,191 @@
+Starting a Gradle Daemon, 1 incompatible and 1 stopped Daemons could not be reused, use --status for details
+Configuration on demand is an incubating feature.
+Calculating task graph as no cached configuration is available for tasks: :app:assembleRelease
+> Task :app:preBuild UP-TO-DATE
+> Task :app:checkKotlinGradlePluginConfigurationErrors SKIPPED
+> Task :app:preReleaseBuild UP-TO-DATE
+> Task :app:writeReleaseSigningConfigVersions UP-TO-DATE
+> Task :app:writeReleaseAppMetadata UP-TO-DATE
+> Task :app:createReleaseCompatibleScreenManifests UP-TO-DATE
+> Task :app:javaPreCompileRelease UP-TO-DATE
+> Task :app:mergeReleaseShaders UP-TO-DATE
+> Task :app:generateReleaseBuildConfig UP-TO-DATE
+> Task :app:mergeReleaseJniLibFolders UP-TO-DATE
+> Task :app:extractProguardFiles UP-TO-DATE
+> Task :app:collectReleaseDependencies UP-TO-DATE
+> Task :app:validateSigningRelease UP-TO-DATE
+> Task :app:generateReleaseResValues UP-TO-DATE
+> Task :app:mergeReleaseStartupProfile UP-TO-DATE
+> Task :app:generateReleaseResources UP-TO-DATE
+> Task :app:extractDeepLinksRelease UP-TO-DATE
+> Task :app:buildKotlinToolingMetadata UP-TO-DATE
+> Task :app:compileReleaseShaders NO-SOURCE
+> Task :app:generateReleaseAssets UP-TO-DATE
+> Task :app:packageReleaseResources UP-TO-DATE
+> Task :app:sdkReleaseDependencyData UP-TO-DATE
+> Task :app:extractReleaseVersionControlInfo
+> Task :app:mergeReleaseResources UP-TO-DATE
+> Task :app:mergeReleaseAssets UP-TO-DATE
+> Task :app:mapReleaseSourceSetPaths UP-TO-DATE
+> Task :app:processReleaseNavigationResources UP-TO-DATE
+> Task :app:compressReleaseAssets UP-TO-DATE
+> Task :app:compileReleaseNavigationResources UP-TO-DATE
+> Task :app:checkReleaseAarMetadata UP-TO-DATE
+> Task :app:checkReleaseDuplicateClasses UP-TO-DATE
+> Task :app:mergeReleaseArtProfile UP-TO-DATE
+> Task :app:parseReleaseLocalResources UP-TO-DATE
+> Task :app:mergeReleaseNativeLibs UP-TO-DATE
+> Task :app:stripReleaseDebugSymbols UP-TO-DATE
+> Task :app:extractReleaseNativeSymbolTables UP-TO-DATE
+> Task :app:mergeReleaseNativeDebugMetadata NO-SOURCE
+> Task :app:expandReleaseL8ArtProfileWildcards UP-TO-DATE
+> Task :app:processReleaseMainManifest UP-TO-DATE
+> Task :app:dataBindingMergeDependencyArtifactsRelease UP-TO-DATE
+> Task :app:processReleaseManifest UP-TO-DATE
+> Task :app:processReleaseManifestForPackage UP-TO-DATE
+> Task :app:processReleaseResources UP-TO-DATE
+> Task :app:dataBindingGenBaseClassesRelease UP-TO-DATE
+> Task :app:kspReleaseKotlin
+
+> Task :app:compileReleaseKotlin
+w: file:///D:/melodyflow-android/app/src/main/java/com/melodyflow/app/ui/PlayerActivity.kt:524:16 'var statusBarColor: Int' is deprecated. Deprecated in Java.
+w: file:///D:/melodyflow-android/app/src/main/java/com/melodyflow/app/ui/PlayerActivity.kt:525:16 'var navigationBarColor: Int' is deprecated. Deprecated in Java.
+w: file:///D:/melodyflow-android/app/src/main/java/com/melodyflow/app/ui/PlayerActivity.kt:1687:35 Unnecessary safe call on a non-null receiver of type 'CosmicBackgroundView'.
+w: file:///D:/melodyflow-android/app/src/main/java/com/melodyflow/app/ui/PlayerActivity.kt:3086:66 Redundant call of conversion method.
+w: file:///D:/melodyflow-android/app/src/main/java/com/melodyflow/app/ui/PlayerActivity.kt:3496:69 Elvis operator (?:) always returns the left operand of non-nullable type 'String'.
+w: file:///D:/melodyflow-android/app/src/main/java/com/melodyflow/app/ui/SongDetailActivity.kt:64:20 'fun <T : Parcelable!> getParcelableExtra(p0: String!): T?' is deprecated. Deprecated in Java.
+
+> Task :app:processReleaseJavaRes UP-TO-DATE
+> Task :app:mergeReleaseJavaResource UP-TO-DATE
+> Task :app:compileReleaseJavaWithJavac UP-TO-DATE
+> Task :app:mergeReleaseGeneratedProguardFiles UP-TO-DATE
+> Task :app:generateReleaseLintVitalReportModel
+> Task :app:expandReleaseArtProfileWildcards
+> Task :app:produceReleaseComposeMapping
+> Task :app:reportReleaseComposeMappingErrors
+> Task :app:lintVitalAnalyzeRelease
+> Task :app:minifyReleaseWithR8
+> Task :app:convertShrunkResourcesToBinaryRelease UP-TO-DATE
+> Task :app:optimizeReleaseResources UP-TO-DATE
+> Task :app:mergeReleaseComposeMapping
+
+> Task :app:l8DexDesugarLibRelease
+Info in D:\melodyflow-android\app\build\intermediates\l8_art_profile\release\expandReleaseL8ArtProfileWildcards\baseline-prof.txt:
+Unable to parse rule at line 1 from ART profile: Landroidx.appcompat.app.AppCompatActivity;
+Info in D:\melodyflow-android\app\build\intermediates\l8_art_profile\release\expandReleaseL8ArtProfileWildcards\baseline-prof.txt:
+Unable to parse rule at line 2 from ART profile: Landroidx.core.app.ComponentActivity;
+Info in D:\melodyflow-android\app\build\intermediates\l8_art_profile\release\expandReleaseL8ArtProfileWildcards\baseline-prof.txt:
+Unable to parse rule at line 3 from ART profile: Landroidx.fragment.app.Fragment;
+Info in D:\melodyflow-android\app\build\intermediates\l8_art_profile\release\expandReleaseL8ArtProfileWildcards\baseline-prof.txt:
+Unable to parse rule at line 4 from ART profile: Landroidx.fragment.app.FragmentActivity;
+Info in D:\melodyflow-android\app\build\intermediates\l8_art_profile\release\expandReleaseL8ArtProfileWildcards\baseline-prof.txt:
+Unable to parse rule at line 5 from ART profile: Landroidx.fragment.app.FragmentManager;
+Info in D:\melodyflow-android\app\build\intermediates\l8_art_profile\release\expandReleaseL8ArtProfileWildcards\baseline-prof.txt:
+Unable to parse rule at line 6 from ART profile: Landroidx.lifecycle.LifecycleRegistry;
+Info in D:\melodyflow-android\app\build\intermediates\l8_art_profile\release\expandReleaseL8ArtProfileWildcards\baseline-prof.txt:
+Unable to parse rule at line 7 from ART profile: Landroidx.lifecycle.ViewModelProvider;
+Info in D:\melodyflow-android\app\build\intermediates\l8_art_profile\release\expandReleaseL8ArtProfileWildcards\baseline-prof.txt:
+Unable to parse rule at line 8 from ART profile: Landroidx.recyclerview.widget.LinearLayoutManager;
+Info in D:\melodyflow-android\app\build\intermediates\l8_art_profile\release\expandReleaseL8ArtProfileWildcards\baseline-prof.txt:
+Unable to parse rule at line 9 from ART profile: Landroidx.recyclerview.widget.RecyclerView;
+Info in D:\melodyflow-android\app\build\intermediates\l8_art_profile\release\expandReleaseL8ArtProfileWildcards\baseline-prof.txt:
+Unable to parse rule at line 10 from ART profile: Landroidx.room.Room;
+Info in D:\melodyflow-android\app\build\intermediates\l8_art_profile\release\expandReleaseL8ArtProfileWildcards\baseline-prof.txt:
+Unable to parse rule at line 11 from ART profile: Landroidx.room.RoomDatabase;
+Info in D:\melodyflow-android\app\build\intermediates\l8_art_profile\release\expandReleaseL8ArtProfileWildcards\baseline-prof.txt:
+Unable to parse rule at line 12 from ART profile: Landroidx.viewpager2.widget.ViewPager2;
+Info in D:\melodyflow-android\app\build\intermediates\l8_art_profile\release\expandReleaseL8ArtProfileWildcards\baseline-prof.txt:
+Unable to parse rule at line 3625 from ART profile: Lcom.bumptech.glide.Glide;
+Info in D:\melodyflow-android\app\build\intermediates\l8_art_profile\release\expandReleaseL8ArtProfileWildcards\baseline-prof.txt:
+Unable to parse rule at line 3626 from ART profile: Lcom.bumptech.glide.RequestBuilder;
+Info in D:\melodyflow-android\app\build\intermediates\l8_art_profile\release\expandReleaseL8ArtProfileWildcards\baseline-prof.txt:
+Unable to parse rule at line 3627 from ART profile: Lcom.bumptech.glide.RequestManager;
+Info in D:\melodyflow-android\app\build\intermediates\l8_art_profile\release\expandReleaseL8ArtProfileWildcards\baseline-prof.txt:
+Unable to parse rule at line 3628 from ART profile: Lcom.bumptech.glide.load.engine.GlideExecutor;
+Info in D:\melodyflow-android\app\build\intermediates\l8_art_profile\release\expandReleaseL8ArtProfileWildcards\baseline-prof.txt:
+Unable to parse rule at line 3629 from ART profile: Lcom.google.android.material.bottomnavigation.BottomNavigationView;
+Info in D:\melodyflow-android\app\build\intermediates\l8_art_profile\release\expandReleaseL8ArtProfileWildcards\baseline-prof.txt:
+Unable to parse rule at line 3630 from ART profile: Lcom.google.android.material.tabs.TabLayout;
+Info in D:\melodyflow-android\app\build\intermediates\l8_art_profile\release\expandReleaseL8ArtProfileWildcards\baseline-prof.txt:
+Unable to parse rule at line 3631 from ART profile: Lcom.google.gson.Gson;
+Info in D:\melodyflow-android\app\build\intermediates\l8_art_profile\release\expandReleaseL8ArtProfileWildcards\baseline-prof.txt:
+Unable to parse rule at line 3632 from ART profile: Lcom.google.gson.internal.bind.ReflectiveTypeAdapterFactory;
+Info in D:\melodyflow-android\app\build\intermediates\l8_art_profile\release\expandReleaseL8ArtProfileWildcards\baseline-prof.txt:
+Unable to parse rule at line 3633 from ART profile: HSPLcom.melodyflow.app.MelodyFlowApp->onCreate()
+Info in D:\melodyflow-android\app\build\intermediates\l8_art_profile\release\expandReleaseL8ArtProfileWildcards\baseline-prof.txt:
+Unable to parse rule at line 3634 from ART profile: Lcom.melodyflow.app.MelodyFlowApp;
+Info in D:\melodyflow-android\app\build\intermediates\l8_art_profile\release\expandReleaseL8ArtProfileWildcards\baseline-prof.txt:
+Unable to parse rule at line 3635 from ART profile: HSPLcom.melodyflow.app.data.MusicRepository->search(java.lang.String,com.melodyflow.app.model.MusicSource)
+Info in D:\melodyflow-android\app\build\intermediates\l8_art_profile\release\expandReleaseL8ArtProfileWildcards\baseline-prof.txt:
+Unable to parse rule at line 3636 from ART profile: Lcom.melodyflow.app.data.MusicRepository;
+Info in D:\melodyflow-android\app\build\intermediates\l8_art_profile\release\expandReleaseL8ArtProfileWildcards\baseline-prof.txt:
+Unable to parse rule at line 3637 from ART profile: Lcom.melodyflow.app.db.MusicDatabase;
+Info in D:\melodyflow-android\app\build\intermediates\l8_art_profile\release\expandReleaseL8ArtProfileWildcards\baseline-prof.txt:
+Unable to parse rule at line 3638 from ART profile: HSPLcom.melodyflow.app.service.MusicService->onCreate()
+Info in D:\melodyflow-android\app\build\intermediates\l8_art_profile\release\expandReleaseL8ArtProfileWildcards\baseline-prof.txt:
+Unable to parse rule at line 3639 from ART profile: HSPLcom.melodyflow.app.service.MusicService->onStartCommand(android.content.Intent,int,int)
+Info in D:\melodyflow-android\app\build\intermediates\l8_art_profile\release\expandReleaseL8ArtProfileWildcards\baseline-prof.txt:
+Unable to parse rule at line 3640 from ART profile: Lcom.melodyflow.app.service.MusicService;
+Info in D:\melodyflow-android\app\build\intermediates\l8_art_profile\release\expandReleaseL8ArtProfileWildcards\baseline-prof.txt:
+Unable to parse rule at line 3641 from ART profile: HSPLcom.melodyflow.app.ui.HomeFragmentV3->onCreateView(android.view.)
+Info in D:\melodyflow-android\app\build\intermediates\l8_art_profile\release\expandReleaseL8ArtProfileWildcards\baseline-prof.txt:
+Unable to parse rule at line 3642 from ART profile: HSPLcom.melodyflow.app.ui.HomeFragmentV3->onViewCreated(android.view.View,android.os.Bundle)
+Info in D:\melodyflow-android\app\build\intermediates\l8_art_profile\release\expandReleaseL8ArtProfileWildcards\baseline-prof.txt:
+Unable to parse rule at line 3643 from ART profile: Lcom.melodyflow.app.ui.HomeFragmentV3;
+Info in D:\melodyflow-android\app\build\intermediates\l8_art_profile\release\expandReleaseL8ArtProfileWildcards\baseline-prof.txt:
+Unable to parse rule at line 3644 from ART profile: Lcom.melodyflow.app.ui.InfoPagerAdapter;
+Info in D:\melodyflow-android\app\build\intermediates\l8_art_profile\release\expandReleaseL8ArtProfileWildcards\baseline-prof.txt:
+Unable to parse rule at line 3645 from ART profile: Lcom.melodyflow.app.ui.LibraryFragment;
+Info in D:\melodyflow-android\app\build\intermediates\l8_art_profile\release\expandReleaseL8ArtProfileWildcards\baseline-prof.txt:
+Unable to parse rule at line 3646 from ART profile: Lcom.melodyflow.app.ui.LocalSongsActivity;
+Info in D:\melodyflow-android\app\build\intermediates\l8_art_profile\release\expandReleaseL8ArtProfileWildcards\baseline-prof.txt:
+Unable to parse rule at line 3647 from ART profile: Lcom.melodyflow.app.ui.LocalSongsFragment;
+Info in D:\melodyflow-android\app\build\intermediates\l8_art_profile\release\expandReleaseL8ArtProfileWildcards\baseline-prof.txt:
+Unable to parse rule at line 3648 from ART profile: HSPLcom.melodyflow.app.ui.MainActivity->onCreate(android.os.Bundle)
+Info in D:\melodyflow-android\app\build\intermediates\l8_art_profile\release\expandReleaseL8ArtProfileWildcards\baseline-prof.txt:
+Unable to parse rule at line 3649 from ART profile: HSPLcom.melodyflow.app.ui.MainActivity->onResume()
+Info in D:\melodyflow-android\app\build\intermediates\l8_art_profile\release\expandReleaseL8ArtProfileWildcards\baseline-prof.txt:
+Unable to parse rule at line 3650 from ART profile: HSPLcom.melodyflow.app.ui.MainActivity->setupAnimations()
+Info in D:\melodyflow-android\app\build\intermediates\l8_art_profile\release\expandReleaseL8ArtProfileWildcards\baseline-prof.txt:
+Unable to parse rule at line 3651 from ART profile: HSPLcom.melodyflow.app.ui.MainActivity->setupBottomNav()
+Info in D:\melodyflow-android\app\build\intermediates\l8_art_profile\release\expandReleaseL8ArtProfileWildcards\baseline-prof.txt:
+Unable to parse rule at line 3652 from ART profile: HSPLcom.melodyflow.app.ui.MainActivity->setupMiniPlayer()
+Info in D:\melodyflow-android\app\build\intermediates\l8_art_profile\release\expandReleaseL8ArtProfileWildcards\baseline-prof.txt:
+Unable to parse rule at line 3653 from ART profile: HSPLcom.melodyflow.app.ui.MainActivity->setupViewPager()
+Info in D:\melodyflow-android\app\build\intermediates\l8_art_profile\release\expandReleaseL8ArtProfileWildcards\baseline-prof.txt:
+Unable to parse rule at line 3654 from ART profile: Lcom.melodyflow.app.ui.MainActivity;
+Info in D:\melodyflow-android\app\build\intermediates\l8_art_profile\release\expandReleaseL8ArtProfileWildcards\baseline-prof.txt:
+Unable to parse rule at line 3655 from ART profile: HSPLcom.melodyflow.app.ui.PlayerActivity->onCreate(android.os.Bundle)
+Info in D:\melodyflow-android\app\build\intermediates\l8_art_profile\release\expandReleaseL8ArtProfileWildcards\baseline-prof.txt:
+Unable to parse rule at line 3656 from ART profile: Lcom.melodyflow.app.ui.PlayerActivity;
+Info in D:\melodyflow-android\app\build\intermediates\l8_art_profile\release\expandReleaseL8ArtProfileWildcards\baseline-prof.txt:
+Unable to parse rule at line 3657 from ART profile: HSPLcom.melodyflow.app.ui.SplashActivity->onCreate(android.os.Bundle)
+Info in D:\melodyflow-android\app\build\intermediates\l8_art_profile\release\expandReleaseL8ArtProfileWildcards\baseline-prof.txt:
+Unable to parse rule at line 3658 from ART profile: HSPLcom.melodyflow.app.ui.SplashActivity->onResume()
+Info in D:\melodyflow-android\app\build\intermediates\l8_art_profile\release\expandReleaseL8ArtProfileWildcards\baseline-prof.txt:
+Unable to parse rule at line 3659 from ART profile: Lcom.melodyflow.app.ui.SplashActivity;
+Info in D:\melodyflow-android\app\build\intermediates\l8_art_profile\release\expandReleaseL8ArtProfileWildcards\baseline-prof.txt:
+Unable to parse rule at line 3660 from ART profile: Lcom.melodyflow.app.util.LyricOffsetManager;
+Info in D:\melodyflow-android\app\build\intermediates\l8_art_profile\release\expandReleaseL8ArtProfileWildcards\baseline-prof.txt:
+Unable to parse rule at line 3661 from ART profile: Lcom.melodyflow.app.util.LyricsCache;
+Info in D:\melodyflow-android\app\build\intermediates\l8_art_profile\release\expandReleaseL8ArtProfileWildcards\baseline-prof.txt:
+Unable to parse rule at line 3865 from ART profile: Lkotlinx.coroutines.CoroutineScopeKt;
+Info in D:\melodyflow-android\app\build\intermediates\l8_art_profile\release\expandReleaseL8ArtProfileWildcards\baseline-prof.txt:
+Unable to parse rule at line 3866 from ART profile: Lkotlinx.coroutines.Dispatchers;
+Info in D:\melodyflow-android\app\build\intermediates\l8_art_profile\release\expandReleaseL8ArtProfileWildcards\baseline-prof.txt:
+Unable to parse rule at line 4445 from ART profile: Lokhttp3.OkHttpClient;
+Info in D:\melodyflow-android\app\build\intermediates\l8_art_profile\release\expandReleaseL8ArtProfileWildcards\baseline-prof.txt:
+Unable to parse rule at line 4446 from ART profile: Lokhttp3.internal.connection.Exchange;
+Info in D:\melodyflow-android\app\build\intermediates\l8_art_profile\release\expandReleaseL8ArtProfileWildcards\baseline-prof.txt:
+Unable to parse rule at line 4447 from ART profile: Lokhttp3.internal.connection.RealCall;
+
+> Task :app:compileReleaseArtProfile
+> Task :app:lintVitalReportRelease UP-TO-DATE
+> Task :app:lintVitalRelease
+> Task :app:packageRelease
+> Task :app:assembleRelease
+> Task :app:createReleaseApkListingFileRedirect UP-TO-DATE
+
+BUILD SUCCESSFUL in 3m 59s
+59 actionable tasks: 14 executed, 45 up-to-date
+Configuration cache entry stored.

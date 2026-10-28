@@ -2,6 +2,7 @@ package com.melodyflow.app.recognizer
 
 import android.Manifest
 import android.app.Application
+import android.app.Dialog
 import android.content.ComponentName
 import android.content.Intent
 import android.content.ServiceConnection
@@ -26,6 +27,7 @@ import com.melodyflow.app.ui.view.VinylLoadingView
 import com.google.android.material.textview.MaterialTextView
 import com.melodyflow.app.MelodyFlowApp
 import com.melodyflow.app.R
+import com.melodyflow.app.anim.MfSheetDialog
 import com.melodyflow.app.data.ApiResult
 import com.melodyflow.app.data.MusicRepository
 import com.melodyflow.app.data.SourcePrefs
@@ -110,6 +112,9 @@ class RecognizerFragment : BottomSheetDialogFragment() {
         if (granted) startRecognition()
         else Toast.makeText(requireContext(), "需要麦克风权限才能识别歌曲", Toast.LENGTH_SHORT).show()
     }
+
+    override fun onCreateDialog(savedInstanceState: Bundle?): Dialog =
+        MfSheetDialog(requireContext(), theme)
 
     override fun onCreateView(
         inflater: LayoutInflater, container: ViewGroup?, savedInstanceState: Bundle?

@@ -24,6 +24,10 @@ import androidx.compose.animation.core.SpringSpec
  */
 object MfMotion {
 
+    /** 对话框/反馈胶囊入场缩放起点（0.92 → 1） */
+    const val SCALE_DIALOG_IN = 0.92f
+
+
     // ================= 时长（ms） =================
     /** 触感级：按下/抬起的最短反馈（对齐 LgaMotion.DUR_INSTANT） */
     const val D_INSTANT = 80
@@ -172,6 +176,8 @@ object MfMotion {
  * Compose 弹簧/缓动工厂。全部为无状态 val，可安全全局复用。
  */
 object MfSprings {
+    /** 对话框 / 反馈胶囊入场弹簧（与 SCALE_DIALOG_IN 配对） */
+    val Dialog = androidx.compose.animation.core.spring<Float>(dampingRatio = 0.86f, stiffness = 420f)
     /**
      * 按压弹道（卡片 / 列表行 / 可点击面）——**全 App 唯一按压弹道**。
      * 页面禁止再自建 press 弹簧；View 侧对应 [com.melodyflow.app.anim.MfSpring.STIFF_PRESS]。

@@ -21,6 +21,13 @@ import androidx.compose.ui.unit.sp
  */
 object GlassTokens {
 
+    /** 实心墨（反馈胶囊底） */
+    val Solid = Color(0xFF14130F)
+
+    /** 实心墨之上的反白字 */
+    val SolidInk = Color(0xFFFBFAF7)
+
+
     // ---------------- 内容卡（液态玻璃） ----------------
     /**
      * --g-blur —— 磨砂源模糊半径。

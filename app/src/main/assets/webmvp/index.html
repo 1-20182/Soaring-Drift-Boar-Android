@@ -1,0 +1,2200 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>悠音流</title>
+<!-- 只取原型的设计令牌（颜色/圆角/字号/雾面渐变），布局自绘：
+     layout.css 里的 .app/.view 显示规则依赖原型 JS，MVP 引入会互相打架。 -->
+<link rel="stylesheet" href="../prototype/styles/tokens.css">
+<style>
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0;
+    background: linear-gradient(180deg, var(--bg-base) 0%, var(--bg-mid) 58%, var(--bg-end) 100%);
+    background-attachment: fixed;
+    color: var(--ink);
+    -webkit-tap-highlight-color: transparent;
+    -webkit-user-select: none; user-select: none;
+  }
+  body {
+    font-family: -apple-system, "PingFang SC", "Noto Sans SC", system-ui, sans-serif;
+    padding: 0 16px calc(190px + var(--safe-b));
+    min-height: 100vh;
+  }
+
+  .ambient {
+    position: fixed; inset: 0; z-index: -1; pointer-events: none;
+    background:
+      radial-gradient(circle 620px at 46% -34%, rgba(255,255,255,0.95) 0 98.5%, transparent 100%),
+      radial-gradient(circle 420px at 4% 104%, rgba(255,255,255,0.9) 0 98.5%, transparent 100%);
+  }
+
+  .top { display: grid; grid-template-columns: 44px 1fr 44px; align-items: center; gap: 8px; padding: 14px 0 4px; }
+  .top h1 {
+    margin: 0; text-align: center; font-family: var(--font-serif);
+    font-size: 17px; font-weight: 700; letter-spacing: 0.05em; white-space: nowrap;
+  }
+
+  .hamburger {
+    width: 40px; height: 40px; border-radius: 50%;
+    border: 1px solid var(--line); background: var(--frost-1);
+    box-shadow: inset 0 1px 0 rgba(255,255,255,0.85), 0 1px 2px rgba(10,10,11,0.06);
+    display: grid; place-items: center; font-size: 16px; color: var(--ink); padding: 0;
+  }
+  .hamburger:active { transform: scale(0.94); }
+
+  .head { padding: 12px 0 20px; }
+  .head .eyebrow { margin: 0 0 8px; font-size: 12px; letter-spacing: 0.14em; color: var(--ink-3); }
+  .head h2 {
+    margin: 0; font-family: var(--font-serif);
+    font-size: clamp(24px, 6.4vw, 30px); font-weight: 700; line-height: 1.15; letter-spacing: 0.01em;
+  }
+  .head .lede { margin: 8px 0 0; font-size: 13px; line-height: 1.55; color: var(--ink-3); max-width: 42ch; }
+
+  .sec { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin: 32px 0 12px; }
+  .sec h3 { margin: 0; font-size: 17px; font-weight: 700; letter-spacing: 0.01em; }
+  .sec .meta { font-size: 12px; color: var(--ink-4); font-variant-numeric: tabular-nums; }
+
+  .frost {
+    border-radius: 26px; border: 1px solid var(--line); background: var(--frost-1);
+    box-shadow:
+      inset 0 1.5px 0 rgba(255,255,255,0.9),
+      inset 0 -1px 1px rgba(10,10,11,0.12),
+      inset 0 18px 26px -20px rgba(255,255,255,0.85),
+      inset 0 -26px 40px -26px rgba(10,10,11,0.16),
+      0 1px 2px rgba(10,10,11,0.05),
+      0 12px 28px -12px rgba(10,10,11,0.20);
+  }
+
+  .hero { display: flex; gap: 12px; align-items: center; padding: 12px; }
+  .hero .art {
+    flex: none; width: 76px; height: 76px; border-radius: 14px; overflow: hidden;
+    background: var(--solid-soft); box-shadow: 0 6px 16px -8px rgba(10,10,11,0.45);
+  }
+  .hero .art img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .hero .info { min-width: 0; flex: 1; display: flex; flex-direction: column; gap: 2px; }
+  .hero .t {
+    font-family: var(--font-serif); font-size: 17px; font-weight: 700; letter-spacing: 0.01em;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .hero .m, .hero .d {
+    font-size: 12px; color: var(--ink-3); font-variant-numeric: tabular-nums;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .hero .d { color: var(--ink-4); }
+
+  .pill {
+    flex: none; height: 30px; padding: 0 12px; border-radius: 999px;
+    font-size: 12px; font-weight: 600; border: 1px solid var(--line-mid);
+    background: var(--frost-2); color: var(--ink);
+  }
+  .pill.primary { background: var(--solid); border-color: var(--solid); color: var(--ink-inverse); }
+  .pill:active { transform: scale(0.97); }
+
+  .quick-grid { display: grid; grid-template-columns: repeat(3, minmax(0,1fr)); gap: 6px; }
+  .quick {
+    display: flex; align-items: center; gap: 7px; min-width: 0;
+    padding: 9px 8px; border-radius: 20px; border: 1px solid var(--line);
+    background: var(--frost-1);
+    box-shadow: inset 0 1px 0 rgba(255,255,255,0.8), 0 1px 2px rgba(10,10,11,0.05);
+  }
+  .quick:active { opacity: 0.7; }
+  .quick .ico {
+    flex: none; width: 28px; height: 28px; border-radius: 10px;
+    display: grid; place-items: center; background: var(--solid-soft); font-size: 14px;
+  }
+  .quick .tx { min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+  .quick .tt { font-size: 12px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .quick .ss { font-size: 11px; color: var(--ink-4); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+  .list { display: flex; flex-direction: column; }
+  .row {
+    display: flex; align-items: center; gap: 12px; width: 100%;
+    min-height: 58px; padding: 8px 4px; border: 0; background: none;
+    text-align: left; color: inherit; font: inherit;
+  }
+  .row:active { opacity: 0.55; }
+  .row .idx { flex: none; width: 18px; font-size: 12px; color: var(--ink-4); text-align: center; }
+  .row .cv { flex: none; width: 42px; height: 42px; border-radius: 11px; overflow: hidden; background: var(--solid-soft); }
+  .row .cv img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .row .tx { min-width: 0; flex: 1; display: flex; flex-direction: column; gap: 1px; }
+  .row .tt { font-size: 14px; font-weight: 600; color: var(--ink-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .row .ss { font-size: 12px; color: var(--ink-4); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .row .dd { flex: none; font-size: 12px; color: var(--ink-4); font-variant-numeric: tabular-nums; }
+  .row.playing .tt { color: var(--ink); }
+  .row.playing .idx { color: var(--ink); font-weight: 700; }
+
+  .searchbox { display: flex; align-items: center; gap: 8px; padding: 10px 12px; border-radius: 999px; }
+  .searchbox input {
+    flex: 1; min-width: 0; border: 0; background: transparent; outline: none;
+    font: inherit; font-size: 14px; color: var(--ink);
+  }
+  .searchbox input::placeholder { color: var(--ink-4); }
+  .searchbox .go {
+    flex: none; height: 28px; padding: 0 12px; border-radius: 999px; border: 1px solid var(--solid);
+    background: var(--solid); color: var(--ink-inverse); font-size: 12px; font-weight: 600;
+  }
+
+  /* 两枚胶囊叠在底部中央：上面是迷你播放器，下面是三 Tab。 */
+  .dock, .tabbar {
+    position: fixed; left: 50%; transform: translateX(-50%);
+    width: min(330px, calc(100vw - 44px));
+    border-radius: 999px; border: 1px solid var(--line);
+    background: var(--frost-1);
+    backdrop-filter: blur(14px);
+    -webkit-backdrop-filter: blur(14px);
+    box-shadow:
+      inset 0 1.5px 0 rgba(255,255,255,0.9),
+      0 10px 30px -14px rgba(10,10,11,0.45);
+  }
+  .dock {
+    bottom: calc(78px + var(--safe-b));
+    display: flex; align-items: center; gap: 9px; padding: 7px 12px;
+    z-index: 20;
+  }
+  .dock .cv { flex: none; width: 40px; height: 40px; border-radius: 50%; overflow: hidden; background: var(--solid-soft); }
+  .dock .cv img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .dock .tx { min-width: 0; flex: 1; }
+  .dock .tt { font-size: 13px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .dock .ss { font-size: 11px; color: var(--ink-4); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .dock button {
+    flex: none; width: 34px; height: 34px; border-radius: 50%;
+    border: 1px solid var(--line-mid); background: var(--frost-2);
+    color: var(--ink); font-size: 14px; line-height: 1;
+  }
+  .dock button:active { transform: scale(0.94); }
+  .dock .play { background: var(--solid); border-color: var(--solid); color: var(--ink-inverse); }
+
+  .tabbar {
+    bottom: calc(14px + var(--safe-b));
+    display: grid; grid-template-columns: repeat(3, 1fr);
+    padding: 5px; z-index: 21;
+  }
+  .tab {
+    display: flex; align-items: center; justify-content: center; gap: 5px;
+    height: 38px; border-radius: 999px; border: 0; background: none;
+    font-size: 12px; color: var(--ink-4);
+  }
+  .tab .i { font-size: 14px; line-height: 1; }
+  .tab[aria-current="page"] { background: var(--solid-soft); color: var(--ink); font-weight: 600; }
+
+  /* ---------- 侧边栏（「我的」升级为抽屉） ---------- */
+  .scrim {
+    position: fixed; inset: 0; z-index: 40;
+    background: rgba(10,10,11,0.30);
+    opacity: 0; pointer-events: none; transition: opacity 200ms ease-out;
+  }
+  .scrim.on { opacity: 1; pointer-events: auto; }
+  .drawer {
+    position: fixed; left: 0; top: 0; bottom: 0; z-index: 41;
+    width: min(302px, 82vw);
+    display: flex; flex-direction: column; gap: 16px;
+    padding: calc(20px + env(safe-area-inset-top)) 16px calc(20px + var(--safe-b)) 20px;
+    border-radius: 0 32px 32px 0; border-right: 1px solid var(--line);
+    background: var(--frost-1);
+    backdrop-filter: blur(22px); -webkit-backdrop-filter: blur(22px);
+    box-shadow: inset 0 0 0 1px rgba(255,255,255,0.5), 24px 0 60px -30px rgba(10,10,11,0.5);
+    transform: translateX(-102%);
+    transition: transform 220ms cubic-bezier(0.2, 0.8, 0.2, 1);
+    overflow-y: auto;
+  }
+  .drawer.open { transform: none; }
+  .brand { padding: 4px 8px; }
+  .brand .n { font-family: var(--font-serif); font-size: 21px; font-weight: 700; letter-spacing: 0.06em; }
+  .brand .s { font-size: 11px; letter-spacing: 0.16em; color: var(--ink-4); margin-top: 2px; }
+  .account {
+    display: flex; align-items: center; gap: 11px; padding: 12px; border-radius: 20px;
+    border: 1px solid var(--line); background: var(--frost-2);
+  }
+  .account .ava {
+    flex: none; width: 44px; height: 44px; border-radius: 50%;
+    background: linear-gradient(135deg, #3a3a3e, #8e8e93);
+    color: #fff; display: grid; place-items: center; font-size: 17px; font-weight: 600;
+  }
+  .account .tx { min-width: 0; }
+  .account .nm { font-size: 14px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .account .st { font-size: 11px; color: var(--ink-4); }
+  .counts { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+  .counts .c {
+    padding: 10px 8px; border-radius: 16px; text-align: center;
+    border: 1px solid var(--line); background: var(--frost-2);
+  }
+  .counts .v { font-size: 16px; font-weight: 700; font-variant-numeric: tabular-nums; }
+  .counts .k { font-size: 11px; color: var(--ink-4); margin-top: 1px; }
+  .dnav { display: flex; flex-direction: column; gap: 2px; }
+  .dnav .sep { height: 1px; background: var(--line); margin: 8px 6px; }
+  .ditem {
+    display: flex; align-items: center; gap: 12px; min-height: 44px; padding: 0 12px;
+    border-radius: 14px; border: 0; background: none; text-align: left; width: 100%;
+    font-size: 15px; color: var(--ink-2); font-family: inherit;
+  }
+  .ditem .i { flex: none; width: 20px; text-align: center; font-size: 15px; color: var(--ink-3); }
+  .ditem:active { background: var(--solid-softer); }
+  .ditem[aria-current="page"] { background: var(--solid-soft); color: var(--ink); font-weight: 600; }
+  .ditem[aria-current="page"] .i { color: var(--ink); }
+  .dfoot { margin-top: auto; padding: 6px; font-size: 11px; color: var(--ink-4); }
+
+  /* ---------- 资料库入口行 ---------- */
+  .tile { display: flex; align-items: center; gap: 12px; width: 100%; padding: 14px; border: 0; background: none; text-align: left; color: inherit; font: inherit; }
+  .tile:not(:last-child) { border-bottom: 1px solid var(--line); }
+  .tile:active { opacity: 0.6; }
+  .tile .ico {
+    flex: none; width: 34px; height: 34px; border-radius: 11px;
+    display: grid; place-items: center; background: var(--solid-soft); font-size: 15px;
+  }
+  .tile .tx { min-width: 0; flex: 1; display: flex; flex-direction: column; gap: 1px; }
+  .tile .tt { font-size: 14px; font-weight: 600; color: var(--ink-2); }
+  .tile .ss { font-size: 12px; color: var(--ink-4); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .tile .ar { flex: none; color: var(--ink-4); font-size: 14px; }
+
+  /* ================= 播放页（照原型 #playerCard：卡片进场的 translate/scale） =================
+     原型 animations.css 的 cardIn 只动 translate 与 scale 两个独立属性 —— 不动 transform，
+     因为 transform 要留给拖拽手势；这里同样不写 transform 关键帧。 */
+  @keyframes cardIn {
+    from { translate: 0 22px; scale: 0.962; opacity: 0.6; }
+    to   { translate: 0 0;     scale: 1;     opacity: 1; }
+  }
+  @keyframes cardOut {
+    from { translate: 0 0;     scale: 1;     opacity: 1; }
+    to   { translate: 0 30px;  scale: 0.972; opacity: 0; }
+  }
+  @keyframes viewIn {
+    from { opacity: 0; transform: translateY(8px); }
+    to   { opacity: 1; transform: translateY(0); }
+  }
+
+  .view:not([hidden]) { animation: viewIn 220ms cubic-bezier(0.22, 1, 0.36, 1) both; }
+
+  /* 播放失败提示条（与原型 toast 一致：底部胶囊） */
+
+
+  .toastbar {
+    position: fixed; left: 50%; transform: translateX(-50%) translateY(10px);
+    bottom: calc(196px + var(--safe-b)); z-index: 70;
+    max-width: calc(100vw - 48px);
+    padding: 10px 16px; border-radius: 999px;
+    background: var(--solid); color: var(--ink-inverse);
+    font-size: 12px; opacity: 0; pointer-events: none;
+    transition: opacity 200ms ease-out, transform 200ms ease-out;
+  }
+  .toastbar.on { opacity: 1; transform: translateX(-50%) translateY(0); }
+
+  .hint { padding: 40px 0; text-align: center; color: var(--ink-4); font-size: 12px; }
+  .view[hidden] { display: none; }
+
+  /* ---------- 玻璃个性化变量（设置页实时改） ---------- */
+  :root {
+    /* 安全区：Android 上 env() 恒为 0，但仍保留（iOS/桌面浏览器会生效） */
+    --safe-t: env(safe-area-inset-top, 0px);
+    --safe-b: env(safe-area-inset-bottom, 0px);
+    --glass-alpha: 0.62;
+    --glass-blur: 18px;
+    --card-radius: 26px;
+    --bg-tint: #F2F2F5;
+  }
+  body { background: var(--bg-tint); transition: background 280ms ease-out; }
+
+  /* 只覆盖"面板类"容器，列表行保持原来的轻量样式 */
+  .frost, .tile, .quick, .dock, .tabbar {
+    background: rgba(255, 255, 255, var(--glass-alpha)) !important;
+    -webkit-backdrop-filter: blur(var(--glass-blur));
+    backdrop-filter: blur(var(--glass-blur));
+  }
+  .frost, .quick, .tile { border-radius: var(--card-radius) !important; }
+
+  /* ---------- 资料库 / 设置共用 ---------- */
+  .acct-inline { display: flex; align-items: center; gap: 10px; padding: 4px 2px 8px; }
+  .ava.sm { width: 40px; height: 40px; font-size: 15px; }
+  .acct-inline .nm { font-size: 14px; font-weight: 700; }
+  .acct-inline .ss { font-size: 11px; color: var(--ink-4); margin-top: 2px; }
+  .chip-row { display: flex; gap: 8px; flex-wrap: wrap; padding: 2px 0 4px; }
+  .tile { }
+  .chip {
+    height: 34px; padding: 0 14px; border-radius: 999px;
+    border: 1px solid rgba(10, 10, 11, 0.14);
+    background: rgba(255, 255, 255, 0.7);
+    font-size: 12px; color: var(--ink);
+    transition: transform 120ms ease-out, background 180ms ease-out;
+  }
+  .chip:active { transform: scale(0.95); }
+
+  .set-row { display: flex; align-items: baseline; justify-content: space-between; padding: 6px 2px 2px; }
+  .set-row .k { font-size: 13px; color: var(--ink-2); }
+  .set-row .v { font-size: 12px; color: var(--ink-4); font-variant-numeric: tabular-nums; }
+  .set-range {
+    -webkit-appearance: none; appearance: none;
+    width: 100%; height: 26px; background: transparent; margin: 0 0 6px;
+  }
+  .set-range::-webkit-slider-runnable-track {
+    height: 4px; border-radius: 999px;
+    background: linear-gradient(to right, var(--ink) var(--p, 50%), rgba(10,10,11,.13) var(--p, 50%));
+  }
+  .set-range::-webkit-slider-thumb {
+    -webkit-appearance: none; width: 14px; height: 14px; margin-top: -5px;
+    border-radius: 50%; background: var(--ink);
+  }
+  .swatches { display: flex; gap: 10px; flex-wrap: wrap; padding: 4px 0 8px; }
+  .sw {
+    width: 36px; height: 36px; border-radius: 50%;
+    background: var(--c); border: 1px solid rgba(10,10,11,.14);
+    box-shadow: inset 0 1px 0 rgba(255,255,255,.8);
+    transition: transform 140ms cubic-bezier(.22,1,.36,1), box-shadow 180ms;
+  }
+  .sw:active { transform: scale(0.9); }
+  .sw.on { box-shadow: 0 0 0 2px var(--bg-tint), 0 0 0 4px var(--ink); }
+  .set-color {
+    width: 52px; height: 32px; padding: 0; border-radius: 10px;
+    border: 1px solid rgba(10,10,11,.16); background: transparent;
+  }
+  .linkback {
+    border: 0; background: transparent; padding: 0;
+    font-size: 12px; color: var(--ink-3); letter-spacing: .04em;
+  }
+  .playall {
+    width: 100%; height: 44px; margin: 2px 0 10px;
+    border-radius: 999px; border: 1px solid var(--solid);
+    background: var(--solid); color: var(--ink-inverse);
+    font-size: 14px; font-weight: 600;
+    box-shadow: 0 14px 30px -18px rgba(10,10,11,.7);
+  }
+  .playall:active { transform: scale(0.985); }
+  .about-p { font-size: 13px; line-height: 1.7; color: var(--ink-3); padding: 4px 2px; }
+  .account { width: 100%; text-align: left; border: 0; background: transparent; }
+  body.dark-bg { color: #ECECEF; }
+  body.dark-bg .head h2, body.dark-bg .sec h3, body.dark-bg .tt,
+  body.dark-bg .quick .tt, body.dark-bg .tile .tt { color: #F4F4F6; }
+  body.dark-bg .ss, body.dark-bg .lede, body.dark-bg .eyebrow, body.dark-bg .meta { color: rgba(244,244,246,.62); }
+  body.dark-bg .frost, body.dark-bg .tile, body.dark-bg .quick, body.dark-bg .dock, body.dark-bg .tabbar {
+    background: rgba(40, 40, 44, var(--glass-alpha)) !important;
+    border-color: rgba(255,255,255,.10);
+  }
+  body.dark-bg .hamburger, body.dark-bg .tab { color: #ECECEF; }
+
+
+  /* ---------- 个性化变量的默认值（回滚设计后保留可调项） ---------- */
+  :root {
+    --cinnabar: #B4392C;
+    --glass-alpha: 0.62;
+    --glass-blur: 18px;
+    --card-radius: 26px;
+    --bg-tint: #F2F2F5;
+  }
+  /* 强调色用于「当前 Tab」与设置页数值，其他保持原玻璃风格 */
+  .tab[aria-current="page"] { color: var(--ink-inverse); }
+  .tab[aria-current="page"] .i { color: var(--cinnabar); }
+  .set-row .v { color: var(--cinnabar); }
+
+  /* ---------- 顶部栏固定：不随页面滚动 ----------
+     之前 .top 在文档流里，列表一滚就跟着走，标题和汉堡键消失。
+     改成 sticky 并铺通栏玻璃底，滚动时内容从它下面经过。 */
+  .top {
+    position: sticky;
+    top: 0;
+    z-index: 30;
+    margin: 0 -16px;
+    padding: 8px 16px 10px;
+    background: rgba(242, 242, 245, 0.88);
+    -webkit-backdrop-filter: blur(18px) saturate(1.15);
+    backdrop-filter: blur(18px) saturate(1.15);
+    border-bottom: 1px solid rgba(10, 10, 11, 0.05);
+    transition: box-shadow 200ms ease-out, border-color 200ms ease-out;
+  }
+  /* 滚起来之后给一点点分隔（见 .top.is-stuck） */
+  .top.is-stuck {
+    box-shadow: 0 10px 24px -22px rgba(10, 10, 11, 0.6);
+    border-bottom-color: rgba(10, 10, 11, 0.09);
+  }
+  body.dark-bg .top { background: rgba(30, 30, 33, 0.88); }
+
+  /* ==========================================================================
+     动效系统（统一时长 + 统一缓动，全部只动 transform/opacity，走 GPU 合成）
+     · --ease-out 用的 0.22,1,0.36,1 是"快进慢出"曲线，手感接近 iOS 弹簧
+     · 页面切换 / 列表进场 / 卡片错开 / 按压反馈 / Tab 指示 / 抽屉逐项 / 播放脉冲
+     ========================================================================== */
+  :root {
+    --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+    --ease-soft: cubic-bezier(0.4, 0, 0.2, 1);
+    --dur-1: 140ms;
+    --dur-2: 220ms;
+    --dur-3: 320ms;
+    --dur-4: 440ms;
+  }
+
+  /* ---------- ① 所有可点元素：统一的按压 / 变色过渡 ---------- */
+  button, .row, .tile, .quick, .tab, .ditem, .sw, .chip, .pf-chip, .pf-func, .pf-iconbtn {
+    transition:
+      transform var(--dur-1) var(--ease-out),
+      background-color var(--dur-2) var(--ease-soft),
+      border-color var(--dur-2) var(--ease-soft),
+      color var(--dur-2) var(--ease-soft),
+      box-shadow var(--dur-3) var(--ease-soft);
+    -webkit-tap-highlight-color: transparent;
+  }
+  button:active, .row:active, .tile:active, .quick:active, .sw:active,
+  .chip:active, .pf-chip:active { transform: scale(0.965); }
+  .tab:active, .ditem:active { transform: scale(0.975); }
+
+  /* ---------- ② 页面切换：淡入 + 上浮 ---------- */
+  @keyframes viewIn {
+    from { opacity: 0; transform: translate3d(0, 12px, 0); }
+    to   { opacity: 1; transform: none; }
+  }
+  .view.enter { animation: viewIn var(--dur-3) var(--ease-out) both; }
+
+  /* ---------- ③ 列表行：错开进场（最多 12 行参与，后面直接落位，不拖延观感） ---------- */
+  @keyframes rowIn {
+    from { opacity: 0; transform: translate3d(0, 9px, 0); }
+    to   { opacity: 1; transform: none; }
+  }
+  .view.enter .row {
+    animation: rowIn var(--dur-3) var(--ease-out) both;
+    animation-delay: calc(var(--i, 0) * 18ms);
+    will-change: transform, opacity;
+  }
+
+  /* ---------- ④ 卡片（快捷卡 / 面板行）：错开浮入 ---------- */
+  @keyframes liftIn {
+    from { opacity: 0; transform: translate3d(0, 14px, 0) scale(0.988); }
+    to   { opacity: 1; transform: none; }
+  }
+  .view.enter .quick,
+  .view.enter .tile,
+  .view.enter .frost {
+    animation: liftIn var(--dur-4) var(--ease-out) both;
+    animation-delay: calc(var(--i, 0) * 45ms);
+  }
+
+  /* ---------- ⑤ Tab 指示：图标微弹 + 文字收缩 ---------- */
+  .tab .i { transition: transform var(--dur-3) var(--ease-out), color var(--dur-2) var(--ease-soft); }
+  .tab[aria-current="page"] .i { transform: scale(1.16) translateY(-1px); }
+  .tab { transition: background-color var(--dur-3) var(--ease-soft), color var(--dur-2) var(--ease-soft); }
+
+  /* ---------- ⑥ 迷你播放器播放中：播放键轻微呼吸 ---------- */
+  @keyframes dockPulse {
+    0%, 100% { transform: scale(1); }
+    50%      { transform: scale(1.05); }
+  }
+  .dock button.play.is-playing { animation: dockPulse 2.6s ease-in-out infinite; }
+  /* 封面随播放慢转，暂停即停（用 CSS 变量控制播放态） */
+  @keyframes discSpin { to { transform: rotate(360deg); } }
+  .dock .cv img {
+    animation: discSpin 16s linear infinite;
+    animation-play-state: paused;
+  }
+  body.playing .dock .cv img { animation-play-state: running; }
+
+  /* ---------- ⑦ 抽屉逐项滑入 ---------- */
+  .drawer.open .ditem {
+    animation: rowIn var(--dur-3) var(--ease-out) both;
+    animation-delay: calc(var(--i, 0) * 32ms);
+  }
+  .drawer .account, .drawer .counts, .drawer .brand { transition: opacity var(--dur-3) var(--ease-soft); }
+
+  /* ---------- ⑧ 数字/文案变更：轻微弹一下 ---------- */
+  @keyframes numPop {
+    from { transform: scale(0.9); opacity: 0.45; }
+    to   { transform: none; opacity: 1; }
+  }
+  .pop-in { animation: numPop var(--dur-3) var(--ease-out) both; }
+
+  /* ---------- ⑨ 搜索框聚焦 ---------- */
+  .searchbar, input[type="search"], #searchInput {
+    transition: box-shadow var(--dur-3) var(--ease-soft), transform var(--dur-3) var(--ease-out);
+  }
+  #searchInput:focus { transform: scale(1.005); }
+
+  /* ---------- ⑩ 尊重系统的"减弱动效" ---------- */
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after {
+      animation-duration: 0.001ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.001ms !important;
+    }
+  }
+  /* 浮层打开时锁住背景滚动。
+     只给 body 加 overflow:hidden 在 WebView 里没用（滚动发生在 html 上），
+     所以 html 也要锁；body 再用 fixed + top 偏移保住当前视觉位置。 */
+  html.pf-lock, html.drawer-lock,
+  body.pf-lock, body.drawer-lock {
+    overflow: hidden;
+    /* WebView 的滚动在合成线程上，只有 touch-action 能真正掐断手势滚动 */
+    touch-action: none;
+  }
+  body.pf-lock, body.drawer-lock {
+    position: fixed;
+    left: 0;
+    right: 0;
+    width: 100%;
+  }
+  /* 卡片内也要禁掉"滚动穿透"：之前的 auto 会让卡片空区的上下滑去滚背后的列表。
+     手势由 .pf 上的 touch 监听自己处理，不需要浏览器滚动。 */
+  html.pf-lock .pf-card { touch-action: none; }
+  /* 面板与轮盘里的列表需要能滚 */
+  html.pf-lock .pf-sheet,
+  html.pf-lock .pf-wheel { touch-action: auto; }
+  /* 内容不足一屏时（如空状态），底部留白不该把页面撑出滚动条 */
+  .view { min-height: calc(100dvh - 96px - var(--safe-t)); }
+  /* 播放页浮层的遮罩加深：卡片下方露出的底栏/列表不该比卡片更抢眼 */
+  .pf-scrim {
+    background: radial-gradient(120% 80% at 50% 0%, rgba(255, 255, 255, 0.55), rgba(10, 10, 11, 0.52)) !important;
+  }
+  .pf.open .pf-scrim { opacity: 1; }  /* ---------- 宽屏（平板 / 横屏）适配 ----------
+     之前内容直接铺满整屏，1200px 宽的平板上右侧会留出大片空白、搜索框被拉得老长。
+     这里把内容容器限宽居中；顶栏、迷你播放器、底栏保持全宽/居中不动。 */
+  .view { max-width: 780px; margin-left: auto; margin-right: auto; }
+  @media (min-width: 620px) { .head h2 { font-size: 34px; } }
+  /* ---------- 设置页排版修复（原来滑块/色板/账号几块会压在一起） ---------- */
+  .view .frost + .frost { margin-top: 10px; }
+  .view .sec + .frost { margin-top: 2px; }
+  .set-row + .set-range { margin-top: -2px; }
+  .swatches { margin-bottom: 2px; }
+  .view .frost { overflow: hidden; }
+  .view[data-view="settings"] { padding-bottom: 28px; }
+  /* 账号块里的两个登录胶囊在窄屏换行时不要贴边 */
+  .chip-row { row-gap: 8px; }
+
+  /* 歌词行：不再给固定高度，由内容与字号决定 —— 同步逻辑按真实几何测量 */
+  .pf-line { line-height: 1.45; padding: 2px 10px; }
+  .pf-line.on { line-height: 1.35; }
+  /* 歌词对比度：非当前行更淡、当前行更实，滚动时才看得出"跟着唱" */
+  .pf-line { opacity: 0.38; color: var(--ink-3); }
+  .pf-line.on { opacity: 1; color: var(--ink); font-weight: 800; }</style>
+<!-- 播放页专用：卡片化 + 手势驱动（左右切歌 / 上下收起） -->
+<link rel="stylesheet" href="player.css">
+</head>
+<body>
+<div class="ambient"></div>
+
+<!-- ================= 侧边栏（我的） ================= -->
+<div class="scrim" id="scrim"></div>
+<aside class="drawer" id="drawer" aria-hidden="true">
+  <div class="brand">
+    <div class="n">悠音流</div>
+    <div class="s">少数精选 · 每天更新</div>
+  </div>
+
+  <button class="account" id="accCard" type="button">
+    <div class="ava" id="ava">悠</div>
+    <div class="tx">
+      <div class="nm" id="accName">未登录</div>
+      <div class="st" id="accState">登录后可同步歌单与收藏</div>
+    </div>
+  </button>
+
+  <div class="counts">
+    <div class="c"><div class="v" id="cFav">—</div><div class="k">我喜欢</div></div>
+    <div class="c"><div class="v" id="cHist">—</div><div class="k">播放历史</div></div>
+    <div class="c"><div class="v" id="cPl">—</div><div class="k">歌单</div></div>
+  </div>
+
+  <nav class="dnav">
+    <button class="ditem" data-tab="recommend"><span class="i">&#10022;</span>推荐</button>
+    <button class="ditem" data-tab="search"><span class="i">&#9906;</span>搜索</button>
+    <button class="ditem" data-tab="library"><span class="i">&#9776;</span>资料库</button>
+    <div class="sep"></div>
+    <button class="ditem" data-goto="favorites"><span class="i">&#9829;</span>我喜欢</button>
+    <button class="ditem" data-goto="history"><span class="i">&#9783;</span>播放历史</button>
+    <button class="ditem" data-goto="playlists"><span class="i">&#9776;</span>我的歌单</button>
+    <button class="ditem" data-goto="settings"><span class="i">&#9881;</span>设置</button>
+    <button class="ditem" data-goto="about"><span class="i">&#9432;</span>关于</button>
+  </nav>
+
+  <div class="dfoot">悠音流 · 玻璃 2.0（Web 试验版）</div>
+</aside>
+
+<div class="top">
+  <button class="hamburger" id="btnMenu" aria-label="打开侧边栏">&#9776;</button>
+  <h1 id="pageTitle">推荐</h1>
+  <button class="hamburger" id="btnRecognize" aria-label="听歌识曲">&#9835;</button>
+</div>
+
+<!-- ================= 推荐 ================= -->
+<section class="view" data-view="recommend">
+  <div class="head">
+    <p class="eyebrow" id="todayLabel">今天</p>
+    <h2>今天听点什么</h2>
+    <p class="lede">少量精选，点任意一首开始播放。</p>
+  </div>
+
+  <div class="quick-grid" id="quickGrid">
+    <button class="quick" type="button" data-goto="library">
+      <span class="ico">&#9776;</span>
+      <span class="tx"><span class="tt">资料库</span><span class="ss" id="qPl">—</span></span>
+    </button>
+    <button class="quick" type="button" data-goto="favorites">
+      <span class="ico">&#9829;</span>
+      <span class="tx"><span class="tt">我喜欢</span><span class="ss" id="qFav">—</span></span>
+    </button>
+    <button class="quick" type="button" data-goto="history">
+      <span class="ico">&#9783;</span>
+      <span class="tx"><span class="tt">播放历史</span><span class="ss" id="qHist">—</span></span>
+    </button>
+  </div>
+
+  <div class="sec"><h3>今日推荐</h3><span class="meta" id="listMeta"></span></div>
+  <div class="list" id="dailyList"><div class="hint">正在读取数据…</div></div>
+</section>
+
+<!-- ================= 搜索 ================= -->
+<section class="view" data-view="search" hidden>
+  <div class="head"><h2>搜索</h2><p class="lede">输入歌名或歌手，回车即搜。</p></div>
+  <div class="frost searchbox">
+    <input id="searchInput" type="search" placeholder="搜歌名、歌手…" autocomplete="off">
+    <button class="go" id="searchGo" type="button">搜索</button>
+  </div>
+  <div class="sec"><h3>结果</h3><span class="meta" id="searchMeta"></span></div>
+  <div class="list" id="searchList"><div class="hint">还没有搜索</div></div>
+</section>
+
+<!-- ================= 资料库 ================= -->
+<section class="view" data-view="library" hidden>
+  <div class="head">
+    <p class="eyebrow">本机数据 · 立即生效</p>
+    <h2>资料库</h2>
+    <p class="lede">收藏、歌单、历史、缓存与音源，全在这里。</p>
+  </div>
+  <div class="frost">
+    <button class="tile" type="button" data-goto="favorites">
+      <span class="ico">&#9829;</span>
+      <span class="tx"><span class="tt">我喜欢</span><span class="ss" id="tFav">—</span></span>
+      <span class="ar">&#8250;</span>
+    </button>
+    <button class="tile" type="button" data-goto="history">
+      <span class="ico">&#9783;</span>
+      <span class="tx"><span class="tt">播放历史</span><span class="ss" id="tHist">—</span></span>
+      <span class="ar">&#8250;</span>
+    </button>
+    <button class="tile" type="button" data-goto="playlists">
+      <span class="ico">&#9776;</span>
+      <span class="tx"><span class="tt">我的歌单</span><span class="ss" id="tPl">—</span></span>
+      <span class="ar">&#8250;</span>
+    </button>
+  </div>
+
+  <div class="sec"><h3>本机与音源</h3></div>
+  <div class="frost">
+    <button class="tile" type="button" data-legacy="local">
+      <span class="ico">&#9835;</span>
+      <span class="tx"><span class="tt">本地音乐</span><span class="ss" id="tLocal">扫描手机里的音频</span></span>
+      <span class="ar">&#8250;</span>
+    </button>
+    <button class="tile" type="button" data-legacy="cache">
+      <span class="ico">&#9776;</span>
+      <span class="tx"><span class="tt">已缓存</span><span class="ss" id="tCache">—</span></span>
+      <span class="ar">&#8250;</span>
+    </button>
+    <button class="tile" type="button" data-legacy="source">
+      <span class="ico">&#9881;</span>
+      <span class="tx"><span class="tt">音源管理</span><span class="ss">切换 / 封存音源</span></span>
+      <span class="ar">&#8250;</span>
+    </button>
+  </div>
+
+  <div class="sec"><h3>账号</h3></div>
+  <div class="frost">
+    <div class="acct-inline">
+      <div class="ava sm" id="libAva">悠</div>
+      <div class="tx">
+        <div class="nm" id="libAccName">未登录</div>
+        <div class="ss" id="libAccState">登录后可同步歌单、收藏与播放记录</div>
+      </div>
+    </div>
+    <div class="chip-row">
+      <button class="chip" type="button" id="btnLoginNetease">登录网易云</button>
+      <button class="chip" type="button" id="btnLoginQq">登录 QQ 音乐</button>
+    </div>
+  </div>
+</section>
+
+<!-- ================= 我喜欢 ================= -->
+<section class="view" data-view="favorites" hidden>
+  <div class="head"><h2>我喜欢</h2><p class="lede">收藏全部来自本机曲库，点任意一首直接播放。</p></div>
+  <div class="sec"><h3>全部收藏</h3><span class="meta" id="favMeta"></span></div>
+  <div class="list" id="favList"><div class="hint">正在读取…</div></div>
+</section>
+
+<!-- ================= 播放历史 ================= -->
+<section class="view" data-view="history" hidden>
+  <div class="head"><h2>播放历史</h2><p class="lede">按最近播放排序，点任意一首直接播放。</p></div>
+  <div class="sec"><h3>最近播放</h3><span class="meta" id="hisMeta"></span></div>
+  <div class="list" id="hisList"><div class="hint">正在读取…</div></div>
+</section>
+
+<!-- ================= 播放页（卡片浮层，照原型 #playerCard） ================= -->
+<section class="view" data-view="playlists" hidden>
+  <div class="head">
+    <p class="eyebrow">本机歌单 · <span id="plCountLabel">0 张</span></p>
+    <h2>我的歌单</h2>
+    <p class="lede">点开任意一张直接播放。</p>
+  </div>
+  <div class="frost" id="myPlList">
+    <div class="hint">正在读取歌单…</div>
+  </div>
+</section>
+
+<section class="view" data-view="playlistTracks" hidden>
+  <div class="head">
+    <p class="eyebrow"><button class="linkback" id="plBack" type="button">&#8249; 我的歌单</button></p>
+    <h2 id="plTracksTitle">歌单</h2>
+    <p class="lede" id="plTracksMeta">—</p>
+  </div>
+  <button class="playall" id="plPlayAll" type="button">播放全部</button>
+  <div class="list" id="plTracksList"></div>
+</section>
+
+<section class="view" data-view="settings" hidden>
+  <div class="head">
+    <p class="eyebrow">个性化 · 立即生效</p>
+    <h2>设置</h2>
+    <p class="lede">玻璃质感、透明度与背景色都可以自己调。</p>
+  </div>
+
+  <div class="sec"><h3>玻璃质感</h3></div>
+  <div class="frost">
+    <div class="set-row">
+      <span class="k">玻璃不透明度</span>
+      <span class="v" id="valGlass">62%</span>
+    </div>
+    <input class="set-range" id="setGlass" type="range" min="30" max="95" value="62">
+    <div class="set-row">
+      <span class="k">模糊强度</span>
+      <span class="v" id="valBlur">18px</span>
+    </div>
+    <input class="set-range" id="setBlur" type="range" min="0" max="34" value="18">
+    <div class="set-row">
+      <span class="k">圆角</span>
+      <span class="v" id="valRadius">26px</span>
+    </div>
+    <input class="set-range" id="setRadius" type="range" min="8" max="40" value="26">
+  </div>
+
+  <div class="sec"><h3>强调色</h3></div>
+  <div class="frost">
+    <div class="swatches" id="accents">
+      <button class="sw" type="button" data-accent="#B4392C" style="--c:#B4392C" aria-label="朱砂"></button>
+      <button class="sw" type="button" data-accent="#2F5D62" style="--c:#2F5D62" aria-label="黛青"></button>
+      <button class="sw" type="button" data-accent="#4A5A3A" style="--c:#4A5A3A" aria-label="橄榄"></button>
+      <button class="sw" type="button" data-accent="#8C5A2B" style="--c:#8C5A2B" aria-label="赭石"></button>
+      <button class="sw" type="button" data-accent="#3A3A3C" style="--c:#3A3A3C" aria-label="石墨"></button>
+    </div>
+  </div>
+
+  <div class="sec"><h3>标题字体</h3></div>
+  <div class="frost">
+    <div class="chip-row">
+      <button class="chip" type="button" data-font="serif" id="fontSerif">衬线 · 纸感</button>
+      <button class="chip" type="button" data-font="sans" id="fontSans">黑体 · 现代</button>
+    </div>
+  </div>
+
+  <div class="sec"><h3>背景色</h3></div>
+  <div class="frost">
+    <div class="swatches" id="swatches">
+      <button class="sw" type="button" data-bg="#F2F2F5" style="--c:#F2F2F5" aria-label="雾白"></button>
+      <button class="sw" type="button" data-bg="#F6F1EA" style="--c:#F6F1EA" aria-label="米白"></button>
+      <button class="sw" type="button" data-bg="#EAF1F2" style="--c:#EAF1F2" aria-label="淡青"></button>
+      <button class="sw" type="button" data-bg="#EFEAF6" style="--c:#EFEAF6" aria-label="淡紫"></button>
+      <button class="sw" type="button" data-bg="#F8ECEE" style="--c:#F8ECEE" aria-label="淡粉"></button>
+      <button class="sw" type="button" data-bg="#2A2A2E" style="--c:#2A2A2E" aria-label="深夜"></button>
+    </div>
+    <div class="set-row">
+      <span class="k">自定义颜色</span>
+      <input class="set-color" id="setColor" type="color" value="#f2f2f5">
+    </div>
+  </div>
+
+  <div class="sec"><h3>账号</h3></div>
+  <div class="frost">
+    <div class="acct-inline">
+      <div class="ava sm" id="setAva">悠</div>
+      <div class="tx">
+        <div class="nm" id="setAccName">未登录</div>
+        <div class="ss" id="setAccState">登录后可同步歌单、收藏与播放记录</div>
+      </div>
+    </div>
+    <div class="chip-row">
+      <button class="chip" type="button" id="btnLoginNetease2">登录网易云</button>
+      <button class="chip" type="button" id="btnLoginQq2">登录 QQ 音乐</button>
+    </div>
+  </div>
+
+  <div class="sec"><h3>其他</h3></div>
+  <div class="frost">
+    <button class="tile" type="button" data-goto="about">
+      <span class="ico">&#9432;</span>
+      <span class="tx"><span class="tt">关于悠音流</span><span class="ss">版本与更新日志</span></span>
+      <span class="ar">&#8250;</span>
+    </button>
+    <button class="tile" type="button" data-legacy="recognizer">
+      <span class="ico">&#9835;</span>
+      <span class="tx"><span class="tt">听歌识曲</span><span class="ss">哼唱或外放识别</span></span>
+      <span class="ar">&#8250;</span>
+    </button>
+  </div>
+</section>
+
+<section class="view" data-view="about" hidden>
+  <div class="head">
+    <p class="eyebrow">悠音流</p>
+    <h2>关于</h2>
+    <p class="lede">少数精选，坚持把播放体验做干净。</p>
+  </div>
+  <div class="frost">
+    <div class="acct-inline">
+      <div class="ava sm">悠</div>
+      <div class="tx">
+        <div class="nm">悠音流 · 玻璃 2.0</div>
+        <div class="ss" id="aboutVersion">版本 2.0.33（Web 前端）</div>
+      </div>
+    </div>
+  </div>
+  <div class="sec"><h3>说明</h3></div>
+  <div class="frost">
+    <div class="about-p">
+      歌词、推荐与歌单数据全部来自本机与既有音源，不接入任何私有服务器。
+      玻璃质感与背景色可在「设置」里自由调整，偏好只存在本机。
+    </div>
+  </div>
+</section>
+
+<section class="pf" id="player" hidden aria-modal="true" role="dialog">
+  <div class="pf-aura" id="pfAura"></div>
+  <div class="pf-scrim"></div>
+
+  <div class="pf-card">
+    <div class="pf-grip"></div>
+
+    <div class="pf-top">
+      <button class="pf-iconbtn" id="pfClose" type="button" aria-label="收起">&#8964;</button>
+      <span class="pf-eye">正在播放</span>
+      <button class="pf-iconbtn" id="pfMore" type="button" aria-label="更多" onclick="window.__pfWheelOpen && window.__pfWheelOpen(event.clientX, event.clientY)">&#8943;</button>
+    </div>
+
+    <div class="pf-stage">
+      <div class="pf-hint l">&#8249; 上一首</div>
+      <div class="pf-art" id="pCover"></div>
+      <div class="pf-hint r">下一首 &#8250;</div>
+    </div>
+
+    <div class="pf-meta">
+      <h1 class="pf-title" id="pTitle">还没有播放</h1>
+      <p class="pf-sub" id="pSub">选一首歌开始</p>
+    </div>
+
+    <div class="pf-lyric" id="lyricBox">
+      <div class="pf-lyric-track" id="lyricTrack"></div>
+      <div class="pf-lyric-empty" id="lyricEmpty">暂无歌词</div>
+    </div>
+
+    <div class="pf-progress">
+      <input class="pf-range" id="pRange" type="range" min="0" max="1000" value="0" step="1" aria-label="播放进度">
+      <div class="pf-times"><span id="pCur">0:00</span><span id="pDur">0:00</span></div>
+    </div>
+
+    <div class="pf-controls">
+      <button class="pf-func" id="pFav" type="button" aria-label="收藏">&#9829;</button>
+      <div class="pf-play-wrap">
+        <span class="pf-halo"></span>
+        <button class="pf-play" id="pPlay" type="button" aria-label="播放或暂停">&#9654;</button>
+      </div>
+      <button class="pf-func" id="pfMore2" type="button" aria-label="更多" onclick="window.__pfWheelOpen && window.__pfWheelOpen(event.clientX, event.clientY)">&#9776;</button>
+    </div>
+  </div>
+
+  <!-- 更多：轮盘（一级入口） -->
+  <div class="pf-wheel-scrim" id="pfWheelScrim"></div>
+  <div class="pf-wheel" id="pfWheel" hidden>
+   <div class="pf-wheel-hub" id="pfWheelHub">
+    <div class="pf-wheel-ring"></div>
+    <button class="pf-wheel-item" data-act="mode" style="--a:-90deg" type="button">
+      <span class="wi">&#8635;</span><span class="wl" id="wiMode">模式</span>
+    </button>
+    <button class="pf-wheel-item" data-act="sleep" style="--a:-30deg" type="button">
+      <span class="wi">&#9201;</span><span class="wl">定时</span>
+    </button>
+    <button class="pf-wheel-close" id="pfWheelClose" type="button" aria-label="关闭">&#10005;</button>
+   </div>
+  </div>
+
+  <!-- 更多：悬浮玻璃面板 -->
+  <div class="pf-sheet-scrim" id="pfSheetScrim"></div>
+  <div class="pf-sheet" id="pfSheet" hidden>
+    <div class="pf-sheet-grab" id="pfSheetGrab"></div>
+    <div class="pf-sheet-h"><b>更多</b><span id="pfModeLabel">顺序播放</span></div>
+
+    <div class="pf-row"><span class="k">播放模式</span></div>
+    <div class="pf-chips">
+      <button class="pf-chip" data-mode="SEQUENCE" type="button">顺序</button>
+      <button class="pf-chip" data-mode="RANDOM" type="button">随机</button>
+      <button class="pf-chip" data-mode="SINGLE" type="button">单曲</button>
+      <button class="pf-chip" data-mode="LOOP" type="button">列表循环</button>
+    </div>
+
+    <div class="pf-row"><span class="k">定时关闭</span><span class="v" id="pfSleepLabel"></span></div>
+    <div class="pf-chips">
+      <button class="pf-chip" data-sleep="0" type="button">取消</button>
+      <button class="pf-chip" data-sleep="15" type="button">15 分钟</button>
+      <button class="pf-chip" data-sleep="30" type="button">30 分钟</button>
+      <button class="pf-chip" data-sleep="60" type="button">60 分钟</button>
+    </div>
+
+    <div class="pf-row"><span class="k">播放队列</span><span class="v" id="pQueueMeta"></span></div>
+    <ul class="pf-queue" id="pQueueList"></ul>
+
+    <div class="pf-row"><span class="k">歌曲信息</span><span class="v" id="pfInfo">—</span></div>
+  </div>
+
+  <div class="pf-toast" id="pfToast"></div>
+
+</section>
+
+<div class="toastbar" id="toast"></div>
+
+<!-- 迷你播放器（胶囊） -->
+
+<div class="dock">
+  <div class="cv" id="dockCover"></div>
+  <div class="tx">
+    <div class="tt" id="dockTitle">还没有播放</div>
+    <div class="ss" id="dockArtist">点上面任意一首开始</div>
+  </div>
+  <button type="button" id="btnPrev" aria-label="上一首">&#9198;</button>
+  <button type="button" class="play" id="btnPlay" aria-label="播放或暂停">&#9654;</button>
+  <button type="button" id="btnNext" aria-label="下一首">&#9197;</button>
+</div>
+
+<nav class="tabbar">
+  <button class="tab" data-tab="recommend" aria-current="page"><span class="i">&#10022;</span>推荐</button>
+  <button class="tab" data-tab="search"><span class="i">&#9906;</span>搜索</button>
+  <button class="tab" data-tab="library"><span class="i">&#9776;</span>资料库</button>
+</nav>
+
+<script>
+(function () {
+  'use strict';
+  window.onerror = function (msg, src, line, col) {
+    try { if (window.Native && window.Native.jsError) window.Native.jsError(msg + ' @' + line + ':' + col); } catch (e) {}
+  };
+  var bridge = window.Native || null;
+  var home = null;
+  var TITLES = { recommend: '推荐', search: '搜索', library: '资料库', favorites: '我喜欢', history: '历史', playlists: '我的歌单', playlistTracks: '歌单', settings: '设置', about: '关于' };
+
+  function $(id) { return document.getElementById(id); }
+  function esc(s) {
+    return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+    });
+  }
+  function fmt(ms) {
+    var s = Math.round((ms || 0) / 1000);
+    if (!s) return '';
+    return Math.floor(s / 60) + ':' + ('0' + (s % 60)).slice(-2);
+  }
+  function img(url) { return url ? '<img src="' + esc(url) + '" alt="" loading="lazy">' : ''; }
+  /** 写文本；节点不存在就跳过 —— 一处缺失不该让整页渲染中断（曾因此卡在"读取数据"）。 */
+  function setText(id, value) {
+    var el = $(id);
+    if (el) el.textContent = value;
+  }
+  function setHTML(id, html) {
+    var el = $(id);
+    if (!el) return;
+    // 内容没变就不重写：轮询每 600ms 都会调到这里，重写 innerHTML 会让进场动画
+    // 不停重播（看起来一直在闪），也白白重建 30 行 DOM。
+    if (el.__html === html) return;
+    el.__html = html;
+    el.innerHTML = html;
+  }
+
+  /** 给容器里的行/卡片写 --i，让 CSS 的 animation-delay 错开。 */
+  function stagger(root, sel, max) {
+    if (!root) return;
+    var nodes = root.querySelectorAll(sel);
+    for (var i = 0; i < nodes.length; i++) {
+      nodes[i].style.setProperty('--i', String(Math.min(i, max || 12)));
+    }
+  }
+  function todayLabel() {
+    var d = new Date();
+    var w = ['周日','周一','周二','周三','周四','周五','周六'][d.getDay()];
+    return (d.getMonth() + 1) + '月' + d.getDate() + '日 · ' + w;
+  }
+  function parse(raw, fallback) {
+    try { var o = JSON.parse(raw); return o || fallback; } catch (e) { return fallback; }
+  }
+
+  function rowHTML(song, i, kind) {
+    return '<button class="row" type="button" data-kind="' + kind + '" data-i="' + i + '" data-sid="' + esc(song.id) + '">' +
+      '<span class="idx">' + (i + 1) + '</span>' +
+      '<span class="cv">' + img(song.pic) + '</span>' +
+      '<span class="tx"><span class="tt">' + esc(song.name) + '</span>' +
+      '<span class="ss">' + esc(song.artist) + (song.album ? ' · ' + esc(song.album) : '') + '</span></span>' +
+      '<span class="dd">' + fmt(song.duration) + '</span>' +
+    '</button>';
+  }
+  function listHTML(items, kind) {
+    if (!items || !items.length) return '<div class="hint">这里还没有内容</div>';
+    return items.map(function (s, i) { return rowHTML(s, i, kind); }).join('');
+  }
+
+  function paintHome(data) {
+    home = data;
+    var daily = data.daily || [];
+
+    // ① 主内容最先写：即使后面某个节点缺失，列表也已经出来了
+    setHTML('dailyList', daily.length ? listHTML(daily, 'daily')
+      : '<div class="hint">' + (data.failed ? '推荐加载失败，检查网络后再进一次' : (data.pending ? '正在准备今日推荐…（首次生成约需几秒）' : '暂无推荐')) + '</div>');
+    stagger($('dailyList'), '.row', 12);
+    stagger($('quickGrid'), '.quick', 6);
+    setText('todayLabel', todayLabel());
+    setText('listMeta', daily.length ? daily.length + (data.fallback ? ' 首 · 最近在听' : ' 首') : '');
+
+    // ② 计数（快捷卡 / 资料库 / 侧栏），缺节点就跳过
+    var pl = (data.playlists || []).length;
+    var fav = data.favoriteCount || 0;
+    var hist = data.historyCount || 0;
+    setText('qPl', pl + ' 张');
+    setText('qFav', fav + ' 首');
+    setText('qHist', hist + ' 首');
+    setText('tPl', pl + ' 张');
+    setText('tFav', fav + ' 首');
+    setText('tHist', hist + ' 首');
+    setText('cFav', String(fav));
+    setText('cHist', String(hist));
+    setText('cPl', String(pl));
+    setText('accName', data.loggedIn ? (data.nickname || '已登录') : '未登录');
+    setText('accState', data.loggedIn ? '账号已登录 · 歌单与收藏已同步' : '登录后可同步歌单与收藏');
+    setText('ava', (data.loggedIn && data.nickname) ? data.nickname.slice(0, 1) : '悠');
+  }
+
+  function refreshHome() {
+    if (!bridge) { $('dailyList').innerHTML = '<div class="hint">不在 App 内打开时拿不到数据</div>'; return; }
+    var data = parse(bridge.home(), null);
+    if (!data || data.loading) { setTimeout(refreshHome, 400); return; }
+
+    // 推荐算法首次生成要拉 8 次搜索网络，慢的时候 1 分钟都回不来。
+    // 这段时间用「本地收藏前 30 首」兜底渲染 —— 用户要的是能立刻点开听，
+    // 不是等算法。算法结果到了下一轮轮询会自动覆盖。
+    // 兜底**不能**用收藏：那和「今日推荐」是同一批歌，观感就是"推荐等于收藏"。
+    // 用「听过的、但没收藏的」历史歌曲兜底，重合度低又有熟悉感。
+    if (data.pending && !(data.daily || []).length) {
+      var fav = parse(bridge.favorites(), null);
+      var his = parse(bridge.history(), null);
+      if (his && !his.loading && (his.items || []).length) {
+        var favIds = {};
+        ((fav && fav.items) || []).forEach(function (s) { favIds[s.id] = 1; });
+        var pool = (his.items || []).filter(function (s) { return !favIds[s.id]; });
+        if (pool.length) {
+          data.daily = pool.slice(0, 30);
+          data.fallback = true;
+          data.pending = false;
+        }
+      }
+    }
+    paintHome(data);
+  }
+
+  function paintFavorites() {
+    var data = parse(bridge.favorites(), null);
+    if (!data || data.loading) { setTimeout(paintFavorites, 400); return; }
+    setText('favMeta', (data.items || []).length + ' 首');
+    $('favList').innerHTML = listHTML(data.items || [], 'favorites');
+  }
+  function paintHistory() {
+    var data = parse(bridge.history(), null);
+    if (!data || data.loading) { setTimeout(paintHistory, 400); return; }
+    setText('hisMeta', (data.items || []).length + ' 首');
+    $('hisList').innerHTML = listHTML(data.items || [], 'history');
+  }
+
+  function doSearch() {
+    if (!bridge) return;
+    var q = $('searchInput').value.trim();
+    if (!q) return;
+    $('searchList').innerHTML = '<div class="hint">搜索中…</div>';
+    $('searchMeta').textContent = '';
+    bridge.search(q);
+    pollSearch(0);
+  }
+  function pollSearch(tries) {
+    if (tries > 40) { $('searchList').innerHTML = '<div class="hint">搜索超时，换个词再试</div>'; return; }
+    var data = parse(bridge.searchResult(), null);
+    if (!data || data.loading) { setTimeout(function () { pollSearch(tries + 1); }, 300); return; }
+    var items = data.items || [];
+    setText('searchMeta', items.length ? items.length + ' 首' : '');
+    $('searchList').innerHTML = items.length ? listHTML(items, 'search')
+      : '<div class="hint">没有匹配的歌曲，换个词试试</div>';
+  }
+
+  function paintProfile() {
+    if (!bridge || !bridge.profile) return;
+    var p = parse(bridge.profile(), null);
+    if (!p || p.loading) { setTimeout(paintProfile, 400); return; }
+    setText('cFav', String(p.favoriteCount || 0));
+    setText('cHist', String(p.historyCount || 0));
+    setText('cPl', String(p.playlistCount || 0));
+    setText('accName', p.loggedIn ? (p.nickname || '已登录') : '未登录');
+    setText('accState', p.loggedIn ? '账号已登录 · 歌单与收藏已同步' : '登录后可同步歌单与收藏');
+    setText('ava', (p.loggedIn && p.nickname) ? p.nickname.slice(0, 1) : '悠');
+  }
+
+  /* ---------------- 侧边栏（我的） ---------------- */
+  var drawerOpen = false;
+  var currentView = 'recommend';
+
+  function drawer(open) {
+    drawerOpen = open;
+    document.body.classList.toggle('drawer-lock', !!open);
+    stagger($('drawer'), '.ditem', 10);
+    var d = $('drawer');
+    var sc = $('scrim');
+    if (d) { d.classList.toggle('open', open); d.setAttribute('aria-hidden', open ? 'false' : 'true'); }
+    if (sc) sc.classList.toggle('on', open);
+  }
+
+  function show(name, fromDrawer) {
+    currentView = name;
+    $('pageTitle').textContent = TITLES[name] || '';
+    var views = document.querySelectorAll('.view');
+    for (var i = 0; i < views.length; i++) {
+      views[i].hidden = views[i].getAttribute('data-view') !== name;
+    }
+    var tabs = document.querySelectorAll('.tab');
+    for (var j = 0; j < tabs.length; j++) {
+      if (tabs[j].getAttribute('data-tab') === name) tabs[j].setAttribute('aria-current', 'page');
+      else tabs[j].removeAttribute('aria-current');
+    }
+    var items = document.querySelectorAll('.ditem');
+    for (var k = 0; k < items.length; k++) {
+      var t = items[k].getAttribute('data-tab') || items[k].getAttribute('data-goto');
+      if (t === name) items[k].setAttribute('aria-current', 'page');
+      else items[k].removeAttribute('aria-current');
+    }
+    if (name === 'playlists' && bridge) refreshMyPlaylists();
+    if (name === 'settings') applySettings();
+    if (name === 'favorites' && bridge) paintFavorites();
+    if (name === 'history' && bridge) paintHistory();
+    if (fromDrawer) drawer(false);
+    window.scrollTo(0, 0);
+
+    // 进场：先摘掉再挂上，保证每次切页都重播；同时给行/卡片排好延时
+    var active = document.querySelector('.view[data-view="' + name + '"]');
+    if (active) {
+      active.classList.remove('enter');
+      void active.offsetWidth;
+      stagger(active, '.row', 12);
+      stagger(active, '.quick, .tile, .frost', 6);
+      active.classList.add('enter');
+      setTimeout(function () { active.classList.remove('enter'); }, 620);
+    }
+  }
+
+  function itemsOf(kind) {
+    if (kind === 'daily') return home ? home.daily : null;
+    if (!bridge) return null;
+    if (kind === 'favorites') return (parse(bridge.favorites(), {}) || {}).items;
+    if (kind === 'history') return (parse(bridge.history(), {}) || {}).items;
+    return (parse(bridge.searchResult(), {}) || {}).items;
+  }
+
+  /* ---------------- 我的歌单 ---------------- */
+  var myPlState = null;
+  function refreshMyPlaylists() {
+    if (!bridge || !bridge.myPlaylists) return;
+    bridge.loadMyPlaylists && bridge.loadMyPlaylists();
+    var data = parse(bridge.myPlaylists(), null);
+    if (!data || data.loading) { setTimeout(refreshMyPlaylists, 400); return; }
+    myPlState = data;
+    var items = data.items || [];
+    setText('plCountLabel', items.length + ' 张');
+    setHTML('myPlList', items.length ? items.map(function (p, i) {
+      return '<button class="tile" type="button" data-pl="' + i + '">' +
+        '<span class="ico">&#9776;</span>' +
+        '<span class="tx"><span class="tt">' + esc(p.name) + '</span>' +
+        '<span class="ss">' + (p.count || 0) + ' 首' + (p.source === 'daily' ? ' · 每日推荐' : '') + '</span></span>' +
+        '<span class="ar">&#8250;</span></button>';
+    }).join('') : '<div class="hint">还没有歌单，在旧界面新建后会出现在这里</div>');
+  }
+
+  function openMyPlaylist(i) {
+    if (!bridge || !bridge.openMyPlaylist) return;
+    bridge.openMyPlaylist(i);
+    show('playlistTracks');
+    setText('plTracksTitle', '正在读取…');
+    setText('plTracksMeta', '');
+    setHTML('plTracksList', '<div class="hint">正在读取曲目…</div>');
+    pollMyPlaylistTracks(i, 0);
+  }
+
+  function pollMyPlaylistTracks(index, tries) {
+    if (!bridge || !bridge.myPlaylistTracksResult) return;
+    var data = parse(bridge.myPlaylistTracksResult(), null);
+    if (!data || data.loading) {
+      if (tries < 40) setTimeout(function () { pollMyPlaylistTracks(index, tries + 1); }, 300);
+      return;
+    }
+    if (data.index !== index) return;
+    var items = data.items || [];
+    setText('plTracksTitle', data.title || '歌单');
+    setText('plTracksMeta', items.length ? items.length + ' 首' : '暂无曲目');
+    setHTML('plTracksList', listHTML(items, 'my' + index));
+    plPlayAllKind = 'my' + index;
+  }
+  var plPlayAllKind = null;
+
+  /* ---------------- 设置（玻璃 / 背景，存本机） ---------------- */
+  var SETTINGS_KEY = 'mf_web_look';
+  function loadLook() {
+    var raw = null;
+    try { raw = localStorage.getItem(SETTINGS_KEY); } catch (e) {}
+    var s = raw ? parse(raw, null) : null;
+    return s || { alpha: 62, blur: 18, radius: 26, bg: '#F2F2F5', accent: '#B4392C', font: 'serif' };
+  }
+
+  function applyLook(look) {
+    var root = document.documentElement;
+    root.style.setProperty('--glass-alpha', String((look.alpha || 62) / 100));
+    root.style.setProperty('--glass-blur', (look.blur == null ? 18 : look.blur) + 'px');
+    root.style.setProperty('--card-radius', (look.radius || 26) + 'px');
+    root.style.setProperty('--bg-tint', look.bg || '#F2F2F5');
+    if (look.accent) root.style.setProperty('--cinnabar', look.accent);
+    if (look.font === 'sans') {
+      root.style.setProperty('--font-serif', '-apple-system, "PingFang SC", "Noto Sans SC", "Microsoft YaHei", sans-serif');
+    } else {
+      root.style.setProperty('--font-serif', '"Noto Serif SC", "Songti SC", "SimSun", Georgia, serif');
+    }
+    // 深色背景时正文转浅色
+    var dark = isDark(look.bg);
+    document.body.classList.toggle('dark-bg', dark);
+    try { localStorage.setItem(SETTINGS_KEY, JSON.stringify(look)); } catch (e) {}
+  }
+
+  function isDark(hex) {
+    if (!hex || hex[0] !== '#' || hex.length < 7) return false;
+    var r = parseInt(hex.substr(1, 2), 16), g = parseInt(hex.substr(3, 2), 16), b = parseInt(hex.substr(5, 2), 16);
+    return (0.299 * r + 0.587 * g + 0.114 * b) < 120;
+  }
+
+  function applySettings() {
+    var look = loadLook();
+    var g = $('setGlass'), b = $('setBlur'), r = $('setRadius'), c = $('setColor');
+    if (g) { g.value = look.alpha; $('valGlass').textContent = look.alpha + '%'; paintRange(g); }
+    if (b) { b.value = look.blur; $('valBlur').textContent = look.blur + 'px'; paintRange(b); }
+    if (r) { r.value = look.radius; $('valRadius').textContent = look.radius + 'px'; paintRange(r); }
+    if (c && look.bg) c.value = look.bg;
+    var sws = document.querySelectorAll('.sw[data-bg]');
+    for (var i = 0; i < sws.length; i++) {
+      sws[i].classList.toggle('on', (sws[i].getAttribute('data-bg') || '').toLowerCase() === (look.bg || '').toLowerCase());
+    }
+    var accs = document.querySelectorAll('.sw[data-accent]');
+    for (var k = 0; k < accs.length; k++) {
+      accs[k].classList.toggle('on', (accs[k].getAttribute('data-accent') || '').toLowerCase() === (look.accent || '').toLowerCase());
+    }
+    var fs = $('fontSerif'), fn = $('fontSans');
+    if (fs) fs.classList.toggle('on', look.font !== 'sans');
+    if (fn) fn.classList.toggle('on', look.font === 'sans');
+    applyLook(look);
+  }
+
+  function paintRange(el) {
+    var min = Number(el.min || 0), max = Number(el.max || 100);
+    var p = ((Number(el.value) - min) / (max - min)) * 100;
+    el.style.setProperty('--p', p + '%');
+  }
+
+  function setLook(patch) {
+    var look = loadLook();
+    for (var k in patch) if (Object.prototype.hasOwnProperty.call(patch, k)) look[k] = patch[k];
+    applyLook(look);
+    return look;
+  }
+
+  /* ---------------- 旧界面入口（尚未搬到 Web 的功能） ---------------- */
+  function legacyToast(what) {
+    var msg = {
+      local: '本地音乐扫描在旧界面，下一版接入这里',
+      cache: '缓存管理与清理在旧界面，下一版接入这里',
+      source: '音源切换/封存在旧界面，下一版接入这里',
+      recognizer: '听歌识曲请用首页右上角的音符按钮'
+    }[what];
+    toast(msg || '该功能还在旧界面');
+  }
+
+  /* ---------------- 歌词 ---------------- */
+  var lrcLines = [];      // [{t: 秒, text: '...'}]
+  var lrcSongId = '';
+  var lrcIndex = -1;
+  var lrcLoading = false;
+
+  /** 解析 LRC：`[mm:ss.xx]文本`，忽略元信息行；空文本行跳过。 */
+  function parseLrc(raw) {
+    if (!raw) return [];
+    var out = [];
+    var re = /\[(\d{1,2}):(\d{2})(?:[.:](\d{1,3}))?\]/g;
+    raw.split(/\r?\n/).forEach(function (line) {
+      var m, last = -1, text = line;
+      re.lastIndex = 0;
+      while ((m = re.exec(line)) !== null) {
+        var mm = parseInt(m[1], 10);
+        var ss = parseInt(m[2], 10);
+        var frac = m[3] ? parseInt(m[3], 10) / Math.pow(10, m[3].length) : 0;
+        out.push({ t: mm * 60 + ss + frac, text: '' });
+        last = out.length - 1;
+      }
+      if (last >= 0) {
+        text = line.replace(re, '').trim();
+        // 多时间戳共用同一行文本
+        var from = last;
+        while (from > 0 && out[from].text === '' && out[from - 1].t !== undefined && out[from].text === '') {
+          if (out[from].t === out[last].t) break;
+          from--;
+        }
+        for (var k = last; k >= 0; k--) {
+          if (out[k].text === '') { out[k].text = text; } else break;
+        }
+      }
+    });
+    return out.filter(function (l) { return l.text; }).sort(function (a, b) { return a.t - b.t; });
+  }
+
+  function loadLyrics() {
+    if (!bridge || !bridge.lyrics) return;
+    var data = parse(bridge.lyrics(), null);
+    if (!data) return;
+    lrcLoading = !!data.loading;
+    var raw = data.lrc || '';
+    if (raw === lrcRawCache) return;
+    lrcRawCache = raw;
+    lrcLines = parseLrc(raw);
+    lrcIndex = -1;
+    $('lyricEmpty').style.display = lrcLines.length ? 'none' : 'grid';
+    $('lyricEmpty').textContent = data.loading ? '歌词加载中…' : '暂无歌词';
+    $('lyricTrack').innerHTML = lrcLines.map(function (l, i) {
+      return '<div class="pf-line" data-i="' + i + '">' + esc(l.text) + '</div>';
+    }).join('');
+  }
+  var lrcRawCache = '';
+
+  /**
+   * 歌词跟随 —— **用真实几何测量**，不能用固定行高估算。
+   *
+   * 之前的写法是 `offset = idx * 26`（假设每行 26px）。但：
+   *   · 当前行字号 13→16px，行高跟着变；
+   *   · 平板/横屏的字号与间距又是另一套（12.5 / 14 / 18px）；
+   *   · 长短句里带括号的会换行……
+   * 于是行数一多，误差逐行累加，看起来就是"歌词越滚越偏"。
+   * 现在改成：切换高亮 → 读当前行的 offsetTop/offsetHeight → 把它对齐到视窗中线。
+   */
+  function syncLyric(positionMs) {
+    var track = $('lyricTrack');
+    var box = $('lyricBox');
+    if (!track || !box) return;
+
+    if (!lrcLines.length) {
+      track.style.transform = '';
+      return;
+    }
+
+    var sec = (positionMs || 0) / 1000;
+    var idx = -1;
+    for (var i = 0; i < lrcLines.length; i++) {
+      if (lrcLines[i].t <= sec + 0.15) idx = i; else break;
+    }
+    if (idx === lrcIndex) return;
+    lrcIndex = idx;
+
+    var nodes = track.children;
+    for (var j = 0; j < nodes.length; j++) {
+      nodes[j].classList.toggle('on', j === idx);
+    }
+
+    if (idx < 0) {
+      track.style.transform = 'translateY(0px)';
+      return;
+    }
+
+    // 高亮切换会改变字号/行高，必须先读一次布局再测量
+    var el = nodes[idx];
+    if (!el) return;
+    // track 自身有 top 偏移（28px），之前漏算它 → 当前行整体偏下约 28px
+    var trackTop = track.offsetTop || 0;
+    var lineMid = el.offsetTop + el.offsetHeight / 2;      // 相对 track 顶部
+    var boxMid = box.clientHeight / 2;                      // 相对歌词视窗顶部
+    var target = Math.max(0, lineMid - (boxMid - trackTop));
+    track.style.transform = 'translateY(' + (-target).toFixed(1) + 'px)';
+  }
+
+
+  /* ---------------- 播放页 ---------------- */
+  var playerOpen = false;
+  var lastErr = '';
+
+  function toast(msg) {
+    var t = $('toast');
+    t.textContent = msg;
+    t.classList.add('on');
+    setTimeout(function () { t.classList.remove('on'); }, 2400);
+  }
+
+  function fmtTime(ms) {
+    var s = Math.round((ms || 0) / 1000);
+    return Math.floor(s / 60) + ':' + ('0' + (s % 60)).slice(-2);
+  }
+
+  /**
+   * 打开播放页 —— **必须幂等**。
+   *
+   * 历史 bug：这里原本有 `if (playerOpen) return;`。只要某条关闭路径（点 ×、上滑手势、
+   * 播完自动收）没有把 playerOpen 复位，之后再点迷你播放器就会「静默返回」，
+   * 用户看到的就是「退出后再也点不进去」。
+   * 现在无论之前什么状态，都强制把 DOM 摆到「打开」的样子，状态标记只是给别处读的。
+   */
+  function openPlayer() {
+    var p = $('player');
+    if (!p) return;
+    playerOpen = true;
+    playerToken++;                        // 作废进行中的关闭收尾
+    p.classList.remove('leaving');
+    p.hidden = false;
+    void p.offsetWidth;                   // 强制一帧，让入场动画每次重播
+    p.classList.add('open');
+    lockScroll(true);
+    if (window.__pfOpen) window.__pfOpen();
+    paintPlayer();
+  }
+
+
+  /** 关闭令牌：每次关/开都自增，260ms 后的收尾只认自己那一次。
+   *  否则「关掉后立刻再点开」会被上一次的定时器立刻隐藏 → 表现为"播放器打不开"。 */
+  var playerToken = 0;
+
+  function closePlayer() {
+    if (!playerOpen) return;
+    playerOpen = false;
+    var token = ++playerToken;
+    var p = $('player');
+    if (!p) return;
+    // 先让 player.js 的收场动画跑（若它在），但它挂了也必须能关
+    if (window.__pfClose) { try { window.__pfClose(); } catch (e) {} }
+    p.classList.add('leaving');
+    setTimeout(function () {
+      if (token !== playerToken) return;   // 期间又被打开了 → 放弃收尾
+      p.hidden = true;
+      p.classList.remove('open', 'leaving');
+      var c = document.querySelector('.pf-card');
+      if (c) { c.style.transform = ''; c.style.opacity = ''; }
+      lockScroll(false);
+    }, 260);
+  }
+
+  function paintPlayer() {
+    if (!playerOpen || !bridge) return;
+    var st = parse(bridge.state(), null);
+    if (!st) return;
+
+    $('pTitle').textContent = st.hasSong ? st.title : '还没有播放';
+    $('pSub').textContent = st.hasSong
+      ? (st.artist || '') + (st.album ? ' · ' + st.album : '')
+      : '选一首歌开始';
+    $('pCover').innerHTML = st.hasSong ? img(st.pic) : '';
+    $('pPlay').innerHTML = st.playing ? '&#10074;&#10074;' : '&#9654;';
+    $('pPlay').setAttribute('aria-label', st.playing ? '暂停' : '播放');
+
+    loadLyrics();
+    var dur = st.duration || 0;
+    var pos = st.position || 0;
+    syncLyric(pos);
+    var ratio = dur > 0 ? Math.max(0, Math.min(1, pos / dur)) : 0;
+    var range = $('pRange');
+    if (!range.dragging) {
+      range.value = String(Math.round(ratio * 1000));
+    }
+    range.style.setProperty('--p', (ratio * 100).toFixed(2) + '%');
+    $('pCur').textContent = fmtTime(pos);
+    $('pDur').textContent = fmtTime(dur);
+
+    // 队列（当前 kind 的前 8 首）
+    var arr = itemsOf(currentQueueKind) || [];
+    $('pQueueMeta').textContent = arr.length ? arr.length + ' 首' : '';
+    $('pQueueList').innerHTML = arr.slice(0, 8).map(function (s, i) {
+      var on = st.hasSong && s.name === st.title && s.artist === st.artist ? ' class="on"' : '';
+      return '<li' + on + '><span class="n">' + (i + 1) + '</span><span class="t">' +
+        esc(s.name) + ' · ' + esc(s.artist) + '</span></li>';
+    }).join('');
+
+    // 同步给新播放页 UI（收藏心形、播放态、呼吸光环、封面弥散光）
+    if (window.__pfOnState) window.__pfOnState(st);
+    document.body.classList.toggle('playing', !!st.playing);
+    var _dockPlay = document.querySelector('.dock button.play');
+    if (_dockPlay) _dockPlay.classList.toggle('is-playing', !!st.playing);
+    var info = $('pfInfo');
+    if (info && st.hasSong) {
+      info.textContent = (st.album || '未知专辑') + ' · ' + (st.mode || 'SEQUENCE');
+    }
+
+    // 播放失败：与原型一致，用底部胶囊提示一次
+    if (st.error && st.error !== lastErr) {
+      lastErr = st.error;
+      toast(st.error);
+    }
+    if (!st.error) lastErr = '';
+  }
+
+  /* 当前队列 kind（点过的列表），用于播放页队列展示与「下一首」语义 */
+  var currentQueueKind = 'daily';
+
+  // 给 player.js 用的钩子（读状态 / 强制刷新 / 弹提示）
+  window.__pfState = function () { return parse(bridge.state(), null); };
+  /** 锁/解锁页面滚动，并保住当前滚动位置（否则锁的一瞬间会跳回顶部）。 */
+  var lockedY = 0;
+  function lockScroll(on) {
+    var html = document.documentElement;
+    var body = document.body;
+    if (on) {
+      if (html.classList.contains('pf-lock')) return;
+      lockedY = window.scrollY || window.pageYOffset || 0;
+      html.classList.add('pf-lock');
+      body.classList.add('pf-lock');
+      body.style.top = (-lockedY) + 'px';
+    } else {
+      if (!html.classList.contains('pf-lock')) return;
+      html.classList.remove('pf-lock');
+      body.classList.remove('pf-lock');
+      body.style.top = '';
+      window.scrollTo(0, lockedY);
+    }
+  }
+
+  // WebView 里 html/body 的 overflow 未必拦得住滚动，这里再加一道手势拦截：
+  // 播放页打开时，卡片以外的上下滑动一律吞掉，背景不会跟着动。
+  window.__bgScrollGuard = true;
+  document.addEventListener('touchmove', function (e) {
+    if (!document.body.classList.contains('pf-lock')) return;
+    var t = e.target;
+    if (t && t.closest && t.closest('.pf-card, .pf-sheet, .pf-wheel, .pf-range')) return;
+    if (e.cancelable) e.preventDefault();
+  }, { passive: false });
+
+  window.__pfRefresh = function () { paintPlayer(); };
+  // 统一的开关入口：player.js 里的「×」和上滑手势都调它，保证 playerOpen 只有一处权威
+  window.__closePlayer = function () { closePlayer(); };
+  window.__pfIsOpen = function () { return playerOpen; };
+  window.__unlockScroll = function () { lockScroll(false); };
+  window.__showTab = function (n) { show(n); };
+
+  // 顶栏贴住时加一层浅阴影，避免和滚上来的内容糊在一起
+  window.addEventListener('scroll', function () {
+    var t = document.querySelector('.top');
+    if (!t) return;
+    t.classList.toggle('is-stuck', window.scrollY > 4);
+  }, { passive: true });
+  window.__pfToastFn = function (m) { toast(m); };
+
+  function paintState() {
+    if (!bridge) return;
+    var st = parse(bridge.state(), null);
+    if (!st) return;
+    $('dockTitle').textContent = st.hasSong ? st.title : '还没有播放';
+    $('dockArtist').textContent = st.hasSong ? st.artist : '点上面任意一首开始';
+    $('btnPlay').innerHTML = st.playing ? '&#10074;&#10074;' : '&#9654;';
+    $('dockCover').innerHTML = st.hasSong ? img(st.pic) : '';
+    var rows = document.querySelectorAll('.row');
+    for (var i = 0; i < rows.length; i++) {
+      var kind = rows[i].getAttribute('data-kind');
+      var idx = Number(rows[i].getAttribute('data-i'));
+      var arr = itemsOf(kind);
+      var s = arr && arr[idx];
+      rows[i].classList.toggle('playing',
+        !!(st.hasSong && s && s.name === st.title && s.artist === st.artist));
+    }
+  }
+
+  document.addEventListener('click', function (e) {
+    // 抽屉项优先（它不在 .tab 里，必须单独判）
+    var ditem = e.target.closest ? e.target.closest('.ditem') : null;
+    if (ditem) {
+      var dt = ditem.getAttribute('data-tab');
+      var dg = ditem.getAttribute('data-goto');
+      if (dt) { show(dt, true); return; }
+      if (dg) { show(dg, true); return; }
+    }
+    var pl = e.target.closest ? e.target.closest('[data-pl]') : null;
+    if (pl) { openMyPlaylist(Number(pl.getAttribute('data-pl'))); return; }
+
+    var legacy = e.target.closest ? e.target.closest('[data-legacy]') : null;
+    if (legacy) { legacyToast(legacy.getAttribute('data-legacy')); return; }
+
+    var login = e.target.closest ? e.target.closest('#btnLoginNetease, #btnLoginNetease2') : null;
+    if (login) { if (bridge && bridge.openLogin) bridge.openLogin('netease'); return; }
+    var loginQq = e.target.closest ? e.target.closest('#btnLoginQq, #btnLoginQq2') : null;
+    if (loginQq) { if (bridge && bridge.openLogin) bridge.openLogin('qq'); return; }
+
+    var sw = e.target.closest ? e.target.closest('.sw') : null;
+    if (sw) {
+      var bgc = sw.getAttribute('data-bg');
+      var acc = sw.getAttribute('data-accent');
+      if (bgc) setLook({ bg: bgc });
+      if (acc) setLook({ accent: acc });
+      applySettings();
+      return;
+    }
+    var fbtn = e.target.closest ? e.target.closest('[data-font]') : null;
+    if (fbtn) { setLook({ font: fbtn.getAttribute('data-font') }); applySettings(); return; }
+
+    var soon = e.target.closest ? e.target.closest('[data-soon]') : null;
+    if (soon) { drawer(false); return; }
+
+    if (!bridge) return;
+    var tab = e.target.closest ? e.target.closest('.tab') : null;
+    if (tab) { show(tab.getAttribute('data-tab')); return; }
+
+    var goto = e.target.closest ? e.target.closest('[data-goto]') : null;
+    if (goto) { show(goto.getAttribute('data-goto')); return; }
+
+    var all = e.target.closest ? e.target.closest('[data-playall]') : null;
+    if (all) { bridge.playList(all.getAttribute('data-playall'), 0); return; }
+
+    var row = e.target.closest ? e.target.closest('.row') : null;
+    if (row) {
+      currentQueueKind = row.getAttribute('data-kind');
+      // 优先按 songId 播：渲染顺序和原生队列顺序不一定一致（兜底列表是子集），
+      // 用索引会「点 A 播 B」。id 找不到时才退回索引。
+      var sid = row.getAttribute('data-sid');
+      if (sid && bridge.playSong) { bridge.playSong(sid); return; }
+      bridge.playList(currentQueueKind, Number(row.getAttribute('data-i')));
+      return;
+    }
+  });
+
+  var _rec = $('btnRecognize');
+  if (_rec) _rec.addEventListener('click', function () {
+    if (bridge && bridge.openRecognizer) bridge.openRecognizer();
+  });
+
+  $('btnMenu').addEventListener('click', function (e) {
+    e.stopPropagation();
+    drawer(true);
+  });
+  $('scrim').addEventListener('click', function () { drawer(false); });
+
+  ['setGlass', 'setBlur', 'setRadius'].forEach(function (id) {
+    var el = $(id);
+    if (!el) return;
+    el.addEventListener('input', function () {
+      paintRange(el);
+      var patch = {};
+      patch[id === 'setGlass' ? 'alpha' : (id === 'setBlur' ? 'blur' : 'radius')] = Number(el.value);
+      setLook(patch);
+      var label = $(id === 'setGlass' ? 'valGlass' : (id === 'setBlur' ? 'valBlur' : 'valRadius'));
+      if (label) label.textContent = el.value + (id === 'setBlur' ? 'px' : (id === 'setRadius' ? 'px' : '%'));
+    });
+  });
+  var _color = $('setColor');
+  if (_color) _color.addEventListener('input', function () { setLook({ bg: _color.value }); applySettings(); });
+
+  // 「更多」：不依赖 player.js 的委托监听，主脚本直接绑（双保险）
+  ['pfMore', 'pfMore2'].forEach(function (id) {
+    var btn = $(id);
+    if (!btn) return;
+    btn.addEventListener('click', function (e) {
+      e.stopPropagation();
+      if (window.__pfWheelOpen) window.__pfWheelOpen(e.clientX, e.clientY);
+      else toast('更多功能加载中…');
+    });
+  });
+
+  var _plAll = $('plPlayAll');
+  if (_plAll) _plAll.addEventListener('click', function () {
+    if (plPlayAllKind && bridge && bridge.playList) bridge.playList(plPlayAllKind, 0);
+  });
+
+  $('searchGo').addEventListener('click', doSearch);
+  $('searchInput').addEventListener('keydown', function (e) {
+    if (e.key === 'Enter') { e.preventDefault(); doSearch(); }
+  });
+  // 点迷你播放器本体（不是那三个圆钮）→ 打开播放页
+  document.querySelector('.dock').addEventListener('click', function (e) {
+    if (e.target.closest('button')) return;
+    openPlayer();
+  });
+
+
+  var _ps = $('playerScrim'); if (_ps) _ps.addEventListener('click', closePlayer);
+  var _pPlay = $('pPlay'); if (_pPlay) _pPlay.addEventListener('click', function () { if (bridge) bridge.toggle(); });
+  var _pFav = $('pFav'); if (_pFav) _pFav.addEventListener('click', function () {
+    var st = parse(bridge.state(), null);
+    if (!st || !st.hasSong) { toast('还没有在播放的歌曲'); return; }
+    if (bridge && bridge.toggleFavorite) {
+      bridge.toggleFavorite(st.id || '');
+    }
+  });
+
+  var range = $('pRange');
+  range.addEventListener('input', function () {
+    range.dragging = true;
+    range.style.setProperty('--p', (Number(range.value) / 10).toFixed(2) + '%');
+  });
+  range.addEventListener('change', function () {
+    range.dragging = false;
+    if (!bridge) return;
+    var st = parse(bridge.state(), null);
+    var dur = (st && st.duration) || 0;
+    if (dur > 0) bridge.seek(Math.round(dur * Number(range.value) / 1000));
+  });
+
+  $('btnPlay').addEventListener('click', function () { if (bridge) bridge.toggle(); });
+  $('btnNext').addEventListener('click', function () { if (bridge) bridge.next(); });
+  $('btnPrev').addEventListener('click', function () { if (bridge) bridge.prev(); });
+
+  /** 返回键：true = 已消费（留在 App 内），false = 交还系统（退出 App）。 */
+  window.__mfBack = function () {
+    if (drawerOpen) { drawer(false); return true; }
+    if (playerOpen) { closePlayer(); return true; }
+    if (currentView !== 'recommend') { show('recommend'); return true; }
+    return false;
+  };
+
+  show('recommend');
+  refreshHome();
+
+  // 轮询要能停：App 切后台后继续跑只会白白耗电 + 拖住 WebView 不回收
+  var pollTimer = null;
+  var active = true;
+  function startPoll() {
+    if (pollTimer !== null) return;
+    pollTimer = setInterval(function () {
+      if (!active || document.hidden) return;
+      paintState();
+      paintPlayer();
+    }, 600);
+  }
+  function stopPoll() {
+    if (pollTimer !== null) { clearInterval(pollTimer); pollTimer = null; }
+  }
+  window.__mfSetActive = function (on) {
+    active = !!on;
+    if (active) { startPoll(); refreshHome(); } else { stopPoll(); }
+  };
+  document.addEventListener('visibilitychange', function () {
+    if (document.hidden) stopPoll(); else if (active) startPoll();
+  });
+  window.addEventListener('pagehide', stopPoll);
+  startPoll();
+})();
+</script>
+<!-- 播放页交互：手势、更多面板、动效（依赖上面的 openPlayer/closePlayer/paintPlayer） -->
+<script>
+/* ==========================================================================
+   播放页交互（手势 + 面板 + 动效）。依赖 index.html 里已有的 openPlayer/closePlayer/
+   paintPlayer（数据填充）与 window.Native 桥。
+   手势：
+     · 左右滑 = 上一首 / 下一首（跟手 translate + rotate，超过阈值甩出）
+     · 上下滑 = 收起播放页（下拉 >90px 或上拉 >70px 都收）
+   方向判定：第一次 move 按 |dx| vs |dy| 定主轴，之后整段手势只走一个方向，避免抖动。
+   ========================================================================== */
+(function () {
+  'use strict';
+  try {
+
+  var bridge = window.Native || null;
+  var modeOrder = ['SEQUENCE', 'RANDOM', 'SINGLE', 'LOOP'];
+  var modeLabel = { SEQUENCE: '顺序播放', RANDOM: '随机播放', SINGLE: '单曲循环', LOOP: '列表循环' };
+  var sleepMinutes = 0;
+
+  function $(id) { return document.getElementById(id); }
+  function card() { return document.querySelector('.pf-card'); }
+  function pf() { return document.querySelector('.pf'); }
+
+  function toast(msg) {
+    var t = $('pfToast');
+    if (!t) return;
+    t.textContent = msg;
+    t.classList.add('on');
+    clearTimeout(toast._t);
+    toast._t = setTimeout(function () { t.classList.remove('on'); }, 2200);
+  }
+
+  /* ---------------- 背景弥散光：跟着封面换 ---------------- */
+  function paintAura(pic) {
+    var aura = $('pfAura');
+    if (!aura) return;
+    if (pic) aura.style.backgroundImage = 'url("' + pic.replace(/"/g, '') + '")';
+  }
+
+  /* ---------------- 打开 / 收起：接管原来的 openPlayer/closePlayer ---------------- */
+  window.__pfOpen = function () {
+    var p = pf();
+    if (!p) return;
+    p.hidden = false;
+    p.classList.remove('leaving');
+    void p.offsetWidth;           // 强制重排，让入场动画每次都从起点播
+    p.classList.add('open');
+    document.body.classList.add('pf-lock');
+  };
+
+  window.__pfClose = function () {
+    var p = pf();
+    if (!p) return;
+    p.classList.add('leaving');
+    closeSheet();
+    closeWheel();
+    // 只负责收场动画；真正的 hidden 收尾由主脚本带令牌的 closePlayer 做，
+    // 这里再加一道状态校验，避免「关了立刻再开」被旧定时器吃掉。
+    setTimeout(function () {
+      if (window.__pfIsOpen && window.__pfIsOpen()) return;
+      p.hidden = true;
+      p.classList.remove('open', 'leaving');
+      if (window.__unlockScroll) window.__unlockScroll();
+      var c = card();
+      if (c) {
+        c.style.transform = '';
+        c.style.opacity = '';
+      }
+    }, 260);
+  };
+
+
+  /* ---------------- 切歌：横甩 + 新卡滑入 ---------------- */
+  var switching = false;
+  function switchSong(dir) {
+    if (!bridge || switching) return;
+    switching = true;
+    var c = card();
+    var outClass = dir > 0 ? 'fly-left' : 'fly-right';
+    var inClass = dir > 0 ? 'enter-left' : 'enter-right';
+    c.classList.remove('enter-left', 'enter-right');
+    c.classList.add(outClass);
+
+    setTimeout(function () {
+      if (dir > 0) bridge.next(); else bridge.prev();
+      c.classList.remove(outClass);
+      c.classList.add(inClass);
+      // 下一帧刷新数据（原生切歌有延迟，这里给 260ms 缓冲再让旧数据淡入）
+      setTimeout(function () {
+        if (window.__pfRefresh) window.__pfRefresh();
+        c.classList.remove(inClass);
+        switching = false;
+      }, 320);
+    }, 290);
+  }
+
+  /* ---------------- 轮盘（一级「更多」） ---------------- */
+  /**
+   * 以「用户点击的那个按钮」为环心打开轮盘。
+   * 之前的实现固定在屏幕正中，跟"从按钮处长出来"的直觉不符。
+   * 半径自适应：点击点越靠边，环越小，保证 6 个钮都不出屏。
+   */
+  /**
+   * 轮盘定位：以点击处为环心，但**先把环心夹进安全区**。
+   *
+   * 之前用「扫描起始角找放得下的方向」，点在屏幕角落时经常无解（半径 80 要求任何角度
+   * 都在屏内，物理上不可能），最后 fallback 又没夹环心 → 右侧/下侧的钮被屏幕裁掉。
+   * 现在的做法简单可靠：
+   *   ① 半径只由屏宽决定（52~84px），与点击位置无关；
+   *   ② 环心距四边至少 `R + 34`（> 钮半径 29 + 阴影），因此任何角度都不会出界；
+   *   ③ 六个钮固定 60° 间隔、起始 -90°（正上方），方位感稳定。
+   * 代价是点最角落时环心会向内收一点（最多 ~60px），仍是从按钮处长出来。
+   */
+  function openWheel(x, y) {
+    var w = $('pfWheel'), sc = $('pfWheelScrim');
+    if (!w) { toast('轮盘组件缺失'); return; }
+    closeSheet();
+
+    var W = w.clientWidth || window.innerWidth;
+    var H = w.clientHeight || window.innerHeight;
+    var px = (typeof x === 'number') ? x : W / 2;
+    var py = (typeof y === 'number') ? y : H / 2;
+
+    // 环半径固定 92 + 钮半径 29 + 余量 = 需要距边 ≥ 130
+    var PAD = 132;
+    var cx = Math.min(Math.max(px, PAD), Math.max(PAD, W - PAD));
+    var cy = Math.min(Math.max(py, PAD), Math.max(PAD, H - PAD));
+
+    // 整个环一次平移到位（只动一个 transform，最不容易出错）
+    w.style.transform = 'translate(' + Math.round(cx - W / 2) + 'px, ' + Math.round(cy - H / 2) + 'px)';
+
+    w.hidden = false;
+    void w.offsetWidth;
+    w.classList.add('on');
+    if (sc) sc.classList.add('on');
+
+    var items = w.querySelectorAll('.pf-wheel-item');
+    var step = 360 / Math.max(1, items.length);
+    for (var i = 0; i < items.length; i++) {
+      // 从正上方起顺时针均分（2 个钮 = 上下对称）
+      items[i].style.setProperty('--a', (-90 + i * step) + 'deg');
+      items[i].style.transitionDelay = (i * 38) + 'ms';
+    }
+
+    var m = $('wiMode');
+    if (m) m.textContent = modeLabel[currentMode()] || '模式';
+  }
+
+  function closeWheel() {
+    var w = $('pfWheel'), sc = $('pfWheelScrim');
+    if (!w || w.hidden) return;
+    w.classList.remove('on');
+    if (sc) sc.classList.remove('on');
+    setTimeout(function () { w.hidden = true; w.style.transform = ''; }, 240);
+  }
+
+  /* ---------------- 面板（更多功能） ---------------- */
+  function openSheet() {
+    var s = $('pfSheet'), sc = $('pfSheetScrim');
+    if (!s) return;
+    s.hidden = false;
+    void s.offsetWidth;
+    s.classList.add('on');
+    sc.classList.add('on');
+    paintSheet();
+  }
+  function closeSheet() {
+    var s = $('pfSheet'), sc = $('pfSheetScrim');
+    if (!s || s.hidden) return;
+    s.classList.remove('on');
+    sc.classList.remove('on');
+    setTimeout(function () { s.hidden = true; }, 300);
+  }
+
+  function currentMode() {
+    // 本地值优先：点完模式立刻重绘，不等 600ms 轮询（否则「切了没反应」）
+    if (window.__pfPendingMode) return window.__pfPendingMode;
+    var st = window.__pfState ? window.__pfState() : null;
+    return (st && st.mode) || (window.__pfLastMode || 'SEQUENCE');
+  }
+
+  function paintSheet() {
+    var st = window.__pfState ? window.__pfState() : null;
+    var mode = (st && st.mode) || currentMode();
+    window.__pfLastMode = mode;
+    var chips = document.querySelectorAll('.pf-chip[data-mode]');
+    for (var i = 0; i < chips.length; i++) {
+      chips[i].classList.toggle('on', chips[i].getAttribute('data-mode') === mode);
+    }
+    var sl = document.querySelectorAll('.pf-chip[data-sleep]');
+    for (var j = 0; j < sl.length; j++) {
+      var v = Number(sl[j].getAttribute('data-sleep'));
+      sl[j].classList.toggle('on', v === sleepMinutes);
+    }
+    var sMode = $('pfModeLabel');
+    if (sMode) sMode.textContent = modeLabel[mode] || '顺序播放';
+
+    // 队列
+    var ul = $('pfQueue');
+    if (!bridge || !bridge.queue) return;
+    var q = null;
+    try { q = JSON.parse(bridge.queue()); } catch (e) {}
+    var items = (q && q.items) || [];
+    if (!ul) return;
+    var cur = st && st.hasSong ? st.title + '|' + st.artist : '';
+    ul.innerHTML = items.slice(0, 40).map(function (s, i) {
+      var on = (s.name + '|' + s.artist) === cur ? ' class="on"' : '';
+      return '<li' + on + '><span class="n">' + (i + 1) + '</span>' +
+        '<span class="t">' + esc(s.name) + ' · ' + esc(s.artist) + '</span></li>';
+    }).join('') || '<li><span class="t">队列为空</span></li>';
+  }
+  function esc(s) {
+    return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+    });
+  }
+
+  /* ---------------- 手势：左右切歌 / 上下收起 ---------------- */
+  (function gestures() {
+    var startX = 0, startY = 0, dx = 0, dy = 0;
+    var axis = null, active = false, t0 = 0;
+    var SWIPE_X = 78;    // 横向甩出阈值
+    var CLOSE_Y = 96;    // 竖向收起阈值
+
+    function isHandle(el) {
+      // 进度条 / 按钮 / 歌词滚动区不吃手势
+      return !(el.closest && el.closest('input, button, .pf-sheet, .pf-range'));
+    }
+
+    function onStart(e) {
+      if (e.touches.length !== 1) return;
+      if (!isHandle(e.target)) return;
+      active = true; axis = null;
+      startX = e.touches[0].clientX;
+      startY = e.touches[0].clientY;
+      dx = dy = 0; t0 = Date.now();
+    }
+
+    function onMove(e) {
+      if (!active) return;
+      var x = e.touches[0].clientX;
+      var y = e.touches[0].clientY;
+      dx = x - startX;
+      dy = y - startY;
+      if (!axis) {
+        if (Math.abs(dx) > 10 || Math.abs(dy) > 10) {
+          axis = Math.abs(dx) > Math.abs(dy) ? 'x' : 'y';
+        } else {
+          return;
+        }
+      }
+      var c = card(), p = pf();
+      if (axis === 'x') {
+        // 横向：卡片跟手位移 + 轻微旋转，露出去向提示
+        var rot = dx / 26;
+        c.style.transform = 'translateX(' + dx + 'px) rotate(' + rot + 'deg)';
+        c.style.opacity = String(Math.max(0.45, 1 - Math.abs(dx) / 520));
+        p.classList.toggle('sw-left', dx < -18);
+        p.classList.toggle('sw-right', dx > 18);
+        if (e.cancelable) e.preventDefault();
+      } else {
+        // 竖向：下拉/上拉都跟手，越拉越淡
+        c.style.transform = 'translateY(' + dy + 'px) scale(' + Math.max(0.9, 1 - Math.abs(dy) / 2600) + ')';
+        c.style.opacity = String(Math.max(0.4, 1 - Math.abs(dy) / 620));
+        if (e.cancelable) e.preventDefault();
+      }
+    }
+
+    function onEnd() {
+      if (!active) return;
+      active = false;
+      var c = card(), p = pf();
+      p.classList.remove('sw-left', 'sw-right');
+      var fastX = Date.now() - t0 < 260 && Math.abs(dx) > 40;
+      var fastY = Date.now() - t0 < 260 && Math.abs(dy) > 50;
+
+      if (axis === 'x' && (Math.abs(dx) > SWIPE_X || fastX)) {
+        c.style.transform = '';
+        c.style.opacity = '';
+        switchSong(dx < 0 ? 1 : -1);        // 左滑 = 下一首
+        return;
+      }
+      if (axis === 'y' && (Math.abs(dy) > CLOSE_Y || fastY)) {
+        (window.__closePlayer || window.__pfClose)();
+        return;
+      }
+      // 回弹
+      c.style.transform = '';
+      c.style.opacity = '';
+    }
+
+    var host = pf();
+    if (host) {
+      host.addEventListener('touchstart', onStart, { passive: true });
+      host.addEventListener('touchmove', onMove, { passive: false });
+      host.addEventListener('touchend', onEnd);
+      host.addEventListener('touchcancel', onEnd);
+    }
+  })();
+
+  /* ---------------- 按钮绑定 ---------------- */
+  document.addEventListener('click', function (e) {
+    var t = e.target;
+
+    if (t.closest && t.closest('#pfClose')) { (window.__closePlayer || window.__pfClose)(); return; }
+    if (t.closest && (t.closest('#pfMore') || t.closest('#pfMore2'))) { openWheel(e.clientX, e.clientY); return; }
+    if (t.closest && t.closest('#pfSheetScrim')) { closeSheet(); return; }
+
+    if (t.closest && t.closest('#pfSheetGrab')) { closeSheet(); return; }
+
+    if (t.closest && t.closest('#pfWheelClose')) { closeWheel(); return; }
+    if (t.closest && t.closest('#pfWheelScrim')) { closeWheel(); return; }
+
+    var witem = t.closest && t.closest('.pf-wheel-item');
+    if (witem) {
+      var act = witem.getAttribute('data-act');
+      closeWheel();
+      if (act === 'fav') {
+        var st0 = window.__pfState ? window.__pfState() : null;
+        if (st0 && st0.hasSong && bridge && bridge.toggleFavorite) bridge.toggleFavorite(st0.id || '');
+        else toast('还没有在播放的歌曲');
+        return;
+      }
+      if (act === 'search') {
+        if (window.__closePlayer || window.__pfClose) (window.__closePlayer || window.__pfClose)();
+        if (window.__showTab) window.__showTab('search');
+        return;
+      }
+      // 其余三项都在详情面板里，打开并滚到对应区块
+      setTimeout(function () {
+        openSheet();
+        setTimeout(function () {
+          var target = act === 'queue' ? $('pQueueList') : (act === 'info' ? $('pfInfo') : null);
+          if (target && target.scrollIntoView) target.scrollIntoView({ block: 'center', behavior: 'smooth' });
+        }, 320);
+      }, 160);
+      return;
+    }
+
+    var modeChip = t.closest && t.closest('.pf-chip[data-mode]');
+    if (modeChip) {
+      var want = modeChip.getAttribute('data-mode');
+      // 循环到目标模式
+      if (bridge && bridge.cyclePlayMode) {
+        var guard = 0;
+        while (currentMode() !== want && guard++ < 5) {
+          var res = bridge.cyclePlayMode();
+          window.__pfPendingMode = res || want;
+          if ((res || want) === want) break;
+        }
+      }
+      window.__pfPendingMode = want;
+      window.__pfLastMode = want;
+      paintSheet();
+      toast(modeLabel[want] || '');
+      // 200ms 后放开本地值，交回真实状态校准
+      setTimeout(function () { window.__pfPendingMode = null; }, 600);
+      return;
+    }
+
+    var sleepChip = t.closest && t.closest('.pf-chip[data-sleep]');
+    if (sleepChip) {
+      var mins = Number(sleepChip.getAttribute('data-sleep'));
+      sleepMinutes = mins;
+      if (bridge && bridge.sleepTimer) bridge.sleepTimer(mins);
+      paintSheet();
+      toast(mins > 0 ? (mins + ' 分钟后停止播放') : '已取消定时关闭');
+      return;
+    }
+  });
+
+  /* ---------------- 与主脚本的桥接（数据变化时同步 UI） ---------------- */
+  window.__pfOnState = function (st) {
+    if (!st) return;
+    paintAura(st.pic || '');
+    var p = pf();
+    if (p) p.classList.toggle('pf-playing', !!st.playing);
+
+    // 收藏心形
+    var fav = $('pfFav');
+    if (fav) {
+      fav.classList.toggle('on', !!st.favorite);
+      fav.setAttribute('aria-pressed', st.favorite ? 'true' : 'false');
+    }
+    // 播放键呼吸/图标
+    var play = $('pfPlay');
+    if (play) {
+      var want = st.playing ? '\u275A\u275A' : '\u25B6';
+      if (play.textContent !== want) {
+        play.textContent = want;
+        play.classList.remove('pop');
+        void play.offsetWidth;
+        play.classList.add('pop');
+      }
+    }
+    if (st.mode) {
+      window.__pfLastMode = st.mode;
+      if (window.__pfPendingMode && window.__pfPendingMode === st.mode) window.__pfPendingMode = null;
+    }
+  };
+
+  // 暴露给主脚本做兜底绑定（点击「更多」时若 IIFE 内监听没生效也能打开）
+  window.__pfWheelOpen = openWheel;
+  window.__pfWheelClose = closeWheel;
+  window.__pfLoaded = true;
+
+  window.__pfToast = toast;
+  } catch (err) {
+    try { if (window.Native && window.Native.jsError) window.Native.jsError('player.js: ' + err); } catch (e) {}
+  }
+})();
+
+</script>
+</body>
+</html>

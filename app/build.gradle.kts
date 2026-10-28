@@ -37,7 +37,10 @@ android {
         // ndk.abiFilters 才是对所有产物（含 universal）生效的硬过滤，与下方 splits.abi 并行不冲突。
         // 本机调试设备（120332d0 / 85d56ea6）均为 arm64；模拟器包在另一发布渠道单独出。
         ndk {
-            abiFilters += listOf("arm64-v8a", "armeabi-v7a")
+            // 调试兼容（2026-10-27）：默认仍只投放 ARM 真机；传 -PabiFilter=x86_64 可装进 x86_64 模拟器验收布局。
+            abiFilters += (findProperty("abiFilter") as String?)
+                ?.split(",")?.map { it.trim() }?.filter { it.isNotEmpty() }
+                ?: listOf("arm64-v8a", "armeabi-v7a")
         }
         // J3: androidTest 需要 JUnit4 runner（默认 android.test.InstrumentationTestRunner 不支持 BaselineProfileRule）
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
@@ -235,6 +238,13 @@ android {
             isMinifyEnabled = false
         }
         release {
+            // 2026-10-26（规范 §第一阶段 1「关闭 debuggable」）：
+            // 显式声明 debuggable=false —— 虽然 AGP 对 release 变体默认就是 false，
+            // 但规范要求"正式构建强制关闭"落成可见配置，避免日后有人为了抓日志
+            // 临时改成 true 后忘记改回（debuggable=true 会让任意本机进程 attach 调试器、
+            // 读取应用私有数据，属商店审核高危项）。
+            isDebuggable = false
+            // R8 全量模式：代码收缩 + 资源收缩 + 优化（规范 §第一阶段 4）
             isMinifyEnabled = true
             isShrinkResources = true
             signingConfig = signingConfigs.getByName("release")

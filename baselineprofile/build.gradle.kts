@@ -27,10 +27,8 @@ android {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
-
-    kotlinOptions {
-        jvmTarget = "17"
-    }
+    // Kotlin 2.3 起 android{} 内的 kotlinOptions.jvmTarget 是**编译错误**（不再是警告），
+    // 已统一由文件末尾顶层 kotlin { compilerOptions { jvmTarget.set(JVM_17) } } 接管。
 }
 
 dependencies {

@@ -1,0 +1,164 @@
+/* ==========================================================================
+   动效：只使用 transform / opacity；时长短、可被新状态覆盖
+   ========================================================================== */
+
+/* 页面切换：极短位移 + 淡入（不做跨页滑动，避免打断连续操作） */
+.view:not([hidden]) {
+  animation: viewIn var(--dur-3) var(--ease-out) both;
+}
+
+@keyframes viewIn {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+/* 播放卡片进场：只动 translate / scale 这两个独立属性。
+   不能动 transform —— 拖拽手势要独占 transform，动画 fill 会把它压死。
+   也不能给 .player 容器挂 opacity 关键帧：那会把它提成 backdrop root，
+   卡片玻璃的 backdrop-filter 会整块失效。 */
+@keyframes cardIn {
+  from {
+    translate: 0 18px;
+    scale: 0.965;
+  }
+  to {
+    translate: 0 0;
+    scale: 1;
+  }
+}
+
+@keyframes panelIn {
+  from {
+    opacity: 0;
+    transform: translateY(-10px) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+/* 黑胶旋转：只动 transform，播放时运行、暂停时停住 */
+@keyframes vinylSpin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* 听歌识曲的「正在聆听」提示 */
+@keyframes identifyPulse {
+  0%,
+  100% {
+    opacity: 0.45;
+    transform: scale(0.94);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1.06);
+  }
+}
+
+/* 当前播放的均衡器：仅 3 个 2px 元素，CPU 成本可忽略 */
+@keyframes eqPulse {
+  0%,
+  100% {
+    transform: scaleY(0.34);
+  }
+  50% {
+    transform: scaleY(1);
+  }
+}
+
+/* 收藏点击的轻反馈 */
+@keyframes favPop {
+  0% {
+    transform: scale(1);
+  }
+  42% {
+    transform: scale(1.22);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+.fav-btn.is-popping .icon {
+  animation: favPop var(--dur-2) var(--ease-spring) both;
+}
+
+/* 封面切换：短淡入 + 极轻缩放，可被下一次切歌取消 */
+@keyframes coverIn {
+  from {
+    opacity: 0;
+    transform: scale(0.982);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+/* 播放/暂停图标切换：两枚图标叠放交叉淡入，不做旋转 */
+.transport-icon {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.transport-icon .icon {
+  transition: opacity var(--dur-1) linear, transform var(--dur-2) var(--ease-out);
+}
+
+.transport-icon .icon[data-state="off"] {
+  position: absolute;
+  opacity: 0;
+  transform: scale(0.86);
+}
+
+.transport-icon .icon[data-state="on"] {
+  opacity: 1;
+  transform: scale(1);
+}
+
+/* 页面不可见时（切后台/切标签）暂停所有装饰动画，节省电量 */
+html.is-hidden .eq i {
+  animation-play-state: paused;
+}
+
+/* ==========================================================================
+   减少动效偏好：移除位移与无限动画，保留必要的状态可见性
+   ========================================================================== */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+
+  .view:not([hidden]) {
+    animation: none;
+  }
+
+  .eq i {
+    animation: none;
+    transform: scaleY(0.8);
+  }
+
+  .row-main:active,
+  .icon-btn:active,
+  .pill:active,
+  .play-btn:active,
+  .transport-btn:active {
+    transform: none;
+  }
+}

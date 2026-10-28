@@ -1,0 +1,616 @@
+/* ==========================================================================
+   播放页（卡片化 · 手势驱动）—— 独立样式，全部新类名，不与首页样式冲突。
+   交互模型：
+     · 左右滑卡片  → 上一首 / 下一首（跟手位移 + 甩出动画 + 新卡滑入）
+     · 上下滑卡片  → 收起播放页（下拉更多、上拉更少都判定）
+     · 底部两侧按钮 = 收藏 / 更多功能面板（原来的上下一首位置让出来做入口）
+     · 中央播放键 + 环状呼吸光
+   ========================================================================== */
+
+.pf {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: grid;
+  place-items: center;
+  padding: 12px 10px calc(12px + var(--safe-b));
+}
+.pf[hidden] { display: none; }
+
+/* ---------- 背景：封面弥散光（取封面本身放大模糊） ---------- */
+.pf-aura {
+  position: absolute;
+  inset: -12%;
+  background-position: center;
+  background-size: cover;
+  filter: blur(58px) saturate(1.35) brightness(1.06);
+  opacity: 0;
+  transform: scale(1.25);
+  transition: opacity 520ms ease-out, background-image 300ms linear;
+  pointer-events: none;
+}
+.pf.open .pf-aura { opacity: 0.55; }
+
+.pf-scrim {
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(120% 80% at 50% 0%, rgba(255, 255, 255, 0.62), rgba(10, 10, 11, 0.34));
+  opacity: 0;
+  transition: opacity 260ms ease-out;
+}
+.pf.open .pf-scrim { opacity: 1; }
+
+/* ---------- 卡片 ---------- */
+.pf-card {
+  position: relative;
+  z-index: 1;
+  width: min(880px, 100%);
+  max-height: calc(100dvh - 24px - var(--safe-b));
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 0 18px calc(16px + env(safe-area-inset-bottom, 0px));
+  border-radius: 36px;
+  overflow: hidden;
+  border: 1px solid rgba(255, 255, 255, 0.55);
+  background: linear-gradient(158deg, rgba(255, 255, 255, 0.72), rgba(255, 255, 255, 0.42));
+  backdrop-filter: blur(30px) saturate(1.2);
+  -webkit-backdrop-filter: blur(30px) saturate(1.2);
+  box-shadow:
+    inset 0 1.5px 0 rgba(255, 255, 255, 0.95),
+    inset 0 -1px 1px rgba(10, 10, 11, 0.10),
+    0 50px 100px -40px rgba(10, 10, 11, 0.55),
+    0 12px 36px -18px rgba(10, 10, 11, 0.30);
+  animation: pfIn 380ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  will-change: transform, opacity;
+}
+@keyframes pfIn {
+  from { translate: 0 26px; scale: 0.955; opacity: 0.65; }
+  to   { translate: 0 0;    scale: 1;     opacity: 1; }
+}
+.pf.leaving .pf-card { animation: pfOut 260ms cubic-bezier(0.4, 0, 0.6, 1) both; }
+@keyframes pfOut {
+  from { translate: 0 0;    scale: 1;     opacity: 1; }
+  to   { translate: 0 34px; scale: 0.97;  opacity: 0; }
+}
+
+/* 切歌：整卡横甩 + 新卡从对侧滑入 */
+.pf-card.fly-left  { animation: flyLeft 300ms cubic-bezier(0.4, 0, 1, 1) both; }
+.pf-card.fly-right { animation: flyRight 300ms cubic-bezier(0.4, 0, 1, 1) both; }
+.pf-card.enter-left  { animation: enterLeft 380ms cubic-bezier(0.22, 1, 0.36, 1) both; }
+.pf-card.enter-right { animation: enterRight 380ms cubic-bezier(0.22, 1, 0.36, 1) both; }
+@keyframes flyLeft  { to { translate: -62% 0; rotate: -8deg; opacity: 0; } }
+@keyframes flyRight { to { translate: 62% 0;  rotate: 8deg;  opacity: 0; } }
+@keyframes enterLeft  { from { translate: 54% 0;  rotate: 7deg;  opacity: 0; } to { translate: 0 0; rotate: 0deg; opacity: 1; } }
+@keyframes enterRight { from { translate: -54% 0; rotate: -7deg; opacity: 0; } to { translate: 0 0; rotate: 0deg; opacity: 1; } }
+
+/* ---------- grip / 顶栏 ---------- */
+.pf-grip {
+  flex: none;
+  display: grid;
+  place-items: center;
+  height: 20px;
+  padding-top: 8px;
+  touch-action: none;
+}
+.pf-grip::before {
+  content: "";
+  width: 40px;
+  height: 4px;
+  border-radius: 999px;
+  background: rgba(10, 10, 11, 0.16);
+  transition: width 180ms var(--ease-out, ease-out), background 180ms ease-out;
+}
+.pf-card.dragging .pf-grip::before { width: 56px; background: rgba(10, 10, 11, 0.30); }
+
+.pf-top {
+  flex: none;
+  display: grid;
+  grid-template-columns: 40px 1fr 40px;
+  align-items: center;
+  gap: 6px;
+  touch-action: none;
+}
+.pf-top .pf-eye {
+  text-align: center;
+  font-size: 11px;
+  letter-spacing: 0.18em;
+  color: var(--ink-4);
+}
+.pf-iconbtn {
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  border: 1px solid rgba(255, 255, 255, 0.6);
+  background: rgba(255, 255, 255, 0.5);
+  color: var(--ink);
+  font-size: 15px;
+  line-height: 1;
+  padding: 0;
+  box-shadow: 0 4px 12px -6px rgba(10, 10, 11, 0.35);
+  transition: transform 140ms ease-out, background 180ms ease-out;
+}
+.pf-iconbtn:active { transform: scale(0.9); background: rgba(255, 255, 255, 0.8); }
+
+/* ---------- 舞台（封面 + 左右滑切歌） ---------- */
+.pf-stage {
+  position: relative;
+  flex: none;
+  display: grid;
+  place-items: center;
+  padding: 2px 0 4px;
+  touch-action: none;
+  perspective: 900px;
+}
+.pf-art {
+  width: min(252px, 64vw);
+  aspect-ratio: 1;
+  border-radius: 30px;
+  overflow: hidden;
+  background: rgba(10, 10, 11, 0.06);
+  box-shadow:
+    0 30px 60px -26px rgba(10, 10, 11, 0.62),
+    0 2px 0 0 rgba(255, 255, 255, 0.55) inset;
+  transition: transform 320ms cubic-bezier(0.22, 1, 0.36, 1), box-shadow 320ms ease-out;
+  will-change: transform;
+}
+.pf-art img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.pf-country .pf-art { transform: rotateX(2deg) scale(1); }
+.pf-playing .pf-art { animation: artBreath 6.4s ease-in-out infinite; }
+@keyframes artBreath {
+  0%, 100% { transform: scale(1); }
+  50%      { transform: scale(1.018); }
+}
+
+/* 左右滑动时露出的「上一首 / 下一首」提示 */
+.pf-hint {
+  position: absolute;
+  top: 50%;
+  translate: 0 -50%;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 12px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.72);
+  border: 1px solid rgba(255, 255, 255, 0.8);
+  box-shadow: 0 8px 20px -12px rgba(10, 10, 11, 0.5);
+  font-size: 11px;
+  color: var(--ink-3);
+  opacity: 0;
+  transition: opacity 160ms ease-out;
+  pointer-events: none;
+  white-space: nowrap;
+}
+.pf-hint.l { left: 4px; }
+.pf-hint.r { right: 4px; }
+.pf.sw-left .pf-hint.r { opacity: 1; }
+.pf.sw-right .pf-hint.l { opacity: 1; }
+
+/* ---------- 标题 / 歌词 ---------- */
+.pf-meta { flex: none; text-align: center; padding: 0 4px; }
+.pf-title {
+  margin: 0;
+  font-family: var(--font-serif);
+  font-size: clamp(19px, 5.2vw, 24px);
+  font-weight: 700;
+  letter-spacing: 0.01em;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.pf-sub {
+  margin: 3px 0 0;
+  font-size: 12px;
+  color: var(--ink-3);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.pf-lyric {
+  flex: 1 1 auto;
+  min-height: 76px;
+  max-height: 108px;
+  position: relative;
+  overflow: hidden;
+  -webkit-mask-image: linear-gradient(180deg, transparent 0, #000 26%, #000 74%, transparent 100%);
+  mask-image: linear-gradient(180deg, transparent 0, #000 26%, #000 74%, transparent 100%);
+}
+.pf-lyric-track {
+  position: absolute;
+  left: 0; right: 0; top: 28px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  transition: transform 420ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+.pf-line {
+  max-width: 100%;
+  padding: 0 10px;
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--ink-4);
+  text-align: center;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  opacity: 0.5;
+  transition: color 260ms ease-out, font-size 260ms ease-out, opacity 260ms ease-out;
+}
+.pf-line.on {
+  font-family: var(--font-serif);
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--ink);
+  opacity: 1;
+  text-shadow: 0 0 18px rgba(255, 255, 255, 0.9);
+}
+.pf-lyric-empty {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  font-size: 12px;
+  color: var(--ink-4);
+}
+
+/* ---------- 进度 ---------- */
+.pf-progress { flex: none; padding: 2px 2px 0; }
+.pf-range {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 100%;
+  height: 24px;
+  background: transparent;
+  margin: 0;
+}
+.pf-range::-webkit-slider-runnable-track {
+  height: 4px;
+  border-radius: 999px;
+  background: linear-gradient(to right, var(--ink) var(--p, 0%), rgba(10, 10, 11, 0.13) var(--p, 0%));
+  transition: height 140ms ease-out;
+}
+.pf-range:active::-webkit-slider-runnable-track { height: 6px; }
+.pf-range::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: 12px;
+  height: 12px;
+  margin-top: -4px;
+  border-radius: 50%;
+  background: var(--ink);
+  box-shadow: 0 2px 8px rgba(10, 10, 11, 0.42);
+  transition: transform 140ms ease-out;
+}
+.pf-range:active::-webkit-slider-thumb { transform: scale(1.35); }
+.pf-times {
+  display: flex;
+  justify-content: space-between;
+  margin-top: -2px;
+  font-size: 11px;
+  color: var(--ink-4);
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---------- 控制条：收藏 / 播放 / 更多 ---------- */
+.pf-controls {
+  flex: none;
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  gap: 10px;
+  padding: 2px 6px 0;
+}
+.pf-func {
+  width: 46px;
+  height: 46px;
+  border-radius: 50%;
+  border: 1px solid rgba(255, 255, 255, 0.62);
+  background: rgba(255, 255, 255, 0.46);
+  color: var(--ink);
+  font-size: 17px;
+  line-height: 1;
+  padding: 0;
+  justify-self: center;
+  box-shadow: 0 6px 16px -10px rgba(10, 10, 11, 0.5);
+  transition: transform 140ms ease-out, background 200ms ease-out, color 200ms ease-out;
+}
+.pf-func:active { transform: scale(0.9); }
+.pf-func.on { color: #fff; background: var(--solid); border-color: var(--solid); }
+.pf-func.on:active { transform: scale(0.9); }
+
+.pf-play-wrap { position: relative; display: grid; place-items: center; }
+.pf-play {
+  position: relative;
+  z-index: 1;
+  width: 72px;
+  height: 72px;
+  border-radius: 50%;
+  border: 1px solid var(--solid);
+  background: var(--solid);
+  color: var(--ink-inverse);
+  font-size: 22px;
+  line-height: 1;
+  padding: 0;
+  box-shadow: 0 16px 34px -16px rgba(10, 10, 11, 0.7);
+  transition: transform 150ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+.pf-play:active { transform: scale(0.92); }
+.pf-play.pop { animation: playPop 300ms cubic-bezier(0.22, 1, 0.36, 1); }
+@keyframes playPop { 0% { transform: scale(1); } 45% { transform: scale(0.88); } 100% { transform: scale(1); } }
+
+/* 播放中的呼吸光环 */
+.pf-halo {
+  position: absolute;
+  width: 72px;
+  height: 72px;
+  border-radius: 50%;
+  border: 1px solid rgba(10, 10, 11, 0.18);
+  opacity: 0;
+}
+.pf-playing .pf-halo { animation: halo 2.8s ease-out infinite; }
+@keyframes halo {
+  0%   { opacity: 0.45; transform: scale(1); }
+  70%  { opacity: 0;    transform: scale(1.75); }
+  100% { opacity: 0;    transform: scale(1.75); }
+}
+
+/* ---------- 「更多」悬浮面板 ---------- */
+.pf-sheet-scrim {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  background: rgba(10, 10, 11, 0.22);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 200ms ease-out;
+}
+.pf-sheet-scrim.on { opacity: 1; pointer-events: auto; }
+
+.pf-sheet {
+  position: absolute;
+  left: 10px;
+  right: 10px;
+  bottom: calc(10px + var(--safe-b));
+  z-index: 3;
+  padding: 10px 14px calc(16px + env(safe-area-inset-bottom, 0px));
+  border-radius: 28px;
+  border: 1px solid rgba(255, 255, 255, 0.7);
+  background: linear-gradient(158deg, rgba(255, 255, 255, 0.86), rgba(255, 255, 255, 0.62));
+  backdrop-filter: blur(26px) saturate(1.2);
+  -webkit-backdrop-filter: blur(26px) saturate(1.2);
+  box-shadow: 0 -20px 60px -30px rgba(10, 10, 11, 0.6), inset 0 1.5px 0 rgba(255, 255, 255, 0.95);
+  transform: translateY(112%);
+  transition: transform 300ms cubic-bezier(0.22, 1, 0.36, 1);
+  max-height: 62dvh;
+  overflow-y: auto;
+}
+.pf-sheet.on { transform: translateY(0); }
+.pf-sheet[hidden] { display: none; }
+.pf-sheet-grab { width: 38px; height: 4px; border-radius: 999px; background: rgba(10, 10, 11, 0.16); margin: 0 auto 8px; }
+.pf-sheet-h { display: flex; align-items: baseline; justify-content: space-between; margin-bottom: 6px; }
+.pf-sheet-h b { font-size: 15px; }
+.pf-sheet-h span { font-size: 11px; color: var(--ink-4); }
+
+.pf-row { display: flex; align-items: center; gap: 10px; padding: 9px 0; }
+.pf-row + .pf-row { border-top: 1px solid rgba(10, 10, 11, 0.07); }
+.pf-row .k { flex: 1; font-size: 13px; color: var(--ink-2); }
+.pf-row .v { font-size: 12px; color: var(--ink-4); }
+.pf-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.pf-chip {
+  height: 28px;
+  padding: 0 12px;
+  border-radius: 999px;
+  border: 1px solid rgba(10, 10, 11, 0.14);
+  background: rgba(255, 255, 255, 0.55);
+  font-size: 12px;
+  color: var(--ink);
+  transition: background 160ms ease-out, color 160ms ease-out, transform 120ms ease-out;
+}
+.pf-chip:active { transform: scale(0.95); }
+.pf-chip.on { background: var(--solid); color: var(--ink-inverse); border-color: var(--solid); }
+
+.pf-queue { list-style: none; margin: 2px 0 0; padding: 0; }
+.pf-queue li {
+  display: flex; align-items: center; gap: 10px;
+  padding: 7px 0; font-size: 13px; color: var(--ink-2);
+}
+.pf-queue li .n { width: 16px; font-size: 11px; color: var(--ink-4); flex: none; }
+.pf-queue li .t { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pf-queue li.on .t { font-weight: 700; color: var(--ink); }
+
+/* toast */
+.pf-toast {
+  position: absolute;
+  left: 50%;
+  bottom: calc(120px + var(--safe-b));
+  transform: translateX(-50%) translateY(8px);
+  padding: 9px 16px;
+  border-radius: 999px;
+  background: rgba(10, 10, 11, 0.88);
+  color: #fff;
+  font-size: 12px;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 200ms ease-out, transform 200ms ease-out;
+  z-index: 4;
+  white-space: nowrap;
+}
+.pf-toast.on { opacity: 1; transform: translateX(-50%) translateY(0); }
+
+/* ================= 轮盘式「更多」（一级入口） =================
+   六个圆形功能钮沿环排布，中心是关闭。切歌靠左右滑，这里全部是"额外功能"。
+   位置用 rotate(角度) translate(半径) 定位，进场只动 scale/opacity（不动 transform，避免位姿被打乱）。 */
+.pf-wheel-scrim {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  background: rgba(10, 10, 11, 0.26);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 200ms ease-out;
+}
+.pf-wheel-scrim.on { opacity: 1; pointer-events: auto; }
+
+.pf-wheel {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  display: grid;
+  place-items: center;
+  pointer-events: none;
+  transition: transform 320ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+.pf-wheel[hidden] { display: none; }
+/* 环心：由 JS 设到「用户点击的那个按钮」的屏幕坐标上 */
+.pf-wheel-hub {
+  position: absolute;
+  width: 0;
+  height: 0;
+  pointer-events: none;
+}
+@property --r {
+  syntax: '<length>';
+  inherits: false;
+  initial-value: 0px;
+}
+.pf-wheel[hidden] { display: none; }
+
+.pf-wheel-ring {
+  position: absolute;
+  width: 200px;
+  height: 200px;
+  border-radius: 50%;
+  border: 1px dashed rgba(10, 10, 11, 0.16);
+  opacity: 0;
+  scale: 0.82;
+  transition: opacity 260ms ease-out, scale 340ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+.pf-wheel.on .pf-wheel-ring { opacity: 1; scale: 1; }
+.pf-wheel.on .pf-wheel-ring { opacity: 1; scale: 1; }
+
+.pf-wheel-item {
+  position: absolute;
+  width: 58px;
+  height: 58px;
+  margin: -29px 0 0 -29px;
+  border-radius: 50%;
+  border: 1px solid rgba(255, 255, 255, 0.72);
+  background: linear-gradient(158deg, rgba(255, 255, 255, 0.92), rgba(255, 255, 255, 0.66));
+  backdrop-filter: blur(16px) saturate(1.15);
+  -webkit-backdrop-filter: blur(16px) saturate(1.15);
+  box-shadow: 0 14px 30px -16px rgba(10, 10, 11, 0.55), inset 0 1.5px 0 rgba(255, 255, 255, 0.95);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1px;
+  padding: 0;
+  color: var(--ink);
+  pointer-events: auto;
+  /* 位置完全由 CSS 三角函数式的 rotate/translate 决定，JS 只负责显隐与整体平移 */
+  transform: rotate(var(--a, 0deg)) translate(92px) rotate(calc(-1 * var(--a, 0deg)));
+  scale: 0.3;
+  opacity: 0;
+  transition: scale 300ms cubic-bezier(0.22, 1, 0.36, 1), opacity 220ms ease-out;
+}
+.pf-wheel.on .pf-wheel-item { scale: 1; opacity: 1; }
+.pf-wheel-item:active { scale: 0.9; }
+.pf-wheel-item .wi { font-size: 15px; line-height: 1; }
+.pf-wheel-item .wl { font-size: 9px; color: var(--ink-4); letter-spacing: 0.02em; }
+.pf-wheel.on .pf-wheel-item { scale: 1; opacity: 1; }
+.pf-wheel-item:active { scale: 0.9; }
+.pf-wheel-item .wi { font-size: 15px; line-height: 1; }
+.pf-wheel-item .wl { font-size: 9px; color: var(--ink-4); letter-spacing: 0.02em; }
+
+.pf-wheel-close {
+  position: absolute;
+  width: 48px;
+  height: 48px;
+  margin: -24px 0 0 -24px;
+  border-radius: 50%;
+  border: 1px solid var(--solid);
+  background: var(--solid);
+  color: var(--ink-inverse);
+  font-size: 18px;
+  padding: 0;
+  pointer-events: auto;
+  scale: 0.5;
+  opacity: 0;
+  transition: scale 320ms cubic-bezier(0.22, 1, 0.36, 1), opacity 200ms ease-out;
+}
+.pf-wheel.on .pf-wheel-close { scale: 1; opacity: 1; }
+.pf-wheel-close:active { scale: 0.9; }
+.pf-wheel.on .pf-wheel-close { scale: 1; opacity: 1; }
+.pf-wheel-close:active { scale: 0.9; }
+
+/* ==========================================================================
+   播放卡片的屏幕比例适配
+   手机竖屏（默认）：现在的纵向卡片
+   平板 / 大屏竖屏（≥600px）：封面上限更大、卡片加宽、字号上调，不再"显得小"
+   横屏（landscape 且矮）：改成左右两栏 —— 左封面、右信息/歌词/进度/控制
+   ========================================================================== */
+
+/* ---------- 平板 / 大屏竖屏 ---------- */
+@media (min-width: 600px) {
+  .pf-card {
+    max-width: 760px;
+    padding: 0 28px calc(20px + env(safe-area-inset-bottom, 0px));
+    gap: 12px;
+  }
+  .pf-art { width: min(340px, 52vw); border-radius: 34px; }
+  .pf-title { font-size: clamp(24px, 3.4vw, 30px); }
+  .pf-sub { font-size: 13.5px; }
+  .pf-lyric { min-height: 96px; max-height: 132px; }
+  .pf-line { font-size: 14px; }
+  .pf-line.on { font-size: 18px; }
+  .pf-play { width: 80px; height: 80px; font-size: 24px; }
+  .pf-halo { width: 80px; height: 80px; }
+  .pf-func { width: 52px; height: 52px; font-size: 19px; }
+  .pf-times { font-size: 12px; }
+}
+
+/* ---------- 横屏：左右两栏 ---------- */
+@media (orientation: landscape) {
+  .pf { padding: 8px 10px; }
+  .pf-card {
+    display: grid;
+    grid-template-columns: minmax(0, 40%) minmax(0, 1fr);
+    grid-template-rows: auto auto auto minmax(0, 1fr) auto auto;
+    grid-template-areas:
+      "grip grip"
+      "top  top"
+      "art  meta"
+      "art  lyric"
+      "art  prog"
+      "art  ctrl";
+    column-gap: 26px;
+    row-gap: 6px;
+    align-items: center;
+    max-width: 1040px;
+    max-height: calc(100dvh - 16px - var(--safe-b));
+    padding: 0 26px calc(12px + env(safe-area-inset-bottom, 0px));
+    border-radius: 30px;
+    overflow: hidden;
+  }
+  .pf-card > .pf-grip { grid-area: grip; }
+  .pf-card > .pf-top { grid-area: top; }
+  .pf-card > .pf-stage { grid-area: art; }
+  .pf-card > .pf-meta { grid-area: meta; align-self: end; padding-left: 2px; }
+  .pf-card > .pf-lyric { grid-area: lyric; align-self: center; }
+  .pf-card > .pf-progress { grid-area: prog; align-self: end; }
+  .pf-card > .pf-controls { grid-area: ctrl; align-self: start; }
+
+  .pf-art { width: min(300px, 30vw); border-radius: 26px; }
+  .pf-title { font-size: clamp(20px, 2.6vw, 26px); }
+  .pf-sub { font-size: 12.5px; }
+  .pf-lyric { min-height: 64px; max-height: 84px; }
+  .pf-line { font-size: 12.5px; }
+  .pf-line.on { font-size: 15px; }
+  .pf-play { width: 64px; height: 64px; font-size: 20px; }
+  .pf-halo { width: 64px; height: 64px; }
+  .pf-func { width: 44px; height: 44px; font-size: 16px; }
+  .pf-controls { padding: 0 4px; }
+  .pf-sheet { max-height: 76dvh; }
+}

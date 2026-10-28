@@ -14,7 +14,7 @@ import android.graphics.Bitmap
 object CoverPaletteExtractor {
     // token-audit-exempt-begin 内容数据：封面取色失败时的兜底两色（= mf_primary / mf_accent 字面量镜像）
     private const val COVER_FALLBACK = 0xFF00F5D4.toInt()
-    private val MF_FALLBACK = 0xFF7A63C4.toInt() to 0xFF00B89A.toInt() // mf_primary, mf_accent
+    private val MF_FALLBACK = 0xFFE6E6EA.toInt() to 0xFF8E8E93.toInt() // mf_primary, mf_accent
     // token-audit-exempt-end
 
     suspend fun extract(bitmap: Bitmap): Pair<Int, Int> {

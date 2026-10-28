@@ -3,75 +3,75 @@
     <!-- ============================================================ -->
     <!-- MelodyFlow 3.0 — MD3 品牌紫 tonal palette（浅色 / 默认）     -->
     <!-- ============================================================ -->
-    <color name="md_theme_primary">#7A63C4</color>
+    <color name="md_theme_primary">#0A0A0B</color>
     <color name="md_theme_onPrimary">#FFFFFF</color>
-    <color name="md_theme_primaryContainer">#E8E2F7</color>
-    <color name="md_theme_onPrimaryContainer">#241A3E</color>
-    <color name="md_theme_secondary">#5C6B8C</color>
+    <color name="md_theme_primaryContainer">#EDEDF1</color>
+    <color name="md_theme_onPrimaryContainer">#0B0B0C</color>
+    <color name="md_theme_secondary">#2E2E31</color>
     <color name="md_theme_onSecondary">#FFFFFF</color>
-    <color name="md_theme_secondaryContainer">#DFE6F8</color>
-    <color name="md_theme_onSecondaryContainer">#162338</color>
-    <color name="md_theme_tertiary">#1E88C9</color>
+    <color name="md_theme_secondaryContainer">#EDEDF1</color>
+    <color name="md_theme_onSecondaryContainer">#2E2E31</color>
+    <color name="md_theme_tertiary">#616166</color>
     <color name="md_theme_onTertiary">#FFFFFF</color>
-    <color name="md_theme_tertiaryContainer">#FFD8E4</color>
-    <color name="md_theme_onTertiaryContainer">#31111D</color>
-    <color name="md_theme_error">#B3261E</color>
+    <color name="md_theme_tertiaryContainer">#EDEDF1</color>
+    <color name="md_theme_onTertiaryContainer">#2E2E31</color>
+    <color name="md_theme_error">#0A0A0B</color>
     <color name="md_theme_onError">#FFFFFF</color>
-    <color name="md_theme_errorContainer">#F9DEDC</color>
-    <color name="md_theme_onErrorContainer">#410E0B</color>
-    <color name="md_theme_background">#FEF7FF</color>
-    <color name="md_theme_onBackground">#1D1B20</color>
+    <color name="md_theme_errorContainer">#EDEDF1</color>
+    <color name="md_theme_onErrorContainer">#0B0B0C</color>
+    <color name="md_theme_background">#F2F2F5</color>
+    <color name="md_theme_onBackground">#0B0B0C</color>
     <color name="md_theme_surface">#A8FFFFFF</color>
-    <color name="md_theme_onSurface">#1D1B20</color>
-    <color name="md_theme_surfaceVariant">#E7E0EC</color>
-    <color name="md_theme_onSurfaceVariant">#49454F</color>
-    <color name="md_theme_outline">#79747E</color>
-    <color name="md_theme_outlineVariant">#CAC4D0</color>
+    <color name="md_theme_onSurface">#0B0B0C</color>
+    <color name="md_theme_surfaceVariant">#EDEDF1</color>
+    <color name="md_theme_onSurfaceVariant">#616166</color>
+    <color name="md_theme_outline">#8E8E93</color>
+    <color name="md_theme_outlineVariant">#D8D8DE</color>
     <color name="md_theme_surfaceContainer">#59FFFFFF</color>
     <color name="md_theme_surfaceContainerHigh">#73FFFFFF</color>
-    <color name="md_theme_surfaceContainerHighest">#E6E0E9</color>
+    <color name="md_theme_surfaceContainerHighest">#E6E6EA</color>
 
     <!-- ============================================================ -->
     <!-- 旧色名 → MD3 等价映射（保留名称，因被布局/drawable/代码引用）  -->
     <!-- 详见 v3.0 主题基座重写说明。                                   -->
     <!-- ============================================================ -->
     <!-- Primary / accent -->
-    <color name="primary">#7A63C4</color>                <!-- = md_theme_primary -->
-    <color name="primary_glow">#337A63C4</color>         <!-- 半透明品牌紫，环境光晕 -->
-    <color name="accent">#7A63C4</color>                 <!-- = md_theme_primary -->
+    <color name="primary">#0A0A0B</color>                <!-- = md_theme_primary -->
+    <color name="primary_glow">#1A0A0A0B</color>         <!-- 半透明品牌紫，环境光晕 -->
+    <color name="accent">#0A0A0B</color>                 <!-- = md_theme_primary -->
 
     <!-- Surfaces / backgrounds -->
-    <color name="background">#FEF7FF</color>             <!-- = md_theme_background -->
-    <color name="surface">#FEF7FF</color>                <!-- = md_theme_surface -->
-    <color name="surface_variant">#E7E0EC</color>        <!-- = md_theme_surfaceVariant -->
-    <color name="card_background">#F3EDF7</color>        <!-- = md_theme_surfaceContainer -->
+    <color name="background">#F2F2F5</color>             <!-- = md_theme_background -->
+    <color name="surface">#F2F2F5</color>                <!-- = md_theme_surface -->
+    <color name="surface_variant">#EDEDF1</color>        <!-- = md_theme_surfaceVariant -->
+    <color name="card_background">#FFFFFF</color>        <!-- = md_theme_surfaceContainer -->
 
     <!-- Text hierarchy（向 MD3 onSurface / onSurfaceVariant / outline 对齐） -->
-    <color name="text_primary">#1D1B20</color>           <!-- = md_theme_onSurface -->
-    <color name="text_secondary">#49454F</color>         <!-- = md_theme_onSurfaceVariant -->
-    <color name="text_tertiary">#79747E</color>          <!-- = md_theme_outline -->
-    <color name="text_disabled">#9A929F</color>          <!-- WCAG AA ≥4.5:1 on #FEF7FF -->
-    <color name="text_hint">#79747E</color>              <!-- = md_theme_outline -->
+    <color name="text_primary">#0B0B0C</color>           <!-- = md_theme_onSurface -->
+    <color name="text_secondary">#616166</color>         <!-- = md_theme_onSurfaceVariant -->
+    <color name="text_tertiary">#8E8E93</color>          <!-- = md_theme_outline -->
+    <color name="text_disabled">#A8A8AE</color>          <!-- WCAG AA ≥4.5:1 on #F2F2F5 -->
+    <color name="text_hint">#8E8E93</color>              <!-- = md_theme_outline -->
     <color name="text_on_primary">#FFFFFF</color>        <!-- = md_theme_onPrimary -->
 
     <!-- Dividers -->
-    <color name="divider">#CAC4D0</color>                <!-- = md_theme_outlineVariant -->
+    <color name="divider">#D8D8DE</color>                <!-- = md_theme_outlineVariant -->
 
     <!-- Glassmorphism 旧名 → MD3 surfaceContainer（保留名称供旧布局引用） -->
     <color name="glass_background">#00FFFFFF</color>       <!-- = md_theme_surfaceContainer -->
     <color name="glass_background_heavy">#4DFFFFFF</color> <!-- = md_theme_surfaceContainerHigh -->
-    <color name="glass_border">#CAC4D0</color>           <!-- = md_theme_outlineVariant -->
+    <color name="glass_border">#D8D8DE</color>           <!-- = md_theme_outlineVariant -->
     <color name="scrim">#66000000</color>                 <!-- 半透明遮罩，保持中性 -->
 
     <!-- Mini player / control bar 旧名 → MD3 surfaceContainer -->
-    <color name="mini_player_bg">#F3EDF7</color>
-    <color name="mini_player_border">#CAC4D0</color>
-    <color name="control_bar_bg">#F3EDF7</color>
-    <color name="control_bar_border">#CAC4D0</color>
+    <color name="mini_player_bg">#FFFFFF</color>
+    <color name="mini_player_border">#D8D8DE</color>
+    <color name="control_bar_bg">#F2F2F5</color>
+    <color name="control_bar_border">#D8D8DE</color>
 
     <!-- Lyrics 旧名 → MD3 surfaceContainerHigh / 半透明紫 -->
     <color name="lyrics_panel_bg">#ECE6F0</color>        <!-- = md_theme_surfaceContainerHigh -->
-    <color name="lyric_highlight_bg">#407A63C4</color>   <!-- 半透明品牌紫高亮 -->
+    <color name="lyric_highlight_bg">#0A0A0B</color>   <!-- 半透明品牌紫高亮 -->
 
     <!-- Mineradio 强调色（浅色模式降饱和度版） -->
     <color name="fc_accent">#00B89A</color>
@@ -81,21 +81,21 @@
     <!-- Mineradio 视觉蓝 -->
     <color name="visual_blue">#5B9FD4</color>
     <color name="visual_blue_deep">#2442FF</color>
-    <color name="seekbar_progress">#7A63C4</color>
-    <color name="seekbar_track">#E7E0EC</color>
-    <color name="seekbar_thumb_color">#7A63C4</color>
+    <color name="seekbar_progress">#0A0A0B</color>
+    <color name="seekbar_track">#EDEDF1</color>
+    <color name="seekbar_thumb_color">#0A0A0B</color>
 
     <!-- Bottom sheet handle → 半透明 outline -->
-    <color name="bottom_sheet_handle">#8079747E</color>
+    <color name="bottom_sheet_handle">#8E8E93</color>
 
     <!-- Vinyl record 旧名 → MD3 surface 层级（保留名称供播放器/迷你条引用） -->
-    <color name="vinyl_groove">#E7E0EC</color>           <!-- = md_theme_surfaceVariant -->
+    <color name="vinyl_groove">#EDEDF1</color>           <!-- = md_theme_surfaceVariant -->
     <color name="vinyl_center_bg">#ECE6F0</color>        <!-- = md_theme_surfaceContainerHigh -->
-    <color name="vinyl_center_inner">#E6E0E9</color>     <!-- = md_theme_surfaceContainerHighest -->
-    <color name="vinyl_center_ring">#CAC4D0</color>      <!-- = md_theme_outlineVariant -->
+    <color name="vinyl_center_inner">#E6E6EA</color>     <!-- = md_theme_surfaceContainerHighest -->
+    <color name="vinyl_center_ring">#D8D8DE</color>      <!-- = md_theme_outlineVariant -->
     <color name="vinyl_center_hole">#000000</color>
     <color name="vinyl_record_center">#ECE6F0</color>    <!-- = md_theme_surfaceContainerHigh -->
-    <color name="vinyl_record_stroke">#7A63C4</color>    <!-- = md_theme_primary（= md_theme_primary） -->
+    <color name="vinyl_record_stroke">#0A0A0B</color>    <!-- = md_theme_primary（= md_theme_primary） -->
 
     <!-- Circle white（保留白色，用于圆形背景 drawable） -->
     <color name="circle_white_bg">#FFFFFFFF</color>
@@ -105,21 +105,23 @@
     <color name="player_gradient_center">#E6000000</color>
     <color name="player_gradient_end">#FF000000</color>
 
-    <!-- ========== 播放页（纯白底，2026-09-29 用户指定改白）：强调色统一品牌紫；
-         文字色翻转为白底上的深字（原为深底上的浅字，底一改白必须同步反转，否则全页隐形） ========== -->
-    <color name="player_accent">#7A63C4</color>
-    <color name="player_accent_2">#A98FE0</color>
-    <color name="player_ink">#2A2733</color>          <!-- 主字/图标：#F2F1F8 → 近黑墨 -->
-    <color name="player_ink_sub">#6B6678</color>      <!-- 次字：#B4AFC4 → 中灰 -->
-    <color name="player_ink_lyric">#8A85A0</color>    <!-- 歌词未唱行（中灰，白底可读） -->
-    <!-- 2026-09-29 用户指定：播放页背景改纯白（取代蓝紫玻璃底图） -->
+    <!-- ========== 播放页（浮卡 + 纯白卡体，2026-10-27 玻璃 2.0 收口）：
+         双色铁律——强调色 = 实心墨黑（白主题里就是黑），文字走中性墨阶；
+         原先的品牌紫 #0A0A0B 会把整个播放页拉回 V1 的紫色语言。 ========== -->
+    <color name="player_accent">#0A0A0B</color>       <!-- = GlassTokens.Solid -->
+    <color name="player_accent_2">#2E2E31</color>     <!-- = GlassTokens.InkSub -->
+    <color name="player_ink">#0B0B0C</color>          <!-- = GlassTokens.Ink -->
+    <color name="player_ink_sub">#616166</color>      <!-- = GlassTokens.Ink3 -->
+    <color name="player_ink_lyric">#8E8E93</color>    <!-- = GlassTokens.Ink4（歌词未唱行） -->
+    <!-- 2026-09-29 用户指定：播放页卡体纯白；卡外基底取画布灰，卡片才读得出是"悬浮的一层" -->
     <color name="player_bg_white">#FFFFFF</color>
+    <color name="player_bg_canvas">#F2F2F5</color>    <!-- = GlassTokens.CanvasBase -->
 
     <!-- Cover play overlay -->
     <color name="cover_play_overlay">#40000000</color>
 
     <!-- Gradients 旧名 → 品牌紫渐变 -->
-    <color name="gradient_start">#7A63C4</color>
+    <color name="gradient_start">#0A0A0B</color>
     <color name="gradient_end">#5A4699</color>
 
     <!-- ============================================================ -->
@@ -130,7 +132,7 @@
     <color name="transparent">#00000000</color>
 
     <!-- Launcher background（保留，避免改变图标外观） -->
-    <color name="ic_launcher_background">#FF7A63C4</color>
+    <color name="ic_launcher_background">#0A0A0B</color>
 
     <!-- ============================================================ -->
     <!-- Widget 主题色（小组件尚未重做，保留原值不破坏）              -->
@@ -156,55 +158,55 @@
     <color name="glass_ctrl_start">#18201C2E</color>
     <color name="glass_ctrl_center">#2A211D2F</color>
     <color name="glass_ctrl_end">#221F1B2C</color>
-    <color name="glass_ctrl_stroke">#1A7A63C4</color>
+    <color name="glass_ctrl_stroke">#0A0A0B</color>
 
     <!-- Bottom nav glass (112° gradient) -->
     <color name="glass_nav_start">#40FFFFFF</color>
-    <color name="glass_nav_center">#55F3EDF7</color>
+    <color name="glass_nav_center">#F2F2F5</color>
     <color name="glass_nav_end">#4CECE6F0</color>
-    <color name="glass_nav_stroke">#1A7A63C4</color>
+    <color name="glass_nav_stroke">#0A0A0B</color>
 
     <!-- Home hero glass (145° gradient) -->
-    <color name="glass_hero_start">#B8F3EDF7</color>
+    <color name="glass_hero_start">#F2F2F5</color>
     <color name="glass_hero_center">#D0ECE6F0</color>
-    <color name="glass_hero_end">#C0E6E0E9</color>
-    <color name="glass_hero_stroke">#1A7A63C4</color>
+    <color name="glass_hero_end">#E6E6EA</color>
+    <color name="glass_hero_stroke">#0A0A0B</color>
 
     <!-- Home card glass (142° gradient) -->
-    <color name="glass_card_start">#B8F3EDF7</color>
+    <color name="glass_card_start">#F2F2F5</color>
     <color name="glass_card_center">#D0ECE6F0</color>
-    <color name="glass_card_end">#C0E6E0E9</color>
-    <color name="glass_card_stroke">#1A7A63C4</color>
+    <color name="glass_card_end">#E6E6EA</color>
+    <color name="glass_card_stroke">#0A0A0B</color>
 
     <!-- Search box glass (112° gradient) -->
     <color name="glass_search_start">#C0FFFFFF</color>
-    <color name="glass_search_center">#D8F3EDF7</color>
+    <color name="glass_search_center">#F2F2F5</color>
     <color name="glass_search_end">#E0ECE6F0</color>
-    <color name="glass_search_stroke">#1A7A63C4</color>
+    <color name="glass_search_stroke">#0A0A0B</color>
 
     <!-- Search bar glass (112° gradient) -->
     <color name="glass_bar_start">#C0FFFFFF</color>
-    <color name="glass_bar_center">#D8F3EDF7</color>
+    <color name="glass_bar_center">#F2F2F5</color>
     <color name="glass_bar_end">#E0ECE6F0</color>
-    <color name="glass_bar_stroke">#1A7A63C4</color>
+    <color name="glass_bar_stroke">#0A0A0B</color>
 
     <!-- Search results glass (solid) -->
-    <color name="glass_results_solid">#80F3EDF7</color>
-    <color name="glass_results_stroke">#1ACAC4D0</color>
+    <color name="glass_results_solid">#F2F2F5</color>
+    <color name="glass_results_stroke">#D8D8DE</color>
 
     <!-- FAB glass background (light mode: solid light purple) -->
-    <color name="fab_glass_bg">#D8F3EDF7</color>
+    <color name="fab_glass_bg">#F2F2F5</color>
 
     <!-- ============================================================ -->
     <!-- Search page — 主题感知文字/图标色（浅色模式深色文字）           -->
     <!-- ============================================================ -->
-    <color name="search_text_primary">#DE1D1B20</color>
-    <color name="search_text_secondary">#6B1D1B20</color>
-    <color name="search_text_hint">#381D1B20</color>
-    <color name="search_icon_tint">#5949454F</color>
-    <color name="search_tab_active">#DE1D1B20</color>
-    <color name="search_tab_inactive">#6B49454F</color>
-    <color name="search_empty_text">#5949454F</color>
+    <color name="search_text_primary">#0B0B0C</color>
+    <color name="search_text_secondary">#0B0B0C</color>
+    <color name="search_text_hint">#0B0B0C</color>
+    <color name="search_icon_tint">#616166</color>
+    <color name="search_tab_active">#0B0B0C</color>
+    <color name="search_tab_inactive">#616166</color>
+    <color name="search_empty_text">#616166</color>
 
     <!-- ============================================================ -->
     <!-- MelodyFlow 四功能对齐原型 — mf_ 设计令牌（稳定别名）          -->
@@ -212,33 +214,33 @@
     <!-- 详见 .trae/specs/redesign-four-features-to-prototype/spec.md  -->
     <!-- ============================================================ -->
     <!-- 品牌色 -->
-    <color name="mf_primary">#7A63C4</color>                <!-- = md_theme_primary / primary -->
-    <color name="mf_primary_container">#E8E2F7</color>      <!-- = md_theme_primaryContainer -->
+    <color name="mf_primary">#0A0A0B</color>                <!-- = md_theme_primary / primary -->
+    <color name="mf_primary_container">#EDEDF1</color>      <!-- = md_theme_primaryContainer -->
     <color name="mf_on_primary">#FFFFFF</color>             <!-- = md_theme_onPrimary -->
     <color name="mf_accent">#00B89A</color>                 <!-- = fc_accent -->
     <color name="mf_accent_soft">#1F00B89A</color>          <!-- 12% alpha，新增 -->
-    <color name="lga_brand_primary_bright_soft">#1F7A63C4</color> <!-- 12% 品牌蓝（审计 P1 修复新增） -->
+    <color name="lga_brand_primary_bright_soft">#0A0A0B</color> <!-- 12% 品牌蓝（审计 P1 修复新增） -->
     <color name="mf_champagne">#D4A853</color>              <!-- = champagne -->
     <color name="mf_champagne_deep">#9A6F2C</color>         <!-- = champagne_deep -->
     <color name="mf_visual_blue">#5B9FD4</color>            <!-- = visual_blue -->
     <color name="mf_visual_blue_deep">#2442FF</color>       <!-- = visual_blue_deep -->
 
     <!-- 基底 / 表面 -->
-    <color name="mf_bg_light">#FEF7FF</color>               <!-- = md_theme_background -->
+    <color name="mf_bg_light">#F2F2F5</color>               <!-- = md_theme_background -->
     <color name="mf_bg_dark">#08080C</color>                <!-- 暗色页基底（频谱录制/小组件） -->
     <color name="mf_surface_dark">#0E0E14</color>           <!-- 暗色 surface -->
-    <color name="mf_surface_container">#F3EDF7</color>      <!-- = md_theme_surfaceContainer -->
+    <color name="mf_surface_container">#F2F2F5</color>      <!-- = md_theme_surfaceContainer -->
     <color name="mf_surface_container_high">#ECE6F0</color> <!-- = md_theme_surfaceContainerHigh -->
-    <color name="mf_surface_container_highest">#E6E0E9</color> <!-- = md_theme_surfaceContainerHighest -->
+    <color name="mf_surface_container_highest">#E6E6EA</color> <!-- = md_theme_surfaceContainerHighest -->
 
     <!-- 文字层级 -->
-    <color name="mf_text_primary">#1D1B20</color>           <!-- = md_theme_onSurface -->
-    <color name="mf_text_secondary">#49454F</color>         <!-- = md_theme_onSurfaceVariant -->
-    <color name="mf_text_tertiary">#79747E</color>          <!-- = md_theme_outline -->
+    <color name="mf_text_primary">#0B0B0C</color>           <!-- = md_theme_onSurface -->
+    <color name="mf_text_secondary">#616166</color>         <!-- = md_theme_onSurfaceVariant -->
+    <color name="mf_text_tertiary">#8E8E93</color>          <!-- = md_theme_outline -->
 
     <!-- 描边 -->
-    <color name="mf_outline_variant">#CAC4D0</color>        <!-- = md_theme_outlineVariant -->
-    <color name="mf_glass_stroke_light">#1A7A63C4</color>   <!-- 10% alpha on primary -->
+    <color name="mf_outline_variant">#D8D8DE</color>        <!-- = md_theme_outlineVariant -->
+    <color name="mf_glass_stroke_light">#0A0A0B</color>   <!-- 10% alpha on primary -->
 
     <!-- 播放器暗底 -->
     <color name="mf_player_bg">#08080C</color>              <!-- = mf_bg_dark，语义别名 -->
@@ -261,9 +263,9 @@
     <color name="mf_st_blue">#5B9FD4</color>
     <color name="mf_st_blue_glow">#405B9FD4</color>
     <color name="mf_st_card_bg">#0F0F18</color>
-    <color name="mf_st_card_border">#667A63C4</color>
+    <color name="mf_st_card_border">#0A0A0B</color>
     <color name="mf_st_card_border_alt">#666C4AB6</color>   <!-- 音迹卡描边（深紫 40%） -->
-    <color name="mf_st_text_primary">#241A3E</color>
+    <color name="mf_st_text_primary">#0B0B0C</color>
     <color name="mf_st_text_secondary">#6A5F86</color>
     <color name="mf_st_text_tertiary">#9B92B0</color>
     <color name="mf_st_text_dim">#9B92B0</color>
@@ -273,7 +275,7 @@
     <!-- 新增 mf_ 稳定别名，供新玻璃 UI 统一引用。                     -->
     <!-- ============================================================ -->
     <!-- 品牌色 -->
-    <color name="mf_brand">#7A63C4</color>            <!-- brand -->
+    <color name="mf_brand">#0A0A0B</color>            <!-- brand -->
     <color name="mf_brand_2">#A98FE0</color>          <!-- brand-2 亮蓝高光 -->
     <color name="mf_brand_soft">#EFEAF9</color>       <!-- brand-soft 浅蓝底 -->
 
@@ -369,16 +371,16 @@
     <color name="overlay_text_soft">#B8B3C4</color>         <!-- 暗底次要文字（对比算法输出 / 音迹未激活） -->
     <color name="overlay_surface_faint">#0DFFFFFF</color>   <!-- 极淡白面（按钮底） -->
     <color name="overlay_surface_veil">#99FFFFFF</color>    <!-- 玻璃卡渐变白面（60% 白） -->
-    <color name="overlay_bg_veil">#EBFEF7FF</color>         <!-- 页面底半透白纱 -->
+    <color name="overlay_bg_veil">#F2F2F5</color>         <!-- 页面底半透白纱 -->
     <color name="champagne_soft">#24D4A853</color>          <!-- 14% 香槟金（睡眠定时器） -->
 
     <!-- 对比度算法专用（不随夜间主题翻转，供 TextColorHelper 按背景亮度二选一） -->
-    <color name="contrast_ink">#1D1B20</color>              <!-- 浅底上的深字 -->
-    <color name="contrast_ink_sub">#49454F</color>          <!-- 浅底上的次级深字 -->
+    <color name="contrast_ink">#0B0B0C</color>              <!-- 浅底上的深字 -->
+    <color name="contrast_ink_sub">#616166</color>          <!-- 浅底上的次级深字 -->
 
     <!-- 半透明毛玻璃卡 / Toolbar 底（BackgroundManager 暗色模式覆写） -->
     <color name="bg_glass_dark">#CC0E0E18</color>
-    <color name="bg_glass_light">#CCF3EDF7</color>
+    <color name="bg_glass_light">#F2F2F5</color>
 
     <!-- ============================================================ -->
     <!-- 占卜页（MusicAstrology）专属色板                              -->

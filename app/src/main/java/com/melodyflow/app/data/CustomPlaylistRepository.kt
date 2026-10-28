@@ -140,6 +140,41 @@ class CustomPlaylistRepository(private val db: MusicDatabase) {
     /** 歌单曲目数（COUNT，不拉整表）。 */
     suspend fun songCount(playlistId: Long): Int = songDao.getCount(playlistId)
 
+    /**
+     * 整表替换曲目（「每日推荐」专属歌单专用）。
+     *
+     * 算法每天产出一批新歌，歌单内容应整体刷新而不是逐首增删 ——
+     * 先清空再按推荐顺序写入，一次校准 songCount 与封面，避免 N 次写放大。
+     *
+     * @return 实际写入条数（已按 songId 去重）。
+     */
+    suspend fun replacePlaylistSongs(playlistId: Long, songs: List<Song>): Int {
+        val unique = songs.distinctBy { it.id }
+        songDao.deleteByPlaylistId(playlistId)
+        if (unique.isEmpty()) {
+            playlistDao.setCount(playlistId, 0)
+            return 0
+        }
+        val now = System.currentTimeMillis()
+        songDao.insertAll(unique.mapIndexed { index, song ->
+            PlaylistSongEntity(
+                playlistId = playlistId,
+                orderIndex = index,
+                songId = song.id,
+                songName = song.name,
+                artist = song.artist,
+                album = song.album,
+                coverUrl = song.pic,
+                source = song.source,
+                mid = song.mid,
+                addedAt = now
+            )
+        })
+        playlistDao.setCount(playlistId, unique.size)
+        playlistDao.updateCoverUrl(playlistId, unique.first().pic)
+        return unique.size
+    }
+
     /** 拖拽排序：按传入顺序重写 orderIndex 并刷新歌单 updatedAt */
     suspend fun reorderSongs(playlistId: Long, ordered: List<PlaylistSongEntity>) {
         songDao.reorder(ordered)

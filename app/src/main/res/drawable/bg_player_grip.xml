@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 播放页浮卡顶部的 grip（抓取条）：36×4dp 胶囊、墨色 26%（= LineStrong）。
+     纯视觉提示"这张卡可以往下拖"，下拉手势仍由 PlayerActivity 的 rootLayout.translationY 负责。 -->
+<!-- token-audit-exempt-begin 玻璃/卡面资产实现：体色与描边为光学常量，非设计取值 -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android"
+    android:shape="rectangle">
+    <corners android:radius="2dp" />
+    <solid android:color="#260A0A0B" />
+</shape>
+<!-- token-audit-exempt-end -->

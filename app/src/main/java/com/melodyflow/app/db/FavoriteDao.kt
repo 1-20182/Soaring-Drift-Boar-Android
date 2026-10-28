@@ -37,4 +37,8 @@ interface FavoriteDao {
 
     @Query("SELECT id FROM favorites")
     suspend fun getAllFavoriteIds(): List<String>
+
+    /** 最近一次收藏时间：收藏变化时让当日推荐缓存失效重算 */
+    @Query("SELECT MAX(addedAt) FROM favorites")
+    suspend fun getLatestAddedAt(): Long?
 }

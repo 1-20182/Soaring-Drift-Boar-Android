@@ -1,0 +1,437 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#f2f2f3">
+<meta name="description" content="悠音流极简播放器 · Liquid Glass 交互原型（模拟数据，无真实音频）">
+<title>悠音流 · 极简玻璃原型</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='9' fill='%230a0a0b'/%3E%3Ccircle cx='16' cy='16' r='7' fill='none' stroke='white' stroke-width='2'/%3E%3Ccircle cx='16' cy='16' r='2' fill='white'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="styles/tokens.css">
+<link rel="stylesheet" href="styles/layout.css">
+<link rel="stylesheet" href="styles/components.css">
+<link rel="stylesheet" href="styles/animations.css">
+<script>
+  /* 首帧前确定主题，避免浅/深色闪烁 */
+  try {
+    var saved = localStorage.getItem('mf.min.theme');
+    if (saved === 'dark' || saved === 'light') {
+      document.documentElement.setAttribute('data-theme', saved);
+    }
+  } catch (e) {}
+</script>
+</head>
+<body>
+
+<!-- ===================== 图标精灵（内联 SVG，零请求） ===================== -->
+<svg width="0" height="0" aria-hidden="true" focusable="false" style="position:absolute">
+  <defs>
+    <symbol id="i-play" viewBox="0 0 24 24">
+      <path d="M8.2 5.4v13.2L19 12z" fill="currentColor" stroke="none"/>
+    </symbol>
+    <symbol id="i-pause" viewBox="0 0 24 24">
+      <rect x="8" y="5.6" width="2.8" height="12.8" rx="1.2" fill="currentColor" stroke="none"/>
+      <rect x="13.2" y="5.6" width="2.8" height="12.8" rx="1.2" fill="currentColor" stroke="none"/>
+    </symbol>
+    <symbol id="i-prev" viewBox="0 0 24 24">
+      <rect x="5.4" y="6" width="1.8" height="12" rx="0.9" fill="currentColor" stroke="none"/>
+      <path d="M18.6 6.6 9.4 12l9.2 5.4z" fill="currentColor" stroke="none"/>
+    </symbol>
+    <symbol id="i-next" viewBox="0 0 24 24">
+      <rect x="16.8" y="6" width="1.8" height="12" rx="0.9" fill="currentColor" stroke="none"/>
+      <path d="M5.4 6.6 14.6 12l-9.2 5.4z" fill="currentColor" stroke="none"/>
+    </symbol>
+    <symbol id="i-heart" viewBox="0 0 24 24">
+      <path d="M12 19.6c-.3 0-.6-.1-.8-.3C8.4 17 5 14.3 5 10.9A4.1 4.1 0 0 1 12 7.9a4.1 4.1 0 0 1 7 3c0 3.4-3.4 6.1-6.2 8.4-.2.2-.5.3-.8.3z"/>
+    </symbol>
+    <symbol id="i-search" viewBox="0 0 24 24">
+      <circle cx="11" cy="11" r="6.2"/>
+      <path d="m15.6 15.6 3.9 3.9"/>
+    </symbol>
+    <symbol id="i-queue" viewBox="0 0 24 24">
+      <path d="M4.5 7h11M4.5 12h11M4.5 17h7"/>
+      <path d="M18.5 11v7.2"/>
+      <circle cx="18.5" cy="19.6" r="1.6" fill="currentColor" stroke="none"/>
+    </symbol>
+    <symbol id="i-chevron-down" viewBox="0 0 24 24">
+      <path d="m6 9.5 6 6 6-6"/>
+    </symbol>
+    <symbol id="i-close" viewBox="0 0 24 24">
+      <path d="m7 7 10 10M17 7 7 17"/>
+    </symbol>
+    <symbol id="i-clock" viewBox="0 0 24 24">
+      <circle cx="12" cy="12" r="7.4"/>
+      <path d="M12 8v4.4l2.8 1.7"/>
+    </symbol>
+    <symbol id="i-disc" viewBox="0 0 24 24">
+      <circle cx="12" cy="12" r="7.6"/>
+      <circle cx="12" cy="12" r="2.2"/>
+    </symbol>
+    <symbol id="i-spark" viewBox="0 0 24 24">
+      <path d="M12 4.5v3M12 16.5v3M4.5 12h3M16.5 12h3M6.7 6.7l2.1 2.1M15.2 15.2l2.1 2.1M17.3 6.7l-2.1 2.1M8.8 15.2l-2.1 2.1"/>
+    </symbol>
+    <symbol id="i-sun" viewBox="0 0 24 24">
+      <circle cx="12" cy="12" r="4"/>
+      <path d="M12 3.4v2M12 18.6v2M3.4 12h2M18.6 12h2M6 6l1.4 1.4M16.6 16.6 18 18M18 6l-1.4 1.4M7.4 16.6 6 18"/>
+    </symbol>
+    <symbol id="i-moon" viewBox="0 0 24 24">
+      <path d="M19.6 14.6A8.2 8.2 0 1 1 9.4 4.4a6.6 6.6 0 0 0 10.2 10.2z"/>
+    </symbol>
+    <symbol id="i-alert" viewBox="0 0 24 24">
+      <circle cx="12" cy="12" r="8.2"/>
+      <path d="M12 7.8v5M12 15.9v.2"/>
+    </symbol>
+    <symbol id="i-note" viewBox="0 0 24 24">
+      <path d="M9 17.4V6.6l9-1.8v10.4"/>
+      <circle cx="6.9" cy="17.6" r="2.2"/>
+      <circle cx="15.9" cy="15.4" r="2.2"/>
+    </symbol>
+    <symbol id="i-menu" viewBox="0 0 24 24">
+      <path d="M4 7h16M4 12h16M4 17h16"/>
+    </symbol>
+    <symbol id="i-mic" viewBox="0 0 24 24">
+      <rect x="9.2" y="3.6" width="5.6" height="10.2" rx="2.8"/>
+      <path d="M5.8 11.4a6.2 6.2 0 0 0 12.4 0M12 17.6V20.4"/>
+    </symbol>
+  </defs>
+</svg>
+
+<div class="ambient" aria-hidden="true"></div>
+
+<div class="app">
+  <!-- ===================== 侧栏（桌面常驻 / 窄屏抽屉） ===================== -->
+  <aside class="rail glass" id="rail" aria-label="主导航">
+    <div class="brand">
+      <span class="brand-name">悠音流</span>
+      <span class="brand-sub">极简版</span>
+    </div>
+
+    <nav class="rail-nav">
+      <a class="nav-item" href="#/recommend" data-nav="recommend">
+        <svg class="icon" aria-hidden="true"><use href="#i-spark"/></svg>
+        <span>推荐</span>
+      </a>
+      <a class="nav-item" href="#/search" data-nav="search">
+        <svg class="icon" aria-hidden="true"><use href="#i-search"/></svg>
+        <span>搜索</span>
+      </a>
+      <a class="nav-item" href="#/favorites" data-nav="favorites">
+        <svg class="icon" aria-hidden="true"><use href="#i-heart"/></svg>
+        <span>我喜欢</span>
+      </a>
+      <a class="nav-item" href="#/recents" data-nav="recents">
+        <svg class="icon" aria-hidden="true"><use href="#i-clock"/></svg>
+        <span>播放历史</span>
+      </a>
+    </nav>
+
+    <div class="rail-foot">
+      <button class="nav-item" id="themeToggleDesktop" type="button">
+        <svg class="icon" aria-hidden="true"><use href="#i-moon"/></svg>
+        <span id="themeLabelDesktop">深色外观</span>
+      </button>
+      <p class="rail-note">交互原型 · 播放为模拟状态，不含真实音频。</p>
+    </div>
+  </aside>
+
+  <!-- 窄屏抽屉遮罩（放在 .app 内，随 .app 层叠上下文一起压住 dock / tabbar） -->
+  <div class="rail-scrim" id="railScrim" hidden></div>
+
+  <!-- ===================== 内容列 ===================== -->
+  <div class="main">
+    <header class="topbar">
+      <div class="topbar-side">
+        <button class="icon-btn" id="railToggle" type="button" aria-label="侧边栏"
+                aria-expanded="true" aria-controls="rail">
+          <svg class="icon" aria-hidden="true"><use href="#i-menu"/></svg>
+        </button>
+      </div>
+      <h1 class="topbar-title" id="topbarTitle">推荐</h1>
+      <div class="topbar-side topbar-side--end">
+        <button class="icon-btn" id="identifyBtn" type="button" aria-label="听歌识曲">
+          <svg class="icon" aria-hidden="true"><use href="#i-mic"/></svg>
+        </button>
+      </div>
+    </header>
+
+    <div class="views" id="views">
+
+      <!-- ---------- 推荐 / 首页 ---------- -->
+      <section class="view" id="view-recommend" data-view="recommend" aria-labelledby="h-recommend">
+        <div class="page-head">
+          <p class="eyebrow" id="todayLabel">今天</p>
+          <h1 class="page-title" id="h-recommend">今天听点什么</h1>
+          <p class="page-lede">少量精选，直接从本地列表开始播放，不等网络。</p>
+        </div>
+
+        <!-- 推荐歌单（首页第 1 位）：左侧唱片，右侧预览 -->
+        <div class="sec-head" id="vinylSection">
+          <h2 class="sec-title">今日歌单</h2>
+          <span class="sec-meta" id="vinylMeta"></span>
+        </div>
+
+        <div class="vinyl-layout">
+          <div class="vinyl-stage">
+            <div class="vinyl" id="vinylDisc" data-spinning="false" aria-hidden="true">
+              <span class="vinyl-grooves"></span>
+              <span class="vinyl-label" id="vinylLabel"><span class="vinyl-hole"></span></span>
+              <span class="vinyl-gloss"></span>
+            </div>
+          </div>
+
+          <div class="pl-preview">
+            <div class="pl-head">
+              <div class="pl-head-text">
+                <h3 class="pl-title" id="plTitle">—</h3>
+                <p class="pl-meta" id="plMeta">—</p>
+              </div>
+              <button class="pill is-primary pl-playall" id="plPlayAll" type="button">
+                <svg class="icon" aria-hidden="true"><use href="#i-play"/></svg>
+                播放歌单
+              </button>
+            </div>
+            <p class="pl-desc" id="plDesc">—</p>
+            <ul class="pl-tracks" id="plTracks"></ul>
+          </div>
+
+          <!-- 歌单切换：整行横滑（原来塞在唱片下面竖排，3 个胶囊就把卡片撑高了 78px） -->
+          <div class="vinyl-picker" id="vinylPicker" role="tablist" aria-label="推荐歌单"></div>
+        </div>
+
+        <!-- 基础入口 -->
+        <div class="quick-grid">
+          <button class="quick" type="button" data-scroll="vinylSection">
+            <span class="quick-icon"><svg class="icon" aria-hidden="true"><use href="#i-disc"/></svg></span>
+            <span class="quick-text">
+              <span class="quick-title">推荐歌单</span>
+              <span class="quick-sub" id="playlistQuick">—</span>
+            </span>
+          </button>
+          <button class="quick" type="button" data-goto="favorites">
+            <span class="quick-icon"><svg class="icon" aria-hidden="true"><use href="#i-heart"/></svg></span>
+            <span class="quick-text">
+              <span class="quick-title">我喜欢</span>
+              <span class="quick-sub" id="favQuickCount">0 首</span>
+            </span>
+          </button>
+          <button class="quick" type="button" data-goto="recents">
+            <span class="quick-icon"><svg class="icon" aria-hidden="true"><use href="#i-clock"/></svg></span>
+            <span class="quick-text">
+              <span class="quick-title">播放历史</span>
+              <span class="quick-sub" id="recentQuickCount">0 首</span>
+            </span>
+          </button>
+        </div>
+
+        <div class="sec-head">
+          <h2 class="sec-title">今日推荐</h2>
+          <div class="sec-actions">
+            <span class="sec-meta" id="recommendCount"></span>
+            <button class="pill" id="playAllRecommend" type="button">
+              <svg class="icon" aria-hidden="true"><use href="#i-play"/></svg>
+              播放全部
+            </button>
+          </div>
+        </div>
+
+        <div id="recommendBody"></div>
+
+        <details class="demo">
+          <summary>演示状态（加载 / 失败 / 无推荐）</summary>
+          <div class="demo-body" role="group" aria-label="推荐状态演示">
+            <button class="chip" type="button" data-demo="ready" aria-pressed="true">正常</button>
+            <button class="chip" type="button" data-demo="loading" aria-pressed="false">加载中</button>
+            <button class="chip" type="button" data-demo="error" aria-pressed="false">加载失败</button>
+            <button class="chip" type="button" data-demo="empty" aria-pressed="false">无推荐</button>
+          </div>
+        </details>
+      </section>
+
+      <!-- ---------- 我喜欢 ---------- -->
+      <section class="view" id="view-favorites" data-view="favorites" aria-labelledby="h-favorites" hidden>
+        <div class="page-head">
+          <p class="eyebrow">本地数据 · 立即生效</p>
+          <h1 class="page-title" id="h-favorites">
+            我喜欢 <span class="count-badge" id="favCount">0</span>
+          </h1>
+          <p class="page-lede">收藏保存在本机浏览器，重启后仍在。</p>
+        </div>
+        <div id="favoritesBody"></div>
+      </section>
+
+      <!-- ---------- 播放历史 ---------- -->
+      <section class="view" id="view-recents" data-view="recents" aria-labelledby="h-recents" hidden>
+        <div class="page-head">
+          <p class="eyebrow">按最近播放排序</p>
+          <h1 class="page-title" id="h-recents">
+            播放历史 <span class="count-badge" id="recentsCount">0</span>
+          </h1>
+          <div class="sec-head" style="margin:14px 0 0">
+            <p class="page-lede" style="margin:0">同一首歌只保留最新一条，最多 50 首。</p>
+            <button class="pill is-danger" id="recentsClear" type="button">清空</button>
+          </div>
+        </div>
+        <div id="recentsBody"></div>
+      </section>
+
+      <!-- ---------- 搜索（页内视图） ---------- -->
+      <section class="view view--search" id="view-search" data-view="search" aria-labelledby="h-search" hidden>
+        <h1 class="sr-only" id="h-search">搜索</h1>
+        <div class="search-head">
+          <div class="search-field">
+            <svg class="icon" aria-hidden="true"><use href="#i-search"/></svg>
+            <input id="searchInput" type="search" placeholder="搜歌名、歌手或专辑…" autocomplete="off"
+                   aria-label="搜索歌曲" enterkeyhint="search">
+            <button class="icon-btn" id="searchClear" type="button" aria-label="清空搜索" hidden>
+              <svg class="icon" aria-hidden="true"><use href="#i-close"/></svg>
+            </button>
+          </div>
+        </div>
+        <div class="search-results" id="searchResults"></div>
+      </section>
+
+    </div>
+  </div>
+</div>
+
+<!-- ===================== 窄屏底部导航 ===================== -->
+<nav class="tabbar glass" aria-label="主导航">
+  <div class="tabbar-inner">
+    <a class="tab" href="#/recommend" data-nav="recommend">
+      <svg class="icon" aria-hidden="true"><use href="#i-spark"/></svg>
+      <span>推荐</span>
+    </a>
+    <a class="tab" href="#/search" data-nav="search">
+      <svg class="icon" aria-hidden="true"><use href="#i-search"/></svg>
+      <span>搜索</span>
+    </a>
+    <a class="tab" href="#/favorites" data-nav="favorites">
+      <svg class="icon" aria-hidden="true"><use href="#i-heart"/></svg>
+      <span>我喜欢</span>
+    </a>
+    <a class="tab" href="#/recents" data-nav="recents">
+      <svg class="icon" aria-hidden="true"><use href="#i-clock"/></svg>
+      <span>历史</span>
+    </a>
+  </div>
+</nav>
+
+<!-- ===================== 底部迷你播放器 ===================== -->
+<div class="dock glass" id="dock" data-empty="true" aria-label="迷你播放器">
+  <button class="dock-main" id="dockMain" type="button" aria-label="打开播放页">
+    <span class="cover cover-xs" id="dockCover" aria-hidden="true">
+      <span class="motif"></span>
+    </span>
+    <span class="dock-text">
+      <span class="dock-title" id="dockTitle">还没有播放</span>
+      <span class="dock-artist" id="dockArtist">选择一首歌开始</span>
+    </span>
+  </button>
+  <div class="dock-actions">
+    <button class="icon-btn" id="dockPrev" type="button" aria-label="上一首" disabled>
+      <svg class="icon" aria-hidden="true"><use href="#i-prev"/></svg>
+    </button>
+    <button class="icon-btn" id="dockPlay" type="button" aria-label="播放">
+      <svg class="icon" aria-hidden="true"><use href="#i-play"/></svg>
+    </button>
+    <button class="icon-btn" id="dockNext" type="button" aria-label="下一首" disabled>
+      <svg class="icon" aria-hidden="true"><use href="#i-next"/></svg>
+    </button>
+  </div>
+  <div class="dock-progress" aria-hidden="true"><span id="dockProgress"></span></div>
+</div>
+
+<!-- ===================== 播放页 ===================== -->
+<section class="player" id="player" role="dialog" aria-modal="true" aria-labelledby="playerTitle" hidden>
+  <div class="player-scrim" id="playerScrim" aria-hidden="true"></div>
+  <div class="player-bloom" id="playerBloom" aria-hidden="true"></div>
+
+  <div class="player-card glass glass--strong" id="playerCard">
+    <div class="player-grip" aria-hidden="true"></div>
+
+    <div class="player-top">
+      <button class="icon-btn" id="playerClose" type="button" aria-label="收起播放页">
+        <svg class="icon" aria-hidden="true"><use href="#i-chevron-down"/></svg>
+      </button>
+      <span class="topbar-spacer"></span>
+      <span class="eyebrow" style="margin:0">正在播放</span>
+      <span class="topbar-spacer"></span>
+      <button class="icon-btn" id="playerQueueToggle" type="button" aria-label="播放队列">
+        <svg class="icon" aria-hidden="true"><use href="#i-queue"/></svg>
+      </button>
+    </div>
+
+    <div class="player-sheet">
+      <div class="player-left">
+        <div class="player-art">
+          <div class="cover" id="playerCover" aria-hidden="true">
+            <span class="motif"></span>
+          </div>
+        </div>
+      </div>
+
+      <div class="player-right">
+        <div class="player-meta">
+          <h1 class="player-title" id="playerTitle">—</h1>
+          <p class="player-sub" id="playerSub">—</p>
+        </div>
+
+        <div class="progress">
+          <input class="range" id="playerRange" type="range" min="0" max="1000" value="0"
+                 aria-label="播放进度" step="1">
+          <div class="time-row">
+            <span id="timeCurrent">0:00</span>
+            <span id="timeTotal">0:00</span>
+          </div>
+        </div>
+
+        <div class="player-controls">
+          <button class="transport-btn" id="playerPrev" type="button" aria-label="上一首">
+            <svg class="icon" aria-hidden="true"><use href="#i-prev"/></svg>
+          </button>
+          <button class="play-btn" id="playerPlay" type="button" aria-label="播放">
+            <span class="transport-icon">
+              <svg class="icon" data-state="on" aria-hidden="true"><use href="#i-play"/></svg>
+              <svg class="icon" data-state="off" aria-hidden="true"><use href="#i-pause"/></svg>
+            </span>
+          </button>
+          <button class="transport-btn" id="playerNext" type="button" aria-label="下一首">
+            <svg class="icon" aria-hidden="true"><use href="#i-next"/></svg>
+          </button>
+        </div>
+
+        <div class="player-extras">
+          <button class="icon-btn" id="playerFav" type="button" aria-label="收藏当前歌曲" aria-pressed="false">
+            <svg class="icon" aria-hidden="true"><use href="#i-heart"/></svg>
+          </button>
+          <p class="player-note">
+            <svg class="icon" aria-hidden="true" style="width:13px;height:13px"><use href="#i-note"/></svg>
+            原型模拟播放，无真实音频
+          </p>
+          <button class="pill" id="playerOpenSearch" type="button">
+            <svg class="icon" aria-hidden="true"><use href="#i-search"/></svg>
+            搜索
+          </button>
+        </div>
+
+        <div class="player-queue" id="playerQueue" hidden>
+          <div class="queue-head">
+            <h2 class="sec-title" style="font-size:15px">播放队列</h2>
+            <span class="sec-meta" id="queueMeta"></span>
+          </div>
+          <ul class="queue-list" id="queueList"></ul>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<script src="scripts/data.js"></script>
+<script src="scripts/library.js"></script>
+<script src="scripts/player.js"></script>
+<script src="scripts/app.js"></script>
+<script src="scripts/glass.js"></script>
+</body>
+</html>

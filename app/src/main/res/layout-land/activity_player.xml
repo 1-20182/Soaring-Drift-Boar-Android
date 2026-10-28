@@ -700,7 +700,7 @@
         </LinearLayout>
 
         <!-- 2026-09-30 修复：退出沉浸按钮此前用白底专用深玻璃(bg_glass_pill #14201C2E 仅 8% 不透明)
-             + 浅色主题深字(colorOnSurface #1D1B20)，深底深字深背景三重复盖 → 在深酒红沉浸层上近乎隐形。
+             + 浅色主题深字(colorOnSurface #0B0B0C)，深底深字深背景三重复盖 → 在深酒红沉浸层上近乎隐形。
              改为沉浸层专用 bg_glass_pill_dark(浅字可见玻璃) + 浅字 overlay_text_primary；
              并撤回 2026-09-25 的 marginEnd=72dp（那是误以为要躲被覆盖的标准 btnImmersive，实则沉浸层不透明盖住标准布局）。 -->
         <TextView

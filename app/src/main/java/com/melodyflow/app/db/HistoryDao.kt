@@ -26,6 +26,14 @@ interface HistoryDao {
     @Query("SELECT * FROM history ORDER BY playedAt DESC")
     suspend fun getAllOnce(): List<HistoryEntity>
 
+    /** 只取歌曲 id（推荐去重用的排除集合），不拉封面/歌名等整行字段 */
+    @Query("SELECT id FROM history")
+    suspend fun getAllIdsOnce(): List<String>
+
+    /** 历史歌手聚合：推荐画像的弱信号，用于召回「点开过但没听完」的歌手 */
+    @Query("SELECT artist, COUNT(*) as playCount FROM history GROUP BY artist ORDER BY playCount DESC LIMIT :limit")
+    suspend fun getArtistPlayCounts(limit: Int = 30): List<ArtistPlayCount>
+
     @Query("SELECT * FROM history WHERE id = :id LIMIT 1")
     suspend fun getByIdOnce(id: String): HistoryEntity?
 

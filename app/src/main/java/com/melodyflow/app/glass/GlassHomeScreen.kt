@@ -2245,7 +2245,7 @@ internal fun ArrowRight() {
 
 internal enum class Glyph {
     MIC, SPARK, STAR, REPORT, CLOCK, CHART, WAVE, HOME, SEARCH, LIBRARY, PLAY,
-    HEART, LIST, IMPORT, PHONE, DOWNLOAD, CLOUD, DISK, SOURCE, BACK, PLUS, CACHED, LOCK, PAUSE, CHECK, DELETE
+    HEART, LIST, IMPORT, PHONE, DOWNLOAD, CLOUD, DISK, SOURCE, BACK, PLUS, CACHED, LOCK, PAUSE, CHECK, DELETE, CLOSE
 }
 
 /**
@@ -2521,6 +2521,11 @@ internal fun GlyphCanvas(
                 // 勾（多选选中态）
                 drawLine(tint, Offset(w * 0.16f, h * 0.52f), Offset(w * 0.40f, h * 0.76f), sw)
                 drawLine(tint, Offset(w * 0.40f, h * 0.76f), Offset(w * 0.86f, h * 0.24f), sw)
+            }
+            Glyph.CLOSE -> {
+                val cap = androidx.compose.ui.graphics.StrokeCap.Round
+                drawLine(tint, Offset(w * 0.32f, h * 0.32f), Offset(w * 0.68f, h * 0.68f), sw, cap = cap)
+                drawLine(tint, Offset(w * 0.68f, h * 0.32f), Offset(w * 0.32f, h * 0.68f), sw, cap = cap)
             }
             Glyph.DELETE -> {
                 // 垃圾桶（删除旧备份）：盖 + 桶身 + 划痕，描边风格与其他线标一致

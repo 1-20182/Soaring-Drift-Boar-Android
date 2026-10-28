@@ -513,7 +513,14 @@ class MusicService : MediaBrowserServiceCompat() {
         val src = radioSource ?: run { isRadioFetching = false; return }
         serviceScope.launch(Dispatchers.IO) {
             try {
+                val existingIds = playlist.map { it.id }.toSet()
                 val newSongs = when (src) {
+                    "recommend" -> {
+                        // 本地算法续播：复用当日画像与候选池，继续产出未在队列中的歌
+                        com.melodyflow.app.recommend.DailyRecommendCoordinator(
+                            this@MusicService
+                        ).refill(existingIds, com.melodyflow.app.recommend.DailyRecommendCoordinator.REFILL_COUNT)
+                    }
                     "netease" -> {
                         // ponytail: V23 服务端单次可能只回1首，批量拉取合并去重，保证电台连续续播
                         val result = musicRepository.getPersonalFmBatch()
@@ -526,7 +533,6 @@ class MusicService : MediaBrowserServiceCompat() {
                     else -> emptyList()
                 }
                 // 去重：排除已在播放列表中的歌曲
-                val existingIds = playlist.map { it.id }.toSet()
                 val unique = newSongs.filter { it.id !in existingIds }
                 if (unique.isNotEmpty()) {
                     withContext(Dispatchers.Main) {
@@ -712,9 +718,21 @@ class MusicService : MediaBrowserServiceCompat() {
                     playSong(playlist[index], index)
                 }
             })
+            // P1 播放服务规范化：补 setSessionActivity，锁屏/媒体中心/车机点击会话可回到首页播放页。
+            // 与通知栏 setContentIntent 指向同一入口，避免出现“通知能回、媒体中心点不动”的割裂。
+            setSessionActivity(homePendingIntent())
             isActive = true
         }
         sessionToken = mediaSession.sessionToken
+    }
+
+    /** 通知栏 / 媒体会话共用的回 App 入口（Web 前端，清栈单例）。 */
+    private fun homePendingIntent(): PendingIntent {
+        val intent = Intent().apply {
+            component = ComponentName(this@MusicService, "com.melodyflow.app.glass.WebPlayerActivity")
+            flags = Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
+        }
+        return PendingIntent.getActivity(this, 0, intent, PendingIntent.FLAG_IMMUTABLE)
     }
 
     override fun onGetRoot(clientPackageName: String, clientUid: Int, rootHints: Bundle?): BrowserRoot? {
@@ -1613,13 +1631,7 @@ class MusicService : MediaBrowserServiceCompat() {
     }
 
     private fun buildBasicNotification(song: Song): Notification {
-        val clickIntent = Intent().apply {
-            component = ComponentName(this@MusicService, "com.melodyflow.app.glass.GlassHomeActivity")
-            flags = Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
-        }
-        val clickPendingIntent = PendingIntent.getActivity(
-            this, 0, clickIntent, PendingIntent.FLAG_IMMUTABLE
-        )
+        val clickPendingIntent = homePendingIntent()
         return NotificationCompat.Builder(this, CHANNEL_ID)
             .setContentTitle(song.name)
             .setContentText(song.artist)
@@ -2150,11 +2162,7 @@ class MusicService : MediaBrowserServiceCompat() {
         val currentSong = getCurrentSong()
         val isPlaying = isPlaying()
 
-        val clickIntent = Intent().apply {
-            component = ComponentName(this@MusicService, "com.melodyflow.app.glass.GlassHomeActivity")
-            flags = Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
-        }
-        val clickPendingIntent = PendingIntent.getActivity(this, 0, clickIntent, PendingIntent.FLAG_IMMUTABLE)
+        val clickPendingIntent = homePendingIntent()
 
         val playPauseIntent = Intent(this, MusicService::class.java).apply { action = ACTION_PLAY_PAUSE }
         val playPausePendingIntent = PendingIntent.getService(this, 1, playPauseIntent, PendingIntent.FLAG_IMMUTABLE)
