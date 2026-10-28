@@ -611,7 +611,12 @@ class WebPlayerActivity : androidx.fragment.app.FragmentActivity() {
          */
         @JavascriptInterface
         fun toggleFavorite(songId: String) {
+            // 队列里找不到时退回「正在播放的那首歌」：
+            // 用户从搜索/收藏等入口播的歌不一定在当前队列里，之前这里直接 return
+            // → 点收藏毫无反应（"收藏功能没做"的观感来源）。
             val song = queues.values.firstNotNullOfOrNull { list -> list.firstOrNull { it.id == songId } }
+                ?: queue.firstOrNull { it.id == songId }
+                ?: runCatching { svc?.currentSongFlow?.value }.getOrNull()
                 ?: return
             val app = applicationContext as MelodyFlowApp
             scope.launch {
@@ -1309,6 +1314,35 @@ class WebPlayerActivity : androidx.fragment.app.FragmentActivity() {
         @JavascriptInterface
         fun seek(ms: Int) {
             runOnUiThread { svc?.seekTo(ms) }
+        }
+
+        /**
+         * 不喜欢当前歌曲：
+         *  ① 记到本机负反馈集合（推荐排序时可用它做排除/降权）；
+         *  ② 立刻跳到下一首，给出"点了有反应"的即时反馈。
+         */
+        @JavascriptInterface
+        fun dislike() {
+            val s = svc ?: return
+            val song = runCatching { s.currentSongFlow.value }.getOrNull()
+            if (song != null && song.id.isNotBlank()) {
+                runCatching {
+                    val prefs = getSharedPreferences("web_dislike", MODE_PRIVATE)
+                    val cur = prefs.getStringSet("ids", emptySet()) ?: emptySet()
+                    prefs.edit().putStringSet("ids", cur + song.id).apply()
+                }
+            }
+            sendAction(MusicService.ACTION_NEXT)
+        }
+
+        /** 读取"不喜欢"的歌曲 id 列表（供推荐侧排除）。 */
+        @JavascriptInterface
+        fun dislikedIds(): String {
+            val ids = runCatching {
+                getSharedPreferences("web_dislike", MODE_PRIVATE)
+                    .getStringSet("ids", emptySet())?.toList() ?: emptyList()
+            }.getOrDefault(emptyList())
+            return gson.toJson(ids)
         }
 
         @JavascriptInterface
