@@ -660,8 +660,8 @@
   }
 
   /* 强调色作用在「文字」上：歌名、播放页标题、页面大标题 */
-  .row .tt, .tile .tt, .pf-title, .head h2 { color: var(--cinnabar) !important; }
-  .row.playing .tt { color: var(--cinnabar) !important; }
+  /* 强调色只点在「标题 / 正在播放行」：整列表染色会花得看不清 */
+  .pf-title, .head h2 { color: var(--cinnabar) !important; }
 
   /* 滚动动效：顶栏轻微收缩 + 内容更紧凑 */
   .top { transition: padding 220ms cubic-bezier(.22,1,.36,1), box-shadow 220ms ease-out; }
@@ -721,6 +721,40 @@
   .pk-presets button {
     width: 26px; height: 26px; border-radius: 8px; padding: 0;
     border: 1px solid rgba(10,10,11,.14);
+  }
+
+  /* ---------- 播放页小功能行（取代轮盘） ---------- */
+  .pf-tools {
+    display: flex;
+    justify-content: center;
+    gap: 10px;
+    padding: 2px 0 6px;
+  }
+  .pf-tool {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    height: 30px;
+    padding: 0 12px;
+    border-radius: 999px;
+    border: 1px solid rgba(10, 10, 11, 0.12);
+    background: rgba(255, 255, 255, 0.55);
+    color: var(--ink-3);
+    font-size: 11.5px;
+    line-height: 1;
+  }
+  .pf-tool:active { transform: scale(0.95); background: rgba(255, 255, 255, 0.85); }
+  .pf-tool.on { color: var(--ink-inverse); background: var(--solid); border-color: var(--solid); }
+  .pf-tool .ti { font-size: 12px; }
+  .pf-tool .tl { font-size: 11px; }
+  /* 主控条：三个钮等距，比之前更稳 */
+  .pf-controls {
+    display: grid;
+    grid-template-columns: 1fr 1.35fr 1fr;
+    align-items: center;
+    justify-items: center;
+    gap: 6px;
+    padding: 2px 10px 0;
   }
 </style>
 <!-- 播放页专用：卡片化 + 手势驱动（左右切歌 / 上下收起） -->
@@ -1078,7 +1112,7 @@
     <div class="pf-top">
       <button class="pf-iconbtn" id="pfClose" type="button" aria-label="收起">&#8964;</button>
       <span class="pf-eye">正在播放</span>
-      <button class="pf-iconbtn" id="pfMore" type="button" aria-label="更多" onclick="window.__pfWheelOpen && window.__pfWheelOpen(event.clientX, event.clientY)">&#8943;</button>
+      <span style="width:38px"></span>
     </div>
 
     <div class="pf-stage">
@@ -1102,29 +1136,28 @@
       <div class="pf-times"><span id="pCur">0:00</span><span id="pDur">0:00</span></div>
     </div>
 
+    <!-- 小功能：常驻可见，不再藏进浮层 -->
+    <div class="pf-tools">
+      <button class="pf-tool" id="pMode" type="button" aria-label="播放模式">
+        <span class="ti" id="pModeIcon">&#8635;</span><span class="tl" id="pModeLabel">顺序</span>
+      </button>
+      <button class="pf-tool" id="pFav" type="button" aria-label="收藏">
+        <span class="ti">&#9829;</span><span class="tl">收藏</span>
+      </button>
+      <button class="pf-tool" id="pSleep" type="button" aria-label="定时关闭">
+        <span class="ti">&#9201;</span><span class="tl" id="pSleepLabel">定时</span>
+      </button>
+    </div>
+
+    <!-- 主控：上一首 / 播放暂停 / 下一首 -->
     <div class="pf-controls">
-      <button class="pf-func" id="pFav" type="button" aria-label="收藏">&#9829;</button>
+      <button class="pf-func" id="pPrev" type="button" aria-label="上一首">&#9198;</button>
       <div class="pf-play-wrap">
         <span class="pf-halo"></span>
         <button class="pf-play" id="pPlay" type="button" aria-label="播放或暂停">&#9654;</button>
       </div>
-      <button class="pf-func" id="pfMore2" type="button" aria-label="更多" onclick="window.__pfWheelOpen && window.__pfWheelOpen(event.clientX, event.clientY)">&#9776;</button>
+      <button class="pf-func" id="pNext" type="button" aria-label="下一首">&#9197;</button>
     </div>
-  </div>
-
-  <!-- 更多：轮盘（一级入口） -->
-  <div class="pf-wheel-scrim" id="pfWheelScrim"></div>
-  <div class="pf-wheel" id="pfWheel" hidden>
-   <div class="pf-wheel-hub" id="pfWheelHub">
-    <div class="pf-wheel-ring"></div>
-    <button class="pf-wheel-item" data-act="mode" style="--a:-90deg" type="button">
-      <span class="wi">&#8635;</span><span class="wl" id="wiMode">模式</span>
-    </button>
-    <button class="pf-wheel-item" data-act="sleep" style="--a:-30deg" type="button">
-      <span class="wi">&#9201;</span><span class="wl">定时</span>
-    </button>
-    <button class="pf-wheel-close" id="pfWheelClose" type="button" aria-label="关闭">&#10005;</button>
-   </div>
   </div>
 
   <!-- 更多：悬浮玻璃面板 -->
@@ -1833,7 +1866,8 @@
   function parseLrc(raw) {
     if (!raw) return [];
     var out = [];
-    var re = /\[(\d{1,2}):(\d{2})(?:[.:](\d{1,3}))?\]/g;
+    // 兼容 qijieya 实际返回的 [00:00.00-1]（时间戳带 -N 偏移后缀）
+    var re = /\[(\d{1,2}):(\d{2})(?:[.:](\d{1,3}))?(?:-\d+)?\]/g;
     raw.split(/\r?\n/).forEach(function (line) {
       var m, last = -1, text = line;
       re.lastIndex = 0;
@@ -1857,7 +1891,16 @@
         }
       }
     });
-    return out.filter(function (l) { return l.text; }).sort(function (a, b) { return a.t - b.t; });
+    return out.filter(function (l) {
+      var t = (l.text || '').trim();
+      // 清掉残留的方括号（[00:00.00-1] 那类行会剩一个 ]）
+      t = t.replace(/^[\s\]\[]+/, '').replace(/[\s\[\]]+$/, '');
+      if (!t) return false;
+      // 「纯音乐，请尽情欣赏」这类占位提示不是歌词，不要按歌词排版
+      if (/纯音乐|请尽情欣赏|请欣赏|无歌词|暂无歌词/.test(t)) return false;
+      l.text = t;
+      return true;
+    }).sort(function (a, b) { return a.t - b.t; });
   }
 
   function loadLyrics() {
@@ -1871,7 +1914,8 @@
     lrcLines = parseLrc(raw);
     lrcIndex = -1;
     $('lyricEmpty').style.display = lrcLines.length ? 'none' : 'grid';
-    $('lyricEmpty').textContent = data.loading ? '歌词加载中…' : '暂无歌词';
+    var isEmpty = !lrcLines.length;
+    $('lyricEmpty').textContent = data.loading ? '歌词加载中…' : (isEmpty ? '纯音乐 · 无歌词' : '暂无歌词');
     $('lyricTrack').innerHTML = lrcLines.map(function (l, i) {
       return '<div class="pf-line" data-i="' + i + '">' + esc(l.text) + '</div>';
     }).join('');
@@ -2332,6 +2376,56 @@
     });
   });
 
+  /* ---------------- 播放页常驻功能（取代轮盘） ---------------- */
+  var MODE_META = {
+    SEQUENCE: { icon: '\u21BB', label: '顺序' },
+    RANDOM:   { icon: '\u21C4', label: '随机' },
+    SINGLE:   { icon: '\u2460', label: '单曲' },
+    LOOP:     { icon: '\u21C0', label: '循环' }
+  };
+
+  function paintModeChip(st) {
+    var mode = (st && st.mode) || window.__pfLastMode || 'SEQUENCE';
+    var meta = MODE_META[mode] || MODE_META.SEQUENCE;
+    var ic = $('pModeIcon'), lb = $('pModeLabel');
+    if (ic) ic.innerHTML = meta.icon;
+    if (lb) lb.textContent = meta.label;
+  }
+
+  var sleepMinutes = 0;
+  function paintSleepChip() {
+    var lb = $('pSleepLabel');
+    var btn = $('pSleep');
+    if (lb) lb.textContent = sleepMinutes > 0 ? (sleepMinutes + 'm') : '定时';
+    if (btn) btn.classList.toggle('on', sleepMinutes > 0);
+  }
+
+  (function bindPlayerTools() {
+    var mode = $('pMode');
+    if (mode) mode.addEventListener('click', function () {
+      var next = 'SEQUENCE';
+      try { next = (bridge && bridge.cyclePlayMode) ? bridge.cyclePlayMode() : 'SEQUENCE'; } catch (e) {}
+      window.__pfLastMode = next;
+      paintModeChip({ mode: next });
+      var meta = MODE_META[next] || MODE_META.SEQUENCE;
+      toast('播放模式：' + meta.label);
+    });
+
+    var sleep = $('pSleep');
+    if (sleep) sleep.addEventListener('click', function () {
+      // 15 → 30 → 60 → 关，循环切换
+      sleepMinutes = sleepMinutes === 0 ? 15 : (sleepMinutes === 15 ? 30 : (sleepMinutes === 30 ? 60 : 0));
+      try { if (bridge && bridge.sleepTimer) bridge.sleepTimer(sleepMinutes); } catch (e) {}
+      paintSleepChip();
+      toast(sleepMinutes > 0 ? (sleepMinutes + ' 分钟后停止播放') : '已取消定时关闭');
+    });
+
+    var prev = $('pPrev');
+    if (prev) prev.addEventListener('click', function () { if (bridge && bridge.prev) bridge.prev(); });
+    var next = $('pNext');
+    if (next) next.addEventListener('click', function () { if (bridge && bridge.next) bridge.next(); });
+  })();
+
   var _scan = $('btnScanLocal');
   if (_scan) _scan.addEventListener('click', function () {
     if (bridge && bridge.scanLocal) { bridge.scanLocal(); paintLocal(false); }
@@ -2490,7 +2584,6 @@
     if (!p) return;
     p.classList.add('leaving');
     closeSheet();
-    closeWheel();
     // 只负责收场动画；真正的 hidden 收尾由主脚本带令牌的 closePlayer 做，
     // 这里再加一道状态校验，避免「关了立刻再开」被旧定时器吃掉。
     setTimeout(function () {
@@ -2575,59 +2668,6 @@
    * 之前的实现固定在屏幕正中，跟"从按钮处长出来"的直觉不符。
    * 半径自适应：点击点越靠边，环越小，保证 6 个钮都不出屏。
    */
-  /**
-   * 轮盘定位：以点击处为环心，但**先把环心夹进安全区**。
-   *
-   * 之前用「扫描起始角找放得下的方向」，点在屏幕角落时经常无解（半径 80 要求任何角度
-   * 都在屏内，物理上不可能），最后 fallback 又没夹环心 → 右侧/下侧的钮被屏幕裁掉。
-   * 现在的做法简单可靠：
-   *   ① 半径只由屏宽决定（52~84px），与点击位置无关；
-   *   ② 环心距四边至少 `R + 34`（> 钮半径 29 + 阴影），因此任何角度都不会出界；
-   *   ③ 六个钮固定 60° 间隔、起始 -90°（正上方），方位感稳定。
-   * 代价是点最角落时环心会向内收一点（最多 ~60px），仍是从按钮处长出来。
-   */
-  function openWheel(x, y) {
-    var w = $('pfWheel'), sc = $('pfWheelScrim');
-    if (!w) { toast('轮盘组件缺失'); return; }
-    closeSheet();
-
-    var W = w.clientWidth || window.innerWidth;
-    var H = w.clientHeight || window.innerHeight;
-    var px = (typeof x === 'number') ? x : W / 2;
-    var py = (typeof y === 'number') ? y : H / 2;
-
-    // 环半径固定 92 + 钮半径 29 + 余量 = 需要距边 ≥ 130
-    var PAD = 132;
-    var cx = Math.min(Math.max(px, PAD), Math.max(PAD, W - PAD));
-    var cy = Math.min(Math.max(py, PAD), Math.max(PAD, H - PAD));
-
-    // 整个环一次平移到位（只动一个 transform，最不容易出错）
-    w.style.transform = 'translate(' + Math.round(cx - W / 2) + 'px, ' + Math.round(cy - H / 2) + 'px)';
-
-    w.hidden = false;
-    void w.offsetWidth;
-    w.classList.add('on');
-    if (sc) sc.classList.add('on');
-
-    var items = w.querySelectorAll('.pf-wheel-item');
-    var step = 360 / Math.max(1, items.length);
-    for (var i = 0; i < items.length; i++) {
-      // 从正上方起顺时针均分（2 个钮 = 上下对称）
-      items[i].style.setProperty('--a', (-90 + i * step) + 'deg');
-      items[i].style.transitionDelay = (i * 38) + 'ms';
-    }
-
-    var m = $('wiMode');
-    if (m) m.textContent = modeLabel[currentMode()] || '模式';
-  }
-
-  function closeWheel() {
-    var w = $('pfWheel'), sc = $('pfWheelScrim');
-    if (!w || w.hidden) return;
-    w.classList.remove('on');
-    if (sc) sc.classList.remove('on');
-    setTimeout(function () { w.hidden = true; w.style.transform = ''; }, 240);
-  }
 
   /* ---------------- 面板（更多功能） ---------------- */
   function openSheet() {
@@ -2785,37 +2825,12 @@
     var t = e.target;
 
     if (t.closest && t.closest('#pfClose')) { (window.__closePlayer || window.__pfClose)(); return; }
-    if (t.closest && (t.closest('#pfMore') || t.closest('#pfMore2'))) { openWheel(e.clientX, e.clientY); return; }
     if (t.closest && t.closest('#pfSheetScrim')) { closeSheet(); return; }
 
     if (t.closest && t.closest('#pfSheetGrab')) { closeSheet(); return; }
 
     if (t.closest && t.closest('#pfWheelClose')) { closeWheel(); return; }
     if (t.closest && t.closest('#pfWheelScrim')) { closeWheel(); return; }
-
-    var witem = t.closest && t.closest('.pf-wheel-item');
-    if (witem) {
-      var act = witem.getAttribute('data-act');
-      closeWheel();
-      if (act === 'fav') {
-        var st0 = window.__pfState ? window.__pfState() : null;
-        if (st0 && st0.hasSong && bridge && bridge.toggleFavorite) bridge.toggleFavorite(st0.id || '');
-        else toast('还没有在播放的歌曲');
-        return;
-      }
-      if (act === 'search') {
-        if (window.__closePlayer || window.__pfClose) (window.__closePlayer || window.__pfClose)();
-        if (window.__showTab) window.__showTab('search');
-        return;
-      }
-      // 其余三项都在详情面板里，打开并滚到对应区块
-      setTimeout(function () {
-        openSheet();
-        setTimeout(function () {
-          var target = act === 'queue' ? $('pQueueList') : (act === 'info' ? $('pfInfo') : null);
-          if (target && target.scrollIntoView) target.scrollIntoView({ block: 'center', behavior: 'smooth' });
-        }, 320);
-      }, 160);
       return;
     }
 
@@ -2875,15 +2890,13 @@
         play.classList.add('pop');
       }
     }
+    paintModeChip(st);
+    paintSleepChip();
     if (st.mode) {
       window.__pfLastMode = st.mode;
       if (window.__pfPendingMode && window.__pfPendingMode === st.mode) window.__pfPendingMode = null;
     }
   };
-
-  // 暴露给主脚本做兜底绑定（点击「更多」时若 IIFE 内监听没生效也能打开）
-  window.__pfWheelOpen = openWheel;
-  window.__pfWheelClose = closeWheel;
   window.__pfLoaded = true;
 
   window.__pfToast = toast;
