@@ -938,8 +938,27 @@ class WebPlayerActivity : androidx.fragment.app.FragmentActivity() {
             val app = applicationContext as MelodyFlowApp
             scope.launch {
                 val cm = com.melodyflow.app.data.CacheManager.getInstance(app)
-                val targets = queues["cache"].orEmpty().ifEmpty { queue }
-                if (targets.isEmpty()) return@launch
+                // 目标列表：优先用「已缓存」页当前的歌曲，其次回落到 DB 里的缓存记录，
+                // 最后才用当前播放队列 —— 之前只读 queues，没进过已缓存页就永远是空的（点了没反应）。
+                var targets = queues["cache"].orEmpty()
+                if (targets.isEmpty()) {
+                    targets = runCatching {
+                        withContext(Dispatchers.IO) {
+                            cm.getCachedSongs().first().map { e ->
+                                Song(
+                                    id = e.songId, name = e.songName, artist = e.artist,
+                                    album = e.album, pic = e.pic, url = e.filePath,
+                                    duration = 0, source = "cache"
+                                )
+                            }
+                        }
+                    }.getOrDefault(emptyList())
+                }
+                if (targets.isEmpty()) targets = queue
+                if (targets.isEmpty()) {
+                    cacheJson = gson.toJson(mapOf("loading" to false, "items" to emptyList<Any>(), "progress" to 0, "total" to 0))
+                    return@launch
+                }
                 myRecacheTotal = targets.size
                 myRecacheDone = 0
                 runCatching { withContext(Dispatchers.IO) { cm.clearAllCache() } }

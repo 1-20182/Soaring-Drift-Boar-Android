@@ -515,21 +515,14 @@
   /* 浮层打开时锁住背景滚动。
      只给 body 加 overflow:hidden 在 WebView 里没用（滚动发生在 html 上），
      所以 html 也要锁；body 再用 fixed + top 偏移保住当前视觉位置。 */
+  /* 浮层打开时只温和地禁止文档滚动；不再用 touch-action:none / position:fixed —— 
+     那套一旦没被及时移除，整个页面会永久滚不动（实测踩过）。 */
   html.pf-lock, html.drawer-lock,
-  body.pf-lock, body.drawer-lock {
-    overflow: hidden;
-    /* WebView 的滚动在合成线程上，只有 touch-action 能真正掐断手势滚动 */
-    touch-action: none;
-  }
-  body.pf-lock, body.drawer-lock {
-    position: fixed;
-    left: 0;
-    right: 0;
-    width: 100%;
-  }
+  body.pf-lock, body.drawer-lock { overflow: hidden; }
+
   /* 卡片内也要禁掉"滚动穿透"：之前的 auto 会让卡片空区的上下滑去滚背后的列表。
      手势由 .pf 上的 touch 监听自己处理，不需要浏览器滚动。 */
-  html.pf-lock .pf-card { touch-action: none; }
+  html.pf-lock .pf-card { }
   /* 面板与轮盘里的列表需要能滚 */
   html.pf-lock .pf-sheet,
   html.pf-lock .pf-wheel { touch-action: auto; }
@@ -657,6 +650,9 @@
     pointer-events: none;
   }
   body.bg-photo::before { opacity: 1; }
+  /* 关键：body 本身有底色，会把 z-index:-1 的背景层整块盖住 → 图"换不了/不显示"。
+     设成透明，背景层才露得出来。 */
+  body.bg-photo { background-color: transparent !important; background-image: none !important; }
 
   /* 玻璃底色可自定义（默认纯白，等于原效果） */
   .frost, .quick, .tile, .list, .dock, .tabbar {
@@ -676,6 +672,56 @@
   /* 列表项滚入视口淡入（只对前若干项，避免长列表抖动） */
   .row.reveal { animation: rowReveal 340ms cubic-bezier(.22,1,.36,1) both; }
   @keyframes rowReveal { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
+
+  /* 自绘取色面板（比系统 input[type=color] 更贴合本套视觉） */
+  .color-dot {
+    width: 40px; height: 30px; border-radius: 10px;
+    border: 1px solid rgba(10,10,11,.18);
+    box-shadow: inset 0 1px 0 rgba(255,255,255,.7);
+    padding: 0;
+  }
+  .pk { position: fixed; inset: 0; z-index: 90; display: grid; place-items: center; }
+  .pk[hidden] { display: none; }
+  .pk-scrim { position: absolute; inset: 0; background: rgba(10,10,11,.36); }
+  .pk-card {
+    position: relative; width: min(340px, 88vw);
+    background: rgba(255,255,255,.96); border-radius: 22px; padding: 16px;
+    box-shadow: 0 30px 70px -34px rgba(10,10,11,.66);
+    transform: translateY(12px) scale(.97); opacity: 0;
+    transition: transform 220ms cubic-bezier(.22,1,.36,1), opacity 180ms ease-out;
+  }
+  .pk.on .pk-card { transform: none; opacity: 1; }
+  .pk-head { display: flex; align-items: center; gap: 10px; margin-bottom: 12px; }
+  .pk-preview {
+    width: 44px; height: 44px; border-radius: 14px;
+    border: 1px solid rgba(10,10,11,.14);
+    box-shadow: inset 0 1px 0 rgba(255,255,255,.6);
+  }
+  .pk-hex {
+    font-family: ui-monospace, Menlo, monospace; font-size: 13px; color: var(--ink-3);
+    letter-spacing: .04em;
+  }
+  .pk-row { display: flex; align-items: center; gap: 10px; padding: 5px 0; }
+  .pk-k { flex: none; width: 32px; font-size: 12px; color: var(--ink-4); }
+  .pk-range {
+    -webkit-appearance: none; appearance: none; flex: 1; height: 26px; background: transparent;
+  }
+  .pk-range::-webkit-slider-runnable-track {
+    height: 8px; border-radius: 999px; background: rgba(10,10,11,.1);
+  }
+  .pk-hue::-webkit-slider-runnable-track {
+    background: linear-gradient(to right, #ff0000, #ffff00, #00ff00, #00ffff, #0000ff, #ff00ff, #ff0000);
+  }
+  .pk-range::-webkit-slider-thumb {
+    -webkit-appearance: none; width: 18px; height: 18px; margin-top: -5px;
+    border-radius: 50%; background: #fff; border: 2px solid rgba(10,10,11,.55);
+    box-shadow: 0 2px 6px rgba(10,10,11,.3);
+  }
+  .pk-presets { display: flex; gap: 8px; flex-wrap: wrap; padding: 10px 0 2px; }
+  .pk-presets button {
+    width: 26px; height: 26px; border-radius: 8px; padding: 0;
+    border: 1px solid rgba(10,10,11,.14);
+  }
 </style>
 <!-- 播放页专用：卡片化 + 手势驱动（左右切歌 / 上下收起） -->
 <link rel="stylesheet" href="player.css">
@@ -879,7 +925,7 @@
   <div class="frost">
     <div class="set-row">
       <span class="k">自定义颜色</span>
-      <input class="set-color" id="setAccent" type="color" value="#b4392c">
+      <button class="color-dot" type="button" id="setAccent" data-kind="accent"></button>
     </div>
   </div>
 
@@ -887,7 +933,7 @@
   <div class="frost">
     <div class="set-row">
       <span class="k">玻璃底色</span>
-      <input class="set-color" id="setGlassTint" type="color" value="#ffffff">
+      <button class="color-dot" type="button" id="setGlassTint" data-kind="tint"></button>
     </div>
   </div>
   <div class="sec"><h3>标题字体</h3></div>
@@ -910,7 +956,7 @@
     </div>
     <div class="set-row">
       <span class="k">自定义颜色</span>
-      <input class="set-color" id="setColor" type="color" value="#f2f2f5">
+      <button class="color-dot" type="button" id="setColor" data-kind="bg"></button>
     </div>
     <div class="set-row">
       <span class="k">背景图片</span>
@@ -991,6 +1037,24 @@
   </div>
 </section>
 
+
+<div class="pk" id="pk" hidden>
+  <div class="pk-scrim" id="pkScrim"></div>
+  <div class="pk-card">
+    <div class="pk-head">
+      <span class="pk-preview" id="pkPreview"></span>
+      <span class="pk-hex" id="pkHex">#B4392C</span>
+    </div>
+    <div class="pk-row"><span class="pk-k">色相</span><input type="range" id="pkH" min="0" max="360" value="6" class="pk-range pk-hue"></div>
+    <div class="pk-row"><span class="pk-k">饱和</span><input type="range" id="pkS" min="0" max="100" value="70" class="pk-range"></div>
+    <div class="pk-row"><span class="pk-k">明度</span><input type="range" id="pkL" min="0" max="100" value="44" class="pk-range"></div>
+    <div class="pk-presets" id="pkPresets"></div>
+    <div class="chip-row" style="justify-content:flex-end;padding-top:8px">
+      <button class="chip" type="button" id="pkCancel">取消</button>
+      <button class="chip on" type="button" id="pkOk">用这个颜色</button>
+    </div>
+  </div>
+</div>
 
 <div class="dlg" id="dlg" hidden>
   <div class="dlg-scrim" id="dlgScrim"></div>
@@ -1354,6 +1418,131 @@
     return (parse(bridge.searchResult(), {}) || {}).items;
   }
 
+  /* ---------------- 自绘取色面板 ---------------- */
+  function hslToHex(hh, ss, ll) {
+    ss /= 100; ll /= 100;
+    var c = (1 - Math.abs(2 * ll - 1)) * ss;
+    var x = c * (1 - Math.abs(((hh / 60) % 2) - 1));
+    var m = ll - c / 2;
+    var r = 0, g = 0, b = 0;
+    if (hh < 60) { r = c; g = x; }
+    else if (hh < 120) { r = x; g = c; }
+    else if (hh < 180) { g = c; b = x; }
+    else if (hh < 240) { g = x; b = c; }
+    else if (hh < 300) { r = x; b = c; }
+    else { r = c; b = x; }
+    function hex(v) { var n = Math.round((v + m) * 255); n = Math.max(0, Math.min(255, n)); return ('0' + n.toString(16)).slice(-2); }
+    return '#' + hex(r) + hex(g) + hex(b);
+  }
+  function hexToHsl(hex) {
+    var m = /^#?([0-9a-f]{6})$/i.exec((hex || '').trim());
+    if (!m) return { h: 6, s: 70, l: 44 };
+    var r = parseInt(m[1].substr(0, 2), 16) / 255;
+    var g = parseInt(m[1].substr(2, 2), 16) / 255;
+    var b = parseInt(m[1].substr(4, 2), 16) / 255;
+    var max = Math.max(r, g, b), min = Math.min(r, g, b);
+    var d = max - min;
+    var l = (max + min) / 2;
+    var s = d === 0 ? 0 : d / (1 - Math.abs(2 * l - 1));
+    var hh = 0;
+    if (d !== 0) {
+      if (max === r) hh = 60 * (((g - b) / d) % 6);
+      else if (max === g) hh = 60 * (((b - r) / d) + 2);
+      else hh = 60 * (((r - g) / d) + 4);
+    }
+    if (hh < 0) hh += 360;
+    return { h: Math.round(hh), s: Math.round(s * 100), l: Math.round(l * 100) };
+  }
+
+  var pkCb = null;
+  function openPicker(initialHex, cb) {
+    var pk = $('pk');
+    if (!pk) return;
+    var hsl = hexToHsl(initialHex || '#b4392c');
+    $('pkH').value = hsl.h; $('pkS').value = hsl.s; $('pkL').value = hsl.l;
+    pkCb = cb;
+    paintPk();
+    pk.hidden = false;
+    void pk.offsetWidth;
+    pk.classList.add('on');
+  }
+  function paintPk() {
+    var hh = Number($('pkH').value), ss = Number($('pkS').value), ll = Number($('pkL').value);
+    var hex = hslToHex(hh, ss, ll);
+    $('pkPreview').style.background = hex;
+    $('pkHex').textContent = hex.toUpperCase();
+    $('pk').dataset.hex = hex;
+    var presets = $('pkPresets');
+    if (presets && !presets.dataset.done) {
+      presets.dataset.done = '1';
+      ['#b4392c', '#2f5d62', '#4a5a3a', '#8c5a2b', '#3a3a3c', '#1f6feb', '#d6336c', '#0ca678'].forEach(function (c) {
+        var b = document.createElement('button');
+        b.type = 'button';
+        b.style.background = c;
+        b.setAttribute('data-pk', c);
+        presets.appendChild(b);
+      });
+    }
+  }
+  function closePicker() {
+    var pk = $('pk');
+    if (!pk) return;
+    pk.classList.remove('on');
+    setTimeout(function () { pk.hidden = true; }, 200);
+    pkCb = null;
+  }
+  (function bindPicker() {
+    ['pkH', 'pkS', 'pkL'].forEach(function (id) {
+      var el = $(id);
+      if (el) el.addEventListener('input', paintPk);
+    });
+    var ok = $('pkOk'), cancel = $('pkCancel'), scrim = $('pkScrim');
+    if (ok) ok.addEventListener('click', function () {
+      var hex = ($('pk') && $('pk').dataset.hex) || '#b4392c';
+      var cb = pkCb;
+      closePicker();
+      if (cb) cb(hex);
+    });
+    if (cancel) cancel.addEventListener('click', closePicker);
+    if (scrim) scrim.addEventListener('click', closePicker);
+    var presets = $('pkPresets');
+    if (presets) presets.addEventListener('click', function (e) {
+      var b = e.target.closest && e.target.closest('[data-pk]');
+      if (!b) return;
+      var hsl = hexToHsl(b.getAttribute('data-pk'));
+      $('pkH').value = hsl.h; $('pkS').value = hsl.s; $('pkL').value = hsl.l;
+      paintPk();
+    });
+    // 三个色点 → 打开面板
+    ['setAccent', 'setGlassTint', 'setColor'].forEach(function (id) {
+      var dot = $(id);
+      if (!dot) return;
+      dot.addEventListener('click', function () {
+        var kind = dot.getAttribute('data-kind');
+        var cur = dot.style.background || '#ffffff';
+        openPicker(rgbToHex(cur), function (hex) {
+          if (kind === 'accent') setLook({ accent: hex });
+          else if (kind === 'tint') setLook({ glassTint: hex });
+          else setLook({ bg: hex });
+          applySettings();
+        });
+      });
+    });
+  })();
+
+  /** "rgb(1,2,3)" 或 "#fff" → "#rrggbb" */
+  function rgbToHex(v) {
+    if (!v) return '#ffffff';
+    if (v.charAt(0) === '#') {
+      if (v.length === 4) return '#' + v[1] + v[1] + v[2] + v[2] + v[3] + v[3];
+      return v;
+    }
+    var m = /rgba?\((\d+)[,\s]+(\d+)[,\s]+(\d+)/.exec(v);
+    if (!m) return '#ffffff';
+    function h(n) { return ('0' + Number(n).toString(16)).slice(-2); }
+    return '#' + h(m[1]) + h(m[2]) + h(m[3]);
+  }
+
   /* ---------------- 通用输入框 ---------------- */
   var dlgCb = null;
   function askText(title, def, cb) {
@@ -1591,7 +1780,7 @@
     if (g) { g.value = look.alpha; $('valGlass').textContent = look.alpha + '%'; paintRange(g); }
     if (b) { b.value = look.blur; $('valBlur').textContent = look.blur + 'px'; paintRange(b); }
     if (r) { r.value = look.radius; $('valRadius').textContent = look.radius + 'px'; paintRange(r); }
-    if (c && look.bg) c.value = look.bg;
+    if (c && look.bg) c.style.background = look.bg;
     // 背景图状态回显
     var st2 = $('bgPhotoState');
     if (st2) st2.textContent = look.bgImage ? '已设置' : '未设置';
@@ -2067,18 +2256,12 @@
       if (label) label.textContent = el.value + (id === 'setBlur' ? 'px' : (id === 'setRadius' ? 'px' : '%'));
     });
   });
-  var _accent = $('setAccent');
-  if (_accent) _accent.addEventListener('input', function () { setLook({ accent: _accent.value }); });
-  var _tint = $('setGlassTint');
-  if (_tint) _tint.addEventListener('input', function () { setLook({ glassTint: _tint.value }); });
   var _logout = $('btnLogout');
   if (_logout) _logout.addEventListener('click', function () {
     if (bridge && bridge.logout) { bridge.logout('all'); toast('已退出登录'); }
     setTimeout(function () { try { refreshHome(); } catch (e) {} try { paintProfile(); } catch (e) {} }, 600);
   });
 
-  var _color = $('setColor');
-  if (_color) _color.addEventListener('input', function () { setLook({ bg: _color.value }); applySettings(); });
 
   // 「更多」：不依赖 player.js 的委托监听，主脚本直接绑（双保险）
   ['pfMore', 'pfMore2'].forEach(function (id) {
@@ -2511,6 +2694,7 @@
   (function gestures() {
     var startX = 0, startY = 0, dx = 0, dy = 0;
     var axis = null, active = false, t0 = 0;
+    var pendingFrame = 0;
     var SWIPE_X = 78;    // 横向甩出阈值
     var CLOSE_Y = 96;    // 竖向收起阈值
 
@@ -2543,10 +2727,16 @@
       }
       var c = card(), p = pf();
       if (axis === 'x') {
-        // 横向：卡片跟手位移 + 轻微旋转，露出去向提示
+        // 横向：卡片跟手位移 + 轻微旋转，露出去向提示（rAF 合并写入，避免每帧多次重排）
         var rot = dx / 26;
-        c.style.transform = 'translateX(' + dx + 'px) rotate(' + rot + 'deg)';
-        c.style.opacity = String(Math.max(0.45, 1 - Math.abs(dx) / 520));
+        var tx = dx;
+        if (!pendingFrame) {
+          pendingFrame = requestAnimationFrame(function () {
+            pendingFrame = 0;
+            c.style.transform = 'translateX(' + tx + 'px) rotate(' + (tx / 26) + 'deg)';
+            c.style.opacity = String(Math.max(0.45, 1 - Math.abs(tx) / 520));
+          });
+        }
         p.classList.toggle('sw-left', dx < -18);
         p.classList.toggle('sw-right', dx > 18);
         if (e.cancelable) e.preventDefault();
