@@ -79,13 +79,17 @@ class DailyRecommendCoordinator(private val context: Context) {
         // 负反馈优先级最高：先把不喜欢的剔掉，再判断缓存是否还够用
         val disliked = dislikedIds()
         val cached = readCache(profile.signature)
-        if (cached != null && cached.count { it.id !in disliked } >= cachedMinimum(target)) {
-            // 缓存命中也要确保专属歌单存在（用户可能手动删过）
-            ensureDailyPlaylist(cached)
-            return@withContext cached
+        if (cached != null) {
+            // ⚠️ 之前只判断"剔除后数量够不够"，返回的却仍是**原缓存**（含不喜欢的那首），
+            // 所以怎么点不喜欢都还在。这里先真过滤再判断。
+            val filtered = cached.filterNot { it.id in disliked }
+            if (filtered.size >= cachedMinimum(target)) {
+                ensureDailyPlaylist(filtered)
+                return@withContext filtered
+            }
         }
 
-        val pool = recallPool(profile)
+        val pool = recallPool(profile).filterNot { isLocalish(it) }
         // ⚠️ 2026-10-28：推荐与收藏重合度过高 —— 根因是原实现只排除「历史」，没排除「收藏」，
         // 而 recall() 又把整份收藏塞进候选池，等于自己把自己推回来。
         // 现在：先排除「收藏 + 历史」；候选不足时才放宽为「只排除收藏」；再不够才允许重播。
@@ -132,7 +136,7 @@ class DailyRecommendCoordinator(private val context: Context) {
         withContext(Dispatchers.IO) {
             if (count <= 0) return@withContext emptyList()
             val profile = buildProfile()
-            val pool = recallPool(profile)
+            val pool = recallPool(profile).filterNot { isLocalish(it) }
             if (pool.isEmpty()) return@withContext emptyList()
             val favoriteIds = profile.favoriteSongs.mapTo(HashSet()) { it.id }
             val fresh = DailyRecommendEngine.rank(
@@ -160,6 +164,14 @@ class DailyRecommendCoordinator(private val context: Context) {
         context.getSharedPreferences("web_dislike", Context.MODE_PRIVATE)
             .getStringSet("ids", emptySet()) ?: emptySet()
     }.getOrDefault(emptySet())
+
+
+    /** 本地文件（MediaStore / 私有缓存）不参与推荐：它们不是"歌"，只是手机里的音频文件。 */
+    private fun isLocalish(song: Song): Boolean {
+        val id = song.id
+        return id.startsWith("/") || id.startsWith("content:", ignoreCase = true) ||
+            id.startsWith("file:", ignoreCase = true) || song.source == "local" || song.source == "cache"
+    }
 
     private suspend fun buildProfile(): TasteProfile {
         val now = System.currentTimeMillis()

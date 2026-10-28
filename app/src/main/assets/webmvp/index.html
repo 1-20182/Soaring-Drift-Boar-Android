@@ -794,6 +794,17 @@
   .row, .pl-row, .src-row, .pl-line { border-radius: 12px !important; }
   .pk-presets button { border-radius: 8px !important; }
   .cv, .cv img, .pf-art img { border-radius: inherit; }
+
+  /* 性能：列表容器不再整块 backdrop-filter（长列表 + 全屏模糊是滚动卡顿主因），
+     玻璃感交给外层卡片，行本身只做半透明底 */
+  .list {
+    -webkit-backdrop-filter: none !important;
+    backdrop-filter: none !important;
+    background: rgba(var(--glass-tint), calc(var(--glass-alpha) * 0.92)) !important;
+  }
+  body.bg-photo .list { background: rgba(var(--glass-tint), 0.34) !important; }
+  /* 行封面不再逐个模糊/阴影，减少合成层 */
+  .row .cv img { box-shadow: none; }
 </style>
 <!-- 播放页专用：卡片化 + 手势驱动（左右切歌 / 上下收起） -->
 <link rel="stylesheet" href="player.css">
@@ -2479,12 +2490,24 @@
     var dislike = $('pDislike');
     if (dislike) dislike.addEventListener('click', function () {
       if (bridge && bridge.dislike) {
+        // 只把这一行从列表里摘掉：之前是重建整表 → 顺序全变，用户会觉得"点一下整个页面都变了"
+        var st0 = window.__pfState ? window.__pfState() : null;
+        var curId = st0 && st0.id;
         bridge.dislike();
         toast('已跳过，之后少推这首');
-        setTimeout(function () {
-          try { if (bridge.refreshHome) bridge.refreshHome(); } catch (e) {}
-          try { refreshHome(); } catch (e) {}
-        }, 700);
+        if (curId) {
+          var rows = document.querySelectorAll('#dailyList .row');
+          for (var ri = 0; ri < rows.length; ri++) {
+            if (rows[ri].getAttribute('data-sid') === curId) {
+              var line = rows[ri].closest('.pl-line') || rows[ri];
+              line.style.transition = 'opacity 260ms ease-out, transform 260ms ease-out';
+              line.style.opacity = '0';
+              line.style.transform = 'translateX(-16px)';
+              setTimeout((function (node) { return function () { node.remove(); }; })(line), 260);
+              break;
+            }
+          }
+        }
       }
     });
 

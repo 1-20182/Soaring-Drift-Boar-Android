@@ -444,7 +444,11 @@ class WebPlayerActivity : androidx.fragment.app.FragmentActivity() {
                     "pending" to false,
                     "failed" to false,
                     // 不喜欢的歌不再出现在今日推荐里（配合下面的算法排除，双保险）
-                    "daily" to payload.daily.filterNot { it.id in dislikedIdSet() }.map { it.toJs() },
+                    "daily" to payload.daily.filterNot { s ->
+                        s.id in dislikedIdSet() ||
+                            s.id.startsWith("/") || s.id.startsWith("content:", true) ||
+                            s.source == "local" || s.source == "cache"
+                    }.map { it.toJs() },
                     "playlists" to payload.playlists.map {
                         mapOf("name" to it.name, "server" to it.server, "id" to it.id)
                     },
