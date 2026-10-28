@@ -35,7 +35,18 @@ class CacheManager private constructor(context: Context) {
     private val cacheScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     private val cacheDao: CacheDao = MusicDatabase.getInstance(context).cacheDao()
-    private val externalBaseDir = File(Environment.getExternalStorageDirectory(), "悠音流")
+    /**
+     * 缓存根目录：**应用私有外部目录**（Android/data/<pkg>/files/悠音流）。
+     *
+     * 2026-10-28：原先写在 /sdcard/悠音流（公共存储），导致两个实际问题：
+     *  ① 封面 jpg 被系统媒体扫描收录 → 用户相册里混进几百张专辑图；
+     *  ② 用户能在相册/文件管理器里删掉它们 → 封面缓存失效、界面变成空图。
+     * 换到私有目录后：不进相册、不可被外部误删、卸载随应用一起清理。
+     */
+    private val externalBaseDir = File(
+        context.getExternalFilesDir(null) ?: context.filesDir,
+        "悠音流"
+    )
     private val cacheDir = File(externalBaseDir, "cache/music")
     private val picCacheDir = File(externalBaseDir, "cache/pic")
     private val lrcCacheDir = File(externalBaseDir, "cache/lrc")

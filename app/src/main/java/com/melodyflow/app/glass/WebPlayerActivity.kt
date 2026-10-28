@@ -53,6 +53,11 @@ import kotlinx.coroutines.withContext
 class WebPlayerActivity : androidx.fragment.app.FragmentActivity() {
 
     private var web: WebView? = null
+
+    /** <input type=file> 的回调（背景图导入）。 */
+    private var filePathCallback: android.webkit.ValueCallback<Array<android.net.Uri>>? = null
+
+    private val FILE_CHOOSER_REQUEST = 4001
     private var svc: MusicService? = null
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val gson = Gson()
@@ -183,6 +188,35 @@ class WebPlayerActivity : androidx.fragment.app.FragmentActivity() {
                 override fun onConsoleMessage(m: android.webkit.ConsoleMessage?): Boolean {
                     m?.let { android.util.Log.w("WebConsole", "${it.message()} @${it.lineNumber()}") }
                     return true
+                }
+
+                /**
+                 * `<input type="file">` 必须由宿主实现这里才会弹出选择器。
+                 * 之前没实现 → 点「选择图片」毫无反应（背景图换不了的真正原因）。
+                 */
+                override fun onShowFileChooser(
+                    view: android.webkit.WebView?,
+                    callback: android.webkit.ValueCallback<Array<android.net.Uri>>?,
+                    params: FileChooserParams?
+                ): Boolean {
+                    filePathCallback?.onReceiveValue(null)
+                    filePathCallback = callback
+                    return try {
+                        val intent = params?.createIntent() ?: android.content.Intent(
+                            android.content.Intent.ACTION_GET_CONTENT
+                        ).apply {
+                            addCategory(android.content.Intent.CATEGORY_OPENABLE)
+                            type = "image/*"
+                        }
+                        startActivityForResult(
+                            android.content.Intent.createChooser(intent, "选择背景图片"),
+                            FILE_CHOOSER_REQUEST
+                        )
+                        true
+                    } catch (e: Exception) {
+                        filePathCallback = null
+                        false
+                    }
                 }
             }
         }
@@ -745,31 +779,37 @@ class WebPlayerActivity : androidx.fragment.app.FragmentActivity() {
         }
 
         /** 听歌识曲：以底部弹层打开（与旧主界面同一个 RecognizerFragment）。 */
-        /** 拉一次「我的歌单」（自定义歌单）。 */
+        /** 构建「我的歌单」JSON（同步，供增删改后立刻回显）。 */
+        private suspend fun buildMyPlaylistsJson(): String {
+            val app = applicationContext as MelodyFlowApp
+            val list = runCatching {
+                withContext(Dispatchers.IO) {
+                    val repo = com.melodyflow.app.data.CustomPlaylistRepository(
+                        com.melodyflow.app.db.MusicDatabase.getInstance(app)
+                    )
+                    repo.getPlaylistsOnce().map { p ->
+                        mapOf(
+                            "id" to p.id,
+                            "name" to p.name,
+                            "source" to p.source,
+                            "count" to runCatching { repo.getPlaylistSongs(p.id).size }.getOrDefault(0)
+                        )
+                    }
+                }
+            }.getOrDefault(emptyList())
+            return gson.toJson(mapOf("loading" to false, "items" to list))
+        }
+
+        /**
+         * 拉一次「我的歌单」。
+         *
+         * ⚠️ 这里用同步等待（≤900ms）而不是纯异步：删除/重命名后前端会立刻调用它重绘，
+         * 若还是异步，前端读到的仍是旧 JSON —— 表现就是"删了但列表没变"。
+         */
         @JavascriptInterface
         fun loadMyPlaylists() {
-            val app = applicationContext as MelodyFlowApp
-            scope.launch {
-                val list = runCatching {
-                    withContext(Dispatchers.IO) {
-                        com.melodyflow.app.data.CustomPlaylistRepository(
-                            com.melodyflow.app.db.MusicDatabase.getInstance(app)
-                        ).getPlaylistsOnce().map { p ->
-                            mapOf(
-                                "id" to p.id,
-                                "name" to p.name,
-                                "source" to p.source,
-                                "count" to runCatching {
-                                    com.melodyflow.app.data.CustomPlaylistRepository(
-                                        com.melodyflow.app.db.MusicDatabase.getInstance(app)
-                                    ).getPlaylistSongs(p.id).size
-                                }.getOrDefault(0)
-                            )
-                        }
-                    }
-                }.getOrDefault(emptyList())
-                myPlaylistsJson = gson.toJson(mapOf("loading" to false, "items" to list))
-            }
+            val json = runBlockingShort { buildMyPlaylistsJson() }
+            if (json != null) myPlaylistsJson = json
         }
 
         @JavascriptInterface
@@ -1130,5 +1170,20 @@ class WebPlayerActivity : androidx.fragment.app.FragmentActivity() {
         runCatching { web?.evaluateJavascript("window.__mfSetActive && window.__mfSetActive(true)", null) }
         // 从登录页 / 设置页回来时，收藏数、登录态、歌单可能都变了 → 让前端整体刷一次
         runCatching { web?.evaluateJavascript("window.__mfRefreshAll && window.__mfRefreshAll()", null) }
+    }
+
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: android.content.Intent?) {
+        if (requestCode == FILE_CHOOSER_REQUEST) {
+            val cb = filePathCallback
+            filePathCallback = null
+            if (cb != null) {
+                val uris = runCatching {
+                    android.webkit.WebChromeClient.FileChooserParams.parseResult(resultCode, data)
+                }.getOrNull()
+                cb.onReceiveValue(uris)
+            }
+            return
+        }
+        super.onActivityResult(requestCode, resultCode, data)
     }
 }

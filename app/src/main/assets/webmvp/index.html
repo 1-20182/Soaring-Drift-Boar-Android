@@ -626,6 +626,19 @@
   .src-row { width: 100%; text-align: left; border: 0; background: transparent; }
   .src-row.is-current .nm { color: var(--ink); font-weight: 700; }
   .src-row[disabled] { opacity: .55; }
+
+  /* 胶囊标签：圆角后不要写死高度，否则字一多就溢出边框 */
+  .chip, .pf-chip {
+    height: auto !important;
+    min-height: 32px;
+    padding: 6px 13px !important;
+    line-height: 1.25 !important;
+    white-space: nowrap;
+    display: inline-flex;
+    align-items: center;
+  }
+  .drawer-login { padding: 2px 2px 8px; }
+  .drawer-login .chip { flex: 1; justify-content: center; font-size: 11.5px; }
 </style>
 <!-- 播放页专用：卡片化 + 手势驱动（左右切歌 / 上下收起） -->
 <link rel="stylesheet" href="player.css">
@@ -648,6 +661,10 @@
       <div class="st" id="accState">登录后可同步歌单与收藏</div>
     </div>
   </button>
+  <div class="chip-row drawer-login">
+    <button class="chip" type="button" id="btnDrawerNetease">登录网易云</button>
+    <button class="chip" type="button" id="btnDrawerQq">登录 QQ</button>
+  </div>
 
   <div class="counts">
     <div class="c"><div class="v" id="cFav">—</div><div class="k">我喜欢</div></div>
@@ -751,26 +768,6 @@
       <span class="tx"><span class="tt">已缓存</span><span class="ss" id="tCache">—</span></span>
       <span class="ar">&#8250;</span>
     </button>
-    <button class="tile" type="button" data-goto="sources">
-      <span class="ico">&#9881;</span>
-      <span class="tx"><span class="tt">音源管理</span><span class="ss">切换 / 封存音源</span></span>
-      <span class="ar">&#8250;</span>
-    </button>
-  </div>
-
-  <div class="sec"><h3>账号</h3></div>
-  <div class="frost">
-    <div class="acct-inline">
-      <div class="ava sm" id="libAva">悠</div>
-      <div class="tx">
-        <div class="nm" id="libAccName">未登录</div>
-        <div class="ss" id="libAccState">登录后可同步歌单、收藏与播放记录</div>
-      </div>
-    </div>
-    <div class="chip-row">
-      <button class="chip" type="button" id="btnLoginNetease">登录网易云</button>
-      <button class="chip" type="button" id="btnLoginQq">登录 QQ 音乐</button>
-    </div>
   </div>
 </section>
 
@@ -952,22 +949,15 @@
     <h2>已缓存</h2>
     <p class="lede">听过的歌会自动缓存在本机，没网也能播。</p>
   </div>
-  <button class="playall" id="btnClearCache" type="button">清空缓存</button>
+  <div class="chip-row" style="padding:2px 0 10px">
+    <button class="chip" id="btnRecache" type="button">重新缓存</button>
+    <button class="chip" id="btnClearCache" type="button">清空缓存</button>
+  </div>
   <div class="list" id="cacheList">
     <div class="hint">正在读取…</div>
   </div>
 </section>
 
-<section class="view" data-view="sources" hidden>
-  <div class="head">
-    <p class="eyebrow">按需取舍 · 只列能用的</p>
-    <h2>音源</h2>
-    <p class="lede">封存的音源不再参与搜索与播放，避免拿到死链。</p>
-  </div>
-  <div class="frost" id="sourcesList">
-    <div class="hint">正在读取…</div>
-  </div>
-</section>
 
 <div class="dlg" id="dlg" hidden>
   <div class="dlg-scrim" id="dlgScrim"></div>
@@ -1101,7 +1091,7 @@
   };
   var bridge = window.Native || null;
   var home = null;
-  var TITLES = { recommend: '推荐', search: '搜索', library: '资料库', favorites: '我喜欢', history: '历史', playlists: '我的歌单', playlistTracks: '歌单', settings: '设置', about: '关于', local: '本地音乐', cache: '已缓存', sources: '音源' };
+  var TITLES = { recommend: '推荐', search: '搜索', library: '资料库', favorites: '我喜欢', history: '历史', playlists: '我的歌单', playlistTracks: '歌单', settings: '设置', about: '关于', local: '本地音乐', cache: '已缓存' };
 
   function $(id) { return document.getElementById(id); }
   function esc(s) {
@@ -1297,7 +1287,6 @@
     if (name === 'playlists' && bridge) refreshMyPlaylists();
     if (name === 'local') paintLocal(true);
     if (name === 'cache') paintCache(true);
-    if (name === 'sources') paintSources();
     if (name === 'settings') applySettings();
     if (name === 'favorites' && bridge) paintFavorites();
     if (name === 'history' && bridge) paintHistory();
@@ -2045,6 +2034,16 @@
     }
   } catch (e) {}
 
+  ['btnDrawerNetease', 'btnDrawerQq'].forEach(function (id) {
+    var b = $(id);
+    if (!b) return;
+    b.addEventListener('click', function () {
+      var kind = id === 'btnDrawerQq' ? 'qq' : 'netease';
+      if (bridge && bridge.openLogin) bridge.openLogin(kind);
+      drawer(false);
+    });
+  });
+
   var _scan = $('btnScanLocal');
   if (_scan) _scan.addEventListener('click', function () {
     if (bridge && bridge.scanLocal) { bridge.scanLocal(); paintLocal(false); }
@@ -2098,9 +2097,24 @@
   $('btnPrev').addEventListener('click', function () { if (bridge) bridge.prev(); });
 
   /** 返回键：true = 已消费（留在 App 内），false = 交还系统（退出 App）。 */
+  /** 每个页面的"上一级"：返回键按它走，而不是一律回推荐页。 */
+  var VIEW_PARENT = {
+    playlistTracks: 'playlists',
+    playlists: 'library',
+    favorites: 'library',
+    history: 'library',
+    local: 'library',
+    cache: 'library',
+    sources: 'library',
+    about: 'settings',
+    settings: 'library'
+  };
+
   window.__mfBack = function () {
     if (drawerOpen) { drawer(false); return true; }
     if (playerOpen) { closePlayer(); return true; }
+    var up = VIEW_PARENT[currentView];
+    if (up) { show(up); return true; }
     if (currentView !== 'recommend') { show('recommend'); return true; }
     return false;
   };
