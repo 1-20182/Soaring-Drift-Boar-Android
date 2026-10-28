@@ -639,6 +639,43 @@
   }
   .drawer-login { padding: 2px 2px 8px; }
   .drawer-login .chip { flex: 1; justify-content: center; font-size: 11.5px; }
+
+  :root {
+    --glass-tint: 255, 255, 255;
+    --bg-photo: none;
+  }
+  /* 背景图固定层 */
+  body::before {
+    content: "";
+    position: fixed;
+    inset: 0;
+    z-index: -1;
+    background-image: var(--bg-photo);
+    background-size: cover;
+    background-position: center;
+    background-repeat: no-repeat;
+    pointer-events: none;
+  }
+  body.bg-photo::before { opacity: 1; }
+
+  /* 玻璃底色可自定义（默认纯白，等于原效果） */
+  .frost, .quick, .tile, .list, .dock, .tabbar {
+    background-color: rgba(var(--glass-tint), var(--glass-alpha)) !important;
+  }
+
+  /* 强调色作用在「文字」上：歌名、播放页标题、页面大标题 */
+  .row .tt, .tile .tt, .pf-title, .head h2 { color: var(--cinnabar) !important; }
+  .row.playing .tt { color: var(--cinnabar) !important; }
+
+  /* 滚动动效：顶栏轻微收缩 + 内容更紧凑 */
+  .top { transition: padding 220ms cubic-bezier(.22,1,.36,1), box-shadow 220ms ease-out; }
+  .top.is-scrolled { padding-top: 3px; padding-bottom: 5px; }
+  .top h1 { transition: font-size 200ms ease-out, opacity 200ms ease-out; }
+  .top.is-scrolled h1 { font-size: 13.5px; opacity: .82; }
+
+  /* 列表项滚入视口淡入（只对前若干项，避免长列表抖动） */
+  .row.reveal { animation: rowReveal 340ms cubic-bezier(.22,1,.36,1) both; }
+  @keyframes rowReveal { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
 </style>
 <!-- 播放页专用：卡片化 + 手势驱动（左右切歌 / 上下收起） -->
 <link rel="stylesheet" href="player.css">
@@ -838,17 +875,21 @@
     <input class="set-range" id="setRadius" type="range" min="8" max="40" value="26">
   </div>
 
-  <div class="sec"><h3>强调色</h3></div>
+  <div class="sec"><h3>文字强调色</h3></div>
   <div class="frost">
-    <div class="swatches" id="accents">
-      <button class="sw" type="button" data-accent="#B4392C" style="--c:#B4392C" aria-label="朱砂"></button>
-      <button class="sw" type="button" data-accent="#2F5D62" style="--c:#2F5D62" aria-label="黛青"></button>
-      <button class="sw" type="button" data-accent="#4A5A3A" style="--c:#4A5A3A" aria-label="橄榄"></button>
-      <button class="sw" type="button" data-accent="#8C5A2B" style="--c:#8C5A2B" aria-label="赭石"></button>
-      <button class="sw" type="button" data-accent="#3A3A3C" style="--c:#3A3A3C" aria-label="石墨"></button>
+    <div class="set-row">
+      <span class="k">自定义颜色</span>
+      <input class="set-color" id="setAccent" type="color" value="#b4392c">
     </div>
   </div>
 
+  <div class="sec"><h3>玻璃颜色</h3></div>
+  <div class="frost">
+    <div class="set-row">
+      <span class="k">玻璃底色</span>
+      <input class="set-color" id="setGlassTint" type="color" value="#ffffff">
+    </div>
+  </div>
   <div class="sec"><h3>标题字体</h3></div>
   <div class="frost">
     <div class="chip-row">
@@ -894,21 +935,8 @@
     <div class="chip-row">
       <button class="chip" type="button" id="btnLoginNetease2">登录网易云</button>
       <button class="chip" type="button" id="btnLoginQq2">登录 QQ 音乐</button>
+      <button class="chip" type="button" id="btnLogout" style="display:none">退出登录</button>
     </div>
-  </div>
-
-  <div class="sec"><h3>其他</h3></div>
-  <div class="frost">
-    <button class="tile" type="button" data-goto="about">
-      <span class="ico">&#9432;</span>
-      <span class="tx"><span class="tt">关于悠音流</span><span class="ss">版本与更新日志</span></span>
-      <span class="ar">&#8250;</span>
-    </button>
-    <button class="tile" type="button" data-legacy="recognizer">
-      <span class="ico">&#9835;</span>
-      <span class="tx"><span class="tt">听歌识曲</span><span class="ss">哼唱或外放识别</span></span>
-      <span class="ar">&#8250;</span>
-    </button>
   </div>
 </section>
 
@@ -1255,6 +1283,14 @@
     setText('accName', p.loggedIn ? (p.nickname || '已登录') : '未登录');
     setText('accState', p.loggedIn ? '账号已登录 · 歌单与收藏已同步' : '登录后可同步歌单与收藏');
     setText('ava', (p.loggedIn && p.nickname) ? p.nickname.slice(0, 1) : '悠');
+    // 已登录就不再显示登录按钮；改为在设置里给「退出登录」
+    var dl = document.querySelector('.drawer-login');
+    if (dl) dl.style.display = p.loggedIn ? 'none' : '';
+    var lo = $('btnLogout');
+    if (lo) lo.style.display = p.loggedIn ? '' : 'none';
+    var n1 = $('btnLoginNetease2'), n2 = $('btnLoginQq2');
+    if (n1) n1.style.display = p.loggedIn ? 'none' : '';
+    if (n2) n2.style.display = p.loggedIn ? 'none' : '';
   }
 
   /* ---------------- 侧边栏（我的） ---------------- */
@@ -1375,7 +1411,7 @@
     var d = parse(bridge.cachedSongs(), null);
     if (!d || d.loading) { setTimeout(function () { paintCache(false); }, 400); return; }
     var items = d.items || [];
-    setText('cacheMeta', items.length + ' 首');
+    setText('cacheMeta', d.progress ? ('缓存中 ' + d.progress + '/' + (d.total || '?')) : (items.length + ' 首'));
     setText('tCache', items.length ? items.length + ' 首' : '暂无缓存');
     setHTML('cacheList', items.length
       ? listHTML(items, 'cache')
@@ -1406,6 +1442,7 @@
     myPlState = data;
     var items = data.items || [];
     setText('plCountLabel', items.length + ' 张');
+    setText('tPl', items.length + ' 张');
     paintUserPlaylists();
     setHTML('myPlList', (items.length ? items.map(function (p, i) {
       return '<div class="pl-row">' +
@@ -1504,7 +1541,7 @@
     var raw = null;
     try { raw = localStorage.getItem(SETTINGS_KEY); } catch (e) {}
     var s = raw ? parse(raw, null) : null;
-    return s || { alpha: 62, blur: 18, radius: 26, bg: '#F2F2F5', accent: '#B4392C', font: 'serif', bgImage: '' };
+    return s || { alpha: 62, blur: 18, radius: 26, bg: '#F2F2F5', accent: '#B4392C', font: 'serif', bgImage: '', glassTint: '#ffffff' };
   }
 
   function applyLook(look) {
@@ -1514,16 +1551,23 @@
     root.style.setProperty('--card-radius', (look.radius || 26) + 'px');
     root.style.setProperty('--bg-tint', look.bg || '#F2F2F5');
     // 自定义背景图：铺在后面，网点纹理与面板玻璃照旧叠在上面
+    // 背景图放在固定的 ::before 层上：
+    // 之前直接设 body 的 background + cover，滚动时整页要重绘那张大图，
+    // 手感会变得"不是正常滚动"（发黏、掉帧）。固定层只画一次，滚动只动内容。
     if (look.bgImage) {
-      document.body.style.backgroundImage = 'url("' + look.bgImage + '")';
-      document.body.style.backgroundSize = 'cover';
-      document.body.style.backgroundPosition = 'center';
+      root.style.setProperty('--bg-photo', 'url("' + look.bgImage + '")');
       document.body.classList.add('bg-photo');
     } else {
-      document.body.style.backgroundImage = '';
+      root.style.setProperty('--bg-photo', 'none');
       document.body.classList.remove('bg-photo');
     }
     if (look.accent) root.style.setProperty('--cinnabar', look.accent);
+    // 玻璃底色：转成 "r,g,b" 供 rgba() 使用
+    var tint = (look.glassTint || '#ffffff').replace('#', '');
+    if (tint.length === 6) {
+      root.style.setProperty('--glass-tint',
+        parseInt(tint.substr(0, 2), 16) + ',' + parseInt(tint.substr(2, 2), 16) + ',' + parseInt(tint.substr(4, 2), 16));
+    }
     if (look.font === 'sans') {
       root.style.setProperty('--font-serif', '-apple-system, "PingFang SC", "Noto Sans SC", "Microsoft YaHei", sans-serif');
     } else {
@@ -1865,6 +1909,7 @@
     var t = document.querySelector('.top');
     if (!t) return;
     t.classList.toggle('is-stuck', window.scrollY > 4);
+    t.classList.toggle('is-scrolled', window.scrollY > 40);
   }, { passive: true });
   window.__pfToastFn = function (m) { toast(m); };
 
@@ -2022,6 +2067,16 @@
       if (label) label.textContent = el.value + (id === 'setBlur' ? 'px' : (id === 'setRadius' ? 'px' : '%'));
     });
   });
+  var _accent = $('setAccent');
+  if (_accent) _accent.addEventListener('input', function () { setLook({ accent: _accent.value }); });
+  var _tint = $('setGlassTint');
+  if (_tint) _tint.addEventListener('input', function () { setLook({ glassTint: _tint.value }); });
+  var _logout = $('btnLogout');
+  if (_logout) _logout.addEventListener('click', function () {
+    if (bridge && bridge.logout) { bridge.logout('all'); toast('已退出登录'); }
+    setTimeout(function () { try { refreshHome(); } catch (e) {} try { paintProfile(); } catch (e) {} }, 600);
+  });
+
   var _color = $('setColor');
   if (_color) _color.addEventListener('input', function () { setLook({ bg: _color.value }); applySettings(); });
 

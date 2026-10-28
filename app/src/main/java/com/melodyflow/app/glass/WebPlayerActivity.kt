@@ -665,6 +665,43 @@ class WebPlayerActivity : androidx.fragment.app.FragmentActivity() {
         @JavascriptInterface
         fun profile(): String = profileJson
 
+        /** 重新计算账号态（登录/退出后调用）。 */
+        fun loadProfile() {
+            val app = applicationContext as MelodyFlowApp
+            scope.launch {
+                val ne = runCatching { com.melodyflow.app.data.NeteaseAuthManager.isLoggedIn() }.getOrDefault(false)
+                val qq = runCatching { com.melodyflow.app.data.QqAuthManager.isLoggedIn() }.getOrDefault(false)
+                val nick = runCatching {
+                    if (ne) com.melodyflow.app.data.NeteaseAuthManager.getNickname()
+                    else if (qq) com.melodyflow.app.data.QqAuthManager.getNickname()
+                    else ""
+                }.getOrDefault("")
+                val favs = runCatching {
+                    withContext(Dispatchers.IO) { app.repository.getAllFavoritesDirect().size }
+                }.getOrDefault(0)
+                val hist = runCatching {
+                    withContext(Dispatchers.IO) { app.repository.getHistoryOnce().size }
+                }.getOrDefault(0)
+                val pls = runCatching {
+                    withContext(Dispatchers.IO) {
+                        com.melodyflow.app.data.CustomPlaylistRepository(
+                            com.melodyflow.app.db.MusicDatabase.getInstance(app)
+                        ).getPlaylistsOnce().size
+                    }
+                }.getOrDefault(0)
+                profileJson = gson.toJson(
+                    mapOf(
+                        "loading" to false,
+                        "loggedIn" to (ne || qq),
+                        "nickname" to nick,
+                        "favoriteCount" to favs,
+                        "historyCount" to hist,
+                        "playlistCount" to pls
+                    )
+                )
+            }
+        }
+
         @JavascriptInterface
         fun favorites(): String = favoritesJson
 
@@ -887,6 +924,62 @@ class WebPlayerActivity : androidx.fragment.app.FragmentActivity() {
         @JavascriptInterface
         fun clearBackground() {
             runCatching { java.io.File(filesDir, "webmvp/custom_bg.jpg").delete() }
+        }
+
+        // ==================== 缓存维护 ====================
+        /**
+         * 重新缓存：把「已缓存」列表里的每一首都重新走一次下载。
+         *
+         * 之前的按钮只是清空（空壳）。这里真的重新下载：先清空旧缓存，
+         * 再逐首 CacheManager.cacheSong()，并把进度写进 cacheJson.progress 供前端显示。
+         */
+        @JavascriptInterface
+        fun recacheAll() {
+            val app = applicationContext as MelodyFlowApp
+            scope.launch {
+                val cm = com.melodyflow.app.data.CacheManager.getInstance(app)
+                val targets = queues["cache"].orEmpty().ifEmpty { queue }
+                if (targets.isEmpty()) return@launch
+                myRecacheTotal = targets.size
+                myRecacheDone = 0
+                runCatching { withContext(Dispatchers.IO) { cm.clearAllCache() } }
+                for (song in targets) {
+                    runCatching { withContext(Dispatchers.IO) { cm.cacheSong(song) } }
+                    myRecacheDone += 1
+                    loadCachedSongs()
+                    cacheJson = cacheJson.replaceFirst("}", ",\"progress\":$myRecacheDone,\"total\":$myRecacheTotal}")
+                }
+                loadCachedSongs()
+            }
+        }
+
+        @Volatile
+        private var myRecacheDone = 0
+
+        @Volatile
+        private var myRecacheTotal = 0
+
+        // ==================== 账号 ====================
+        /** 退出登录：kind = netease / qq / all */
+        @JavascriptInterface
+        fun logout(kind: String) {
+            val app = applicationContext as MelodyFlowApp
+            scope.launch {
+                withContext(Dispatchers.IO) {
+                    if (kind == "netease" || kind == "all") {
+                        runCatching { com.melodyflow.app.data.NeteaseAuthManager.clearLogin() }
+                    }
+                    if (kind == "qq" || kind == "all") {
+                        runCatching { com.melodyflow.app.data.QqAuthManager.clearLogin() }
+                    }
+                    if (kind == "netease" || kind == "all") {
+                        runCatching { app.repository.logout() }
+                    }
+                }
+                // 清完立刻刷新账号态与首页
+                runCatching { loadProfile() }
+                runCatching { loadHomeData() }
+            }
         }
 
         // ==================== 登录账号的收藏歌单 ====================
