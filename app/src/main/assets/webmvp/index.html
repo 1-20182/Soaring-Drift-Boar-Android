@@ -1348,7 +1348,7 @@
     stagger($('dailyList'), '.row', 12);
     stagger($('quickGrid'), '.quick', 6);
     setText('todayLabel', todayLabel());
-    setText('listMeta', daily.length ? daily.length + (data.fallback ? ' 首 · 最近在听' : ' 首') : '');
+    setText('listMeta', daily.length ? daily.length + (data.fallback ? ' 首 · 为你随机' : ' 首') : '');
 
     // ② 计数（快捷卡 / 资料库 / 侧栏），缺节点就跳过
     var pl = (data.playlists || []).length;
@@ -1378,35 +1378,34 @@
     // 兜底**不能**用收藏：那和「今日推荐」是同一批歌，观感就是"推荐等于收藏"。
     // 用「听过的、但没收藏的」历史歌曲兜底，重合度低又有熟悉感。
     if (data.pending && !(data.daily || []).length) {
+      // 兜底来源改成「我喜欢的歌」随机拼：
+      // 之前拿历史记录拼，会出现本地文件名、刚听过的歌、以及杂乱感。
       var fav = parse(bridge.favorites(), null);
-      var his = parse(bridge.history(), null);
-      if (his && !his.loading && (his.items || []).length) {
-        var favIds = {};
-        ((fav && fav.items) || []).forEach(function (s) { favIds[s.id] = 1; });
-        // 兜底列表也要剔本地文件：历史里含本地播放记录，否则会出现 "<unknown> · music" 这种文件名当歌名
-        function isLocalish(s) {
-          var id = String(s.id || '');
-          return id.charAt(0) === '/' || id.indexOf('content:') === 0 || id.indexOf('file:') === 0 ||
-                 s.source === 'local' || s.source === 'cache';
-        }
-        // 「不喜欢」也必须在兜底里排除：兜底是拿历史记录拼的，
-        // 而刚被"不喜欢"的那首仍然留在历史里（跳下一首不会把它从历史删掉），
-        // 所以算法侧过滤了、前端这条分支没过滤 → 它一直在列表里出现。
-        var dislikedMap = {};
+      if (fav && !fav.loading && (fav.items || []).length) {
+        var dislikedMap2 = {};
         try {
-          var rawDl = bridge && bridge.dislikedIds ? bridge.dislikedIds() : '[]';
-          (parse(rawDl, []) || []).forEach(function (id) { dislikedMap[id] = 1; });
+          var rawDl3 = bridge.dislikedIds ? bridge.dislikedIds() : '[]';
+          (parse(rawDl3, []) || []).forEach(function (id) { dislikedMap2[id] = 1; });
         } catch (e) {}
-        var pool = (his.items || []).filter(function (s) {
-          return !favIds[s.id] && !isLocalish(s) && !dislikedMap[s.id];
+        var pool2 = (fav.items || []).filter(function (s2) {
+          var id = String(s2.id || '');
+          var local = id.charAt(0) === '/' || id.indexOf('content:') === 0 || id.indexOf('file:') === 0 ||
+                      s2.source === 'local' || s2.source === 'cache';
+          return !local && !dislikedMap2[s2.id];
         });
-        if (pool.length) {
-          data.daily = pool.slice(0, 30);
+        // 随机打乱（Fisher-Yates，比 sort(random) 均匀）
+        for (var fi = pool2.length - 1; fi > 0; fi--) {
+          var fj = Math.floor(Math.random() * (fi + 1));
+          var tmpS = pool2[fi]; pool2[fi] = pool2[fj]; pool2[fj] = tmpS;
+        }
+        if (pool2.length) {
+          data.daily = pool2.slice(0, 30);
           data.fallback = true;
           data.pending = false;
         }
       }
     }
+
     paintHome(data);
   }
 
