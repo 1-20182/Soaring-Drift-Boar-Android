@@ -523,7 +523,7 @@ class OnboardingActivity : AppCompatActivity() {
 
     private fun enterMain() {
         // V25：玻璃新 UI 定稿后，引导完成进 GlassHomeActivity（原 MainActivity 老壳已非主入口）
-        val i = Intent(this, com.melodyflow.app.glass.GlassHomeActivity::class.java)
+        val i = com.melodyflow.app.glass.WebEntry.homeIntent(this, "onboarding")
         i.flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK
         startActivity(i)
         finish()

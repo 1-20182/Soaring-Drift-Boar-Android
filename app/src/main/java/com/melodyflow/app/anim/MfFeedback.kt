@@ -30,8 +30,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.melodyflow.app.glass.GlassTokens
-import com.melodyflow.app.glass.Glyph
-import com.melodyflow.app.glass.GlyphCanvas
 import kotlinx.coroutines.delay
 
 /**
@@ -148,11 +146,10 @@ private fun FeedbackPill(feedback: MfFeedback) {
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        GlyphCanvas(
-            glyph = if (feedback.kind == MfFeedbackKind.SUCCESS) Glyph.CHECK else Glyph.CLOSE,
-            tint = GlassTokens.SolidInk,
-            modifier = Modifier.size(13.dp),
-            strokeWidth = 2.2f
+        Text(
+            text = if (feedback.kind == MfFeedbackKind.SUCCESS) "\u2713" else "\u2715",
+            fontSize = 12.sp,
+            color = GlassTokens.SolidInk
         )
         Text(
             text = feedback.text,

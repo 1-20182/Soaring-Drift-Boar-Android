@@ -4,7 +4,6 @@ import android.content.Intent
 import android.os.Bundle
 import com.melodyflow.app.R
 import com.melodyflow.app.anim.MfPageTransitions
-import com.melodyflow.app.glass.GlassHomeActivity
 import android.widget.TextView
 import androidx.activity.OnBackPressedCallback
 import androidx.appcompat.app.AppCompatActivity
@@ -235,7 +234,7 @@ class SplashActivity : AppCompatActivity() {
         if (launched) return
         launched = true
         // 最新玻璃版布局为正式入口；功能按旧版补齐（真数据+点击）。
-        val mainIntent = Intent(this, GlassHomeActivity::class.java)
+        val mainIntent = com.melodyflow.app.glass.WebEntry.homeIntent(this, "splash")
         // 转发 deep link（melodyflow://listen?...），由玻璃首页后续消费
         val original = intent
         if (original?.action == Intent.ACTION_VIEW && original.data != null) {
