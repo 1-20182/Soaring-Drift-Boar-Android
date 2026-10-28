@@ -492,6 +492,32 @@ class WebPlayerActivity : androidx.fragment.app.FragmentActivity() {
         val loggedIn: Boolean
     )
 
+    /** 已触发过缓存的歌曲 id（避免每 600ms 轮询都发一次缓存任务）。 */
+    @Volatile
+    private var cachedSongId: String? = null
+
+    /**
+     * 边听边缓存。
+     *
+     * 旧实现里 `CacheManager.cacheSong()` 是在已删除的 PlayerActivity 里调的，
+     * 换到 Web 前端后**没有任何地方再写缓存** → 听再久「已缓存」也是空的。
+     * 这里在切歌时补上，仅对在线歌曲生效（本地曲 cacheSong 会自行跳过）。
+     */
+    private fun ensureCached(song: Song?) {
+        val id = song?.id ?: return
+        if (id == cachedSongId) return
+        cachedSongId = id
+        if (song.url != null && !song.url!!.startsWith("http", ignoreCase = true)) return
+        val app = applicationContext as MelodyFlowApp
+        scope.launch {
+            runCatching {
+                withContext(Dispatchers.IO) {
+                    com.melodyflow.app.data.CacheManager.getInstance(app).cacheSong(song)
+                }
+            }
+        }
+    }
+
     /** 当前歌曲变化时异步取歌词（只在 id 变化时发请求，避免每帧轮询都打网络）。 */
     private fun ensureLyrics(song: Song?) {
         if (song == null) {
@@ -528,6 +554,7 @@ class WebPlayerActivity : androidx.fragment.app.FragmentActivity() {
         val s = svc ?: return
         val song = runCatching { s.currentSongFlow.value }.getOrNull()
         ensureLyrics(song)
+        ensureCached(song)
         val playing = runCatching { s.isPlayingFlow.value }.getOrDefault(false)
         val pos = runCatching { s.playbackProgressFlow.value }.getOrDefault(0L)
         val dur = runCatching { s.playbackDurationFlow.value }.getOrDefault(0L)
@@ -572,6 +599,16 @@ class WebPlayerActivity : androidx.fragment.app.FragmentActivity() {
 
         @JavascriptInterface
         fun home(): String = homeJson
+
+        /**
+         * 强制重建首页数据。
+         * 之前前端只能读 homeJson（内存里那份），点完"不喜欢"重新拉到的还是旧列表 ——
+         * 所以那首歌一直挂在今日推荐里。
+         */
+        @JavascriptInterface
+        fun refreshHome() {
+            runCatching { this@WebPlayerActivity.loadHomeData() }
+        }
 
         @JavascriptInterface
         fun state(): String = stateJson
@@ -1231,7 +1268,11 @@ class WebPlayerActivity : androidx.fragment.app.FragmentActivity() {
                 val songs = runCatching {
                     withContext(Dispatchers.IO) {
                         com.melodyflow.app.data.CacheManager.getInstance(app)
-                            .getCachedSongs().first().map { e ->
+                            .getCachedSongs().first()
+                            // 目录从公共存储迁到私有目录后，旧记录指向 /sdcard/悠音流/... 已失效；
+                            // 文件不在就不该继续显示（否则点了播不出来，还以为"缓存坏了"）。
+                            .filter { e -> java.io.File(e.filePath).exists() }
+                            .map { e ->
                                 Song(
                                     id = e.songId,
                                     name = e.songName,
@@ -1341,6 +1382,8 @@ class WebPlayerActivity : androidx.fragment.app.FragmentActivity() {
                 }
             }
             sendAction(MusicService.ACTION_NEXT)
+            // 立刻重建首页数据：该歌要从今日推荐里消失
+            runCatching { this@WebPlayerActivity.loadHomeData() }
         }
 
         /** 读取"不喜欢"的歌曲 id 列表（供推荐侧排除）。 */
@@ -1388,6 +1431,18 @@ class WebPlayerActivity : androidx.fragment.app.FragmentActivity() {
     // 切后台就停轮询：此前 JS 每 600ms 还在跑，等于后台一直耗电、且拖住 WebView 不回收
     override fun onPause() {
         super.onPause()
+        // 备份随旧界面入口一起丢了（原来挂在 MainActivity.onPause），这里补回来：
+        // 切后台即自动备份一次（BackupManager 内部有 5 分钟节流 + 空库跳过）。
+        runCatching {
+            val app = applicationContext as MelodyFlowApp
+            scope.launch {
+                runCatching {
+                    withContext(Dispatchers.IO) {
+                        com.melodyflow.app.data.BackupManager.getInstance(app).autoBackup()
+                    }
+                }
+            }
+        }
         runCatching { web?.evaluateJavascript("window.__mfSetActive && window.__mfSetActive(false)", null) }
         runCatching { web?.onPause() }
     }

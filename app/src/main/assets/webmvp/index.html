@@ -1725,6 +1725,9 @@
     if (!d || d.loading) { setTimeout(paintUserPlaylists, 600); return; }
     var items = d.items || [];
     setText('userPlCount', items.length ? items.length + ' 张' : '');
+    // 资料库的「我的歌单」= 本机歌单 + 平台收藏歌单（用户口径）
+    var mine = (myPlState && myPlState.items) ? myPlState.items.length : 0;
+    setText('tPl', (mine + items.length) + ' 张');
     setHTML('userPlList', items.length ? items.map(function (p, i) {
       var tag = p.server === 'tencent' ? 'QQ' : (p.server === 'netease' ? '网易云' : p.server);
       return '<button class="pl-row" type="button" data-upl="' + i + '" style="width:100%">' +
@@ -2478,7 +2481,10 @@
       if (bridge && bridge.dislike) {
         bridge.dislike();
         toast('已跳过，之后少推这首');
-        setTimeout(function () { try { refreshHome(); } catch (e) {} }, 900);
+        setTimeout(function () {
+          try { if (bridge.refreshHome) bridge.refreshHome(); } catch (e) {}
+          try { refreshHome(); } catch (e) {}
+        }, 700);
       }
     });
 
@@ -2592,6 +2598,10 @@
     if (document.hidden) stopPoll(); else if (active) startPoll();
   });
   window.addEventListener('pagehide', stopPoll);
+  // 启动即应用外观（背景图/玻璃/强调色）。
+  // 之前只在"进入设置页"时调用，导致自定义背景必须进一次设置才显示。
+  try { applyLook(loadLook()); } catch (e) {}
+
   startPoll();
 })();
 </script>
