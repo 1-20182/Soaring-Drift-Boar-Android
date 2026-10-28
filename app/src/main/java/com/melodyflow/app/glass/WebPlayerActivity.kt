@@ -952,6 +952,40 @@ class WebPlayerActivity : androidx.fragment.app.FragmentActivity() {
         }
 
         /** 打开登录页（"netease" / "qq"）。登录模块必须保留入口。 */
+        // ==================== 封面补全 ====================
+        /** id -> 封面地址（内存缓存，避免反复请求）。 */
+        private val picCache = java.util.concurrent.ConcurrentHashMap<String, String>()
+
+        /**
+         * 给列表补封面。
+         *
+         * 收藏记录里 `pic` 是空的（收藏时只存了 id/歌名/歌手），所以「我喜欢的歌」
+         * 拼出来的列表全是占位符。这里按 id 批量回查网易云封面：
+         * 命中的立刻返回，缺失的异步补齐（下次轮询就能看到）。
+         */
+        @JavascriptInterface
+        fun covers(idsCsv: String): String {
+            val ids = idsCsv.split(",").map { it.trim() }.filter { it.isNotEmpty() }
+            if (ids.isEmpty()) return "{}"
+            val hit = LinkedHashMap<String, String>()
+            ids.forEach { id -> picCache[id]?.let { hit[id] = it } }
+
+            // 只对"像网易云 id"的缺失项发请求（纯数字、长度合理）
+            val missing = ids.filter { id ->
+                id !in hit && id.length in 4..12 && id.all { it.isDigit() }
+            }.take(30)
+            if (missing.isNotEmpty()) {
+                val app = applicationContext as MelodyFlowApp
+                scope.launch {
+                    runCatching {
+                        val arg = "[" + missing.joinToString(",") + "]"
+                        withContext(Dispatchers.IO) { app.repository.fetchCoversByNeteaseIds(arg) }
+                    }.getOrDefault(emptyMap()).forEach { (id, pic) -> picCache[id] = pic }
+                }
+            }
+            return gson.toJson(hit)
+        }
+
         // ==================== 背景图自定义 ====================
         /**
          * 保存用户选的背景图（前端已压到 1440 内再传 base64，避免大图 OOM）。

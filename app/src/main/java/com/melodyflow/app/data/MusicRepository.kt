@@ -807,6 +807,28 @@ class MusicRepository private constructor(context: Context) {
         }
 
     /**
+     * 批量取封面：输入形如 `[123,456]` 的网易云 id 数组，返回 `id -> picUrl`。
+     *
+     * 用途：收藏记录里只存了 id/歌名/歌手（`pic` 为空），导致列表全是占位符。
+     * 这里一次请求最多补 30 首封面，成本很低（官方接口，免登录）。
+     */
+    suspend fun fetchCoversByNeteaseIds(idsArg: String): Map<String, String> = withContext(Dispatchers.IO) {
+        val out = LinkedHashMap<String, String>()
+        runCatching {
+            val raw = fetchNeteaseSongDetailOfficial(idsArg) ?: return@runCatching
+            val root = gson.fromJson(raw, com.google.gson.JsonObject::class.java) ?: return@runCatching
+            val songs = root.getAsJsonArray("songs") ?: return@runCatching
+            songs.forEach { el ->
+                val o = el.asJsonObject
+                val id = o.get("id")?.asString
+                val pic = o.getAsJsonObject("al")?.get("picUrl")?.asString
+                if (!id.isNullOrBlank() && !pic.isNullOrBlank()) out[id] = pic
+            }
+        }
+        out
+    }
+
+    /**
      * 网易云**官方**歌曲详情（免登录、免镜像）：`music.163.com/api/v3/song/detail`。
      *
      * 来源：`E:\参考\qingmusic_extract\REVERSE_ENGINEERING.md` §4.3。2026-09-25 实测 200 / 2203B。

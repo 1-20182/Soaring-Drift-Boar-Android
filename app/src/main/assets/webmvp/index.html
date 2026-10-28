@@ -811,6 +811,8 @@
 </head>
 <body>
 <div class="ambient"></div>
+<!-- 顶部加载进度条：数据没到之前给一个"在动"的信号，避免被当成卡死 -->
+<div class="loadbar" id="loadbar"></div>
 
 <!-- ================= 侧边栏（我的） ================= -->
 <div class="scrim" id="scrim"></div>
@@ -1330,6 +1332,63 @@
     return items.map(function (s, i) { return rowHTML(s, i, kind); }).join('');
   }
 
+  /**
+   * 给列表补封面：收藏记录里没有 pic，按 id 回查。
+   * 第一轮通常拿不到（原生在异步取），所以 800ms 后再试一次。
+   */
+  var coverTries = 0;
+  function fillCovers(root, retry) {
+    if (!root || !bridge || !bridge.covers) return;
+    var rows = root.querySelectorAll('.row');
+    var need = [];
+    for (var i = 0; i < rows.length; i++) {
+      if (!rows[i].querySelector('.cv img')) {
+        var sid = rows[i].getAttribute('data-sid');
+        if (sid) need.push(sid);
+      }
+    }
+    if (!need.length) return;
+    var map = {};
+    try { map = parse(bridge.covers(need.join(',')), {}) || {}; } catch (e) { map = {}; }
+    var got = 0;
+    for (var j = 0; j < rows.length; j++) {
+      var id = rows[j].getAttribute('data-sid');
+      if (id && map[id]) {
+        var cv = rows[j].querySelector('.cv');
+        if (cv) { cv.innerHTML = img(map[id]); got++; }
+      }
+    }
+    if (!got && retry !== false && coverTries < 3) {
+      coverTries++;
+      setTimeout(function () { fillCovers(root, true); }, 900);
+    }
+  }
+
+  /* ---------------- 加载进度提示 ---------------- */
+  var _loadTimer = 0, _loadOn = false;
+  function loadStart() {
+    var b = $('loadbar');
+    if (!b || _loadOn) return;
+    clearTimeout(_loadTimer);
+    // 120ms 内就完成的话不闪一下（避免"抖一下"）
+    _loadTimer = setTimeout(function () { b.classList.add('on'); _loadOn = true; }, 120);
+  }
+  function loadEnd() {
+    var b = $('loadbar');
+    clearTimeout(_loadTimer);
+    if (!b) return;
+    setTimeout(function () { b.classList.remove('on'); _loadOn = false; }, 160);
+  }
+  function skeletonHTML(n) {
+    var out = '';
+    for (var i = 0; i < (n || 6); i++) {
+      out += '<div class="sk-row"><div class="sk-cv"></div>' +
+        '<div class="sk-lines"><div class="sk-line" style="width:' + (58 + (i % 3) * 12) + '%"></div>' +
+        '<div class="sk-line short"></div></div></div>';
+    }
+    return '<div class="skeleton">' + out + '</div>';
+  }
+
   function paintHome(data) {
     home = data;
     var daily = data.daily || [];
@@ -1344,11 +1403,13 @@
     } catch (e) {}
 
     setHTML('dailyList', daily.length ? listHTML(daily, 'daily')
-      : '<div class="hint">' + (data.failed ? '推荐加载失败，检查网络后再进一次' : (data.pending ? '正在准备今日推荐…（首次生成约需几秒）' : '暂无推荐')) + '</div>');
+      : '<div class="hint">' + (data.failed ? '推荐加载失败，检查网络后再进一次' : '<span>正在准备今日推荐…</span>') + '</div>' + skeletonHTML(6));
     stagger($('dailyList'), '.row', 12);
+    fillCovers($('dailyList'), true);
     stagger($('quickGrid'), '.quick', 6);
     setText('todayLabel', todayLabel());
     setText('listMeta', daily.length ? daily.length + (data.fallback ? ' 首 · 为你随机' : ' 首') : '');
+    if (daily.length) loadEnd();
 
     // ② 计数（快捷卡 / 资料库 / 侧栏），缺节点就跳过
     var pl = (data.playlists || []).length;
@@ -1505,6 +1566,8 @@
 
     // 进场：先摘掉再挂上，保证每次切页都重播；同时给行/卡片排好延时
     var active = document.querySelector('.view[data-view="' + name + '"]');
+    loadStart();
+    setTimeout(loadEnd, 240);
     if (active) {
       active.classList.remove('enter');
       void active.offsetWidth;
@@ -1693,6 +1756,7 @@
     setText('tLocal', items.length ? items.length + ' 首' : '扫描手机里的音频');
     var btn = $('btnScanLocal');
     if (btn) btn.textContent = d.scanning ? '扫描中…' : '扫描本地音乐';
+    if (!d.scanning) loadEnd();
     setHTML('localList', items.length
       ? listHTML(items, 'local')
       : '<div class="hint">还没有本地音乐，点上面的「扫描本地音乐」</div>');
@@ -2547,7 +2611,7 @@
 
   var _scan = $('btnScanLocal');
   if (_scan) _scan.addEventListener('click', function () {
-    if (bridge && bridge.scanLocal) { bridge.scanLocal(); paintLocal(false); }
+    if (bridge && bridge.scanLocal) { loadStart(); bridge.scanLocal(); paintLocal(false); }
   });
   var _clearCache = $('btnClearCache');
   if (_clearCache) _clearCache.addEventListener('click', function () {
@@ -2620,6 +2684,7 @@
   };
 
   show('recommend');
+  loadStart();
   refreshHome();
 
   // 轮询要能停：App 切后台后继续跑只会白白耗电 + 拖住 WebView 不回收
