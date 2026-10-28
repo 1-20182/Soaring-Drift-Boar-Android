@@ -13,6 +13,7 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -48,10 +49,10 @@ class DailyRecommendCoordinator(private val context: Context) {
 
         private const val DAY_MS = 24L * 3600 * 1000
         private const val PROFILE_ARTIST_LIMIT = 20
-        private const val RECALL_ARTIST_LIMIT = 6
+        private const val RECALL_ARTIST_LIMIT = 4
 
         /** 曲风召回最多用几个标签（每个一次搜索，太多会拖慢首屏） */
-        private const val RECALL_TAG_LIMIT = 2
+        private const val RECALL_TAG_LIMIT = 1
 
         /** 历史表只作弱信号：一次「点开过」远弱于一次完整播放 */
         private const val HISTORY_WEIGHT = 0.5
@@ -89,7 +90,10 @@ class DailyRecommendCoordinator(private val context: Context) {
             }
         }
 
-        val pool = recallPool(profile).filterNot { isLocalish(it) }
+        // 召回整体限时：宁可先返回已有候选，也不让首页无限等（首次生成曾要 30s+）
+        val pool = withTimeoutOrNull(9000L) {
+            recallPool(profile).filterNot { isLocalish(it) }
+        } ?: recallPool(profile).filterNot { isLocalish(it) }
         // ⚠️ 2026-10-28：推荐与收藏重合度过高 —— 根因是原实现只排除「历史」，没排除「收藏」，
         // 而 recall() 又把整份收藏塞进候选池，等于自己把自己推回来。
         // 现在：先排除「收藏 + 历史」；候选不足时才放宽为「只排除收藏」；再不够才允许重播。
@@ -136,7 +140,10 @@ class DailyRecommendCoordinator(private val context: Context) {
         withContext(Dispatchers.IO) {
             if (count <= 0) return@withContext emptyList()
             val profile = buildProfile()
-            val pool = recallPool(profile).filterNot { isLocalish(it) }
+            // 召回整体限时：宁可先返回已有候选，也不让首页无限等（首次生成曾要 30s+）
+        val pool = withTimeoutOrNull(9000L) {
+            recallPool(profile).filterNot { isLocalish(it) }
+        } ?: recallPool(profile).filterNot { isLocalish(it) }
             if (pool.isEmpty()) return@withContext emptyList()
             val favoriteIds = profile.favoriteSongs.mapTo(HashSet()) { it.id }
             val fresh = DailyRecommendEngine.rank(

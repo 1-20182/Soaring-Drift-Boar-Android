@@ -1272,6 +1272,32 @@
   };
   var bridge = window.Native || null;
   var home = null;
+
+  /* ---------------- 加载进度提示 ---------------- */
+  var _loadTimer = 0, _loadOn = false;
+  function loadStart() {
+    var b = $('loadbar');
+    if (!b || _loadOn) return;
+    clearTimeout(_loadTimer);
+    // 120ms 内就完成的话不闪一下（避免"抖一下"）
+    _loadTimer = setTimeout(function () { b.classList.add('on'); _loadOn = true; }, 120);
+  }
+  function loadEnd() {
+    var b = $('loadbar');
+    clearTimeout(_loadTimer);
+    if (!b) return;
+    setTimeout(function () { b.classList.remove('on'); _loadOn = false; }, 160);
+  }
+  function skeletonHTML(n) {
+    var out = '';
+    for (var i = 0; i < (n || 6); i++) {
+      out += '<div class="sk-row"><div class="sk-cv"></div>' +
+        '<div class="sk-lines"><div class="sk-line" style="width:' + (58 + (i % 3) * 12) + '%"></div>' +
+        '<div class="sk-line short"></div></div></div>';
+    }
+    return '<div class="skeleton">' + out + '</div>';
+  }
+
   var TITLES = { recommend: '推荐', search: '搜索', library: '资料库', favorites: '我喜欢', history: '历史', playlists: '我的歌单', playlistTracks: '歌单', settings: '设置', about: '关于', local: '本地音乐', cache: '已缓存' };
 
   function $(id) { return document.getElementById(id); }
@@ -1405,7 +1431,7 @@
     fillCovers($('dailyList'), true);
     stagger($('quickGrid'), '.quick', 6);
     setText('todayLabel', todayLabel());
-    setText('listMeta', daily.length ? daily.length + (data.fallback ? ' 首 · 为你随机' : ' 首') : '');
+    setText('listMeta', daily.length ? daily.length + (data.fallback ? ' 首 · 生成中，先随机' : ' 首') : '');
     if (daily.length) loadEnd();
 
     // ② 计数（快捷卡 / 资料库 / 侧栏），缺节点就跳过
@@ -1460,6 +1486,19 @@
           data.daily = pool2.slice(0, 30);
           data.fallback = true;
           data.pending = false;
+          // 算法结果随时可能回来：60s 内每分钟复查一次，到了就换成真推荐
+          if (!window.__mfWaitAlgo) {
+            window.__mfWaitAlgo = setInterval(function () {
+              try {
+                var d2 = parse(bridge.home(), null);
+                if (d2 && !d2.pending && (d2.daily || []).length) {
+                  clearInterval(window.__mfWaitAlgo);
+                  window.__mfWaitAlgo = null;
+                  paintHome(d2);
+                }
+              } catch (e) {}
+            }, 6000);
+          }
         }
       }
     }
