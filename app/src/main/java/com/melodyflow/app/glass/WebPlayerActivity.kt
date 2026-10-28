@@ -54,6 +54,9 @@ class WebPlayerActivity : androidx.fragment.app.FragmentActivity() {
 
     private var web: WebView? = null
 
+    /** id -> 封面地址（播放时记录；列表渲染时用它补封面，不依赖搜索接口）。 */
+    private val picCache = java.util.concurrent.ConcurrentHashMap<String, String>()
+
     /** <input type=file> 的回调（背景图导入）。 */
     private var filePathCallback: android.webkit.ValueCallback<Array<android.net.Uri>>? = null
 
@@ -526,6 +529,9 @@ class WebPlayerActivity : androidx.fragment.app.FragmentActivity() {
      */
     private fun ensureCached(song: Song?) {
         val id = song?.id ?: return
+        // 播放时 Song 里本来就带 pic，直接记下来：列表补封面就不用再求搜索接口
+        // （实测 meting 对 "Highrise (Justus Dobrin Remix)" 这类长标题搜出 0 条）
+        runCatching { if (!song.pic.isNullOrBlank()) picCache[id] = song.pic!! }
         if (id == cachedSongId) return
         cachedSongId = id
         if (song.url != null && !song.url!!.startsWith("http", ignoreCase = true)) return
@@ -970,8 +976,6 @@ class WebPlayerActivity : androidx.fragment.app.FragmentActivity() {
 
         /** 打开登录页（"netease" / "qq"）。登录模块必须保留入口。 */
         // ==================== 封面补全 ====================
-        /** id -> 封面地址（内存缓存，避免反复请求）。 */
-        private val picCache = java.util.concurrent.ConcurrentHashMap<String, String>()
 
         /**
          * 给列表补封面。
@@ -1000,6 +1004,7 @@ class WebPlayerActivity : androidx.fragment.app.FragmentActivity() {
                     }.getOrDefault(emptyMap()).forEach { (id, pic) -> picCache[id] = pic }
                 }
             }
+            android.util.Log.i("CoverLog", "byId ids=" + ids.size + " hit=" + hit.size + " miss=" + missing.size)
             return gson.toJson(hit)
         }
 
@@ -1021,6 +1026,7 @@ class WebPlayerActivity : androidx.fragment.app.FragmentActivity() {
 
             items.forEach { (id, _, _) -> picCache[id]?.let { out[id] = it } }
             val missing = items.filter { it.first !in out }.take(8)
+            android.util.Log.i("CoverLog", "byText items=" + items.size + " hit=" + out.size + " missing=" + missing.size)
             if (missing.isEmpty()) return gson.toJson(out)
 
             val app = applicationContext as MelodyFlowApp

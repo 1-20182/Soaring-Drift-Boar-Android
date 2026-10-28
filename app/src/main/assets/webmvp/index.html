@@ -1396,9 +1396,36 @@
         }
       }
     }
+    // ① 纯数字 id 走网易云批量详情
+    var byId = {};
     try {
-      if (numericIds.length && bridge.covers) apply(parse(bridge.covers(numericIds.join(',')), {}));
-      if (pairs.length && bridge.coversByText) apply(parse(bridge.coversByText(pairs.join(',')), {}));
+      if (numericIds.length && bridge.covers) {
+        byId = parse(bridge.covers(numericIds.join(',')), {}) || {};
+        apply(byId);
+      }
+    } catch (e) { byId = {}; }
+
+    // ② 数字 id 没命中的，转成「id|歌名|歌手」走搜索兜底。
+    // 之前少了这一步：byId 全部 miss=30 之后就直接结束了，coversByText 从未被调用，
+    // 所以封面永远补不上（日志里只有 byId、没有 byText 就是这个原因）。
+    var needPairs = pairs.slice();
+    for (var ni = 0; ni < numericIds.length; ni++) {
+      var nid = numericIds[ni];
+      if (byId[nid]) continue;
+      for (var ri = 0; ri < rows.length; ri++) {
+        if (rows[ri].getAttribute('data-sid') !== nid) continue;
+        var tt2 = rows[ri].querySelector('.tt');
+        var ss2 = rows[ri].querySelector('.ss');
+        var nm2 = tt2 ? tt2.textContent : '';
+        var ar2 = ss2 ? String(ss2.textContent).split('·')[0].trim() : '';
+        if (nm2) needPairs.push(nid + '|' + nm2 + '|' + ar2);
+        break;
+      }
+    }
+    try {
+      if (needPairs.length && bridge.coversByText) {
+        apply(parse(bridge.coversByText(needPairs.join(',')), {}));
+      }
     } catch (e) {}
 
     // 每次只补一批，多轮把剩下的补齐（最多 6 轮）
