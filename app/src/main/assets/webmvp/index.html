@@ -1136,27 +1136,24 @@
       <div class="pf-times"><span id="pCur">0:00</span><span id="pDur">0:00</span></div>
     </div>
 
-    <!-- 小功能：常驻可见，不再藏进浮层 -->
+    <!-- 小功能：模式 / 定时（收藏移到下方控制条左侧，不重复） -->
     <div class="pf-tools">
       <button class="pf-tool" id="pMode" type="button" aria-label="播放模式">
         <span class="ti" id="pModeIcon">&#8635;</span><span class="tl" id="pModeLabel">顺序</span>
-      </button>
-      <button class="pf-tool" id="pFav" type="button" aria-label="收藏">
-        <span class="ti">&#9829;</span><span class="tl">收藏</span>
       </button>
       <button class="pf-tool" id="pSleep" type="button" aria-label="定时关闭">
         <span class="ti">&#9201;</span><span class="tl" id="pSleepLabel">定时</span>
       </button>
     </div>
 
-    <!-- 主控：上一首 / 播放暂停 / 下一首 -->
+    <!-- 主控：左收藏 / 中播放 / 右队列（切歌交给左右滑动） -->
     <div class="pf-controls">
-      <button class="pf-func" id="pPrev" type="button" aria-label="上一首">&#9198;</button>
+      <button class="pf-func" id="pFav" type="button" aria-label="收藏">&#9829;</button>
       <div class="pf-play-wrap">
         <span class="pf-halo"></span>
         <button class="pf-play" id="pPlay" type="button" aria-label="播放或暂停">&#9654;</button>
       </div>
-      <button class="pf-func" id="pNext" type="button" aria-label="下一首">&#9197;</button>
+      <button class="pf-func" id="pQueueBtn" type="button" aria-label="播放队列">&#9776;</button>
     </div>
   </div>
 
@@ -2384,21 +2381,21 @@
     LOOP:     { icon: '\u21C0', label: '循环' }
   };
 
-  function paintModeChip(st) {
+  window.__pfPaintMode = function (st) {
     var mode = (st && st.mode) || window.__pfLastMode || 'SEQUENCE';
     var meta = MODE_META[mode] || MODE_META.SEQUENCE;
     var ic = $('pModeIcon'), lb = $('pModeLabel');
     if (ic) ic.innerHTML = meta.icon;
     if (lb) lb.textContent = meta.label;
-  }
+  };
 
   var sleepMinutes = 0;
-  function paintSleepChip() {
+  window.__pfPaintSleep = function () {
     var lb = $('pSleepLabel');
     var btn = $('pSleep');
     if (lb) lb.textContent = sleepMinutes > 0 ? (sleepMinutes + 'm') : '定时';
     if (btn) btn.classList.toggle('on', sleepMinutes > 0);
-  }
+  };
 
   (function bindPlayerTools() {
     var mode = $('pMode');
@@ -2406,7 +2403,7 @@
       var next = 'SEQUENCE';
       try { next = (bridge && bridge.cyclePlayMode) ? bridge.cyclePlayMode() : 'SEQUENCE'; } catch (e) {}
       window.__pfLastMode = next;
-      paintModeChip({ mode: next });
+      window.__pfPaintMode({ mode: next });
       var meta = MODE_META[next] || MODE_META.SEQUENCE;
       toast('播放模式：' + meta.label);
     });
@@ -2416,14 +2413,19 @@
       // 15 → 30 → 60 → 关，循环切换
       sleepMinutes = sleepMinutes === 0 ? 15 : (sleepMinutes === 15 ? 30 : (sleepMinutes === 30 ? 60 : 0));
       try { if (bridge && bridge.sleepTimer) bridge.sleepTimer(sleepMinutes); } catch (e) {}
-      paintSleepChip();
+      window.__pfPaintSleep();
       toast(sleepMinutes > 0 ? (sleepMinutes + ' 分钟后停止播放') : '已取消定时关闭');
     });
 
-    var prev = $('pPrev');
-    if (prev) prev.addEventListener('click', function () { if (bridge && bridge.prev) bridge.prev(); });
-    var next = $('pNext');
-    if (next) next.addEventListener('click', function () { if (bridge && bridge.next) bridge.next(); });
+    var queueBtn = $('pQueueBtn');
+    if (queueBtn) queueBtn.addEventListener('click', function () {
+      // 队列面板：复用 sheet，打开并滚到队列区块
+      if (window.__pfOpenSheet) window.__pfOpenSheet();
+      setTimeout(function () {
+        var q = $('pQueueList') || $('pQueueMeta');
+        if (q && q.scrollIntoView) q.scrollIntoView({ block: 'center', behavior: 'smooth' });
+      }, 360);
+    });
   })();
 
   var _scan = $('btnScanLocal');
@@ -2829,11 +2831,6 @@
 
     if (t.closest && t.closest('#pfSheetGrab')) { closeSheet(); return; }
 
-    if (t.closest && t.closest('#pfWheelClose')) { closeWheel(); return; }
-    if (t.closest && t.closest('#pfWheelScrim')) { closeWheel(); return; }
-      return;
-    }
-
     var modeChip = t.closest && t.closest('.pf-chip[data-mode]');
     if (modeChip) {
       var want = modeChip.getAttribute('data-mode');
@@ -2890,8 +2887,8 @@
         play.classList.add('pop');
       }
     }
-    paintModeChip(st);
-    paintSleepChip();
+    if (window.__pfPaintMode) window.__pfPaintMode(st);
+    if (window.__pfPaintSleep) window.__pfPaintSleep();
     if (st.mode) {
       window.__pfLastMode = st.mode;
       if (window.__pfPendingMode && window.__pfPendingMode === st.mode) window.__pfPendingMode = null;
@@ -2899,6 +2896,7 @@
   };
   window.__pfLoaded = true;
 
+  window.__pfOpenSheet = openSheet;
   window.__pfToast = toast;
   } catch (err) {
     try { if (window.Native && window.Native.jsError) window.Native.jsError('player.js: ' + err); } catch (e) {}

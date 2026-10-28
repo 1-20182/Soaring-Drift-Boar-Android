@@ -42,6 +42,7 @@
 
 /* ---------- 卡片 ---------- */
 .pf-card {
+  touch-action: none;   /* 卡片内手势由 JS 接管；不加这条滑动会被浏览器当滚动吞掉 */
   position: relative;
   z-index: 1;
   width: min(880px, 100%);
@@ -68,7 +69,8 @@
   from { translate: 0 26px; scale: 0.955; opacity: 0.65; }
   to   { translate: 0 0;    scale: 1;     opacity: 1; }
 }
-.pf.leaving .pf-card { animation: pfOut 260ms cubic-bezier(0.4, 0, 0.6, 1) both; }
+.pf.leaving .pf-card {
+  touch-action: none;   /* 卡片内手势由 JS 接管；不加这条滑动会被浏览器当滚动吞掉 */ animation: pfOut 260ms cubic-bezier(0.4, 0, 0.6, 1) both; }
 @keyframes pfOut {
   from { translate: 0 0;    scale: 1;     opacity: 1; }
   to   { translate: 0 34px; scale: 0.97;  opacity: 0; }
@@ -143,7 +145,7 @@
   perspective: 900px;
 }
 .pf-art {
-  width: min(252px, 64vw);
+  width: min(196px, 50vw);
   aspect-ratio: 1;
   border-radius: 30px;
   overflow: hidden;
@@ -563,14 +565,15 @@
 /* ---------- 平板 / 大屏竖屏 ---------- */
 @media (min-width: 600px) {
   .pf-card {
+  touch-action: none;   /* 卡片内手势由 JS 接管；不加这条滑动会被浏览器当滚动吞掉 */
     max-width: 760px;
     padding: 0 28px calc(20px + env(safe-area-inset-bottom, 0px));
     gap: 12px;
   }
-  .pf-art { width: min(340px, 52vw); border-radius: 34px; }
+  .pf-art { width: min(268px, 40vw); border-radius: 34px; }
   .pf-title { font-size: clamp(24px, 3.4vw, 30px); }
   .pf-sub { font-size: 13.5px; }
-  .pf-lyric { min-height: 96px; max-height: 132px; }
+  .pf-lyric { min-height: 168px; max-height: 240px; }
   .pf-line { font-size: 14px; }
   .pf-line.on { font-size: 18px; }
   .pf-play { width: 80px; height: 80px; font-size: 24px; }
@@ -583,6 +586,7 @@
 @media (orientation: landscape) {
   .pf { padding: 8px 10px; }
   .pf-card {
+  touch-action: none;   /* 卡片内手势由 JS 接管；不加这条滑动会被浏览器当滚动吞掉 */
     display: grid;
     grid-template-columns: minmax(0, 40%) minmax(0, 1fr);
     grid-template-rows: auto auto auto auto auto auto;   /* lyric 行给 auto：用 1fr 时会被压成 0 → 歌词整块消失 */
@@ -622,3 +626,5 @@
   .pf-controls { padding: 0 4px; }
   .pf-sheet { max-height: 76dvh; }
 }
+/* 面板与进度条保留浏览器原生手势 */
+.pf-sheet, .pf-wheel, .pf-range { touch-action: auto; }
