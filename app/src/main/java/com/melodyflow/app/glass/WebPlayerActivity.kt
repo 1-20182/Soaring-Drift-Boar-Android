@@ -509,6 +509,9 @@ class WebPlayerActivity : androidx.fragment.app.FragmentActivity() {
      */
     private fun ensureCached(song: Song?) {
         val id = song?.id ?: return
+        // 顺手记住封面：搜索接口对部分歌名返回空（实测 ret=0），
+        // 但播放时 Song 里本来就有 pic，记下来列表就不用再查了。
+        runCatching { if (!song.pic.isNullOrBlank()) picCache[id] = song.pic!! }
         if (id == cachedSongId) return
         cachedSongId = id
         if (song.url != null && !song.url!!.startsWith("http", ignoreCase = true)) return
@@ -983,6 +986,7 @@ class WebPlayerActivity : androidx.fragment.app.FragmentActivity() {
                     }.getOrDefault(emptyMap()).forEach { (id, pic) -> picCache[id] = pic }
                 }
             }
+            android.util.Log.i("Cover", "covers ids=${ids.size} hit=${hit.size} missing=${missing.size}")
             return gson.toJson(hit)
         }
 
@@ -1009,17 +1013,18 @@ class WebPlayerActivity : androidx.fragment.app.FragmentActivity() {
             val app = applicationContext as MelodyFlowApp
             scope.launch {
                 missing.forEach { (id, name, artist) ->
+                    // 只传歌名命中率更高（歌名+歌手常搜不到）
                     val res = runCatching {
-                        withContext(Dispatchers.IO) {
-                            app.repository.search((name + " " + artist).trim())
-                        }
-                    }.getOrNull() as? ApiResult.Success<List<Song>>
-                    val first = res?.data?.firstOrNull { !it.pic.isNullOrBlank() }
-                        ?: res?.data?.firstOrNull()
+                        withContext(Dispatchers.IO) { app.repository.search(name.trim()) }
+                    }.getOrNull()
+                    val songs = (res as? ApiResult.Success)?.data
+                    val first = songs?.firstOrNull { !it.pic.isNullOrBlank() } ?: songs?.firstOrNull()
                     val pic = first?.pic
+                    android.util.Log.i("Cover", "search q=$name ret=${songs?.size ?: -1} pic=${if (pic.isNullOrBlank()) "none" else "ok"}")
                     if (!pic.isNullOrBlank()) picCache[id] = pic
                 }
             }
+            android.util.Log.i("Cover", "coversByText items=${items.size} hit=${out.size} missing=${missing.size}")
             return gson.toJson(out)
         }
 

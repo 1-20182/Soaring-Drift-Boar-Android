@@ -1397,8 +1397,31 @@
       }
     }
     try {
-      if (numericIds.length && bridge.covers) apply(parse(bridge.covers(numericIds.join(',')), {}));
-      if (pairs.length && bridge.coversByText) apply(parse(bridge.coversByText(pairs.join(',')), {}));
+      // 先试数字 id 批量详情（命中就快），未命中的再转「歌名+歌手」搜索。
+      // 之前数字 id 全部失败后没有转到搜索路径，于是 hit 永远 0 → 封面一直补不上。
+      var byId = {};
+      if (numericIds.length && bridge.covers) byId = parse(bridge.covers(numericIds.join(',')), {}) || {};
+      if (byId && Object.keys(byId).length) apply(byId);
+
+      var stillNeedPairs = pairs.slice();
+      for (var ni2 = 0; ni2 < numericIds.length; ni2++) {
+        var nid = numericIds[ni2];
+        if (byId && byId[nid]) continue;
+        // 从行里补名字，交给搜索路径
+        for (var ri2 = 0; ri2 < rows.length; ri2++) {
+          if (rows[ri2].getAttribute('data-sid') === nid) {
+            var tt2 = rows[ri2].querySelector('.tt');
+            var ss2 = rows[ri2].querySelector('.ss');
+            var nm2 = tt2 ? tt2.textContent : '';
+            var ar2 = ss2 ? String(ss2.textContent).split('·')[0].trim() : '';
+            if (nm2) stillNeedPairs.push(nid + '|' + nm2 + '|' + ar2);
+            break;
+          }
+        }
+      }
+      if (stillNeedPairs.length && bridge.coversByText) {
+        apply(parse(bridge.coversByText(stillNeedPairs.join(',')), {}));
+      }
     } catch (e) {}
 
     // 每次只补一批，多轮把剩下的补齐（最多 6 轮）
@@ -1406,9 +1429,9 @@
     for (var m = 0; m < rows.length; m++) {
       if (!rows[m].querySelector('.cv img') && rows[m].getAttribute('data-sid')) { stillMissing = true; break; }
     }
-    if (stillMissing && retry !== false && coverTries < 6) {
+    if (stillMissing && retry !== false && coverTries < 12) {
       coverTries++;
-      setTimeout(function () { fillCovers(root, true); }, 1100);
+      setTimeout(function () { fillCovers(root, true); }, 900);
     }
   }
 
@@ -1428,6 +1451,7 @@
     setHTML('dailyList', daily.length ? listHTML(daily, 'daily')
       : '<div class="hint">' + (data.failed ? '推荐加载失败，检查网络后再进一次' : '<span>正在准备今日推荐…</span>') + '</div>' + skeletonHTML(6));
     stagger($('dailyList'), '.row', 12);
+    coverTries = 0;                      // 重新渲染就要重新给机会，否则用满次数后永久不补
     fillCovers($('dailyList'), true);
     stagger($('quickGrid'), '.quick', 6);
     setText('todayLabel', todayLabel());
