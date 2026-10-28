@@ -947,7 +947,10 @@ class WebPlayerActivity : androidx.fragment.app.FragmentActivity() {
                             cm.getCachedSongs().first().map { e ->
                                 Song(
                                     id = e.songId, name = e.songName, artist = e.artist,
-                                    album = e.album, pic = e.pic, url = e.filePath,
+                                    album = e.album, pic = e.pic,
+                                    // ⚠️ url 必须留空：cacheSong() 见到非 http 路径会直接 return false
+                                    // （那是给"本地文件不缓存"用的判断），传 filePath 就等于永远重载失败。
+                                    url = null,
                                     duration = 0, source = "cache"
                                 )
                             }
@@ -956,7 +959,16 @@ class WebPlayerActivity : androidx.fragment.app.FragmentActivity() {
                 }
                 if (targets.isEmpty()) targets = queue
                 if (targets.isEmpty()) {
-                    cacheJson = gson.toJson(mapOf("loading" to false, "items" to emptyList<Any>(), "progress" to 0, "total" to 0))
+                    // 没有任何可重载的目标：明确回一个 failed，前端据此提示，而不是静默无反应
+                    cacheJson = gson.toJson(
+                        mapOf(
+                            "loading" to false,
+                            "items" to emptyList<Any>(),
+                            "progress" to 0,
+                            "total" to 0,
+                            "message" to "没有可重新缓存的歌曲"
+                        )
+                    )
                     return@launch
                 }
                 myRecacheTotal = targets.size

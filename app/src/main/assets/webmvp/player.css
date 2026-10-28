@@ -103,6 +103,7 @@
   background: rgba(10, 10, 11, 0.16);
   transition: width 180ms var(--ease-out, ease-out), background 180ms ease-out;
 }
+.pf-card.dragging { transition: none !important; }   /* 拖动时不能有过渡，否则跟手位移会发黏 */
 .pf-card.dragging .pf-grip::before { width: 56px; background: rgba(10, 10, 11, 0.30); }
 
 .pf-top {
