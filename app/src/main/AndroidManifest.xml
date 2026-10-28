@@ -170,13 +170,6 @@
             android:theme="@style/Theme.MelodyFlow.Player" />
 
         <!-- AI 钢琴谱：实时转录瀑布流/键盘/乐谱 → 需绑定 MusicService 取实时进度 -->
-        <activity
-            android:name=".piano.ui.PianoRollActivity"
-            android:exported="false"
-            android:launchMode="singleTop"
-            android:screenOrientation="landscape"
-            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden"
-            android:theme="@style/Theme.MelodyFlow.NoActionBar" />
 
         <!-- ===== v13 重建：二级页 Activity（从 HEAD/归档取回引擎完整实现，全部 exported=false） ===== -->
 

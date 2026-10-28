@@ -45,8 +45,6 @@ object FontManager {
 
     val OPTIONS = listOf(
         FontOption("default", "系统默认", null, "跟随系统"),
-        FontOption("mashanzheng", "马善政楷书", "fonts/mashanzheng.ttf", "中文 · 楷书"),
-        FontOption("zhimangxing", "志莽行书", "fonts/zhimangxing.ttf", "中文 · 行书"),
         FontOption("cinzel", "Cinzel 装饰体", "fonts/CinzelDecorative-Bold.ttf", "Latin · 典雅"),
         FontOption("pacifico", "Pacifico", "fonts/pacifico.ttf", "Latin · 手写"),
         FontOption("lobster", "Lobster", "fonts/lobster.ttf", "Latin · 圆润")
