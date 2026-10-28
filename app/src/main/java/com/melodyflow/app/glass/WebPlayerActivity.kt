@@ -26,6 +26,7 @@ import com.melodyflow.app.service.MusicService
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.async
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
@@ -87,6 +88,17 @@ class WebPlayerActivity : androidx.fragment.app.FragmentActivity() {
     /** 「我的」（侧边栏）数据：昵称 / 登录态 / 三个计数。 */
     @Volatile
     private var profileJson: String = "{\"loading\":true}"
+
+    /** 本地音乐（MediaStore 扫描结果）。 */
+    @Volatile
+    private var localJson: String = "{\"loading\":true,\"scanning\":false,\"items\":[]}"
+
+    @Volatile
+    private var localScanning: Boolean = false
+
+    /** 已缓存（CacheManager）。 */
+    @Volatile
+    private var cacheJson: String = "{\"loading\":true,\"items\":[]}"
 
     /** 我的歌单（自定义歌单）列表 JSON。 */
     @Volatile
@@ -809,6 +821,146 @@ class WebPlayerActivity : androidx.fragment.app.FragmentActivity() {
         }
 
         /** 打开登录页（"netease" / "qq"）。登录模块必须保留入口。 */
+        // ==================== 背景图自定义 ====================
+        /**
+         * 保存用户选的背景图（前端已压到 1440 内再传 base64，避免大图 OOM）。
+         * 存应用私有目录，返回绝对路径给前端拼 file:// URL。
+         */
+        @JavascriptInterface
+        fun saveBackground(dataUrl: String): String {
+            return runCatching {
+                val base64 = dataUrl.substringAfter(",", dataUrl)
+                val bytes = android.util.Base64.decode(base64, android.util.Base64.DEFAULT)
+                val dir = java.io.File(filesDir, "webmvp").apply { mkdirs() }
+                val f = java.io.File(dir, "custom_bg.jpg")
+                f.writeBytes(bytes)
+                f.absolutePath
+            }.getOrDefault("")
+        }
+
+        @JavascriptInterface
+        fun backgroundPath(): String {
+            val f = java.io.File(filesDir, "webmvp/custom_bg.jpg")
+            return if (f.exists() && f.length() > 0) f.absolutePath else ""
+        }
+
+        @JavascriptInterface
+        fun clearBackground() {
+            runCatching { java.io.File(filesDir, "webmvp/custom_bg.jpg").delete() }
+        }
+
+        // ==================== 本地音乐 ====================
+        @JavascriptInterface
+        fun localSongs(): String = localJson
+
+        /** 触发一次全量扫描（MediaStore），完成后自动刷新列表。 */
+        @JavascriptInterface
+        fun scanLocal() {
+            if (localScanning) return
+            localScanning = true
+            localJson = localJson.replace("\"scanning\":false", "\"scanning\":true")
+            val app = applicationContext as MelodyFlowApp
+            scope.launch {
+                runCatching {
+                    withContext(Dispatchers.IO) {
+                        com.melodyflow.app.data.LocalScanService.getInstance(this@WebPlayerActivity)
+                            .fullScan()
+                    }
+                }
+                localScanning = false
+                loadLocalSongs()
+            }
+        }
+
+        @JavascriptInterface
+        fun loadLocalSongs() {
+            val app = applicationContext as MelodyFlowApp
+            scope.launch {
+                val songs = runCatching {
+                    withContext(Dispatchers.IO) {
+                        app.repository.getLocalSongs().first().map { e ->
+                            Song(
+                                id = e.filePath,
+                                name = e.title,
+                                artist = e.artist.ifBlank { "未知歌手" },
+                                album = e.album,
+                                pic = "",
+                                url = e.filePath,     // 本地路径 → MusicService 走 isLocalPlayablePath
+                                duration = e.duration,
+                                source = "local"
+                            )
+                        }
+                    }
+                }.getOrDefault(emptyList())
+                queues["local"] = songs
+                localJson = gson.toJson(
+                    mapOf(
+                        "loading" to false,
+                        "scanning" to localScanning,
+                        "items" to songs.map { it.toJs() }
+                    )
+                )
+            }
+        }
+
+        // ==================== 已缓存 ====================
+        @JavascriptInterface
+        fun cachedSongs(): String = cacheJson
+
+        @JavascriptInterface
+        fun loadCachedSongs() {
+            val app = applicationContext as MelodyFlowApp
+            scope.launch {
+                val songs = runCatching {
+                    withContext(Dispatchers.IO) {
+                        com.melodyflow.app.data.CacheManager.getInstance(app)
+                            .getCachedSongs().first().map { e ->
+                                Song(
+                                    id = e.songId,
+                                    name = e.songName,
+                                    artist = e.artist.ifBlank { "未知歌手" },
+                                    album = e.album,
+                                    pic = e.pic,
+                                    url = e.filePath,
+                                    duration = 0,
+                                    source = "cache"
+                                )
+                            }
+                    }
+                }.getOrDefault(emptyList())
+                queues["cache"] = songs
+                cacheJson = gson.toJson(
+                    mapOf("loading" to false, "items" to songs.map { it.toJs() })
+                )
+            }
+        }
+
+        @JavascriptInterface
+        fun clearCache() {
+            val app = applicationContext as MelodyFlowApp
+            scope.launch {
+                runCatching {
+                    withContext(Dispatchers.IO) {
+                        com.melodyflow.app.data.CacheManager.getInstance(app).clearAllCache()
+                    }
+                }
+                loadCachedSongs()
+            }
+        }
+
+        // ==================== 音源 ====================
+        @JavascriptInterface
+        fun sources(): String {
+            val list = com.melodyflow.app.model.MusicSource.entries.map { src ->
+                mapOf(
+                    "server" to src.server,
+                    "name" to src.displayName,
+                    "sealed" to src.isSealed
+                )
+            }
+            return gson.toJson(mapOf("items" to list))
+        }
+
         @JavascriptInterface
         fun openLogin(kind: String) {
             runOnUiThread {
@@ -882,5 +1034,7 @@ class WebPlayerActivity : androidx.fragment.app.FragmentActivity() {
         super.onResume()
         runCatching { web?.onResume() }
         runCatching { web?.evaluateJavascript("window.__mfSetActive && window.__mfSetActive(true)", null) }
+        // 从登录页 / 设置页回来时，收藏数、登录态、歌单可能都变了 → 让前端整体刷一次
+        runCatching { web?.evaluateJavascript("window.__mfRefreshAll && window.__mfRefreshAll()", null) }
     }
 }

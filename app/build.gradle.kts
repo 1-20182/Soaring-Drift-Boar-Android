@@ -50,6 +50,8 @@ android {
         // ponytail: A1 — versionCode 编码为 major*10000+minor*100+patch。
         // ⚠️ 版本体系（用户约定，2026-08-17 修正）：对外新版本从 v1.2.0 起算，3.9.0 及以前是旧体系。
         // versionCode 必须单调递增（> 已发布 APK），否则老用户/设备无法覆盖安装（报 downgrade）。
+        // v2.1.0：Web 前端成为唯一界面（旧 Compose 界面整批删除）· 播放页卡片化重做（手势切歌 / 轮盘 / 三档屏幕适配）
+        //         · 歌词真几何居中 · APK 37.97MB → 11.43MB（release + 资源精简）
         // v1.8.1：PERF-01/MEM-01 性能与内存热修——列表卡降级为轻量玻璃（去折射环带+重描边），
         // 首页滚动 janky 56.7%→22.8%、搜索 31.9%→5.6%；onTrimMemory 裁剪 Glide 缓存防内存膨胀。
         // v1.8.2：Liquid Glass 分层治理——引入 Haze 0.6.2 做真背景模糊（替换自研位图取样），
@@ -173,8 +175,8 @@ android {
         //     ★ 白底实测根因：封面气息曾走 BlurUtil.blurCover（乘性压暗 brightness=0.22，为深底设计），
         //     叠在纯白底上 = 一层灰脏水，整页从 #FFFFFF 掉到 #E1E1E1；改用新增
         //     BlurUtil.blurCoverToWhite（向白混合 tint=0.86）后实测 #FCFCFC~#FFFFFF（极淡气息保留）。
-        versionCode = 31048
-        versionName = "2.0.33"
+        versionCode = 31100
+        versionName = "2.1.0"
 
         // ponytail: 一起听歌异地模式 Supabase Realtime 配置（开发者填一次，终端用户开箱即用）
         // 创建步骤：https://supabase.com/ → 新建项目 → Settings → API → 复制 URL 和 anon key 填下方

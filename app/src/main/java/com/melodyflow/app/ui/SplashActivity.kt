@@ -55,40 +55,12 @@ class SplashActivity : AppCompatActivity() {
         window.statusBarColor = android.graphics.Color.TRANSPARENT
         window.navigationBarColor = android.graphics.Color.TRANSPARENT
 
-        // V25 双开屏恢复：
-        // ① 新用户 / 版本更新（OnboardingPrefs.shouldShow）→ 开屏后进 OnboardingActivity（新用户/升级引导）
-        // ② 老用户升级（versionCode 变化）→ 开屏底部注入更新日志卡片（升级开屏）
-        // ③ 普通启动 → 原开屏
+        // 2026-10-28：新手引导与「版本升级公告」两套流程暂时下线（后续重新设计）。
+        // 现在启动链路只剩一条：开屏 → Web 主界面。
         val prefs = getSharedPreferences("splash_version", MODE_PRIVATE)
-        val lastSeenCode = prefs.getInt("last_version_code", 0)
-        val isUpgrade = lastSeenCode in 1 until com.melodyflow.app.BuildConfig.VERSION_CODE
-        // shouldShow 会消费「重新显示」标志，须与 OnboardingActivity 完成标记同一真源
-        val showOnboarding = runCatching {
-            com.melodyflow.app.ui.onboarding.OnboardingPrefs.shouldShow(this)
-        }.getOrDefault(false)
-
-        setContentView(buildSplashView(isUpgrade))
+        setContentView(buildSplashView(false))
         prefs.edit().putInt("last_version_code", com.melodyflow.app.BuildConfig.VERSION_CODE).apply()
-
-        if (showOnboarding) {
-            // 新用户：开屏短暂停留后进新手引导，引导完成再进主壳
-            android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({
-                if (launched) return@postDelayed
-                launched = true
-                try {
-                    startActivity(android.content.Intent(this, com.melodyflow.app.ui.onboarding.OnboardingActivity::class.java))
-                    // 开屏 → 引导：同位换壳，只淡不位移（统一转场入口）
-                    MfPageTransitions.fade(this)
-                } catch (e: Exception) {
-                    android.widget.Toast.makeText(this, "引导启动失败: ${e.message}", android.widget.Toast.LENGTH_LONG).show()
-                    launchMain()
-                }
-                finish()
-            }, 900L)
-        } else {
-            // 升级开屏（更新日志卡片可见）时延长停留到 4.5s，保证日志可读完；普通启动仍 900ms
-            launchMainDelayed(if (isUpgrade) 4500L else 900L)
-        }
+        launchMainDelayed(900L)
     }
 
     /** 升级开屏：versionCode 变化后首启在开屏底部展示最新版本更新日志 */

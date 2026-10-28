@@ -559,7 +559,24 @@
   .pf-line.on { line-height: 1.35; }
   /* 歌词对比度：非当前行更淡、当前行更实，滚动时才看得出"跟着唱" */
   .pf-line { opacity: 0.38; color: var(--ink-3); }
-  .pf-line.on { opacity: 1; color: var(--ink); font-weight: 800; }</style>
+  .pf-line.on { opacity: 1; color: var(--ink); font-weight: 800; }
+  /* 音源列表行 */
+  .src-row { display: flex; align-items: center; gap: 10px; padding: 11px 4px; border-bottom: 1px solid var(--rule-soft); }
+  .src-row:last-child { border-bottom: 0; }
+  .src-row .nm { flex: 1; font-size: 14px; color: var(--ink-2); }
+  .src-row .tag {
+    font-size: 11px; padding: 3px 9px; border-radius: 999px;
+    background: var(--ink); color: var(--ink-inverse);
+  }
+  .src-row .tag.off { background: transparent; color: var(--ink-4); border: 1px solid var(--rule); }
+
+  /* 自定义背景图时，内容面板靠玻璃保证可读 */
+  body.bg-photo .frost, body.bg-photo .quick, body.bg-photo .tile,
+  body.bg-photo .list, body.bg-photo .dock, body.bg-photo .tabbar {
+    background: rgba(255, 255, 255, calc(var(--glass-alpha) + 0.12)) !important;
+  }
+  body.bg-photo .top { background: rgba(242, 242, 245, 0.72); }
+</style>
 <!-- 播放页专用：卡片化 + 手势驱动（左右切歌 / 上下收起） -->
 <link rel="stylesheet" href="player.css">
 </head>
@@ -674,17 +691,17 @@
 
   <div class="sec"><h3>本机与音源</h3></div>
   <div class="frost">
-    <button class="tile" type="button" data-legacy="local">
+    <button class="tile" type="button" data-goto="local">
       <span class="ico">&#9835;</span>
       <span class="tx"><span class="tt">本地音乐</span><span class="ss" id="tLocal">扫描手机里的音频</span></span>
       <span class="ar">&#8250;</span>
     </button>
-    <button class="tile" type="button" data-legacy="cache">
+    <button class="tile" type="button" data-goto="cache">
       <span class="ico">&#9776;</span>
       <span class="tx"><span class="tt">已缓存</span><span class="ss" id="tCache">—</span></span>
       <span class="ar">&#8250;</span>
     </button>
-    <button class="tile" type="button" data-legacy="source">
+    <button class="tile" type="button" data-goto="sources">
       <span class="ico">&#9881;</span>
       <span class="tx"><span class="tt">音源管理</span><span class="ss">切换 / 封存音源</span></span>
       <span class="ar">&#8250;</span>
@@ -802,6 +819,15 @@
       <span class="k">自定义颜色</span>
       <input class="set-color" id="setColor" type="color" value="#f2f2f5">
     </div>
+    <div class="set-row">
+      <span class="k">背景图片</span>
+      <span class="v" id="bgPhotoState">未设置</span>
+    </div>
+    <div class="chip-row">
+      <button class="chip" type="button" id="btnPickBg">选择图片</button>
+      <button class="chip" type="button" id="btnClearBg">恢复纯色</button>
+    </div>
+    <input id="bgFile" type="file" accept="image/*" style="display:none">
   </div>
 
   <div class="sec"><h3>账号</h3></div>
@@ -855,6 +881,41 @@
       歌词、推荐与歌单数据全部来自本机与既有音源，不接入任何私有服务器。
       玻璃质感与背景色可在「设置」里自由调整，偏好只存在本机。
     </div>
+  </div>
+</section>
+
+<section class="view" data-view="local" hidden>
+  <div class="head">
+    <p class="eyebrow">本机文件 · <span id="localMeta">—</span></p>
+    <h2>本地音乐</h2>
+    <p class="lede">扫描手机里的音频，直接在这里播放。</p>
+  </div>
+  <button class="playall" id="btnScanLocal" type="button">扫描本地音乐</button>
+  <div class="list" id="localList">
+    <div class="hint">正在读取…</div>
+  </div>
+</section>
+
+<section class="view" data-view="cache" hidden>
+  <div class="head">
+    <p class="eyebrow">离线可用 · <span id="cacheMeta">—</span></p>
+    <h2>已缓存</h2>
+    <p class="lede">听过的歌会自动缓存在本机，没网也能播。</p>
+  </div>
+  <button class="playall" id="btnClearCache" type="button">清空缓存</button>
+  <div class="list" id="cacheList">
+    <div class="hint">正在读取…</div>
+  </div>
+</section>
+
+<section class="view" data-view="sources" hidden>
+  <div class="head">
+    <p class="eyebrow">按需取舍 · 只列能用的</p>
+    <h2>音源</h2>
+    <p class="lede">封存的音源不再参与搜索与播放，避免拿到死链。</p>
+  </div>
+  <div class="frost" id="sourcesList">
+    <div class="hint">正在读取…</div>
   </div>
 </section>
 
@@ -978,7 +1039,7 @@
   };
   var bridge = window.Native || null;
   var home = null;
-  var TITLES = { recommend: '推荐', search: '搜索', library: '资料库', favorites: '我喜欢', history: '历史', playlists: '我的歌单', playlistTracks: '歌单', settings: '设置', about: '关于' };
+  var TITLES = { recommend: '推荐', search: '搜索', library: '资料库', favorites: '我喜欢', history: '历史', playlists: '我的歌单', playlistTracks: '歌单', settings: '设置', about: '关于', local: '本地音乐', cache: '已缓存', sources: '音源' };
 
   function $(id) { return document.getElementById(id); }
   function esc(s) {
@@ -1172,6 +1233,9 @@
       else items[k].removeAttribute('aria-current');
     }
     if (name === 'playlists' && bridge) refreshMyPlaylists();
+    if (name === 'local') paintLocal(true);
+    if (name === 'cache') paintCache(true);
+    if (name === 'sources') paintSources();
     if (name === 'settings') applySettings();
     if (name === 'favorites' && bridge) paintFavorites();
     if (name === 'history' && bridge) paintHistory();
@@ -1196,6 +1260,46 @@
     if (kind === 'favorites') return (parse(bridge.favorites(), {}) || {}).items;
     if (kind === 'history') return (parse(bridge.history(), {}) || {}).items;
     return (parse(bridge.searchResult(), {}) || {}).items;
+  }
+
+  /* ---------------- 本地音乐 / 已缓存 / 音源 ---------------- */
+  function paintLocal(reload) {
+    if (!bridge || !bridge.localSongs) return;
+    if (reload && bridge.loadLocalSongs) bridge.loadLocalSongs();
+    var d = parse(bridge.localSongs(), null);
+    if (!d || d.loading) { setTimeout(function () { paintLocal(false); }, 400); return; }
+    var items = d.items || [];
+    setText('localMeta', items.length + ' 首');
+    setText('tLocal', items.length ? items.length + ' 首' : '扫描手机里的音频');
+    var btn = $('btnScanLocal');
+    if (btn) btn.textContent = d.scanning ? '扫描中…' : '扫描本地音乐';
+    setHTML('localList', items.length
+      ? listHTML(items, 'local')
+      : '<div class="hint">还没有本地音乐，点上面的「扫描本地音乐」</div>');
+    if (d.scanning) setTimeout(function () { paintLocal(false); }, 700);
+  }
+
+  function paintCache(reload) {
+    if (!bridge || !bridge.cachedSongs) return;
+    if (reload && bridge.loadCachedSongs) bridge.loadCachedSongs();
+    var d = parse(bridge.cachedSongs(), null);
+    if (!d || d.loading) { setTimeout(function () { paintCache(false); }, 400); return; }
+    var items = d.items || [];
+    setText('cacheMeta', items.length + ' 首');
+    setText('tCache', items.length ? items.length + ' 首' : '暂无缓存');
+    setHTML('cacheList', items.length
+      ? listHTML(items, 'cache')
+      : '<div class="hint">还没有缓存，播放过的歌会自动存到本机</div>');
+  }
+
+  function paintSources() {
+    if (!bridge || !bridge.sources) return;
+    var d = parse(bridge.sources(), null);
+    var items = (d && d.items) || [];
+    setHTML('sourcesList', items.length ? items.map(function (src) {
+      return '<div class="src-row"><span class="nm">' + esc(src.name) + '</span>' +
+        '<span class="tag' + (src.sealed ? ' off' : '') + '">' + (src.sealed ? '已封存' : '可用') + '</span></div>';
+    }).join('') : '<div class="hint">没有可用音源</div>');
   }
 
   /* ---------------- 我的歌单 ---------------- */
@@ -1249,7 +1353,7 @@
     var raw = null;
     try { raw = localStorage.getItem(SETTINGS_KEY); } catch (e) {}
     var s = raw ? parse(raw, null) : null;
-    return s || { alpha: 62, blur: 18, radius: 26, bg: '#F2F2F5', accent: '#B4392C', font: 'serif' };
+    return s || { alpha: 62, blur: 18, radius: 26, bg: '#F2F2F5', accent: '#B4392C', font: 'serif', bgImage: '' };
   }
 
   function applyLook(look) {
@@ -1258,6 +1362,16 @@
     root.style.setProperty('--glass-blur', (look.blur == null ? 18 : look.blur) + 'px');
     root.style.setProperty('--card-radius', (look.radius || 26) + 'px');
     root.style.setProperty('--bg-tint', look.bg || '#F2F2F5');
+    // 自定义背景图：铺在后面，网点纹理与面板玻璃照旧叠在上面
+    if (look.bgImage) {
+      document.body.style.backgroundImage = 'url("' + look.bgImage + '")';
+      document.body.style.backgroundSize = 'cover';
+      document.body.style.backgroundPosition = 'center';
+      document.body.classList.add('bg-photo');
+    } else {
+      document.body.style.backgroundImage = '';
+      document.body.classList.remove('bg-photo');
+    }
     if (look.accent) root.style.setProperty('--cinnabar', look.accent);
     if (look.font === 'sans') {
       root.style.setProperty('--font-serif', '-apple-system, "PingFang SC", "Noto Sans SC", "Microsoft YaHei", sans-serif');
@@ -1283,6 +1397,10 @@
     if (b) { b.value = look.blur; $('valBlur').textContent = look.blur + 'px'; paintRange(b); }
     if (r) { r.value = look.radius; $('valRadius').textContent = look.radius + 'px'; paintRange(r); }
     if (c && look.bg) c.value = look.bg;
+    // 背景图状态回显
+    var st2 = $('bgPhotoState');
+    if (st2) st2.textContent = look.bgImage ? '已设置' : '未设置';
+
     var sws = document.querySelectorAll('.sw[data-bg]');
     for (var i = 0; i < sws.length; i++) {
       sws[i].classList.toggle('on', (sws[i].getAttribute('data-bg') || '').toLowerCase() === (look.bg || '').toLowerCase());
@@ -1580,6 +1698,14 @@
   // 统一的开关入口：player.js 里的「×」和上滑手势都调它，保证 playerOpen 只有一处权威
   window.__closePlayer = function () { closePlayer(); };
   window.__pfIsOpen = function () { return playerOpen; };
+  /** 从其它页面（登录/设置）回来时整体刷一次：首页数据、侧边栏账号、歌单计数 */
+  window.__mfRefreshAll = function () {
+    try { refreshHome(); } catch (e) {}
+    try { if (bridge && bridge.profile) paintProfile(); } catch (e) {}
+    try { if (bridge && bridge.loadMyPlaylists) bridge.loadMyPlaylists(); } catch (e) {}
+    try { if (bridge && bridge.loadLocalSongs) bridge.loadLocalSongs(); } catch (e) {}
+    try { if (bridge && bridge.loadCachedSongs) bridge.loadCachedSongs(); } catch (e) {}
+  };
   window.__unlockScroll = function () { lockScroll(false); };
   window.__showTab = function (n) { show(n); };
 
@@ -1702,6 +1828,63 @@
       if (window.__pfWheelOpen) window.__pfWheelOpen(e.clientX, e.clientY);
       else toast('更多功能加载中…');
     });
+  });
+
+  // ---- 自定义背景图 ----
+  var _pickBg = $('btnPickBg'), _bgFile = $('bgFile'), _clearBg = $('btnClearBg');
+  if (_pickBg && _bgFile) {
+    _pickBg.addEventListener('click', function () { _bgFile.click(); });
+    _bgFile.addEventListener('change', function () {
+      var f = _bgFile.files && _bgFile.files[0];
+      if (!f) return;
+      // 先压到 1440px 内再转 base64：直接传原图会几 MB，WebView 容易卡
+      var img = new Image();
+      var url = URL.createObjectURL(f);
+      img.onload = function () {
+        var max = 1440;
+        var scale = Math.min(1, max / Math.max(img.width, img.height));
+        var cv = document.createElement('canvas');
+        cv.width = Math.round(img.width * scale);
+        cv.height = Math.round(img.height * scale);
+        cv.getContext('2d').drawImage(img, 0, 0, cv.width, cv.height);
+        URL.revokeObjectURL(url);
+        var data = cv.toDataURL('image/jpeg', 0.86);
+        var path = '';
+        try { path = bridge && bridge.saveBackground ? bridge.saveBackground(data) : ''; } catch (e) { path = ''; }
+        if (!path) { toast('背景图保存失败'); return; }
+        setLook({ bgImage: 'file://' + path });
+        applySettings();
+        toast('背景已更新');
+      };
+      img.onerror = function () { URL.revokeObjectURL(url); toast('这张图读不出来'); };
+      img.src = url;
+    });
+  }
+  if (_clearBg) {
+    _clearBg.addEventListener('click', function () {
+      try { if (bridge && bridge.clearBackground) bridge.clearBackground(); } catch (e) {}
+      setLook({ bgImage: '' });
+      applySettings();
+      toast('已恢复纯色背景');
+    });
+  }
+
+  // 启动时读取已保存的背景图
+  try {
+    var _bp = bridge && bridge.backgroundPath ? bridge.backgroundPath() : '';
+    if (_bp) {
+      var lk = loadLook();
+      if (!lk.bgImage) { lk.bgImage = 'file://' + _bp; applyLook(lk); }
+    }
+  } catch (e) {}
+
+  var _scan = $('btnScanLocal');
+  if (_scan) _scan.addEventListener('click', function () {
+    if (bridge && bridge.scanLocal) { bridge.scanLocal(); paintLocal(false); }
+  });
+  var _clearCache = $('btnClearCache');
+  if (_clearCache) _clearCache.addEventListener('click', function () {
+    if (bridge && bridge.clearCache) { bridge.clearCache(); toast('正在清空缓存…'); }
   });
 
   var _plAll = $('plPlayAll');
@@ -1857,9 +2040,47 @@
 
   /* ---------------- 切歌：横甩 + 新卡滑入 ---------------- */
   var switching = false;
+  /**
+   * 切歌。
+   *
+   * 原生 next()/prev() 要去联网解析播放地址，通常 1~3 秒才回来；这段时间
+   * 卡片要是还显示旧歌，用户体感就是"点了半天没反应 / 卡一下"。
+   * 所以：先用**队列里下一首的元数据**把卡片顶上去（标题/歌手/封面/时长），
+   * 歌词清空占位，等原生状态回来后 paintPlayer() 自动校准成真值。
+   */
   function switchSong(dir) {
     if (!bridge || switching) return;
     switching = true;
+
+    // ---- 预显示：从队列里拿下一首 ----
+    var st = window.__pfState ? window.__pfState() : null;
+    var items = [];
+    try {
+      var q = bridge.queue ? JSON.parse(bridge.queue()) : null;
+      items = (q && q.items) || [];
+    } catch (e) { items = []; }
+
+    if (st && typeof st.index === 'number' && st.index >= 0 && items.length) {
+      var ni = st.index + dir;
+      if (ni >= 0 && ni < items.length) {
+        var nx = items[ni];
+        setText('pTitle', nx.name || '');
+        setText('pSub', (nx.artist || '') + (nx.album ? ' · ' + nx.album : ''));
+        var cov = $('pCover');
+        if (cov) cov.innerHTML = img(nx.pic);
+        if (window.__pfOnState) {
+          try { window.__pfOnState({ hasSong: true, playing: true, title: nx.name, artist: nx.artist, pic: nx.pic, duration: nx.duration || 0, position: 0 }); } catch (e) {}
+        }
+        // 歌词立刻清空（旧歌词不该跟着新歌显示）
+        lrcLines = []; lrcIndex = -1; lrcRawCache = '';
+        var tr = $('lyricTrack'); if (tr) tr.innerHTML = '';
+        var le = $('lyricEmpty'); if (le) { le.style.display = 'grid'; le.textContent = '正在切换…'; }
+        var rng = $('pRange'); if (rng) rng.value = 0;
+        setText('pCur', '0:00');
+        setText('pDur', fmtTime(nx.duration || 0));
+      }
+    }
+
     var c = card();
     var outClass = dir > 0 ? 'fly-left' : 'fly-right';
     var inClass = dir > 0 ? 'enter-left' : 'enter-right';
@@ -1870,14 +2091,14 @@
       if (dir > 0) bridge.next(); else bridge.prev();
       c.classList.remove(outClass);
       c.classList.add(inClass);
-      // 下一帧刷新数据（原生切歌有延迟，这里给 260ms 缓冲再让旧数据淡入）
       setTimeout(function () {
         if (window.__pfRefresh) window.__pfRefresh();
         c.classList.remove(inClass);
         switching = false;
-      }, 320);
-    }, 290);
+      }, 260);
+    }, 240);
   }
+
 
   /* ---------------- 轮盘（一级「更多」） ---------------- */
   /**
