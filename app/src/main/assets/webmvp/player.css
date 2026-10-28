@@ -629,3 +629,12 @@
 }
 /* 面板与进度条保留浏览器原生手势 */
 .pf-sheet, .pf-wheel, .pf-range { touch-action: auto; }
+/* 封面兜底：pic 为空或加载失败时不给一块死灰，放一个唱片音符占位 */
+.pf-art { background: linear-gradient(152deg, #EFEBE4, #DBD5CC); position: relative; }
+.pf-art::before {
+  content: "\266A";
+  position: absolute; inset: 0;
+  display: grid; place-items: center;
+  font-size: 44px; color: rgba(10, 10, 11, 0.16);
+}
+.pf-art img { position: relative; z-index: 1; }

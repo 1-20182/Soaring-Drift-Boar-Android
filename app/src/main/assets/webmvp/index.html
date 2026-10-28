@@ -756,7 +756,11 @@
     gap: 6px;
     padding: 2px 10px 0;
   }
-</style>
+  /* 行封面兜底：无图时显示淡音符，避免一条空白 */
+  .row .cv { position: relative; background: linear-gradient(152deg, #EFEBE4, #DBD5CC); }
+  .row .cv::before { content: "\266A"; position: absolute; inset: 0; display: grid; place-items: center; font-size: 15px; color: rgba(10,10,11,.18); }
+  .row .cv img { position: relative; z-index: 1; }
+  .dock .cv { background: linear-gradient(152deg, #EFEBE4, #DBD5CC); }</style>
 <!-- 播放页专用：卡片化 + 手势驱动（左右切歌 / 上下收起） -->
 <link rel="stylesheet" href="player.css">
 </head>
