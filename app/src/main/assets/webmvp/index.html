@@ -566,7 +566,7 @@
   /* 自定义背景图时：面板做成"薄玻璃"而不是白板，壁纸要透得出来 */
   body.bg-photo .frost, body.bg-photo .quick,
   body.bg-photo .list, body.bg-photo .dock, body.bg-photo .tabbar {
-    background: rgba(var(--glass-tint), calc(var(--glass-alpha) * 0.34)) !important;
+    background: rgba(var(--glass-tint), calc(var(--glass-alpha) * 0.62)) !important;
     -webkit-backdrop-filter: blur(26px) saturate(1.3);
     backdrop-filter: blur(26px) saturate(1.3);
   }
@@ -802,7 +802,7 @@
     backdrop-filter: none !important;
     background: rgba(var(--glass-tint), calc(var(--glass-alpha) * 0.92)) !important;
   }
-  body.bg-photo .list { background: rgba(var(--glass-tint), 0.34) !important; }
+  body.bg-photo .list { background: rgba(var(--glass-tint), 0.68) !important; }
   /* 行封面不再逐个模糊/阴影，减少合成层 */
   .row .cv img { box-shadow: none; }
 </style>
@@ -1375,7 +1375,13 @@
       if (his && !his.loading && (his.items || []).length) {
         var favIds = {};
         ((fav && fav.items) || []).forEach(function (s) { favIds[s.id] = 1; });
-        var pool = (his.items || []).filter(function (s) { return !favIds[s.id]; });
+        // 兜底列表也要剔本地文件：历史里含本地播放记录，否则会出现 "<unknown> · music" 这种文件名当歌名
+        function isLocalish(s) {
+          var id = String(s.id || '');
+          return id.charAt(0) === '/' || id.indexOf('content:') === 0 || id.indexOf('file:') === 0 ||
+                 s.source === 'local' || s.source === 'cache';
+        }
+        var pool = (his.items || []).filter(function (s) { return !favIds[s.id] && !isLocalish(s); });
         if (pool.length) {
           data.daily = pool.slice(0, 30);
           data.fallback = true;
