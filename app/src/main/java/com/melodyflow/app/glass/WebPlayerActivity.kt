@@ -889,6 +889,68 @@ class WebPlayerActivity : androidx.fragment.app.FragmentActivity() {
             runCatching { java.io.File(filesDir, "webmvp/custom_bg.jpg").delete() }
         }
 
+        // ==================== 登录账号的收藏歌单 ====================
+        @Volatile
+        private var userPlJson: String = "{\"loading\":true,\"items\":[]}"
+
+        @Volatile
+        private var userPlList: List<Chart> = emptyList()
+
+        @JavascriptInterface
+        fun userPlaylists(): String = userPlJson
+
+        /** 拉取当前登录账号的收藏歌单（网易云 + QQ 合并）。 */
+        @JavascriptInterface
+        fun loadUserPlaylists() {
+            val app = applicationContext as MelodyFlowApp
+            scope.launch {
+                val list = runCatching {
+                    withContext(Dispatchers.IO) {
+                        val ne = runCatching { app.repository.getCurrentNeteaseUserPlaylists() }.getOrNull()
+                        val qq = runCatching { app.repository.getQqUserPlaylists() }.getOrNull()
+                        val a = (ne as? ApiResult.Success<List<Chart>>)?.data.orEmpty()
+                        val b = (qq as? ApiResult.Success<List<Chart>>)?.data.orEmpty()
+                        (a + b).distinctBy { it.server + it.id }
+                    }
+                }.getOrDefault(emptyList())
+                userPlList = list
+                userPlJson = gson.toJson(
+                    mapOf(
+                        "loading" to false,
+                        "items" to list.map {
+                            mapOf("id" to it.id, "name" to it.name, "server" to it.server)
+                        }
+                    )
+                )
+            }
+        }
+
+        /** 打开收藏歌单第 [index] 张（曲目缓存为 kind = "up<index>"）。 */
+        @JavascriptInterface
+        fun openUserPlaylist(index: Int) {
+            val chart = userPlList.getOrNull(index) ?: return
+            myPlaylistSeq += 1
+            val my = myPlaylistSeq
+            myPlaylistJson = "{\"seq\":$my,\"loading\":true,\"index\":$index,\"title\":\"\",\"items\":[]}"
+            val app = applicationContext as MelodyFlowApp
+            scope.launch {
+                val songs = runCatching {
+                    withContext(Dispatchers.IO) { app.repository.getChart(chart.server, chart.id) }
+                }.getOrDefault(emptyList())
+                if (my != myPlaylistSeq) return@launch
+                queues["up$index"] = songs
+                myPlaylistJson = gson.toJson(
+                    mapOf(
+                        "seq" to my,
+                        "loading" to false,
+                        "index" to index,
+                        "title" to chart.name,
+                        "items" to songs.map { it.toJs() }
+                    )
+                )
+            }
+        }
+
         // ==================== 我的歌单 增删改 ====================
         /**
          * 这些方法都用「最多等 800ms」的同步等待把结果带回给 JS：

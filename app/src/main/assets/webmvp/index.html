@@ -795,6 +795,11 @@
   <div class="frost" id="myPlList">
     <div class="hint">正在读取歌单…</div>
   </div>
+
+  <div class="sec"><h3>账号收藏歌单</h3><span class="meta" id="userPlCount"></span></div>
+  <div class="frost" id="userPlList">
+    <div class="hint">登录后显示网易云 / QQ 的收藏歌单</div>
+  </div>
 </section>
 
 <section class="view" data-view="playlistTracks" hidden>
@@ -1401,6 +1406,7 @@
     myPlState = data;
     var items = data.items || [];
     setText('plCountLabel', items.length + ' 张');
+    paintUserPlaylists();
     setHTML('myPlList', (items.length ? items.map(function (p, i) {
       return '<div class="pl-row">' +
         '<button class="pl-main" type="button" data-pl="' + i + '">' +
@@ -1412,6 +1418,47 @@
         '</div>';
     }).join('') : '<div class="hint">还没有歌单，点上面的「新建歌单」</div>')
       + '<div style="padding:8px 4px"><button class="playall" type="button" id="btnNewPl">新建歌单</button></div>');
+  }
+
+  /** 登录账号的收藏歌单（网易云 + QQ）。 */
+  function paintUserPlaylists() {
+    if (!bridge || !bridge.userPlaylists) return;
+    if (bridge.loadUserPlaylists) bridge.loadUserPlaylists();
+    var d = parse(bridge.userPlaylists(), null);
+    if (!d || d.loading) { setTimeout(paintUserPlaylists, 600); return; }
+    var items = d.items || [];
+    setText('userPlCount', items.length ? items.length + ' 张' : '');
+    setHTML('userPlList', items.length ? items.map(function (p, i) {
+      var tag = p.server === 'tencent' ? 'QQ' : (p.server === 'netease' ? '网易云' : p.server);
+      return '<button class="pl-row" type="button" data-upl="' + i + '" style="width:100%">' +
+        '<span class="pl-main"><span class="nm">' + esc(p.name) + '</span>' +
+        '<span class="ss">' + esc(tag) + '</span></span>' +
+        '<span class="ar">&#8250;</span></button>';
+    }).join('') : '<div class="hint">还没登录，或账号里没有收藏歌单</div>');
+  }
+
+  function openUserPlaylist(i) {
+    if (!bridge || !bridge.openUserPlaylist) return;
+    bridge.openUserPlaylist(i);
+    show('playlistTracks');
+    setText('plTracksTitle', '正在读取…');
+    setText('plTracksMeta', '');
+    setHTML('plTracksList', '<div class="hint">正在读取曲目…</div>');
+    pollUserPlaylistTracks(i, 0);
+  }
+
+  function pollUserPlaylistTracks(index, tries) {
+    if (!bridge || !bridge.myPlaylistTracksResult) return;
+    var data = parse(bridge.myPlaylistTracksResult(), null);
+    if (!data || data.loading) {
+      if (tries < 50) setTimeout(function () { pollUserPlaylistTracks(index, tries + 1); }, 300);
+      return;
+    }
+    var items = data.items || [];
+    setText('plTracksTitle', data.title || '歌单');
+    setText('plTracksMeta', items.length ? items.length + ' 首' : '暂无曲目');
+    setHTML('plTracksList', listHTML(items, 'up' + index));
+    plPlayAllKind = 'up' + index;
   }
 
   function openMyPlaylist(i) {
@@ -1900,6 +1947,9 @@
       paintSources();
       return;
     }
+
+    var upl = e.target.closest ? e.target.closest('[data-upl]') : null;
+    if (upl) { openUserPlaylist(Number(upl.getAttribute('data-upl'))); return; }
 
     var pl = e.target.closest ? e.target.closest('[data-pl]') : null;
     if (pl) { openMyPlaylist(Number(pl.getAttribute('data-pl'))); return; }
