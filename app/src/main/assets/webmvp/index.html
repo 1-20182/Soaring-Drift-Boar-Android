@@ -1335,6 +1335,14 @@
     var daily = data.daily || [];
 
     // ① 主内容最先写：即使后面某个节点缺失，列表也已经出来了
+    // 渲染前最后一道过滤：算法结果 / 兜底列表，任何来源都不允许出现"不喜欢"的歌
+    try {
+      var dm2 = {};
+      var rawDl2 = bridge && bridge.dislikedIds ? bridge.dislikedIds() : '[]';
+      (parse(rawDl2, []) || []).forEach(function (id) { dm2[id] = 1; });
+      daily = daily.filter(function (s) { return !dm2[s.id]; });
+    } catch (e) {}
+
     setHTML('dailyList', daily.length ? listHTML(daily, 'daily')
       : '<div class="hint">' + (data.failed ? '推荐加载失败，检查网络后再进一次' : (data.pending ? '正在准备今日推荐…（首次生成约需几秒）' : '暂无推荐')) + '</div>');
     stagger($('dailyList'), '.row', 12);
@@ -1381,7 +1389,17 @@
           return id.charAt(0) === '/' || id.indexOf('content:') === 0 || id.indexOf('file:') === 0 ||
                  s.source === 'local' || s.source === 'cache';
         }
-        var pool = (his.items || []).filter(function (s) { return !favIds[s.id] && !isLocalish(s); });
+        // 「不喜欢」也必须在兜底里排除：兜底是拿历史记录拼的，
+        // 而刚被"不喜欢"的那首仍然留在历史里（跳下一首不会把它从历史删掉），
+        // 所以算法侧过滤了、前端这条分支没过滤 → 它一直在列表里出现。
+        var dislikedMap = {};
+        try {
+          var rawDl = bridge && bridge.dislikedIds ? bridge.dislikedIds() : '[]';
+          (parse(rawDl, []) || []).forEach(function (id) { dislikedMap[id] = 1; });
+        } catch (e) {}
+        var pool = (his.items || []).filter(function (s) {
+          return !favIds[s.id] && !isLocalish(s) && !dislikedMap[s.id];
+        });
         if (pool.length) {
           data.daily = pool.slice(0, 30);
           data.fallback = true;
