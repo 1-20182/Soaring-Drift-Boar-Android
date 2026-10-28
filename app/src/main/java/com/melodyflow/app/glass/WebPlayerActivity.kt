@@ -537,6 +537,15 @@ class WebPlayerActivity : androidx.fragment.app.FragmentActivity() {
         if (song.url != null && !song.url!!.startsWith("http", ignoreCase = true)) return
         val app = applicationContext as MelodyFlowApp
         scope.launch {
+            // 只缓存**已收藏**的歌。
+            // 之前是"播过就缓存"，听一天下来几 GB —— 用户明确要求只留喜欢的。
+            val isFav = runCatching {
+                withContext(Dispatchers.IO) { app.repository.isFavoriteSync(id) }
+            }.getOrDefault(false)
+            if (!isFav) {
+                cachedSongId = null      // 没收藏的不占坑，下次收藏后还能再触发
+                return@launch
+            }
             runCatching {
                 withContext(Dispatchers.IO) {
                     com.melodyflow.app.data.CacheManager.getInstance(app).cacheSong(song)
