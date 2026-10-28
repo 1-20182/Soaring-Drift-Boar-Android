@@ -986,6 +986,43 @@ class WebPlayerActivity : androidx.fragment.app.FragmentActivity() {
             return gson.toJson(hit)
         }
 
+        /**
+         * 按「歌名 + 歌手」补封面。
+         *
+         * `covers()` 只能处理纯数字的网易云 id；QQ / 酷我 / B站的 id 结构不同，
+         * 那些歌就永远补不上（用户看到的"还有部分歌没封面"）。
+         * 这里用搜索兜底：每次最多补 8 首，避免一次性发太多请求拖慢页面。
+         */
+        @JavascriptInterface
+        fun coversByText(pairsCsv: String): String {
+            val out = LinkedHashMap<String, String>()
+            val items = pairsCsv.split(",").mapNotNull { p ->
+                val parts = p.split("|")
+                if (parts.size < 2) return@mapNotNull null
+                Triple(parts[0].trim(), parts[1].trim(), parts.getOrElse(2) { "" }.trim())
+            }.filter { it.first.isNotBlank() && it.second.isNotBlank() }
+
+            items.forEach { (id, _, _) -> picCache[id]?.let { out[id] = it } }
+            val missing = items.filter { it.first !in out }.take(8)
+            if (missing.isEmpty()) return gson.toJson(out)
+
+            val app = applicationContext as MelodyFlowApp
+            scope.launch {
+                missing.forEach { (id, name, artist) ->
+                    val res = runCatching {
+                        withContext(Dispatchers.IO) {
+                            app.repository.search((name + " " + artist).trim())
+                        }
+                    }.getOrNull() as? ApiResult.Success<List<Song>>
+                    val first = res?.data?.firstOrNull { !it.pic.isNullOrBlank() }
+                        ?: res?.data?.firstOrNull()
+                    val pic = first?.pic
+                    if (!pic.isNullOrBlank()) picCache[id] = pic
+                }
+            }
+            return gson.toJson(out)
+        }
+
         // ==================== 背景图自定义 ====================
         /**
          * 保存用户选的背景图（前端已压到 1440 内再传 base64，避免大图 OOM）。

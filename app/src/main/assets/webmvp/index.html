@@ -1337,56 +1337,53 @@
    * 第一轮通常拿不到（原生在异步取），所以 800ms 后再试一次。
    */
   var coverTries = 0;
+  /**
+   * 给列表补封面。
+   *
+   * 两条路：
+   *  ① 纯数字 id → 网易云批量详情（快、一次 30 首）
+   *  ② id 不是数字（QQ/酷我/B站）→ 传「id|歌名|歌手」走搜索兜底（每次 8 首）
+   * 每次轮询补一批，几轮之后整表就齐了。
+   */
   function fillCovers(root, retry) {
-    if (!root || !bridge || !bridge.covers) return;
+    if (!root || !bridge) return;
     var rows = root.querySelectorAll('.row');
-    var need = [];
+    var numericIds = [], pairs = [];
     for (var i = 0; i < rows.length; i++) {
-      if (!rows[i].querySelector('.cv img')) {
-        var sid = rows[i].getAttribute('data-sid');
-        if (sid) need.push(sid);
+      if (rows[i].querySelector('.cv img')) continue;
+      var sid = rows[i].getAttribute('data-sid');
+      if (!sid) continue;
+      var ttEl = rows[i].querySelector('.tt');
+      var ssEl = rows[i].querySelector('.ss');
+      var nm = ttEl ? ttEl.textContent : '';
+      var ar = ssEl ? String(ssEl.textContent).split('·')[0].trim() : '';
+      if (/^[0-9]{4,12}$/.test(sid)) numericIds.push(sid);
+      else if (nm) pairs.push(sid + '|' + nm + '|' + ar);
+    }
+    var filled = 0;
+    function apply(map) {
+      for (var j = 0; j < rows.length; j++) {
+        var id = rows[j].getAttribute('data-sid');
+        if (id && map && map[id]) {
+          var cv = rows[j].querySelector('.cv');
+          if (cv && !cv.querySelector('img')) { cv.innerHTML = img(map[id]); filled++; }
+        }
       }
     }
-    if (!need.length) return;
-    var map = {};
-    try { map = parse(bridge.covers(need.join(',')), {}) || {}; } catch (e) { map = {}; }
-    var got = 0;
-    for (var j = 0; j < rows.length; j++) {
-      var id = rows[j].getAttribute('data-sid');
-      if (id && map[id]) {
-        var cv = rows[j].querySelector('.cv');
-        if (cv) { cv.innerHTML = img(map[id]); got++; }
-      }
-    }
-    if (!got && retry !== false && coverTries < 3) {
-      coverTries++;
-      setTimeout(function () { fillCovers(root, true); }, 900);
-    }
-  }
+    try {
+      if (numericIds.length && bridge.covers) apply(parse(bridge.covers(numericIds.join(',')), {}));
+      if (pairs.length && bridge.coversByText) apply(parse(bridge.coversByText(pairs.join(',')), {}));
+    } catch (e) {}
 
-  /* ---------------- 加载进度提示 ---------------- */
-  var _loadTimer = 0, _loadOn = false;
-  function loadStart() {
-    var b = $('loadbar');
-    if (!b || _loadOn) return;
-    clearTimeout(_loadTimer);
-    // 120ms 内就完成的话不闪一下（避免"抖一下"）
-    _loadTimer = setTimeout(function () { b.classList.add('on'); _loadOn = true; }, 120);
-  }
-  function loadEnd() {
-    var b = $('loadbar');
-    clearTimeout(_loadTimer);
-    if (!b) return;
-    setTimeout(function () { b.classList.remove('on'); _loadOn = false; }, 160);
-  }
-  function skeletonHTML(n) {
-    var out = '';
-    for (var i = 0; i < (n || 6); i++) {
-      out += '<div class="sk-row"><div class="sk-cv"></div>' +
-        '<div class="sk-lines"><div class="sk-line" style="width:' + (58 + (i % 3) * 12) + '%"></div>' +
-        '<div class="sk-line short"></div></div></div>';
+    // 每次只补一批，多轮把剩下的补齐（最多 6 轮）
+    var stillMissing = false;
+    for (var m = 0; m < rows.length; m++) {
+      if (!rows[m].querySelector('.cv img') && rows[m].getAttribute('data-sid')) { stillMissing = true; break; }
     }
-    return '<div class="skeleton">' + out + '</div>';
+    if (stillMissing && retry !== false && coverTries < 6) {
+      coverTries++;
+      setTimeout(function () { fillCovers(root, true); }, 1100);
+    }
   }
 
   function paintHome(data) {
