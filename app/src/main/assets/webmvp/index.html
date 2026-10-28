@@ -2121,6 +2121,18 @@
 
   window.__pfRefresh = function () { paintPlayer(); };
   // 统一的开关入口：player.js 里的「×」和上滑手势都调它，保证 playerOpen 只有一处权威
+  // 给第二个 <script>（播放页手势块）用的桥：两个 IIFE 作用域不共享，
+  // 之前直接裸调 setText/fmtTime 会抛 ReferenceError，导致切歌预显示静默失效。
+  window.__mfAPI = {
+    setText: function (id, v) { setText(id, v); },
+    setHTML: function (id, v) { setHTML(id, v); },
+    parse: function (a, b) { return parse(a, b); },
+    fmtTime: function (ms) { return fmtTime(ms); },
+    imgTag: function (u) { return img(u); },
+    paintPlayer: function () { paintPlayer(); },
+    esc: function (v) { return esc(v); }
+  };
+
   window.__closePlayer = function () { closePlayer(); };
   window.__pfIsOpen = function () { return playerOpen; };
   /** 从其它页面（登录/设置）回来时整体刷一次：首页数据、侧边栏账号、歌单计数 */
@@ -2451,9 +2463,6 @@
     if (e.target.closest('button')) return;
     openPlayer();
   });
-
-
-  var _ps = $('playerScrim'); if (_ps) _ps.addEventListener('click', closePlayer);
   var _pPlay = $('pPlay'); if (_pPlay) _pPlay.addEventListener('click', function () { if (bridge) bridge.toggle(); });
   var _pFav = $('pFav'); if (_pFav) _pFav.addEventListener('click', function () {
     var st = parse(bridge.state(), null);
@@ -2546,6 +2555,7 @@
   try {
 
   var bridge = window.Native || null;
+  var API = window.__mfAPI || {};
   var modeOrder = ['SEQUENCE', 'RANDOM', 'SINGLE', 'LOOP'];
   var modeLabel = { SEQUENCE: '顺序播放', RANDOM: '随机播放', SINGLE: '单曲循环', LOOP: '列表循环' };
   var sleepMinutes = 0;
@@ -2612,38 +2622,46 @@
    * 所以：先用**队列里下一首的元数据**把卡片顶上去（标题/歌手/封面/时长），
    * 歌词清空占位，等原生状态回来后 paintPlayer() 自动校准成真值。
    */
+  var swGuard = 0;
   function switchSong(dir) {
     if (!bridge || switching) return;
     switching = true;
+    // 超时保险：无论后面发生什么异常，1.6s 后一定解锁（否则一次失败会永久卡死切歌）
+    clearTimeout(swGuard);
+    swGuard = setTimeout(function () { switching = false; }, 1600);
 
-    // ---- 预显示：从队列里拿下一首 ----
-    var st = window.__pfState ? window.__pfState() : null;
-    var items = [];
+    // ---- 预显示（失败也不影响切歌）----
     try {
-      var q = bridge.queue ? JSON.parse(bridge.queue()) : null;
-      items = (q && q.items) || [];
-    } catch (e) { items = []; }
+      var st = window.__pfState ? window.__pfState() : null;
+      var items = [];
+      try {
+        var q = bridge.queue ? JSON.parse(bridge.queue()) : null;
+        items = (q && q.items) || [];
+      } catch (e) { items = []; }
 
-    if (st && typeof st.index === 'number' && st.index >= 0 && items.length) {
-      var ni = st.index + dir;
-      if (ni >= 0 && ni < items.length) {
-        var nx = items[ni];
-        setText('pTitle', nx.name || '');
-        setText('pSub', (nx.artist || '') + (nx.album ? ' · ' + nx.album : ''));
-        var cov = $('pCover');
-        if (cov) cov.innerHTML = img(nx.pic);
-        if (window.__pfOnState) {
-          try { window.__pfOnState({ hasSong: true, playing: true, title: nx.name, artist: nx.artist, pic: nx.pic, duration: nx.duration || 0, position: 0 }); } catch (e) {}
+      if (st && typeof st.index === 'number' && st.index >= 0 && items.length) {
+        var ni = st.index + dir;
+        if (ni >= 0 && ni < items.length) {
+          var nx = items[ni];
+          API.setText('pTitle', nx.name || '');
+          API.setText('pSub', (nx.artist || '') + (nx.album ? ' · ' + nx.album : ''));
+          var cov = $('pCover');
+          if (cov && API.imgTag) cov.innerHTML = API.imgTag(nx.pic);
+          if (window.__pfOnState) {
+            try {
+              window.__pfOnState({ hasSong: true, playing: true, title: nx.name, artist: nx.artist,
+                pic: nx.pic, duration: nx.duration || 0, position: 0 });
+            } catch (e) {}
+          }
+          lrcLines = []; lrcIndex = -1; lrcRawCache = '';
+          var tr = $('lyricTrack'); if (tr) tr.innerHTML = '';
+          var le = $('lyricEmpty'); if (le) { le.style.display = 'grid'; le.textContent = '正在切换…'; }
+          var rng = $('pRange'); if (rng) rng.value = 0;
+          API.setText('pCur', '0:00');
+          API.setText('pDur', API.fmtTime(nx.duration || 0));
         }
-        // 歌词立刻清空（旧歌词不该跟着新歌显示）
-        lrcLines = []; lrcIndex = -1; lrcRawCache = '';
-        var tr = $('lyricTrack'); if (tr) tr.innerHTML = '';
-        var le = $('lyricEmpty'); if (le) { le.style.display = 'grid'; le.textContent = '正在切换…'; }
-        var rng = $('pRange'); if (rng) rng.value = 0;
-        setText('pCur', '0:00');
-        setText('pDur', fmtTime(nx.duration || 0));
       }
-    }
+    } catch (e) { /* 预显示失败无所谓，切歌照走 */ }
 
     var c = card();
     var outClass = dir > 0 ? 'fly-left' : 'fly-right';
@@ -2652,16 +2670,18 @@
     c.classList.add(outClass);
 
     setTimeout(function () {
-      if (dir > 0) bridge.next(); else bridge.prev();
+      try { if (dir > 0) bridge.next(); else bridge.prev(); } catch (e) {}
       c.classList.remove(outClass);
       c.classList.add(inClass);
       setTimeout(function () {
-        if (window.__pfRefresh) window.__pfRefresh();
+        try { if (window.__pfRefresh) window.__pfRefresh(); } catch (e) {}
         c.classList.remove(inClass);
         switching = false;
+        clearTimeout(swGuard);
       }, 260);
     }, 240);
   }
+
 
 
   /* ---------------- 轮盘（一级「更多」） ---------------- */
@@ -2737,7 +2757,7 @@
     var startX = 0, startY = 0, dx = 0, dy = 0;
     var axis = null, active = false, t0 = 0;
     var pendingFrame = 0;
-    var SWIPE_X = 78;    // 横向甩出阈值
+    var SWIPE_X = 46;    // 横向甩出阈值：提示一露头就该能切，不再要求滑很远
     var CLOSE_Y = 96;    // 竖向收起阈值
 
     function isHandle(el) {
@@ -2779,8 +2799,8 @@
             c.style.opacity = String(Math.max(0.45, 1 - Math.abs(tx) / 520));
           });
         }
-        p.classList.toggle('sw-left', dx < -18);
-        p.classList.toggle('sw-right', dx > 18);
+        p.classList.toggle('sw-left', dx < -26);
+        p.classList.toggle('sw-right', dx > 26);
         if (e.cancelable) e.preventDefault();
       } else {
         // 竖向：下拉/上拉都跟手，越拉越淡
@@ -2795,23 +2815,27 @@
       active = false;
       var c = card(), p = pf();
       p.classList.remove('sw-left', 'sw-right');
-      var fastX = Date.now() - t0 < 260 && Math.abs(dx) > 40;
-      var fastY = Date.now() - t0 < 260 && Math.abs(dy) > 50;
 
-      if (axis === 'x' && (Math.abs(dx) > SWIPE_X || fastX)) {
-        c.style.transform = '';
-        c.style.opacity = '';
-        switchSong(dx < 0 ? 1 : -1);        // 左滑 = 下一首
-        return;
-      }
-      if (axis === 'y' && (Math.abs(dy) > CLOSE_Y || fastY)) {
-        (window.__closePlayer || window.__pfClose)();
-        return;
-      }
-      // 回弹
+      var movedX = Math.abs(dx), movedY = Math.abs(dy);
+      var quick = Date.now() - t0 < 340;
+      var wantSwitch = axis === 'x' && (movedX > 42 || (quick && movedX > 24));
+      var wantClose = axis === 'y' && (movedY > 90 || (quick && movedY > 46));
+
+      // 先无条件回弹：卡片绝不允许停在半路（之前卡住就是这个原因）
       c.style.transform = '';
       c.style.opacity = '';
+
+      if (wantSwitch) {
+        // 直接切歌，不依赖 switchSong 的动画状态机
+        try { if (dx < 0) bridge.next(); else bridge.prev(); } catch (e) {}
+        if (window.__pfRefresh) setTimeout(function () { try { window.__pfRefresh(); } catch (e) {} }, 220);
+        return;
+      }
+      if (wantClose) {
+        (window.__closePlayer || window.__pfClose)();
+      }
     }
+
 
     var host = pf();
     if (host) {

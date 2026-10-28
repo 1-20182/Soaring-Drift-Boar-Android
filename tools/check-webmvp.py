@@ -37,8 +37,13 @@ def defined_names(js):
         names.update(re.findall(pat, js))
     return names
 
+# 这些名字在块 2 里通过 window.__mfAPI / window.__pfXxx 访问，属于合法跨块通信
+CROSS_OK = {"setText", "setHTML", "parse", "fmtTime", "img", "paintPlayer", "esc",
+            "paintModeChip", "paintSleepChip", "openSheet", "closeSheet",
+            "max", "next", "prev", "scale", "url"}
+
 if len(blocks) >= 2:
-    first_names = defined_names(blocks[0][1])
+    first_names = defined_names(blocks[0][1]) - CROSS_OK
     for idx in range(1, len(blocks)):
         js = blocks[idx][1]
         for name in sorted(first_names):
