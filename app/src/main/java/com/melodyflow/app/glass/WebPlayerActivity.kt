@@ -270,6 +270,23 @@ class WebPlayerActivity : androidx.fragment.app.FragmentActivity() {
         loadHomeData()
         loadFavorites()
         loadHistory()
+
+        // 首次进入后台探一次音源（结果落盘，getVisibleSources 据此排除坏源）
+        runCatching {
+            val app = applicationContext as MelodyFlowApp
+            if (com.melodyflow.app.model.SourceHealth.healthyServers(this) == null) {
+                scope.launch {
+                    kotlinx.coroutines.delay(2500)
+                    val r = withContext(Dispatchers.IO) {
+                        com.melodyflow.app.model.SourceHealth.probe(this@WebPlayerActivity, app.repository)
+                    }
+                    r.forEach { android.util.Log.i("Probe", it.server + " ok=" + it.ok + " n=" + it.count) }
+                    com.melodyflow.app.model.SourceHealth.saveResults(
+                        this@WebPlayerActivity, r.filter { it.ok }.map { it.server }.toSet()
+                    )
+                }
+            }
+        }
     }
 
     /** 收藏（只读，不改任何写入逻辑）。 */
@@ -1008,19 +1025,63 @@ class WebPlayerActivity : androidx.fragment.app.FragmentActivity() {
 
             val app = applicationContext as MelodyFlowApp
             scope.launch {
-                missing.forEach { (id, name, artist) ->
-                    val res = runCatching {
-                        withContext(Dispatchers.IO) {
-                            app.repository.search((name + " " + artist).trim())
-                        }
-                    }.getOrNull() as? ApiResult.Success<List<Song>>
-                    val first = res?.data?.firstOrNull { !it.pic.isNullOrBlank() }
-                        ?: res?.data?.firstOrNull()
-                    val pic = first?.pic
-                    if (!pic.isNullOrBlank()) picCache[id] = pic
-                }
+                    missing.forEach { (id, name, artist) ->
+                        // 洗净查询词：带 (Remix) / （热播版）后缀的长歌名，meting 搜不出结果
+                        // 实测 "Highrise (Justus Dobrin Remix)" → 0 条，"Highrise" → 有结果
+                        val cleanName = name.replace(Regex("[(（\\[【].*?[)）\\]】]"), " ")
+                            .replace(Regex("\\s+"), " ")
+                            .trim()
+                        val query = cleanName.ifBlank { name.trim() }.take(24)
+                        val res = runCatching {
+                            withContext(Dispatchers.IO) { app.repository.search(query) }
+                        }.getOrNull() as? ApiResult.Success<List<Song>>
+                        val first = res?.data?.firstOrNull { !it.pic.isNullOrBlank() }
+                            ?: res?.data?.firstOrNull()
+                        val pic = first?.pic
+                        android.util.Log.i("Cover", "q=" + query + " ret=" + (res?.data?.size ?: -1) + " pic=" + (if (pic.isNullOrBlank()) "none" else "ok"))
+                        if (!pic.isNullOrBlank()) picCache[id] = pic
+                    }
             }
             return gson.toJson(out)
+        }
+
+        // ==================== 音源自检 ====================
+        @Volatile
+        private var sourceHealthJson: String = "{\"loading\":true,\"items\":[]}"
+
+        @JavascriptInterface
+        fun sourceHealth(): String = sourceHealthJson
+
+        /** 逐源探测搜索是否可用；结果落盘，不可用的源从此不进可见列表。 */
+        @JavascriptInterface
+        fun probeSources() {
+            val app = applicationContext as MelodyFlowApp
+            scope.launch {
+                sourceHealthJson = "{\"loading\":true,\"items\":[]}"
+                val results = runCatching {
+                    withContext(Dispatchers.IO) {
+                        com.melodyflow.app.model.SourceHealth.probe(this@WebPlayerActivity, app.repository)
+                    }
+                }.getOrDefault(emptyList())
+                val ok = results.filter { it.ok }.map { it.server }.toSet()
+                if (results.isNotEmpty()) {
+                    com.melodyflow.app.model.SourceHealth.saveResults(this@WebPlayerActivity, ok)
+                }
+                results.forEach { android.util.Log.i("Probe", it.server + " ok=" + it.ok + " n=" + it.count) }
+                sourceHealthJson = gson.toJson(
+                    mapOf(
+                        "loading" to false,
+                        "items" to results.map {
+                            mapOf(
+                                "server" to it.server, "name" to it.name, "ok" to it.ok,
+                                "count" to it.count, "ms" to it.ms, "error" to it.error
+                            )
+                        },
+                        "okCount" to ok.size,
+                        "total" to results.size
+                    )
+                )
+            }
         }
 
         // ==================== 背景图自定义 ====================
