@@ -4,7 +4,6 @@ import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
-    id("org.jetbrains.kotlin.plugin.compose")
     id("org.jetbrains.kotlin.plugin.parcelize")
     id("com.google.devtools.ksp")
     id("io.gitlab.arturbosch.detekt")
@@ -36,11 +35,10 @@ android {
         // （tensorflow 3.8M + quickjs 1.0M + acrcloud 0.3M 各一套），白占 ~11.4MB。
         // ndk.abiFilters 才是对所有产物（含 universal）生效的硬过滤，与下方 splits.abi 并行不冲突。
         // 本机调试设备（120332d0 / 85d56ea6）均为 arm64；模拟器包在另一发布渠道单独出。
+        // SIZE(2026-10-30 · 2.5.3)：用户拍板只发 arm64-v8a 单包（不再考虑老旧 32 位机）。
+        // abiFilters 是硬过滤：连 universal 产物也只留 arm64，避免把 v7a 那套 .so 打进包里。
         ndk {
-            // 调试兼容（2026-10-27）：默认仍只投放 ARM 真机；传 -PabiFilter=x86_64 可装进 x86_64 模拟器验收布局。
-            abiFilters += (findProperty("abiFilter") as String?)
-                ?.split(",")?.map { it.trim() }?.filter { it.isNotEmpty() }
-                ?: listOf("arm64-v8a", "armeabi-v7a")
+            abiFilters += listOf("arm64-v8a")
         }
         // J3: androidTest 需要 JUnit4 runner（默认 android.test.InstrumentationTestRunner 不支持 BaselineProfileRule）
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
@@ -50,8 +48,6 @@ android {
         // ponytail: A1 — versionCode 编码为 major*10000+minor*100+patch。
         // ⚠️ 版本体系（用户约定，2026-08-17 修正）：对外新版本从 v1.2.0 起算，3.9.0 及以前是旧体系。
         // versionCode 必须单调递增（> 已发布 APK），否则老用户/设备无法覆盖安装（报 downgrade）。
-        // v2.1.0：Web 前端成为唯一界面（旧 Compose 界面整批删除）· 播放页卡片化重做（手势切歌 / 轮盘 / 三档屏幕适配）
-        //         · 歌词真几何居中 · APK 37.97MB → 11.43MB（release + 资源精简）
         // v1.8.1：PERF-01/MEM-01 性能与内存热修——列表卡降级为轻量玻璃（去折射环带+重描边），
         // 首页滚动 janky 56.7%→22.8%、搜索 31.9%→5.6%；onTrimMemory 裁剪 Glide 缓存防内存膨胀。
         // v1.8.2：Liquid Glass 分层治理——引入 Haze 0.6.2 做真背景模糊（替换自研位图取样），
@@ -175,8 +171,41 @@ android {
         //     ★ 白底实测根因：封面气息曾走 BlurUtil.blurCover（乘性压暗 brightness=0.22，为深底设计），
         //     叠在纯白底上 = 一层灰脏水，整页从 #FFFFFF 掉到 #E1E1E1；改用新增
         //     BlurUtil.blurCoverToWhite（向白混合 tint=0.86）后实测 #FCFCFC~#FFFFFF（极淡气息保留）。
-        versionCode = 31100
-        versionName = "2.1.0"
+        // v2.5.1（2026-10-30，PATCH +0.01，基线 2.5.0/31500）：游戏主题彩蛋 —— 鸣潮 / 卡拉彼丘两套皮肤
+        //     全站换肤（首页横幅·原作画廊·主题色板·页面立绘·点按特效），设置页「游戏主题」可切换/关闭；
+        //     皮肤期间锁定深浅（鸣潮深色 / 卡拉彼丘浅色），退出回到用户自己的主题档位。
+        //     素材原样全量入包 assets/webmvp/games/（17 文件 1,270,375 B，未压缩未转码）。
+        // v2.5.2（2026-10-30，PATCH +0.01，基线 2.5.1/31501）：推荐权重重新平衡（跳过 0.25→0.15、
+        //     收藏真正加重、单歌手权重设上限）+ 新增「尝点新东西」三档混排（熟悉 40% / 同类曲风 40% /
+        //     全新 20%）+ 今日推荐与尝新都支持手动「换一批」，不再只能等零点。
+        // v2.5.4（2026-11-01，PATCH +0.01，基线 2.5.3/31503）：只修用户反馈的两个体验 bug（功能不变）——
+        //     ① 迷你播放器唱片封面「一直抽搐 / 转不起来」：轮询每 600ms 重建 <img> → discSpin 从 0° 重播，
+        //        且 body.playing 只在播放页打开时才维护；改为节点常驻 + 只在换歌时换 src + 播放态全局维护；
+        //        关键帧改 transform:rotate()（旧的 rotate 属性需要 WebView 内核 Chrome 104+）。
+        //     ② 从播放页「更多」面板返回会闪一下 + 切歌/回播放页封面白闪：面板收起不再 display:none
+        //        （backdrop-filter 面板摘出渲染树会让下面的毛玻璃卡整层重采样），封面/弥散光先解码再换。
+        // v2.5.5（2026-11-01，PATCH +0.01，基线 2.5.4/31504）：播放历史（最近播放）上限 200 → 1000 首
+        //     （用户要求）。历史表按 song id 去重，1000 行 = 1000 首不同的歌；配套瘦掉三处长列表开销：
+        //     paintState 按 kind 缓存 itemsOf、补封面去掉 ids×rows 双重循环、长列表屏外行不渲染。
+        // v2.5.6（2026-11-17，PATCH +0.01，基线 2.5.5/31505）：三件事 ——
+        //     ① 歌单导入（用户要求「做完整」）：PlaylistImportParser（链接/M3U/JSON/TXT 纯解析，25 单测）
+        //        + resolvePlaylistLink（网易云短链 302）+ fetchImportTracks（Meting，实测网易/QQ/酷狗可用）
+        //        + matchImportTracks（同名匹配，并发 5）+ Bridge importProbe/importStart/importResult
+        //        + Web「导入歌单」页（双 Tab：链接 / 文件，文件经 WebView file chooser FileReader 读文本）。
+        //     ② 迷你播放器封面改静态（用户拍板「二选一做干净」）：discSpin 动画链整条移除。
+        //     ③ 三处「闪一下」：.pf 与 .wn 改常驻渲染树（visibility 开关）、.pf-sheet 彻底常驻（不碰 hidden）、
+        //        封面 precache 预解码。
+        // v2.5.11（2026-11-24，PATCH +0.01，基线 2.5.10/31510）：沉浸播放器打回重做（用户亲测体验差）——
+        //     ① 动画只用 transform/opacity + 420ms 连续插值 + 进出反向，去掉大层 backdrop-filter；
+        //     ② 进沉浸统一请求横屏（SENSOR_LANDSCAPE），退出恢复 USER，CSS 强制横屏构图；
+        //     ③ 歌词逐句由真实 positionMs 驱动 + transform 位移（不再布局重排），金色高亮放大；
+        //     ④ 移除 WebView 调试开关与前端 imDbg 角标。
+        // v2.5.12（2026-11-24，PATCH +0.01，基线 2.5.11/31511）：沉浸播放器追加两个效果 ——
+        //     ① 真实频谱：复用 ExoPlayer PCM 链路加轻量 ImmersiveSpectrum（FFT→24 条对数分频），
+        //        bridge 供 Web 侧 transform:scaleY 渲染；② 网络风景视频背景（Mixkit 免费直链），
+        //        加载中用 CSS 渐变、失败自动回退、退出暂停。
+        versionCode = 31516
+        versionName = "2.5.16"
 
         // ponytail: 一起听歌异地模式 Supabase Realtime 配置（开发者填一次，终端用户开箱即用）
         // 创建步骤：https://supabase.com/ → 新建项目 → Settings → API → 复制 URL 和 anon key 填下方
@@ -212,23 +241,33 @@ android {
     }
 
     signingConfigs {
-        // ponytail: A3 — 签名统一绑定私人库 D:\CODE\melodyflow-debug.jks，
+        // ponytail: A3 — 签名统一绑定私人库 melodyflow-debug.jks，
         // 密码从 local.properties 读取（local.properties 已在 .gitignore 中，不入库）
         // 本地 local.properties 仅需 DEBUG_STORE_PASSWORD / DEBUG_KEY_ALIAS / DEBUG_KEY_PASSWORD（debug/release 共用）
         val localProps = Properties()
         val localPropsFile = rootProject.file("local.properties")
         if (localPropsFile.exists()) localProps.load(localPropsFile.inputStream())
+        // 2026-11-17：keystore 原在 D:\CODE\，目录迁移后落在 E:\D-drive-code\CODE\；
+        // 按「存在即用」解析，路径迁移不再卡构建（同一把 keystore，只是位置变了）。
+        val keystoreFile = listOf(
+            "D:/CODE/melodyflow-debug.jks",
+            "E:/D-drive-code/CODE/melodyflow-debug.jks"
+        ).map { File(it) }.firstOrNull { it.exists() }
+            ?: File("D:/CODE/melodyflow-debug.jks")   // 都不在时保持原报错信息可读
         getByName("debug") {
-            // ponytail: debug/release 统一绑定同一把私人签名 D:\CODE\melodyflow-debug.jks，
+            // ponytail: debug/release 统一绑定同一把私人签名 melodyflow-debug.jks，
             // 避免多把签名导致项目配置漂移；跨设备/跨机器一致，更新不卸载数据。
-            storeFile = file("D:/CODE/melodyflow-debug.jks")
+            // 2026-11-23：原 keystore 丢失（全盘搜索无果），已重新生成新 keystore（路径不变 E:\D-drive-code\CODE\）。
+            // ⚠️ 新签名与 v2.3.2 及更早的线上包不兼容：用户升级需卸载重装（发版走「备份导出 → 卸载 →
+            // 装新版 → 导入」引导，备份文件存公共目录卸载不丢，数据可完整恢复）。
+            storeFile = keystoreFile
             storePassword = localProps.getProperty("DEBUG_STORE_PASSWORD")
             keyAlias = localProps.getProperty("DEBUG_KEY_ALIAS")
             keyPassword = localProps.getProperty("DEBUG_KEY_PASSWORD")
         }
         create("release") {
             // ponytail: release 复用同一把签名（同一 keystore / 密码 / 别名），配置与 debug 零漂移
-            storeFile = file("D:/CODE/melodyflow-debug.jks")
+            storeFile = keystoreFile
             storePassword = localProps.getProperty("DEBUG_STORE_PASSWORD")
             keyAlias = localProps.getProperty("DEBUG_KEY_ALIAS")
             keyPassword = localProps.getProperty("DEBUG_KEY_PASSWORD")
@@ -255,16 +294,19 @@ android {
                 "proguard-rules.pro"
             )
         }
+        // （2026-11-23 临时二分变体 noMinify 已删——定位完成后移除）
     }
 
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
-        // ponytail: 漏洞修复 P0——开启 core library desugaring。
-        // minSdk=21 却用了 java.time/java.util.Base64/ConcurrentHashMap.newKeySet（API 24/26+），
-        // 未开启时在 Android 7.0 及以下直接 NoSuchMethodError 崩溃（问候语/网易云登录/播放核心首当其冲）。
-        // 此开关一处修复全部 P0 崩点，行为零变化，仅略增 APK 体积。
-        isCoreLibraryDesugaringEnabled = true
+        // SIZE(2026-11-17)：关闭 core library desugaring。
+        // 背景：2026-10-29（2.4.0）起全仓已禁止 java.time / java.util.Base64 / stream / Optional /
+        // ConcurrentHashMap.newKeySet（Base64 → kotlin.io.encoding.Base64，日期 → SimpleDateFormat+Calendar），
+        // 主源码 grep 引用数为 0（本轮复核）。开着只会把 470KB 的 classes2.dex（j$/util/stream/time 脱糖库）
+        // 白打进包 —— 关掉后 dex 从 2 个变 1 个。
+        // ⚠️ 若未来重新需要 java.time，必须先恢复本开关 + desugar_jdk_libs 依赖（见下方注释掉的依赖行）。
+        isCoreLibraryDesugaringEnabled = false
     }
 
     // AGP 8.13：resourceConfigurations 已废弃，资源限定符改在 androidResources 层配置。
@@ -272,12 +314,33 @@ android {
         localeFilters += listOf("zh", "en")
     }
 
+    // SIZE(2026-11-17)：恢复 2.5.3 建立但在后续迭代中丢失的打包排除规则（AGENTS 2.4.0 红线第 6 条）。
+    // 本轮实包盘点：META-INF 里 5×10KB 的 androidx LICENSE.txt、kotlin_builtins、DebugProbesKt.bin、
+    // okhttp publicsuffix 表全部重新混了进来。注意不排 META-INF/LICENSE* 的通配（合规理由，见 AGENTS），
+    // 只排 androidx 具体路径下的第三方 LICENSE 副本。
+    packaging {
+        resources {
+            excludes += setOf(
+                "/META-INF/{AL2.0,LGPL2.1}",
+                "/META-INF/DEPENDENCIES",
+                "/META-INF/versions/**",
+                "/META-INF/androidx/**",
+                "/META-INF/*.version",
+                "kotlin_builtins",
+                "kotlin/**/*.kotlin_builtins",
+                "**/*.kotlin_builtins",
+                "DebugProbesKt.bin",
+                "okhttp3/internal/publicsuffix/NOTICE",
+                "kotlin-tooling-metadata.json",
+            )
+        }
+    }
+
     buildFeatures {
         buildConfig = true
         viewBinding = true
-        // ponytail: v19 玻璃体系落地——启用 Compose。与现有 View/XML 共存，按批次逐页迁移，
-        // 老页面在迁移完成前照常工作，不会出现「改一半跑不起来」的窗口期。
-        compose = true
+        // SIZE(2026-10-30)：Compose 彻底关闭 —— 全仓 0 个 @Composable，插件与依赖已一并移除
+        compose = false
     }
 
     // 2026-09-23：工具链已升级 Kotlin 2.2.21 + compose 插件（org.jetbrains.kotlin.plugin.compose）。
@@ -285,47 +348,41 @@ android {
     // 该插件统一管理，不再需要此字段（否则报 "this version of the Compose Compiler requires Kotlin"）。
     // 此红线改动经用户明确授权（"改规矩是死的人是活的敢"），对应 Operit 同款工具链。
 
-    // 分 ABI 出包（对齐 QingMusic 下载选择）：仅投放 ARM 系真机包；
-    // arm64-v8a=现代64位ARM、armeabi-v7a=主流32位ARM。x86_64/x86 模拟器包在另一项目发布，
-    // 故此处只编 ARM，universal 包不再含 x86/x86_64 的 so（省约 2.2MB）。
+    // ============================================================
+    // 2026-10-30（2.5.3）用户拍板：**只发 arm64-v8a 单包**，不再考虑 32 位老机 / universal。
     //
-    // ⚡ 开发提速（2026-09-20）：默认口径不变（仍分 ABI 出 3 个包，对外分发一致）。
-    // 日常调试想要单包，二选一：
-    //   ① `-PabiSplits=false` —— 只出 1 个 universal 包，省掉 arm64/v7a 两次额外打包+对齐+签名；
-    //   ② `assembleArm64V8aDebug` —— 只编 arm64 变体（真机 120332d0 / 85d56ea6 均为 arm64）。
-    val abiSplits = (project.findProperty("abiSplits") as String?)?.toBooleanStrictOrNull() ?: true
+    // 做法：关掉 ABI 拆分（splits），只用上面的 `ndk.abiFilters = ["arm64-v8a"]` 硬过滤。
+    // 原因：AGP 不允许"ndk abiFilters"与"splits abi include"给出同一个单值
+    //（Conflicting configuration : 'arm64-v8a' in ndk abiFilters cannot be present when splits abi filters are set），
+    // 而单 ABI 时拆分本身也没有意义 —— 产物就一个 `app-release.apk`（内含 arm64 那一套 .so）。
+    // 旧的 `-PabiSplits=false` 逃生口一并失效：现在永远单包，调试/发布同一份产物。
+    // ============================================================
     splits {
         abi {
-            isEnable = abiSplits
+            isEnable = false
             reset()
-            include("armeabi-v7a", "arm64-v8a")
-            // 保留通用包供本机调试/测试（仅含 ARM 两 ABI 的 so），正式分发用分 ABI 包。
-            isUniversalApk = true
+            include("arm64-v8a")
+            isUniversalApk = false
         }
     }
 }
 
 dependencies {
     // ponytail: 漏洞修复 P0——core library desugaring 依赖（配合 isCoreLibraryDesugaringEnabled）
-    coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.4")
+    // SIZE(2026-11-17)：随 isCoreLibraryDesugaringEnabled=false 一并注释（重新启用时先恢复上面的开关）。
+    // coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.4")
 
     // AndroidX Core & AppCompat
     implementation("androidx.core:core-ktx:1.13.1")
     implementation("androidx.appcompat:appcompat:1.7.0")
 
-    implementation("androidx.gridlayout:gridlayout:1.0.0")   // P1: activity_song_detail 引用的 GridLayout
+    // SIZE(2026-10-30)：移除 gridlayout —— 代码/布局 0 引用（activity_song_detail 早已删除）
 
     // Material Design
     implementation("com.google.android.material:material:1.12.0")
 
-    // ViewPager2
-    implementation("androidx.viewpager2:viewpager2:1.1.0")
-
     // RecyclerView
     implementation("androidx.recyclerview:recyclerview:1.3.2")
-
-    // SwipeRefreshLayout
-    implementation("androidx.swiperefreshlayout:swiperefreshlayout:1.1.0")
 
     // Fragment
     implementation("androidx.fragment:fragment-ktx:1.8.2")
@@ -342,15 +399,9 @@ dependencies {
     // ponytail: 主播放引擎由 MediaPlayer 迁移到 media3 ExoPlayer——
     // 通过自定义 AudioProcessor 截取真实解码 PCM 喂给 PcmWaveformView（旧 MediaPlayer 不暴露 PCM 流）。
     implementation("androidx.media3:media3-exoplayer:1.4.1")
-    // 2026-09-23：AppBackgroundLayer(照搬 Operit)用 PlayerView 做视频背景，
-    // 其 layout 自定义属性(use_controller/resize_mode/surface_type/keep_content_on_player_reset)来自 media3-ui。
-    implementation("androidx.media3:media3-ui:1.4.1")
-
-    // ponytail: AI 实时钢琴谱转录——Basic Pitch 设备端推理后端（多音检测 CNN）。
-    // Basic Pitch 的 tflite 导出即用此运行时在本地跑，不依赖服务器。仅当 assets 存在
-    // basic_pitch.tflite 时激活（见 TfliteBasicPitchTranscriber.isAvailable），否则退回占位转写器；
-    // 依赖虽打包无须模型文件，isAvailable() 在模型缺失时不会实例化 Interpreter。
-    implementation("org.tensorflow:tensorflow-lite:2.14.0")
+    // SIZE(2026-10-30)：media3-ui 移除 —— PlayerView/视频背景已随旧 UI 一起删除，0 引用
+    // SIZE(2026-10-30)：tensorflow-lite 移除 —— 钢琴谱/AI 转录整个 piano/ 包已删，全仓 0 引用；
+    // 它只贡献 libtensorflowlite_jni.so（arm64 单个 3.7MB），是 APK 最大的死重量。
 
     // J3: Baseline Profile——启动热路径 AOT 预编译（Android 7-12 需 profileinstaller 主动编译，
     // 13+ 安装时自动读取；规则在 app/src/main/baseline-prof.txt）
@@ -381,79 +432,39 @@ dependencies {
     // Glide（K5: 移除 ksp compiler + 删除 glide/MelodyFlowGlideModule.kt——项目零 @GlideModule/@GlideExtension 注解、
     // 零 GlideApp 生成 API 使用，编译器纯空转；未来若需自定义 Glide 模块再加回 compiler + 模块）
     implementation("com.github.bumptech.glide:glide:4.16.0")
-    implementation("jp.wasabeef:glide-transformations:4.3.0")
 
-    // 2026-09-23：跟 Operit 玻璃/主题体系——补齐它用的两个库。
-    // coil: AppBackgroundLayer(照搬 Operit)用 rememberAsyncImagePainter 加载用户背景图/视频封面。
-    implementation("io.coil-kt:coil-compose:2.5.0")
-    // fletchmckee/liquid: Operit waterGlass(背景水玻璃)引擎；与 kyant 各管一层，互不冲突。
-    implementation("io.github.fletchmckee.liquid:liquid:1.1.1")
+    // SIZE(2026-10-30)：coil-compose / liquid 移除 —— AppBackgroundLayer 已不存在，全仓 0 引用
 
-    // V4: Palette — 封面取色喂 galaxy/lyricStage
-    implementation("androidx.palette:palette-ktx:1.0.0")
+    // SIZE(2026-10-30)：palette 移除 —— galaxy/lyricStage 取色随旧播放页删除，0 引用
 
     // 物理弹簧（View 侧统一弹簧通道）。Compose animation-core 已传递引入 1.0.0，
     // 此处显式声明，避免"靠传递依赖编译"的脆弱性（构建离线可用，缓存中已有该 artifact）。
     implementation("androidx.dynamicanimation:dynamicanimation:1.0.0")
 
-    // ponytail: LyricViewX — 内嵌新拟物歌词展示层（Moriafly，Kotlin，JitPack）。
-    // 播放页主歌词由自绘 FanLyricsView(扇形舞台) 迁移到 LyricViewX：loadLyric(文本) + updateTime(进度)。
-    implementation("com.github.Moriafly:LyricViewX:1.3.1")
 
-    // ponytail: TarsosDSP（com.github.axlecho 的 Android 移植版，纯 Java、零 NDK）——主景波浪的频谱分析。
-    // 只用 be.tarsos.dsp.util.fft 下的 FFT / HannWindow（经 javap 实测为纯 Java、零 Android 引用），
-    // 不碰 io / 麦克风相关类。
-    // 该端口 pom 把 com.android.support:appcompat-v7:28.0.0 列作依赖，会引入 support-compat /
-    // support-vector-drawable 等与本项目 AndroidX 在 appComponentFactory、namespace 上冲突。
-    // 因我们只用纯 Java 的 fft 包，整体 exclude 掉 com.android.support 即可消解冲突，且不影响运行。
-    implementation("com.github.axlecho:TarsosDSP:v3.0.0") {
-        exclude(group = "com.android.support")
-    }
 
     // Kotlin Coroutines
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.10.2")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.10.2")
 
-    // ---- v19 玻璃体系：Jetpack Compose（与 View/XML 共存，逐页迁移）----
-    // 不引入 material3：v19 是完全自定义的设计体系，Material 默认样式会污染玻璃观感，
-    // 且能省掉一份 APK 体积。文字/形状全部自建令牌。
-    // compose-bom 2026.02.00 → Compose 1.10.3（满足 kyant/backdrop 1.0.6 的 ≥1.10.3 要求）；
-    // 不用 2026.02.01（→1.12.0 强要 AGP 9.1 + compileSdk 37，连锁升级无底洞）。
-    implementation(platform("androidx.compose:compose-bom:2026.02.00"))
-    implementation("androidx.compose.ui:ui")
-    implementation("androidx.compose.ui:ui-graphics")
-    implementation("androidx.compose.ui:ui-tooling-preview")
-    implementation("androidx.compose.foundation:foundation")
-    // v19 玻璃体系全部自绘（Canvas + 自定义 Shape），不依赖 Material 组件外观；
-    // material3 仅用于 Text / CompositionLocalProvider 等基础能力。
-    implementation("androidx.compose.material3:material3")
-    implementation("androidx.activity:activity-compose:1.8.2")
-    implementation("androidx.navigation:navigation-compose:2.7.7")
-    // lifecycle 版本与上方 lifecycle-runtime-ktx:2.8.4 对齐，避免 Gradle 拉进 2.7.x 造成双版本
-    implementation("androidx.lifecycle:lifecycle-runtime-compose:2.8.4")
-    implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.8.4")
-    debugImplementation("androidx.compose.ui:ui-tooling")
-    debugImplementation("androidx.compose.ui:ui-test-manifest")
+    // ============================================================
+    // SIZE(2026-10-30 · 2.5.3)：一批"0 引用"依赖整批删除（用户要求 arm64 单包 + 压到 10MB 以内）
+    //
+    // 删掉的每一个都先全仓核过引用数（kt/java/xml 里都是 0，只有 credits 文案还提到名字）：
+    //   · Compose 全家桶（plugin + buildFeatures.compose + BOM/ui/foundation/material3/activity-compose/
+    //     navigation-compose/lifecycle-*-compose/ui-tooling/ui-test-manifest）—— 全仓 0 个 @Composable
+    //   · io.github.kyant0:backdrop —— GlassBackdrop 已删，0 引用
+    //   · androidx.work:work-runtime-ktx —— WorkManager 0 引用（只剩 credits 文案）
+    //   · org.nanohttpd:nanohttpd(-websocket) —— 一起听歌 nanohttpd 服务端已删
+    //   · com.github.netless-io:quickjs-android —— 落雪插件运行时已删；只贡献 libquickjs-android.so（1.0MB）
+    //   · org.tensorflow:tensorflow-lite / media3-ui / gridlayout / viewpager2 / swiperefreshlayout /
+    //     coil-compose / liquid / palette / LyricViewX / TarsosDSP / glide-transformations（见上方各处）
+    // 这些库在 release 里本来就被 R8 裁掉 Java 侧代码，但 **.so 不会被裁**（tflite 3.7MB + quickjs 1.0MB），
+    // 所以删依赖是这一轮体积收益的主要来源。
+    // ============================================================
 
-    // 2026-09-23：移除 Haze 依赖。原因：Haze 2.0.0 依赖 lifecycle-runtime-compose:2.11.0 且要求
-    // Compose 1.12（均逼 AGP 9.1 + compileSdk 37），与 kyant/backdrop 1.0.6 所在的 Compose 1.10.3
-    // 工具链互斥。Operit 本身也只用 kyant（drawBackdrop 真·背景采样），故全站玻璃改走 kyant，
-    // 与"全部跟 Operit 走"一致，同时消掉该版本冲突。
-
-    // 2026-09-23：引入 Operit 玻璃体系核心库 kyant/backdrop（liquidGlass：drawBackdrop 真·背景采样
-    // + lens 折射 + 色散 + vibrancy）。版本 1.0.6 与 Operit 完全一致，要求 Compose 1.10 / Kotlin 2.2。
-    implementation("io.github.kyant0:backdrop:1.0.6")
-
-    // WorkManager
-    implementation("androidx.work:work-runtime-ktx:2.9.0")
-
-    // NanoHTTPD/NanoWSD — 一起听歌：房主手机内嵌 WebSocket 服务器
-    implementation("org.nanohttpd:nanohttpd:2.3.1")
-    implementation("org.nanohttpd:nanohttpd-websocket:2.3.1")
-
-    // ponytail: 落雪插件运行时——QuickJS 引擎（在 Android 上执行 LX 插件 JS）。
-    // 用 netless-io 维护分支（0.1.3，Apache-2.0，仅依赖 androidx.annotation）；seven332 原坐标的 0.1.0 在 JitPack 上是残缺 build。
-    implementation("com.github.netless-io:quickjs-android:0.1.3")
+    // Supabase Realtime — 一起听歌异地连接（OkHttp WebSocket 直连 Phoenix Channel 协议，零额外依赖）
+    // 不引入 Supabase SDK，用现有 OkHttp WebSocket 实现，避免 Ktor 传递依赖
 
     // Supabase Realtime — 一起听歌异地连接（OkHttp WebSocket 直连 Phoenix Channel 协议，零额外依赖）
     // 不引入 Supabase SDK，用现有 OkHttp WebSocket 实现，避免 Ktor 传递依赖
