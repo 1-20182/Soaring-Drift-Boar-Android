@@ -5,6 +5,451 @@
 格式基于 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.0.0/)，
 并且本项目遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [2.5.17] - 2026-11-27 · 全软件液态玻璃体系重构（真透 + 灵动 + 全界面覆盖）
+
+> versionName 2.5.17 ｜ versionCode 31517 ｜ 基线 2.5.16 (31516，+0.01，PATCH)
+
+### Fixed · 每日推荐（同日并入 2.5.17 包，v2.5.17 / 31517）
+
+> 用户反馈「推的歌不对口味」「重复太多」。真机取证（`design/RECOMMEND-DIAGNOSIS.md`）：
+> 改前 30 首里 6 首是**同一首歌的 6 个变体**（《左转灯》的 Sped Up / Cover / Type Beat / Mushup），
+> 与画像歌手对得上的只有 **5/30（17%）**，跨天重排 **16/30 完全相同**。
+
+- **召回不再拿「搜索」当「作品」**：歌手召回后按歌手字段过滤（多歌手串拆开逐个比），
+  并把翻唱 / 加速版 / Type Beat / 缝合混音 / 伴奏 / 铃声 / `[Free]` 挡在池外；
+  删除 `search("热门")` 这个假补位池，改用「新歌榜」且只在对口味候选排空时才拉；
+  登录网易云时优先官方日推 + 私人 FM。
+- **多歌手串拆开算**：`派伟俊/mac ova seas` 以前被当成两个互不相干的「歌手」（亲和度摊薄、
+  配额失效、召回词还拿这个复合串去搜），现在按真人拆分，画像 / 打分 / 配额 / 召回词统一口径。
+- **同曲只占一行**：按「基准歌名」（剥括号 / `- 版本` / `feat.`）去重，变体不再各占一位；
+  同分时优先保留正式发行版本。
+- **跨天不再推同一批**：新增「推过记录」（songId → 日期），默认 **7 天冷却**，
+  窗口自适应（7→3→1→0 天）以免把候选池吃干；真机次日模拟重合 **0/30**。
+- **单人不超 10% + 同一伙人 15%**：单人按「每一位合作者」计数（30 首 → 3 首），
+  另按**合作网络聚类**限制「同一伙人」（派伟俊 × mac ova seas 这类几乎每首都合作的组合）≤4 首；
+  配额跨补位档累计（`pickedSoFar`），不会「分两轮各排一次就翻倍」。
+- **曲风召回改走歌单**：`search("电子")` 这种「拿标签搜歌名」换成官方歌单搜索（`type=1000`）→
+  取歌单曲目（实测 电子 117 / 影视 120 / ACG 119 首，候选池 30 → 557），歌单项 6 小时缓存，
+  接口被限流时退回关键词搜索并打 `playlists=0 → fallback` 日志。
+- **填充改三档**（画像直接相关 → 曲风 → 其它）：否则池子一变大，第一轮就把 30 个位子发给 30 个陌生歌手，
+  画像歌手的第 2、3 首永远排不上（真机实测画像命中一度 29/30 → 2/30）。
+- **推荐理由**：每首带 `why`（`你收藏了 X` / `收藏过《X》` / `你常听 X` / `X · 你常听这类` / `为你挑选`），
+  今日推荐列表每行多一行 11px 小字。
+- 结果（设备 A 真机；口径定义见 `design/RECOMMEND-DIAGNOSIS.md` §0.1）：
+  画像命中（严格口径，只看歌手串第一位）**17% → 63%**、任一合作者口径 70%；
+  变体/同曲重复 **6 → 0**，跨天重合 **0.36 → 0.05**，
+  单人最大占位 **10%**、同一伙人 **≤15%**，未听过 **100%**；
+  单测 **168 项全绿**（新增 `RecommendKeysTest` / `RecommendHistoryTest` / `PlaylistSearchParseTest`）。
+
+
+
+### Changed · 体系级重构（用户打回「假玻璃、不透、不灵动、不止播放卡片」）
+
+- **根因**：生产前端 `--glass-alpha-scale` 三主题差异（深 .2 / 普 .34 / 浅 .86）× `--glass-alpha:.62`
+  再叠 `--frost-1/2` 与各处硬编码 rgba，浅色实际近实心白板；玻璃质感只做了播放卡片/沉浸层。
+- **令牌收口**：新增 `--glass-bg / --glass-bg-strong / --glass-bg-soft / --glass-blur / --glass-saturate /
+  --glass-stroke / --glass-shadow / --glass-edge / --glass-chroma / --glass-sheen / --glass-hue` 一套；
+  深浅各一套且都通透（浅 .40、深 .30）；旧乘数统一归 1，`--frost-*` 指向新令牌。
+- **全界面覆盖**：顶栏 / 迷你播放胶囊 / Tab 栏 / 列表卡片 / 歌曲行 / 设置 / 弹窗 / 沉浸控制条 /
+  歌词卡 / 搜索框 / 能力·歌单卡片 / 侧滑菜单，全部走统一令牌；按层级分主面板 18px、小胶囊 13px、
+  弹窗 24px 三档模糊；沉浸层单独用深色薄玻璃保证风景视频上的文字对比度。
+- **灵动**：12s 一轮高光扫过（transform/opacity 合成器动画）、hover 描边微亮、按压轻缩放；
+  拖动与 `prefers-reduced-motion` 时自动安静。
+- **参考实现**：`design/liquid-glass-5tech-demo.html` v2 五技法（真模糊+饱和、位移折射边缘、
+  多层 inset 高光、1px 三色散、冷青绿柔影）按面板层级选用，不逐层堆满。
+- **外观滑杆**：alpha 滑杆改为直接驱动新令牌（限制 .24~.56），再也不会乘出白板。
+
+## [2.5.6] - 2026-11-17 · 歌单导入（链接 + 文件）· 静态迷你封面 · 三处「闪一下」收口
+
+> versionName 2.5.6 ｜ versionCode 31506 ｜ 基线 2.5.5 (31505，+0.01，PATCH)
+
+### Added · 歌单导入（本轮优先级 ①，用户要求「做完整」）
+
+- **审计结论**：全仓此前歌单导入端到端为零 —— UI 无入口、Bridge 无方法、解析函数 0 调用；
+  `strings.xml` 里整套旧导入文案与 `SOURCE_IMPORT` 常量、`PlaylistEntity` 注释全部是无实现支撑的「声称」。
+- **纯解析层** `data/PlaylistImportParser.kt`（新增，25 个单测钉死 `PlaylistImportParserTest`）：
+  - **链接**：网易云（`playlist?id=` / `#/playlist?id=`）、QQ 三种分享格式、酷狗两种分享格式；
+    网易云短链 `163cn.tv` 识别为 ShortLink 由 `MusicRepository.resolvePlaylistLink` 运行时 HEAD 跟随 302 后重解析；
+    酷我 / 咪咕 / B站 / Spotify / Apple Music / Tidal / Deezer 识别为 UnsupportedPlatform **明确提示不假装支持**；
+    任意 `?id=数字` 兜底按当前音源（沿用旧 `parsePlaylistUrl` 语义，旧函数改为委托并保留签名）。
+  - **文件**：M3U/M3U8（`#EXTM3U` / `#PLAYLIST:` / `#EXTINF:秒,歌手 - 歌名` + 资源行；无 EXTINF 的资源行
+    从 URL 文件名推曲名，本地路径可收）、JSON（字符串数组 / `{name/title/song, artist/singer(s)/artists, album}`
+    对象数组 / 网易云官方导出形态 `playlist.tracks`·`result.tracks`·`songs`）、TXT（每行「歌手 - 歌名」或纯歌名，
+    剥行首序号）。
+  - **去重保序**：同批按「歌名|歌手」（直链按 URL）保留首条，重复数与跳过行数计入结果；
+    上限 2000 首、文本 400 万字符，超出明确报错。
+  - **降级**：空内容 / 网页 HTML / 畸形 JSON / 全是链接行（提示转 M3U）各自独立错误码与中文提示。
+- **数据链路** `MusicRepository`：`resolvePlaylistLink`（短链 302）、`fetchImportTracks`（网易/QQ 走既有
+  `getPlaylist`（含 163api 分页补全与 5 分钟缓存），酷狗走 Meting `type=playlist`；
+  **2026-11-17 curl 实测**：网易 3778678 返回 63KB 曲目清单、QQ 8838493808 正常、酷狗 3778678 正常、
+  坏 id 返回 `{"error":"unknown playlist id"}`；酷我/咪咕同接口返回 error → 明确列入不支持）、
+  `matchImportTracks`（并发 5 路同名匹配，`normalizeForMatch` 相等 + 歌手互含校验，宁缺毋滥不静默拿错歌；
+  M3U 直链构造 `source=direct` 歌曲按 URL SHA-256 稳定 id 落库，播放走 MusicService 既有 `song.url` 直链分支）。
+- **Bridge** `WebPlayerActivity`：`importProbe(text)`（同步识别平台/短链/文本，≤3.5s）、
+  `importStart(payload,name)`（异步启动，进度/结果写 `importResult()` 轮询 JSON，
+  stage ∈ loading/done/error/unsupported；结果含 found/missing/duplicates/skipped/name）；
+  自动命名「导入歌单 MMdd HH:mm」、重名自动加后缀（isNameTaken 校验，不阻塞导入）、
+  落库 `source=import`（与手动创建分区展示）；`onShowFileChooser` 放宽为按 acceptTypes 区分
+  「歌单文件 / 背景图片」文案（同一 file chooser 通道，原有背景图导入不受影响）。
+- **前端** `index.html`：新增 `data-view="import"` 双 Tab 页（听歌平台链接 / 文件格式）；
+  链接输入 500ms 防抖探测给预期提示；文件走 `<input type=file>` + FileReader（≤2MB）读文本进 textarea；
+  进度/结果写入 `.imp-state`（400ms 轮询、seq 防串台、200 轮超时）；入口：「我的歌单」页「导入歌单」按钮、
+  资料库新增 tile（计数副标题 tImp）、返回层级 import→playlists；歌单行「平台导入」徽标；
+  导入完成自动刷新我的歌单列表。全部改动自包含在 index.html，无新增外部资源依赖。
+
+### Changed · 迷你播放器封面改静态（本轮优先级 ②，用户拍板「二选一做干净」）
+
+- 审计结论：2.5.4 修复后静态检查三个历史根因（innerHTML 重建 / 独立 rotate 属性 / body.playing 只在播放页维护）
+  均已不存在，但旋转在旧内核 WebView 上仍受 Chrome 104+ / 减弱动效 / 方形皮肤裁角影响，无法保证稳定。
+- **按用户口径改为静态封面**：`@keyframes discSpin`、`animation: discSpin`、`animation-play-state`、
+  `transform-origin`、`will-change`、`backface-visibility`、`body.playing .dock .cv img` 整条动画链移除；
+  `body.playing` 类的两个写入点同步移除（无消费者后不留死代码）；`setCover()` 的同 URL 零写入与
+  离屏预载换 src 保留（防封面闪烁与无谓解码），播放态继续由 `.is-playing` 播放键呼吸表达。
+
+### Fixed · 三处「闪一下」（本轮优先级 ③）
+
+- **根因（同一条机制）**：带 `backdrop-filter` 的整层用 `display:none` 摘出/插回渲染树时，
+  底下同样带 backdrop-filter 的玻璃面要在下一帧整层重采样背景 → 闪一帧。
+  2.5.4 只修了 `.pf-sheet` 收起路径（仍保留首开 hidden=false 一闪）；本轮把剩余三处同型路径全部收口：
+  1. **打开播放页（「点迷你播放器时其他区域闪」）**：`.pf` 由 `[hidden]` ⇄ grid 改为**常驻渲染树**，
+     `visibility + pointer-events` 开关（`.pf.open`）；`openPlayer/__pfOpen/closePlayer/__pfClose`
+     全部不再碰 `hidden`（同帧两次 `void offsetWidth` 强排也一并消除）；
+     入场动画用 `.pf:not(.open) .pf-card { animation:none }` + 「摘 .open → 强排 → 挂 .open」重播。
+  2. **「更多」面板首开**：删除 HTML 静态 `hidden` 属性与 `openSheet` 里的 `s.hidden=false`
+     （首帧 display:none→flex 同样触发重采样），面板彻底常驻。
+  3. **「更新要点」弹窗关闭**：`closeWhatsNew` 去掉 260ms 后 `hidden=true` 的收尾，
+     `.wn` 改 visibility 延迟关画（等回位动画播完），HTML 静态 `hidden` 改 `aria-hidden`。
+- **配套**：`paintState()` 新增 `precacheCover()`—— 换歌时提前解码封面，打开播放页时 `pCover`
+  首个 `<img>` 不再空白一帧。
+
+### Fixed · 2026-11-23 补记：真机必现崩溃（R8 剔除无调用 Retrofit 接口方法）
+
+- **现象**：31506 首个 release 包在真机（Android 15）冷启动必现 FATAL：`Unable to create service
+  MusicService: ClassCastException`，进程死亡，用户完全不可用。logcat 与 mapping 存
+  `audit/device-smoke-20261123/`。
+- **定位**：retrace 反混淆堆栈指向 `MusicRepository.<init>`；noMinify（不混淆）同码包真机启动正常 →
+  R8 问题。dexdump 崩溃包：`QishuiApiService`（q7.c2）被剔成**空接口** —— 三个方法全仓 0 调用
+  （汽水请求全部走 `client.newCall` 手写 HTTP），R8 全量模式删掉无调用接口方法；而 init 里
+  `Retrofit.create(QishuiApiService::class.java)` 仍在，反射代理 check-cast 必炸。
+- **修复**：① 删除死属性 `qishuiApi` 与其 Retrofit 实例、`QishuiApiService` 接口（瘦身成 `object` 只留
+  `BASE_URL` 常量）；② proguard 新增防回归规则 `-keep,allowobfuscation interface * { @retrofit2.http.*
+  <methods>; }`（未来任何 Retrofit 接口方法不再被剔除）；③ 新增回归测试 `RetrofitServiceDeadInterfaceTest`
+  2 项（反射断言无死 Retrofit 接口、服务接口方法必须带注解）。
+- **签名轮换（用户拍板）**：原 keystore 本机丢失（全盘搜索无果），已重新生成同路径新 keystore。新签名与
+  v2.3.2 及更早线上包不兼容，**用户升级需卸载重装**：先在旧版「备份与恢复 → 立即备份」（文件存公共目录
+  `/悠音流/悠音流备份/`，卸载不丢）→ 卸载 → 装新版 → 导入备份，数据可完整恢复。真机已实测备份导出成功。
+- **真机复验（120332d0 / Android 15）**：修复包冷启动进程存活、主链路全通 —— 播放
+  （`state=PLAYING` + CDN 解析）、链接导入端到端（已下架歌单正确降级提示 + 3778678 成功导入 17 首 +
+  Toast「导入完成」）、备份 Gson 链路（手动备份成功落盘）、`logcat -b crash` 命中 **0**、
+  `FATAL EXCEPTION` **0**、`JS ERROR` **0**。单测 133 项全绿（+2 回归守卫）。
+
+### Verified
+
+- `:app:testDebugUnitTest` **131 tests 全绿**（新增 `PlaylistImportParserTest` 25 项：链接 9 / M3U 3 /
+  JSON 5 / TXT 2 / 去重工具 6；`ChangelogTest` 主题断言随版本更新）。
+- 解析层 curl 实测（2026-11-17）：网易/QQ/酷狗 Meting 歌单接口真实返回曲目清单（见上）。
+- 前端静态检查：node --check 拆出的三段内联 JS 全部语法通过；`body.playing` / `discSpin` /
+  `s.hidden` / `p.hidden` 旧引用 grep 归零（保留 badge/listMeta 等 UI 展示位）。
+- 未验证项：真机（本轮无 adb 设备在线）——导入端到端、闪屏逐帧对比需装机后按验证清单复测。
+
+## [2.5.5] - 2026-11-01 · 播放历史（最近播放）上限 200 → 1000 首
+
+> versionName 2.5.5 ｜ versionCode 31505 ｜ 基线 2.5.4 (31504，+0.01，PATCH)
+> 用户要求：「播放历史……多一点，要支持 1000 条播放历史，最近播放要做成 1000 条的」。
+
+### Changed
+
+- **播放历史保留上限 200 → 1000**（`db/HistoryDao.kt`）：`getAll()`、`getAllOnce()` 的 `LIMIT` 与
+  `trimOldRecords()` 的保留数统一引用新常量 `HISTORY_LIMIT = 1000`（Room 注解里用
+  `$HISTORY_LIMIT` 拼字符串，编译期常量），避免两处各写一个数字导致「列表显示 1000、库里只留 200」。
+  历史表按 song id 去重（`Insert IGNORE` + `updatePlayStats`），所以 1000 行 = 1000 首不同的歌。
+- **备份恢复后立刻裁一次**（`BackupManager.importBackup`）：导入是「按 id 追加 + 合并」，来自多台设备/老版本的
+  备份很容易把表顶过 1000；现在导入 history 后马上 `trimOldRecords()`，保证库里行数 = 计数 = 列表长度。
+- 新增单测 `HistoryLimitTest`：把 `HISTORY_LIMIT == 1000` 钉死，防止被「顺手」改小。
+
+### Performance（为 1000 行长列表配套）
+
+- **`paintState()` 行高亮去掉逐行解析**：原来每一行都调一次 `itemsOf(kind)`（= 一次 bridge 调用 +
+  整段 JSON.parse），1000 行就是每 600ms 解析 1000 次；改为按 kind 缓存，每轮只解析一次。
+- **`fillCovers()` 去掉 ids × rows 双重循环**：数字 id 未命中转文本搜索时，原来是「缺失 id × 全部行」
+  回查（1000 首 ≈ 100 万次比对），改成扫行时顺手记 `rowMeta`，回查 O(1)；送桥的文本对也限制到 24 条/轮。
+- **长列表屏外行不渲染**：`#hisList .row` / `#favList .row` 加 `content-visibility: auto` +
+  `contain-intrinsic-size: auto 58px`（旧内核自动忽略，无副作用）。
+
+### Verified
+
+- **SQL 逻辑（sqlite 实测）**：造 1200 条历史 → 跑 `trimOldRecords()` 的 DELETE → 剩 1000 条，
+  且保留的是**最近** 1000 条（最老 200 条被裁掉）；`SELECT … ORDER BY playedAt DESC LIMIT 1000`
+  返回 1000 条、首条为最新。两个 LIMIT 都引用 `HISTORY_LIMIT`，口径一致。
+- `:app:testDebugUnitTest`（含 `ChangelogTest`、新增 `HistoryLimitTest`）+ `:app:assembleRelease` 成功。
+- **设备 A（120332d0）覆盖安装 31504 → 31505**：冷启动正常、「更新要点 v2.5.5」文案正确；
+  抽屉计数仍是 我喜欢 3 / 播放历史 127 / 歌单 6（数据没丢）；进入「播放历史 / 最近播放」列表正常渲染
+  127 行、一路划到底部正常、logcat 无 FATAL / jsError。
+- 说明：设备上只有 127 首历史，**1000 行满额的 DOM 渲染没能在真机上跑到**；已按 1000 行做的三处
+  长列表优化（按 kind 缓存解析、去掉双重循环、屏外行不渲染）在当前 127 行上跑通，逻辑上线性可见。
+
+## [2.5.4] - 2026-11-01 · 体验修复：迷你播放器封面「抽搐」+ 返回播放页闪一下
+
+> versionName 2.5.4 ｜ versionCode 31504 ｜ 基线 2.5.3 (31503，+0.01，PATCH)
+> 用户反馈原话（社区）：① 「专辑封面不能正常旋转，一直抽搐」② 「从这个页面返回歌曲页面都会闪一下」。
+> 本版只动 `assets/webmvp/`（Web 前端）+ 版本文案，原生播放链路、数据层零改动。
+
+### Fixed
+
+- **迷你播放器唱片封面一直抽搐 / 转不起来**（`index.html` + `player.css`）
+  - 根因 1：`paintState()` 每 600ms 跑一次，用 `$('dockCover').innerHTML = img(...)` 整块重建 `<img>`，
+    `discSpin` 动画每次都从 0° 重播 → 转一点点就被拽回去，看起来一直在抖。
+  - 根因 2：`body.playing` 只在 `paintPlayer()` 里维护，而它在「播放页没打开」时直接 return →
+    平时浏览列表时播放态是过期的，唱片要么不转、要么暂停了还在转。
+  - 根因 3：关键帧用 CSS 单独的 `rotate` 属性（需 Chrome 104+），内核偏老的 WebView 完全不生效。
+  - 修法：新增 `setCover()`（URL 未变零 DOM 写入、变了先离屏预载再换同一个节点的 `src`）；
+    播放态统一由 `paintState()` 维护；关键帧改 `transform: rotate()` + `will-change`。
+- **从「更多」面板返回播放页闪一下**
+  - 根因：`closeSheet()` 在 300ms 后 `s.hidden = true`（display:none）。面板带 `backdrop-filter`，
+    被摘出渲染树时下面那张同样带 `backdrop-filter` 的播放卡要整层重采样背景 → 中间那一帧就是"闪"。
+  - 修法：面板常驻（仅首次打开放 display），收起只滑到屏幕外 + `pointer-events:none`，不再摘渲染树。
+- **切歌 / 返回播放页封面白闪**
+  - 根因：封面 `<img>` 每次重绘都重建，新节点要重新解码，解码完成前那一帧是空白。
+  - 修法：`setCover()` 保节点 + 预载换图；`paintAura()` 对同一张弥散光不再重复写 `background-image`
+    （大图 + 58px 高斯模糊，每次重设都会重新解码 → 糊一下），并改为解码完成后再上台。
+- **播放页无效重绘**：标题/时间/队列/播放键改走 `setText`/`setHTML`（带内容签名），
+  值没变不写 DOM；`setCover` 同理。歌词、队列不再每 600ms 重建一遍。
+
+### Notes
+
+- 社区里「能不能导入听歌平台的歌单」这条不是缺陷：侧边栏登录网易云 / QQ 音乐后，账号收藏与自建歌单
+  会自动同步到「资料库 → 我的歌单」（`Bridge.loadUserPlaylists` 现成链路），更新要点里补了一句说明。
+
+### Verified
+
+- 内联脚本语法检查通过（3 个 `<script>` 全部 `new Function` 解析 OK、CSS 花括号配平）。
+- `setCover()` 逻辑用 DOM 桩单测钉死：同 URL 连续 5 次调用 `<img>` 节点零重建；
+  换 URL 时旧封面保留到新图 `onload` 再换同一节点；无封面时移除节点。
+- `:app:testDebugUnitTest`（含 `ChangelogTest` 版本号/文案一致性）+ `:app:assembleRelease` 成功。
+- **设备 A（120332d0，Redmi Pad SE，1920×1200 横屏）实测**（覆盖安装 31503 → 31504）：
+  - 冷启动正常、「更新要点 v2.5.4」弹窗内容正确，logcat 无本应用 FATAL。
+  - 唱片旋转：连拍 15 帧（0.6s 间隔）解算封面亮部角度，**8.5s 内单向匀速、零回转**（旧版每 0.6s 从 0° 重播）；
+    暂停后两帧像素差 **0**（完全静止），恢复播放后重新转动。
+  - 「更多」面板开合 4 次录屏 269 帧逐帧测亮度：全帧均值 22.1~29.6、无亮度尖峰（白闪判据 >+8/255 无命中），
+    收起过程只是滑动 + 遮罩淡出，无白帧。
+  - 联网（临时 CONNECT 代理）后有网状态下列表/迷你播放器封面正常加载显示。
+- 遗留：本次自动化点击在设备高内存占用（5.68/5.83 GB）时偶发落点漂移，播放页大封面未能在联网状态下截到最终画面；
+  该路径与迷你播放器同用 `setCover()`（已实测出真图），待人工点一次即可确认。
+
+## [2.5.3] - 2026-10-30 · 安装包瘦身：10.52 MB → 5.50 MB（只发 arm64 单包）
+
+> versionName 2.5.3 ｜ versionCode 31503 ｜ 基线 2.5.2 (31502，+0.01，PATCH)
+> 按用户拍板：只发 arm64-v8a 单包、不照顾 32 位老机，并把安装包压到 10 MB 以内。
+
+### Changed
+
+- **产物改为单 ABI**：`ndk.abiFilters` 只留 `arm64-v8a`、关闭 `splits.abi`（同值会触发 AGP
+  的 `Conflicting configuration` 报错），产物从 3 个包合并为 1 个 `app-release.apk`；
+  旧的 `-PabiSplits=false` 逃生口随之失效。
+- **包内原生库 4 → 1**：`libtensorflowlite_jni.so`(3.7 MB)、`libquickjs-android.so`(1.0 MB)、
+  `libandroidx.graphics.path.so`(10 KB) 全部移出，只保留 ACRCloud 识曲引擎（328 KB）。
+- **删除 20+ 条"0 引用"依赖声明**（全仓 kt/java/xml 逐条核过引用数）：
+  tensorflow-lite、quickjs-android、media3-ui、gridlayout、viewpager2、swiperefreshlayout、
+  coil-compose、liquid、kyant/backdrop、palette、LyricViewX、TarsosDSP、glide-transformations、
+  work-runtime、nanohttpd(+websocket)，以及整套 Compose（BOM + 8 个模块 + `debugImplementation`）。
+- **彻底关掉 Compose**：移除 `org.jetbrains.kotlin.plugin.compose` 插件与 `buildFeatures.compose`，
+  全仓 0 个 `@Composable`（与 AGENTS「不再使用 Compose」一致）。
+- 依赖声明行 60 → 31 条，回到 AGENTS 记的 2.4.0 白名单口径。
+
+### 体积实测（release）
+
+| 指标 | 2.5.2 | 2.5.3 |
+|---|---:|---:|
+| APK（arm64） | 10,522,110 B（10.03 MiB / 10.52 MB） | **5,499,702 B（5.24 MiB / 5.50 MB）** |
+| 产物个数 | 3（arm64 / v7a / universal） | **1（arm64）** |
+| 包内 .so | 4 个（5,096 KB） | **1 个（328 KB）** |
+| 解压后占用 | ~13.2 MB | **~8.1 MB** |
+
+### Verified
+
+- `:app:testDebugUnitTest` 全绿（`ChangelogTest` 关键词表同步到 2.5.3 主题）。
+- `:app:assembleRelease` 成功；设备 A（120332d0）覆盖安装 + 冷启动/首页/搜索/播放/识曲/尝新页冒烟。
+
+## [2.5.2] - 2026-10-30 · 推荐权重重新平衡 + 「尝点新东西」三档平衡推荐（手动换一批）
+
+> versionName 2.5.2 ｜ versionCode 31502 ｜ 基线 2.5.1 (31501，+0.01，PATCH)
+> 按用户拍板：本版两件事 —— ① 推荐算法权重重新平衡 ② 新增「尝点新东西」三档混排，
+> 并把「今日推荐」从"只能等零点"改成可手动换一批。
+
+### Added
+
+- **「尝点新东西」探索页**（`app/src/main/assets/webmvp/index.html`）
+  - 新视图 `data-view="explore"`（排在 recommend 之后）：`eyebrow` 平衡推荐 · 手动刷新 / `h2` 尝点新东西 /
+    `lede` 三档配比混排，专治一直听同一卦；操作行是「换一批」（`#expRefresh`）+「播放全部」（`#expPlayAll`）。
+  - 三个分组 `#expFamiliar`（熟悉 · 40%）/ `#expAdjacent`（同类曲风 · 40%）/ `#expFresh`（全新 · 20%），
+    每组标题右侧显示**实际条数**，空组直接写「这一类暂时没有候选」。
+  - 行复用既有 `rowHTML(s, i, kind, badge, num)`，`kind='exp'`；在 `.tx` 与 `.dd` 之间插入分类徽记
+    `.why.familiar / .adjacent / .fresh`（复用 `.row` 的 flex 行，不长高、不被 `.ss` 的 ellipsis 截掉）。
+  - 入口卡 `.frost.explore-card#exploreCard` 插在 `#quickGrid` 之后、「今日推荐」之前，点击 `show('explore')`。
+  - 索引口径：`data-i` 用**整表下标**（`bridge.playExplore(i)` 的口径），行首序号用组内 1..n
+    （三档是混排的，直接用整表下标会出现 1/4/7 这种跳号）。
+- **今日推荐手动「换一批」**：`<div class="sec"><h3>今日推荐</h3>…` 行内新增 `.chip#dailyRefresh`
+  （在 `#listMeta` 左边），点击走 `bridge.refreshDaily(true)`，期间文案「刷新中…」+ `.busy` + 禁用，
+  收到原生 `__mfHomePushed` 或 3s 超时后恢复；无桥（浏览器直接打开）时按钮隐藏。
+
+### Changed
+
+- **前端 ⇄ 原生新桥契约**（名字按原生侧约定，前端只按名调用）：
+  `bridge.refreshDaily(true)` / `bridge.explore()` / `bridge.refreshExplore()` / `bridge.playExplore(index)`；
+  新增钩子 `window.__mfExplorePushed`（原生抽完后重画），`__mfHomePushed` 里顺带恢复「换一批」忙态。
+- `bridge.explore()` 的 `{"loading":true}` 形态用 300ms × 50 次轮询消化（写法对齐既有
+  `pollUserPlaylistTracks`），并用代次计数 `expSeq` 作废旧轮询，两轮结果不会互相覆盖。
+- 导航接线：`TITLES` 增加 `explore: '尝点新东西'`、`VIEW_PARENT` 增加 `explore: 'recommend'`
+  （返回键回推荐页）、`show('explore')` 调 `paintExplore()`；`itemsOf('exp')` 返回 `expItems`，
+  `paintState()` 的正在播放高亮因此自动覆盖探索页。
+- 探索行点击不进 `playSong(id)` 分支，改走 `playExplore(i)`（整表入队）；索引越界会夹到合法区间。
+- **样式**：新增 CSS 统一放在 `<style>` 末尾「正式前端补丁（2026-10-30 · 游戏主题）」之后，
+  单独注释块；颜色只用 `tokens.css` 既有变量（`--ink*` / `--line*` / `--solid-*` / `--cinnabar`），
+  不写死 hex、不加 `!important`；皮肤态只用 `body.skin-on` 同源规则补 `.explore-card` / `.exp-hd` /
+  `.row .why` 的 `--gs-*` 文字色，`.chip` / `.frost` / `.row` 的主样式仍走皮肤既有规则。
+- `versionCode 31501 → 31502`、`versionName 2.5.1 → 2.5.2`（按用户口径 +0.01）；
+  `Changelog.SPLASH_ANNOUNCEMENT_AFTER / _BEFORE / WHATS_NEW_BODY / LATEST_RELEASE` 同批同步，
+  正文结尾行改为「版本 2.5.1 → 2.5.2」；`ChangelogTest` 的主题关键词表由 2.5.1 游戏主题词
+  （游戏主题 / 鸣潮 / 卡拉彼丘 / 立绘 / 色板 / 锁定）换成 2.5.2 的推荐与尝新词
+  （推荐权重 / 跳过 / 收藏 / 单歌手 / 尝点新东西 / 熟悉 / 同类曲风 / 全新 / 换一批）。
+
+### Verified
+
+- `node --check`：`index.html` 三个 `<script>` 块（首帧主题 / 主逻辑 IIFE / 播放页手势）逐个提取校验，
+  3/3 通过。
+- `:app:testDebugUnitTest --tests "*ChangelogTest*"`：**6 tests / 0 failures**（2026-10-30 16:59，
+  `versionCode 31502` / `versionName 2.5.2`），含版本号联动、`LATEST_RELEASE` 首行、
+  正文长度与主题关键词表、「只升一级」与开屏公告三处守卫。
+
+## [2.5.1] - 2026-10-30 · 游戏主题彩蛋：鸣潮 / 卡拉彼丘两套主题皮肤（全站换肤）
+
+> versionName 2.5.1 ｜ versionCode 31501 ｜ 基线 2.5.0 (31500，+0.01，PATCH)
+> 按用户拍板：本版只做一次功能收口（+0.01），新增「游戏主题」彩蛋 —— 两套皮肤 + 设置页切换 + 素材原样全量入包。
+
+### Added
+
+- **游戏主题彩蛋（鸣潮 / 卡拉彼丘）**：Web 前端新增皮肤层，`body` 挂 `skin-wuwa` / `skin-kala` 两个类，
+  皮肤令牌走 `--gs-mark`（徽记）/ `--gs-art`（主视觉）/ `--gs-pos`（定位）三组变量，默认留空即完全等于无皮肤。
+  - 全站换肤，不只播放页：首页横幅、原作画廊、主题色板、页面立绘、点按特效统一跟随；
+    按背景档位再细分主视觉效果（`bg-1/bg-2/bg-3` 各绑一张图）。
+  - 首页横幅用各作官方 Logo 与主视觉：`games/wuwa/logo.png`（鸣潮横幅 Logo）、
+    `games/kalabiyo/mark.png`（卡拉彼丘徽记，顶栏徽记/节标题徽记/水印共用）。
+  - 设置页「游戏主题」三选一（不启用 / 鸣潮 / 卡拉彼丘），随时切换或关闭，选中即生效并记住。
+  - 播到该游戏的歌曲时，首页给出一条进入提示（接 `EggModeManager.detectSong`），点一下即切到对应主题。
+  - 皮肤期间锁定深浅：鸣潮锁深色、卡拉彼丘锁浅色；退出皮肤自动回到用户自己的主题档位
+    （跟随系统 / 浅色 / 深色原样恢复）。
+
+### Changed
+
+- **素材原样全量入包**（用户拍板「不压缩」）：`preview/games/` → `app/src/main/assets/webmvp/games/`，
+  `wuwa/` 8 个 + `kalabiyo/` 9 个共 **17 个文件 / 1,270,375 字节（约 1.21 MiB）**，15 个 webp + 2 个 png；
+  未重命名、未转码、未改 webp 质量，前端 `url("games/wuwa/c1.webp")` 这类相对路径与目录结构完全一致。
+  - 逐文件 MD5 校验 17/17 与源一致（字节数亦逐一相同）。
+  - `assets/webmvp/` 体积：6 文件 518,225 B → 23 文件 1,853,139 B（其中素材 +1,270,375 B）。
+  - 未带入 `preview/` 根目录的测试残渣（`ui_*.xml` / `wd*.xml` / `test_*.png` 等一律未入包）；
+    既有 `egg_wuwa.jpg` / `egg_calabiyo.jpg` / `group_qr.jpg` 保持不动。
+- `versionCode 31500 → 31501`、`versionName 2.5.0 → 2.5.1`（按用户口径 +0.01）；
+  `Changelog.SPLASH_ANNOUNCEMENT_AFTER / _BEFORE / WHATS_NEW_BODY / LATEST_RELEASE` 同批同步，
+  正文结尾行改为「版本 2.5.0 → 2.5.1」（`ChangelogTest` 的 versionCode 联动与「只升一级」两道守卫覆盖）。
+- 更新要点文案去掉 emoji 标记，改用纯文本小节（游戏主题 / 怎么进、怎么退 / 素材），与新版界面观感一致。
+
+### Verified
+
+- `:app:testDebugUnitTest --tests "*ChangelogTest*"`：待本轮实测结果回填。
+
+## [2.3.2] - 2026-10-29 · 关于页去掉赞助码（首次发布到发行仓库）
+
+> versionName 2.3.2 ｜ versionCode 31302 ｜ 基线 2.3.1 (31301，+0.01)
+
+### Removed
+
+- **关于页「支持我们 · 微信赞赏码」整块移除**（用户要求）：不再展示赞赏码与「请作者喝咖啡」文案。
+  - 前端：删掉 `index.html` 里 `#sponsorBlock` 整块与 `.sponsor*` 样式，`paintAbout()` 不再渲染 `sponsorQr`；
+  - 原生：`appInfo()` 不再下发 `sponsorQr` 字段；
+  - 资源：删除 `assets/webmvp/sponsor_qr.jpg`（安装包同步变小）。
+
+### Changed
+
+- `versionCode 31301 → 31302`、`versionName 2.3.1 → 2.3.2`；更新要点开屏/关于页/弹窗仍共用同一份文案，
+  正文顶部新增「🧹 本次调整」说明赞助码移除，结尾行改为「版本 2.3.1 → 2.3.2」。
+
+### Verified
+
+- 单测 35 项 0 失败（含版本号联动与「只升一级」两道守卫）。
+- 设备 A（120332d0）release 31302 覆盖安装 → 启动无崩溃；关于页已无赞助码区块，交流群二维码 / 更新日志正常。
+
+## [2.3.1] - 2026-10-29 · 十月提交统合：主页时钟判断收口 + 今日推荐按日轮换 + 升级「更新要点」弹窗
+
+> versionName 2.3.1 ｜ versionCode 31301 ｜ 基线 2.3.0 (31300，+0.01)
+> 本版把 2026 年 10 月（10-02 ~ 10-29，共 31 条提交）统合成一个发版，并修掉用户报的
+> 「主页今日推荐的时间判断」问题；同时新增「版本号上升 → 自动弹一次本版更新要点」。
+
+### Fixed
+
+- **主页「今天」与今日推荐各算各的（用户报的时钟判断问题，重点）**：日期标签是前端 `todayLabel()` 用 WebView 的 `new Date()` 在**每次重绘时**算的，每日推荐缓存键是 `DailyRecommendCoordinator.todayKey()` 在**Activity 创建时**算的，而 `homeJson` 里根本没有日期字段可供交叉校验。于是「挂后台过夜 → 次日回前台」时：`onResume` 只重读内存里的旧 `homeJson`（没有跨天判断、也没有零点定时器），`paintHome()` 却把标签刷成了今天 —— 用户看到**今天的日期 + 昨天的 30 首推荐**。
+  现在：新增 `util/AppClock.kt` 作为**唯一时钟源**（日期键 / 日期标签 / 时段 / 问候 / 距零点毫秒），首页标签改读 `Native.clock()`；`homeJson` 增加 `day` / `dayLabel`；`onResume`、午夜 `Handler` 定时器、前端 `Native.syncDay()` 三条入口统一走 `refreshTodayIfNeeded()`（日期键变了就丢内存首页数据重算今日推荐）。
+- **`fetchDaily` 跨零点写错缓存键**：读缓存用 `todayKey()`、写缓存到末尾又取一次 `todayKey()` —— 23:59 开始算、00:00 才写完时，会把**昨天的内容写成今天键下的缓存**，之后一整天都「合法命中」，重算也救不回来。现在本次调用只取一次 `dayKey`，读 / 写 / 校验共用；算完已过零点则**不写缓存**。
+- **`queue` 双职责（顺带修）**：阶段②原来用 `payload.daily.ifEmpty { queue }`，而 `queue` 是**当前播放队列**（可能是刚播的搜索/歌单）→ 拉取失败时「今日推荐」会变成「刚播过的那张表」；同时阶段②无条件 `queue = dailySongs`，会在用户听歌途中把队列换成今日推荐。现在只回退 `queues["daily"]`，且仅当队列为空或本来就是上一版今日推荐时才跟随换表。
+- **时段问候三套口径互相矛盾**：开屏 `5..10 / 11..16 / 17..21 / else`、音迹报告 `5..11 / 12..17 / 18..22 / else`、前端 0 套 —— 在 11 点、17 点、22 点三处，同一时刻两个页面说不同的话。现在全部收口 `AppClock.timeSlot()`（闭区间边界写入单测）。
+- **前端首帧「今天」占位**：`<p id="todayLabel">今天</p>` 要等 `home()` 回来才被替换（数据慢/失败时一直挂着）。现在脚本启动即刻用原生时钟画「日期 · 时段」。
+- **`__mfWaitAlgo` 复查轮询泄漏**：只在成功分支 `clearInterval`，失败会永久每 6s 空转且切后台不停。现在真推荐到达或 `__mfSetActive(false)` 都会停。
+
+### Added
+
+- **今日推荐按日期轮换（`DailyRecommendEngine.daySeed`）**：原引擎是纯确定性函数，同样的候选池 + 同样的画像 → **每天排出同一张表**（零点后虽重算，歌却一模一样）。新增当日种子（`yyyyMMdd`）驱动的稳定 FNV 抖动（权重 0.05，低于收藏专辑 0.08、远低于歌手亲和 0.63）：同一天内恒定（可缓存，单测钉死），换一天换一批。
+- **升级「更新要点」弹窗（`util/WhatsNew.kt` + 玻璃底部弹窗）**：判定规则 = 上次运行 versionCode < 当前且本版本未看过；同版本不弹、降级不弹、**首装不弹**；用户没关就被杀进程会保留 pending，下次启动继续弹。正文统一取 `Changelog.WHATS_NEW_BODY`（10 月 31 条提交按用户可感知主题归并），开屏升级公告、关于页更新日志共用同一份。桥接新增 `clock()` / `syncDay()` / `whatsNew()` / `dismissWhatsNew()`。
+- 单测：`AppClockTest`（9）、`WhatsNewTest`（6）、`ChangelogTest`（4，版本号与文案一致性）、`DailyRecommendEngineTest` 新增 4 项日期轮换用例。
+
+### Changed
+
+- `versionCode 31300 → 31301`、`versionName 2.3.0 → 2.3.1`（按用户口径 +0.01）；开屏公告窗口前移到 `1029..1107`（今日更新）/ `1108..1120`（版本更新）。
+- 开屏问候语池从 `SplashActivity` 迁到 `AppClock.GREETING_POOL`（不再两处同步）；`SoundTrailAdapter` 的时段问候改调 `AppClock.slotName()`。
+- `DailyRecommendCoordinator` 缓存新增 `cache_tz`：时区变了「今天」的边界就变了，旧缓存按过期处理。
+
+### Verified
+
+- 单测：`:app:testDebugUnitTest` 4 个类共 **35 项全绿**（AppClock 9 / WhatsNew 6 / Changelog 6 / DailyRecommendEngine 14），含 `versionCodeMatchesVersionName` 与「只升一级」两道版本守卫。
+- 设备 A（120332d0，debug 31301）：
+  - 首页标签显示 `10月29日 · 周四 · 午安`（原生时钟，与推荐缓存同一日期键）。
+  - 升级后首启自动弹出「更新要点 v2.3.1」，正文为 10 月统合；点「我知道了」→ `shared_prefs/whats_new.xml` 落 `shown_version_name=2.3.1 / pending=false`；再次冷启动不再弹。
+  - 覆盖安装 31300 → 31301 后冷启动：`pending=true`、弹窗标题为「更新要点 v2.3.1」，点「我知道了」落 `shown_version_code=31301 / shown_version_name=2.3.1 / pending=false`（真实升级链路实测）。
+  - 跨天定时器：`WebHome: day rollover scheduled in 40635263ms (today=20261029)`（12:42 启动 → 距本地零点 11h17m）。
+  - logcat 无 `WebConsole`（JS 错误）与 `FATAL EXCEPTION`；播放、封面补齐、关于页更新日志（v2.3.1）均正常。
+
+## [2.2.0] - 2026-10-28 · 十月收口：封面补全链路 + 每日推荐「当天只算一次」+ 播放页手感
+
+> versionName 2.2.0 ｜ versionCode 31200 ｜ 基线 2.1.0 (31100)
+> 十月的主线是「Web 前端成为唯一 UI」（见 2.1.0）；本版把上线后暴露的三类体验问题收口：
+> 列表封面补不上 / 每次冷启动都要先兜底一次 / 播放页拖动发黏。
+
+### Fixed
+
+- **列表封面补不上（根因）**：`fetchNeteaseSongDetailOfficial` 调 `music.163.com/api/v3/song/detail` 时把 `c` 传成裸 id 数组 `[1,2]`，官方恒回 `{"msg":"参数错误!","code":400}` —— 于是「按 id 批量补封面」（`fetchCoversByNeteaseIds`）与 `enrichAlbumData`（补专辑/封面/时长）**长期 100% 空转**，封面只能靠前端逐首文本搜索碰运气。改为官方要求的**对象数组** `c=[{"id":1},{"id":2}]`，并把拼装抽成纯函数 `MusicRepository.officialDetailIdsParam()` + 单测 `NeteaseDetailParamTest` 钉死格式；非 200 / 无 `songs[]` 返回 null，镜像兜底恢复生效。
+- **`enrichAlbumData` 的合并守卫**：原来 `album.isBlank()` 同时管住 pic 填充，「专辑名已有、只缺封面」的歌（网易云官方 web 搜索的 `album` 只有 `picId`、没有 `picUrl`）即使接口通了也补不到 → album / pic / duration 改为分别 ifBlank 补。
+- **冷启动兜底闪烁**：阶段①只给「空推荐 + pending」，前端必先渲染一屏「收藏随机」再整表替换 → 阶段①改为**先读当日推荐缓存**（`DailyRecommendCoordinator.readTodayCache()`），当天已算过就首帧直接上屏（`pending=false`），只有新的一天才走兜底 + 生成。
+- **阶段②不推送**：去掉兜底轮询后，歌单墙/计数等阶段②字段没有任何东西通知页面（「资料库 0 张」常驻）→ 新增 `publishHome()` + JS 钩子 `window.__mfHomePushed()`，一有更新就推一次（内容相同由 `setHTML` 等值判断跳过，不闪）。
+- **断网抹空首屏**：阶段②拿不到结果时用 `payload.daily.ifEmpty { queue }` 保留阶段①缓存。
+- **播放页拖动发黏**：`onStart` 从未加 `.dragging`（该 CSS 规则一直空转），拖动期卡片仍在播 `pfIn`（`fill:both` 锁死 opacity）且有过渡，rAF 写入被 CSS 插值吃掉；另外每个 `touchmove` 都 `querySelector` + 在带 `backdrop-filter` 的祖先上 toggle 类。重写为：拖动期加 `.dragging`（停动画/过渡 + 临时关掉整卡背景模糊，全屏 backdrop 每帧重采样是最主要掉帧源）、DOM 引用缓存、rAF 单次写入、提示类只在跨阈值时切一次、速度参与判定（轻甩即切/收）、松手回弹 240ms 缓动、切歌/收起用 `--pf-fling-x/y` 从松手位置续接动画。
+
+### Added
+
+- **封面落盘**：`cover_cache` prefs（上限 2000 条）+ `coverFor()` 兜底，补到的封面下次冷启动首帧直接可见；`prefetchMissingCovers()` 在当日推荐生成完顺手补齐。
+- **前端补封面加固**：`coversByText` 的 8 首由串行改并行；重试预算改为**按列表独立**（原页面级全局计数、永不重置，烧完就再不补），6 → 20 轮；`<img>` 绑 onerror（破图退回占位并触发下一轮），`badPics` 防「填图→404→删图→再填」死循环；「我喜欢 / 历史」列表也接入补封面。
+- **音源自检**：`SourceHealth.probe` 实测能搜到歌才进音源选择器（B 站暂不参与）。
+- **只缓存收藏**：听歌不再「听一首存一首」，仅缓存已收藏曲目。
+
+### Changed
+
+- 开屏公告窗口随本次发版前移（`1028..1107` 今日更新 / `1108..1120` 版本更新）。
+
+### Verified
+
+- 设备 B（85d56ea6，release 31200）：
+  - 封面：`byId ids=30 hit=0 miss=30` → **1.1s 后 `hit=30 miss=0`**；再次冷启动算法列表**零网络请求**即有封面。
+  - 当日推荐：`stage1 done ... cachedDaily=30`（启动 73ms 即可用），首屏直接是算法结果，无兜底闪烁；阶段②推送后「资料库 18 张」即时更新。
+  - 播放页：左滑切歌、下拉收起均生效，卡片收尾无残留偏移。
+- 单测：新增 `NeteaseDetailParamTest` 通过；全量 110 项中 6 项失败为**改动前既存**（`MusicSourceSealTest` 5 项源封存断言、`MusicConcurrencyTest` 1 项循环未退出），已用干净树复现。
+
 ## [2.0.33] - 2026-09-29 · 播放页「去花哨」改纯白底 + 沉浸模式全量恢复
 
 > versionName 2.0.33 ｜ versionCode 31048 ｜ 基线 2.0.32 (31047)

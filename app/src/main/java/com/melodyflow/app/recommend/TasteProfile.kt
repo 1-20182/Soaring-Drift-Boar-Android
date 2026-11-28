@@ -5,10 +5,13 @@ import com.melodyflow.app.model.Song
 /**
  * 用户口味画像（纯数据快照，无 IO / 无 Android 依赖，可直接 JVM 单测）。
  *
- * 权重口径（2026-10 推荐算法重构）：
- * - **收藏是最强显式信号**：用户所有收藏按 [FAVORITE_WEIGHT] 计入对应歌手亲和度；
- * - 播放日志按时间分桶衰减（近 7 天 ×3 / 近 30 天 ×2 / 90 天 ×1，DAO 侧聚合）；
- * - 历史表只作弱补充，用于召回「点开过但没听完」的歌手。
+ * 权重口径（2026-10-30 重新平衡，见 [FavoriteSampler] 与 [DailyRecommendEngine] 的注释）：
+ * - **收藏是最强显式信号**：但不再「按首数无限累加」——[FavoriteSampler] 每个歌手最多计
+ *   [FavoriteSampler.MAX_PER_ARTIST] 首、且头部 3 首必须来自不同歌手，再按 [FAVORITE_WEIGHT] 计入；
+ * - 播放日志按「完成度 × 时间」加权后**再做 log 压缩**（见 DailyRecommendCoordinator）：
+ *   点开就切（<20s）只算 0.15，不再和完整收听（2.0 × 时间桶）一个量级；
+ * - 历史表只作**弱补充**，且只补「播放日志里没有的歌手」，避免同一次跳过被算两遍；
+ * - 单歌手原始分有上限（不超过总分的 10~20%），防止一个人吃满画像。
  *
  * [artists] 已归一化到 (0, 1]：最偏爱的歌手为 1.0，其余按比例缩放。
  */
@@ -27,8 +30,14 @@ data class TasteProfile(
     val signature: String,
 ) {
     companion object {
-        /** 一首收藏 ≈ 4 次完整播放的画像权重 */
-        const val FAVORITE_WEIGHT = 4.0
+        /**
+         * 一首「被计入画像」的收藏 ≈ 8 次普通播放 / 约 1.3 次近期完整收听的画像权重。
+         *
+         * 2026-10-30：4.0 → 8.0。原值在「播放次数无上限」的模型里会被刷榜歌手稀释到看不见
+         * （收藏 5 首 = 20 分 vs 某歌手 10 次近期完整收听 = 65 分），现在收藏侧加重 + 播放侧
+         * log 压缩，收藏歌手才能稳定站在画像顶端。
+         */
+        const val FAVORITE_WEIGHT = 8.0
 
         val EMPTY = TasteProfile(
             artists = emptyList(),

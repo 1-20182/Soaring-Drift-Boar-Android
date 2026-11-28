@@ -116,9 +116,25 @@ class MusicRepository private constructor(context: Context) {
 
     private val api: MusicApiService
     private val neteaseApi: NeteaseApiService
-    private val qishuiApi: QishuiApiService
-    // ponytail: 暴露给 getNeteaseAccount 等需要直连 163api 的 raw HTTP 调用复用（含 Cookie 注入）
+    // SIZE(2026-11-23)：qishuiApi 只赋值从未调用（汽水请求全部走 client.newCall 手写 HTTP），
+    // 之前还在 init 里 Retrofit.create() 它 —— R8 全量模式把这个「无调用方的接口」的方法整体剔除，
+    // create() 反射代理在运行时 check-cast 必炸 ClassCastException（真机 31506 必现崩溃，retrace
+    // 定位到 MusicRepository.<init> 301 行）。现删除该无用属性与其 Retrofit 实例；
+    // 若未来真要用汽水 Retrofit 接口，必须同时给 proguard 加 -keep 接口方法。
     private lateinit var neteaseOkClient: OkHttpClient
+
+    /**
+     * 官方歌曲详情专用 client（沿用 neteaseOkClient 的 Cookie 注入，只放宽超时）。
+     *
+     * 3s 读超时是为 163api 宕机时快速失败设计的；批量详情一次 50 首、响应 10~20KB，
+     * 弱网下经常超过 3s → 被判失败 → 封面/专辑补不上。这里给到 5s 连接 / 8s 读取。
+     */
+    private val neteaseDetailClient: OkHttpClient by lazy {
+        neteaseOkClient.newBuilder()
+            .connectTimeout(5, TimeUnit.SECONDS)
+            .readTimeout(8, TimeUnit.SECONDS)
+            .build()
+    }
 
     // Meting API Token - 默认使用 "token"
     private val METING_TOKEN = "token"
@@ -267,25 +283,10 @@ class MusicRepository private constructor(context: Context) {
 
         neteaseApi = neteaseRetrofit.create(NeteaseApiService::class.java)
 
-        // ponytail: 汽水音乐 API Retrofit 实例——需要模拟抖音客户端 UA
-        val qishuiClient = client.newBuilder()
-            .addInterceptor { chain ->
-                val request = chain.request().newBuilder()
-                    .header("User-Agent", "Mozilla/5.0 (iPhone; CPU iPhone OS 9_1 like Mac OS X) AppleWebKit/601.1.46 (KHTML, like Gecko) Version/9.0 Mobile/13B143 Safari/601.1")
-                    .header("Referer", "https://beta-luna.douyin.com/")
-                    .build()
-                chain.proceed(request)
-            }
-            .build()
-
-        val qishuiRetrofit = Retrofit.Builder()
-            .baseUrl(QishuiApiService.BASE_URL)
-            .client(qishuiClient)
-            .addConverterFactory(ScalarsConverterFactory.create())
-            .addConverterFactory(GsonConverterFactory.create())
-            .build()
-
-        qishuiApi = qishuiRetrofit.create(QishuiApiService::class.java)
+        // SIZE(2026-11-23)：原「汽水音乐 API Retrofit 实例」整段移除 —— qishuiApi 属性零调用方，
+        // 汽水音乐的歌单/播放地址全部走下方 client.newCall + 手写 UA 的 HTTP 直连
+        // （getQishuiPlaylists / getQishuiPlaylistDetail / getQishuiSongUrl），Retrofit 层是死代码。
+        // 详见 qishuiApi 属性声明处的注释（R8 剔除无调用接口方法 → create() 必崩）。
     }
 
     /**
@@ -541,6 +542,16 @@ class MusicRepository private constructor(context: Context) {
             // "https://meting.jinghuashang.cn/" // 封存：VIP 返回试听片段
         )
         val BASE_URL = METING_BASE_URLS[0]
+
+        /**
+         * 网易云官方 `v3/song/detail` 的 `c` 参数（**对象数组**，不是裸 id 数组）。
+         *
+         * 2026-10-28：裸数组 `[1,2]` 官方一律回 `{"msg":"参数错误!","code":400}`，
+         * 整个「按 id 批量补封面」链路因此长期失效。抽成纯函数并由单测钉死格式。
+         */
+        @JvmStatic
+        fun officialDetailIdsParam(ids: List<String>): String =
+            ids.joinToString(",", prefix = "[", postfix = "]") { "{\"id\":$it}" }
 
         /**
          * 试听片段大小上限（字节）。30s 试听 @128k≈480KB、@192k≈720KB、@320k≈1.2MB；
@@ -809,17 +820,19 @@ class MusicRepository private constructor(context: Context) {
     /**
      * 批量取封面：输入形如 `[123,456]` 的网易云 id 数组，返回 `id -> picUrl`。
      *
-     * 用途：收藏记录里只存了 id/歌名/歌手（`pic` 为空），导致列表全是占位符。
-     * 这里一次请求最多补 30 首封面，成本很低（官方接口，免登录）。
+     * 用途：收藏记录 / 官方搜索兜底拿到的歌只有 id/歌名/歌手（`pic` 为空），列表全靠占位符。
+     * 一次请求最多补 50 首，成本很低（官方接口，免登录）。
      */
     suspend fun fetchCoversByNeteaseIds(idsArg: String): Map<String, String> = withContext(Dispatchers.IO) {
         val out = LinkedHashMap<String, String>()
         runCatching {
-            val raw = fetchNeteaseSongDetailOfficial(idsArg) ?: return@runCatching
+            val ids = parseNeteaseIds(idsArg)
+            if (ids.isEmpty()) return@runCatching
+            val raw = fetchNeteaseSongDetailOfficial(ids) ?: return@runCatching
             val root = gson.fromJson(raw, com.google.gson.JsonObject::class.java) ?: return@runCatching
-            val songs = root.getAsJsonArray("songs") ?: return@runCatching
+            val songs = root.get("songs")?.takeIf { it.isJsonArray }?.asJsonArray ?: return@runCatching
             songs.forEach { el ->
-                val o = el.asJsonObject
+                val o = el.takeIf { it.isJsonObject }?.asJsonObject ?: return@forEach
                 val id = o.get("id")?.asString
                 val pic = o.getAsJsonObject("al")?.get("picUrl")?.asString
                 if (!id.isNullOrBlank() && !pic.isNullOrBlank()) out[id] = pic
@@ -828,26 +841,51 @@ class MusicRepository private constructor(context: Context) {
         out
     }
 
+    /** `[123,456]` / `123,456` → `["123","456"]`；非纯数字 id（QQ/酷我/B站）直接丢弃。 */
+    private fun parseNeteaseIds(raw: String): List<String> =
+        raw.split(',')
+            .map { it.trim().trim('[', ']').trim('"') }
+            .filter { it.isNotEmpty() && it.all { c -> c.isDigit() } }
+            .take(50)
+
     /**
      * 网易云**官方**歌曲详情（免登录、免镜像）：`music.163.com/api/v3/song/detail`。
      *
-     * 来源：`E:\参考\qingmusic_extract\REVERSE_ENGINEERING.md` §4.3。2026-09-25 实测 200 / 2203B。
-     * 返回体与镜像 `song/detail` **结构一致**（`songs[].al.name` / `al.picUrl` / `dt`），
+     * 返回体（`songs[].al.name` / `al.picUrl` / `dt`）与镜像 `song/detail` 结构一致，
      * 所以本方法只回原始 JSON 字符串、不建模型 —— 调用方的解析逻辑可以原样复用。
      *
-     * @param idsArg 形如 `[123,456]`（**含方括号**，与镜像接口同格式；内部做 URL 编码）
-     * @return 原始 JSON 字符串；失败/空响应返回 null
+     * ⚠️ 2026-10-28 修正（列表封面补不上/补得极慢的根因）：`c` 必须是**对象数组**
+     * `[{"id":1},{"id":2}]`。旧实现传的是裸 id 数组 `[1,2]`，官方一律回
+     * `{"msg":"参数错误!","code":400}`（curl 实测）→ 本方法及其全部调用方
+     * （[fetchCoversByNeteaseIds] 按 id 批量补封面、[enrichAlbumData] 补专辑/封面/时长）
+     * **长期 100% 空转**，封面只能靠前端逐首文本搜索碰运气。
+     *
+     * @return 原始 JSON；失败 / 非 200 / 响应里没有 `songs[]` 一律返回 null，
+     *         让调用方继续走镜像兜底（旧实现返回错误 JSON 导致 `?:` 兜底永远不触发）。
      */
-    private suspend fun fetchNeteaseSongDetailOfficial(idsArg: String): String? = withContext(Dispatchers.IO) {
+    private suspend fun fetchNeteaseSongDetailOfficial(ids: List<String>): String? = withContext(Dispatchers.IO) {
+        if (ids.isEmpty()) return@withContext null
         runCatching {
-            val encoded = java.net.URLEncoder.encode(idsArg, "UTF-8")
+            // 只认对象数组：裸 id 数组 = 400 参数错误
+            val c = officialDetailIdsParam(ids)
+            val encoded = java.net.URLEncoder.encode(c, "UTF-8")
             val req = okhttp3.Request.Builder()
                 .url("https://music.163.com/api/v3/song/detail?c=$encoded")
                 .header("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36")
                 .header("Referer", "https://music.163.com")
                 .build()
-            neteaseOkClient.newCall(req).execute().use { it.body?.string() ?: "" }
-                .takeIf { it.isNotBlank() }
+            // 用放宽超时的专用 client：neteaseOkClient 是 3s（为 163api 快速失败而设），
+            // 50 首批量详情在弱网下常超过 3s → 直接判失败，封面又补不上。
+            val body = neteaseDetailClient.newCall(req).execute().use { it.body?.string() ?: "" }
+            if (body.isBlank()) return@runCatching null
+            val obj = runCatching {
+                gson.fromJson(body.trimStart('\uFEFF', '\uFFFD', ' '), com.google.gson.JsonObject::class.java)
+            }.getOrNull() ?: return@runCatching null
+            if (obj.get("songs")?.takeIf { it.isJsonArray } == null) {
+                android.util.Log.w("MusicRepo", "official song/detail no songs[]: ${body.take(80)}")
+                return@runCatching null
+            }
+            body
         }.getOrNull()
     }
 
@@ -860,25 +898,27 @@ class MusicRepository private constructor(context: Context) {
         try {
             val songIds = songs.map { it.id }.filter { it.isNotBlank() && !it.startsWith("song_") }
             if (songIds.isEmpty()) return songs
-            val idsParam = songIds.take(50).joinToString(",")
+            val batch = songIds.take(50)
+            val idsArg = "[${batch.joinToString(",")}]"
             // 2026-09-25：镜像 song/detail 已整站 502（日志 `enrichAlbumData failed` 的根因，搜索结果因此
             // 长期缺专辑名/封面/时长）→ 改为**官方免签名接口优先**，失败才落镜像（保留以支持用户自填镜像域名）。
-            val idsArg = "[$idsParam]"
-            val body = (fetchNeteaseSongDetailOfficial(idsArg)
+            val body = (fetchNeteaseSongDetailOfficial(batch)
                 ?: neteaseApi.getSongDetail(idsArg).string())
                 .trimStart('\uFEFF', '\uFFFD', ' ')
             // ponytail: Gson 宽松解析
             val json = try { gson.fromJson(body, com.google.gson.JsonObject::class.java) } catch (_: Exception) { null } ?: return songs
-            val songsArr = json.getAsJsonArray("songs") ?: return songs
+            val songsArr = json.get("songs")?.takeIf { it.isJsonArray }?.asJsonArray ?: return songs
             val albumMap = mutableMapOf<String, Pair<String, String>>()
             val durationMap = mutableMapOf<String, Long>()
             for (songJson in songsArr) {
-                val obj = songJson.asJsonObject
+                val obj = songJson.takeIf { it.isJsonObject }?.asJsonObject ?: continue
                 val id = obj.get("id")?.asString ?: continue
                 val al = obj.getAsJsonObject("al")
                 val albumName = al?.get("name")?.asString ?: ""
                 val albumPic = al?.get("picUrl")?.asString ?: ""
-                if (albumName.isNotBlank()) {
+                // 2026-10-28：原来只在「专辑名非空」时入表 → 只缺封面、专辑名已有的歌
+                // （官方搜索兜底就是这种）永远拿不到封面。封面有值也入表。
+                if (albumName.isNotBlank() || albumPic.isNotBlank()) {
                     albumMap[id] = albumName to albumPic
                 }
                 // ponytail: dt = 歌曲时长(ms)。Meting search 不带时长，补齐后 MusicService
@@ -889,8 +929,16 @@ class MusicRepository private constructor(context: Context) {
             return songs.map { song ->
                 val albumData = albumMap[song.id]
                 var s = song
-                if (albumData != null && s.album.isBlank()) {
-                    s = s.copy(album = albumData.first, pic = s.pic.ifBlank { albumData.second })
+                if (albumData != null) {
+                    // 2026-10-28：album 与 pic 分开补。旧写法把 pic 挂在 `album.isBlank()` 守卫里，
+                    // 「专辑名已有、只缺封面」的歌（官方 web 搜索的 album 只有 picId 没有 picUrl）
+                    // 即使接口通了也补不到封面。
+                    if (s.album.isBlank() && albumData.first.isNotBlank()) {
+                        s = s.copy(album = albumData.first)
+                    }
+                    if (s.pic.isBlank() && albumData.second.isNotBlank()) {
+                        s = s.copy(pic = albumData.second)
+                    }
                 }
                 if (s.duration <= 0L) {
                     durationMap[s.id]?.let { s = s.copy(duration = it) }
@@ -925,6 +973,47 @@ class MusicRepository private constructor(context: Context) {
             }
         }
     }
+
+    /**
+     * 网易云**官方歌单搜索**（`type=1000`，免登录、免镜像）。
+     *
+     * 为什么需要（2026-11-28 核验反馈）：推荐里的「曲风召回」原来是拿标签当**歌名关键词**搜
+     * （`search("电子")`），搜出来的是标题里带「电子」的歌 —— 真机实测 10 首候选里大半是
+     * 伴奏工程/土味改编，被质量闸挡掉后只剩 2~4 首，等于「爱听电子但电子歌全漏掉」。
+     * 改走**歌单**：先按标签搜歌单（歌单名本身就是曲风标签），再取歌单曲目，
+     * 营业额是"整张歌单都属这个曲风"，比标题关键词靠谱得多。
+     *
+     * @return 歌单列表（`Chart`，`isPlaylist=true`，带封面）；任何异常都返回空表
+     */
+    suspend fun searchPlaylistsOfficial(keyword: String, limit: Int = 6): List<com.melodyflow.app.model.Chart> =
+        withContext(Dispatchers.IO) {
+            runCatching {
+                val encoded = java.net.URLEncoder.encode(keyword, "UTF-8")
+                val req = okhttp3.Request.Builder()
+                    .url("https://music.163.com/api/search/get/web?s=$encoded&type=1000&limit=$limit&offset=0")
+                    .header("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36")
+                    .header("Referer", "https://music.163.com")
+                    .build()
+                val body = neteaseOkClient.newCall(req).execute().use { it.body?.string() ?: "" }
+                if (body.isBlank()) return@runCatching emptyList()
+                val obj = gson.fromJson(body.trimStart('﻿', '�', ' '), com.google.gson.JsonObject::class.java)
+                val code = obj.get("code")?.takeIf { it.isJsonPrimitive }?.asInt ?: -1
+                if (code != 200) {
+                    // 405 = 上游限流（「操作频繁」）。必须报出来：否则调用方只看到"0 个歌单"，
+                    // 会误以为该曲风没有歌单（2026-11-28 真机排查时踩过）。
+                    android.util.Log.w(
+                        "MusicRepo",
+                        "searchPlaylistsOfficial '$keyword' code=$code msg=" +
+                            (obj.get("msg")?.takeIf { it.isJsonPrimitive }?.asString ?: ""),
+                    )
+                    return@runCatching emptyList()
+                }
+                PlaylistSearchParser.parse(body, gson)
+            }.getOrElse {
+                android.util.Log.w("MusicRepo", "searchPlaylistsOfficial failed: ${it.message}")
+                emptyList()
+            }
+        }
 
     suspend fun searchAlbum(query: String, source: MusicSource? = null): ApiResult<List<Song>> {
         return withContext(Dispatchers.IO) {
@@ -2226,74 +2315,138 @@ class MusicRepository private constructor(context: Context) {
         }
     }
 
-    fun parsePlaylistUrl(url: String): String? {
-        if (url.isBlank()) return null
-        val regex = Regex("[?&]id=(\\d+)")
-        val match = regex.find(url)
-        return match?.groupValues?.getOrNull(1)
+    /** 兼容旧调用面：只抓任意 ?id=数字。新代码请走 [resolvePlaylistLink] / [PlaylistImportParser.parseLink]。 */
+    fun parsePlaylistUrl(url: String): String? =
+        Regex("[?&]id=(\\d+)").find(url.trim())?.groupValues?.getOrNull(1)
+
+    /** 兼容旧签名：平台识别委托给 [PlaylistImportParser]（2026-11-17 起单一真源）。 */
+    fun parsePlaylistUrlWithSource(input: String): PlaylistImportParser.LinkParseResult.Platform? =
+        PlaylistImportParser.parseLink(input) as? PlaylistImportParser.LinkParseResult.Platform
+
+    /**
+     * 歌单导入 · 链接解析（2026-11-17）。
+     *
+     * 1. 文本里抓 URL，正则识别平台（网易云/QQ/酷狗）；网易云短链 163cn.tv 先跟随 302
+     *    再重解析（分享卡片给的就是短链，离线时明确报错，不假装能导）。
+     * 2. 平台识别失败但 URL 带 ?id=数字 → 兜底按当前音源处理（沿用旧 parsePlaylistUrl 语义）。
+     *
+     * @return Platform(source,id) / ShortLink(url)（已是短链且跟随失败的网络错误也归到这里）/
+     *         UnsupportedPlatform / NotALink。
+     */
+    suspend fun resolvePlaylistLink(input: String): PlaylistImportParser.LinkParseResult {
+        val first = PlaylistImportParser.parseLink(input)
+        if (first !is PlaylistImportParser.LinkParseResult.ShortLink) return first
+        return withContext(Dispatchers.IO) {
+            try {
+                val req = Request.Builder()
+                    .url(first.url)
+                    .header("User-Agent", "Mozilla/5.0 (Linux; Android 12) AppleWebKit/537.36")
+                    .head()
+                    .build()
+                client.newCall(req).execute().use { resp ->
+                    val location = resp.header("location")
+                    if (!resp.isRedirect && location.isNullOrBlank()) {
+                        return@use PlaylistImportParser.LinkParseResult.ShortLink(first.url)
+                    }
+                    val target = resp.request.url.toString()
+                    val real = location?.let {
+                        // location 可能是相对路径，拼回绝对地址
+                        if (it.startsWith("http")) it else resp.request.url.resolve(it)?.toString() ?: target
+                    } ?: target
+                    val parsed = PlaylistImportParser.parseLink(real)
+                    if (parsed is PlaylistImportParser.LinkParseResult.Platform ||
+                        parsed is PlaylistImportParser.LinkParseResult.FallbackId
+                    ) parsed
+                    else PlaylistImportParser.LinkParseResult.ShortLink(first.url)
+                }
+            } catch (e: Exception) {
+                android.util.Log.w("MusicRepo", "resolvePlaylistLink short-url failed: ${e.message}")
+                PlaylistImportParser.LinkParseResult.ShortLink(first.url)
+            }
+        }
     }
 
     /**
-     * ponytail: 解析分享链接，自动识别平台并提取歌单 ID。
-     * 支持 QQ音乐(3种格式)/网易云(2种格式)/酷狗(2种格式) 的分享链接，
-     * 也支持分享文本包裹的 URL（如"分享歌单：https://..."）。
-     * 天花板：仅支持三平台公开分享链接格式；升级路径：加正则即可扩展。
+     * 歌单导入 · 按「平台 + 歌单 id」拉曲目清单。
+     *
+     * 只走已验证存在的通道（2026-11-17 curl 实测）：
+     * - 网易云 / QQ / 酷狗：Meting `type=playlist`（[MusicApiService.getPlaylist]，qijieya 镜像自动回退）；
+     *   网易云在此之外沿用 [getPlaylist] 的 163api 分页补全（同一通道，带 5 分钟缓存）。
+     * - 酷我 / 咪咕 / B站：无公开歌单直连接口，明确返回 null（上层提示不支持，不假装能导）。
+     *
+     * @return 曲目列表（已按 toSong 转换、保源顺序）；拉取失败 / 平台不支持 → null（区别于「拉到 0 首」的空表）。
      */
-    data class ParsedPlaylist(val source: MusicSource, val id: String)
-
-    fun parsePlaylistUrlWithSource(input: String): ParsedPlaylist? {
-        if (input.isBlank()) return null
-        // 从分享文本提取 URL
-        val url = Regex("""https?://[^\s，。、；]+""").find(input)?.value ?: input.trim()
-
-        // QQ 音乐：i.y.qq.com 分享 / y.qq.com ryqq 路径型 / y.qq.com detail
-        Regex("""i\.y\.qq\.com/n2/m/share/details/taoge\.html[^\s]*[?&]id=(\d+)""").find(url)
-            ?.let { return ParsedPlaylist(MusicSource.QQ, it.groupValues[1]) }
-        Regex("""y\.qq\.com/n/ryqq/playlist/(\d+)""").find(url)
-            ?.let { return ParsedPlaylist(MusicSource.QQ, it.groupValues[1]) }
-        Regex("""y\.qq\.com/n/m/detail/taoge/index\.html[^\s]*[?&]id=(\d+)""").find(url)
-            ?.let { return ParsedPlaylist(MusicSource.QQ, it.groupValues[1]) }
-
-        // 网易云：music.163.com/playlist?id= 或 #/playlist?id=
-        Regex("""music\.163\.com/(?:#/)?playlist[^\s]*[?&]id=(\d+)""").find(url)
-            ?.let { return ParsedPlaylist(MusicSource.NETEASE, it.groupValues[1]) }
-
-        // 酷狗：yy/special/single/{id}.html 或 m.kugou.com/plist/list/{id}
-        Regex("""kugou\.com/yy/special/single/(\d+)\.html""").find(url)
-            ?.let { return ParsedPlaylist(MusicSource.KUGOU, it.groupValues[1]) }
-        Regex("""m\.kugou\.com/plist/list/(\d+)""").find(url)
-            ?.let { return ParsedPlaylist(MusicSource.KUGOU, it.groupValues[1]) }
-
-        // 兜底：旧逻辑只匹配 ?id=数字，用当前源
-        Regex("""[?&]id=(\d+)""").find(url)?.let {
-            return ParsedPlaylist(MusicSourceManager.getCurrentSource(), it.groupValues[1])
+    suspend fun fetchImportTracks(source: MusicSource, playlistId: String): List<Song>? {
+        if (playlistId.isBlank()) return null
+        return try {
+            when (source) {
+                MusicSource.NETEASE -> getPlaylist(playlistId, MusicSource.NETEASE)
+                MusicSource.QQ -> getPlaylist(playlistId, MusicSource.QQ)
+                MusicSource.KUGOU -> withContext(Dispatchers.IO) {
+                    api.getPlaylist(server = MusicSource.KUGOU.metingServerTag, id = playlistId)
+                        .map { it.toSong(MusicSource.KUGOU) }
+                }
+                else -> null
+            }
+        } catch (e: Exception) {
+            android.util.Log.e("MusicRepo", "fetchImportTracks $source/$playlistId failed", e)
+            null
         }
-        return null
     }
 
-    suspend fun batchSearchAndFavorite(
-        names: List<String>,
-        onProgress: (Int, Int) -> Unit
-    ): List<Pair<String, Song?>> {
+    /**
+     * 歌单导入 · 逐首匹配（M3U/TXT/JSON 的歌名 → 真实曲目）。
+     *
+     * 并发 5 路（复用全局 networkSemaphore 节流），每首在当前音源搜索后取第一条；
+     * **只认同名匹配**（normalizeForMatch 相等，歌手做包含校验）——宁缺毋滥，绝不静默拿错歌。
+     * 有直链 URL 的条目（M3U 资源行）直接构造成 direct 歌曲，不搜索。
+     *
+     * @param onProgress (已完成, 总数)
+     * @return 与输入同序的结果对；未匹配项 second = null。
+     */
+    suspend fun matchImportTracks(
+        tracks: List<PlaylistImportParser.ParsedTrack>,
+        onProgress: (Int, Int) -> Unit = { _, _ -> }
+    ): List<Pair<PlaylistImportParser.ParsedTrack, Song?>> {
+        val total = tracks.size
+        if (total == 0) return emptyList()
+        var done = 0
         return coroutineScope {
-            val semaphore = Semaphore(5)
-            names.mapIndexed { index, name ->
+            tracks.map { track ->
                 async(Dispatchers.IO) {
-                    semaphore.withPermit {
-                        onProgress(index + 1, names.size)
-                        try {
-                            val songs = api.search(keyword = name)
-                            val song = songs.firstOrNull()
-                            if (song != null) {
-                                val s = song.toSong(MusicSourceManager.getCurrentSource())
-                                addFavorite(s)
-                                name to s
+                    networkSemaphore.withPermit {
+                        val song: Song? = try {
+                            if (track.isDirectUrl) {
+                                // M3U 直链：URL 即流地址（直链一般非 http 明文受限，不做 https 升级）
+                                Song(
+                                    id = PlaylistImportParser.directIdFor(track.url),
+                                    name = track.name, artist = track.artist, album = track.album,
+                                    pic = "", url = track.url, isCached = false, source = "direct"
+                                )
                             } else {
-                                name to null
+                                val keyword = if (track.artist.isNotBlank())
+                                    "${track.artist} ${track.name}" else track.name
+                                // search() 返回的就是 List<Song>（已转好源），无需再 toSong
+                                val list = (search(keyword) as? ApiResult.Success<List<Song>>)?.data ?: emptyList()
+                                val hit = list.firstOrNull { cand ->
+                                        normalizeForMatch(cand.name) == normalizeForMatch(track.name) &&
+                                            (track.artist.isBlank() ||
+                                                normalizeForMatch(cand.artist).contains(normalizeForMatch(track.artist)) ||
+                                                normalizeForMatch(track.artist).contains(normalizeForMatch(cand.artist)))
+                                    }
+                                    ?: list.firstOrNull {
+                                        normalizeForMatch(it.name) == normalizeForMatch(track.name)
+                                    }
+                                hit
                             }
                         } catch (e: Exception) {
-                            name to null
+                            android.util.Log.w("MusicRepo", "matchImportTracks[${track.name}] failed: ${e.message}")
+                            null
+                        } finally {
+                            done++
+                            onProgress(done, total)
                         }
+                        track to song
                     }
                 }
             }.awaitAll()
