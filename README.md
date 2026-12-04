@@ -2,7 +2,8 @@
 
 一款基于 Android + Kotlin 构建的沉浸式在线/本地音乐播放器。深色纯享播放界面、动态星空首页与玻璃质感 UI，支持多平台音乐源聚合搜索，并内置跨平台在线识曲。
 
-> 当前对外版本：**v2.5.17**（versionCode `31517`）· 2026-11-27
+> 当前对外版本：**v2.5.16**（versionCode `31516`）· 前端界面重做
+> （源码 `versionName` 已预留为 2.5.17，等下次构建）
 
 ## 下载
 
@@ -10,12 +11,12 @@
 
 | 文件 | 架构 | 适用设备 | 大小 | SHA-256 |
 |---|---|---|---|---|
-| `melodyflow-v2.5.17-arm64-v8a.apk` | **arm64-v8a**（64 位 ARM） | 现代手机 / 平板（Android 6.0+）| 4.84 MB | `859BD4A17BFF9718A23D220CDC27BF749157690BC37970F08F89D2FEE79F6345` |
+| `melodyflow-v2.5.16-arm64-v8a.apk` | **arm64-v8a**（64 位 ARM） | 现代手机 / 平板（Android 6.0+）| 4.84 MB | `46E934D2C8AC39AE251BFFA91DD64B16F0BB1060A900A1C84F1C02FFAA124388` |
 
 直接下载：
-https://github.com/1-20182/music-app-release/releases/download/v2.5.17/melodyflow-v2.5.17-arm64-v8a.apk
+https://github.com/1-20182/music-app-release/releases/download/v2.5.16/melodyflow-v2.5.16-arm64-v8a.apk
 
-- 从 **2.5.3** 起只发 **arm64-v8a 单包**（安装包从 10.52 MB 瘦到 5.50 MB，2.5.17 为 4.84 MB）；32 位老设备请留在旧版本。
+- 从 **2.5.3** 起只发 **arm64-v8a 单包**（安装包从 10.52 MB 瘦到 5.50 MB，现在 4.84 MB）；32 位老设备请留在旧版本。
 - **x86_64 / x86 架构**（电脑、模拟器专用）不随主流包分发。
 - 签名证书 SHA-256：`cc4b1cbfd959747346905524efe48c1031cd0f912caa5ac3079957ddc714cc97`（与历史发行版同一张证书，可直接覆盖安装）。
 

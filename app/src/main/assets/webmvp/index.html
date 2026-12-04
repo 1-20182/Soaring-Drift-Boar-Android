@@ -156,10 +156,6 @@
   .row .tx { min-width: 0; flex: 1; display: flex; flex-direction: column; gap: 1px; }
   .row .tt { font-size: 14px; font-weight: 600; color: var(--ink-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .row .ss { font-size: 12px; color: var(--ink-4); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  /* 推荐理由（2026-11-28）：只有今日推荐带 why 时才多这一行，其余列表行高不变。
-     刻意压到 11px 的次级灰，读得到但不抢歌名。 */
-  .row .rw { font-size: 11px; line-height: 1.25; color: var(--ink-4); opacity: 0.85; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .row .rw::before { content: "·  "; opacity: 0.7; }
   .row .dd { flex: none; font-size: 12px; color: var(--ink-4); font-variant-numeric: tabular-nums; }
   .row.playing .tt { color: var(--ink); }
   .row.playing .idx { color: var(--ink); font-weight: 700; }
@@ -1047,7 +1043,6 @@
   /* 列表行 */
   body.skin-on .row .tt { color: var(--gs-txt); }
   body.skin-on .row .ss, body.skin-on .row .idx, body.skin-on .row .dd { color: var(--gs-txt3); }
-  body.skin-on .row .rw { color: var(--gs-txt3); opacity: 0.9; }
   body.skin-on .row.playing .tt, body.skin-on .row.playing .idx { color: var(--gs-a); }
   body.skin-on .row .cv { box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.12); }
   body.skin-on .list .row + .row { border-bottom: 1px solid rgba(255, 255, 255, 0.06); }
@@ -2615,6 +2610,922 @@
 </style>
 <!-- 播放页专用：卡片化 + 手势驱动（左右切歌 / 上下收起） -->
 <link rel="stylesheet" href="player.css">
+<!-- ==========================================================================
+     液态玻璃系统（Liquid Glass）
+     · 全部选择器挂在 html.lg 下：设置页选「关闭」或启用游戏主题时摘掉该类，外观完全回到原样
+     · 分层：导航层（顶栏钮 / 迷你播放器 / 底栏）= 折射玻璃；内容层（卡片 / 列表）= 静态材质，
+       不做 backdrop-filter；浮层（抽屉 / 弹窗 / 面板）= 厚磨砂
+     · 必须放在 player.css 之后
+     ========================================================================== -->
+<style id="lg-style">
+  .lg-aurora { display: none; }
+  .lg-lens { display: none; }
+
+  /* ---------- 1. 材质令牌 ---------- */
+  html.lg {
+    --lg-spring: cubic-bezier(.3, 1.35, .45, 1);
+    --lg-ease: cubic-bezier(.22, 1, .36, 1);
+    --lg-fill-a: calc(var(--glass-alpha, .62) * .66);     /* 导航层底色 */
+    --lg-card-a: calc(var(--glass-alpha, .62) * .86);     /* 内容层底色 */
+    --lg-blur: max(2px, calc(var(--glass-blur, 18px) * .42));
+    --lg-sat: 1.85;
+    --lg-rim: 255, 255, 255;
+    --lg-rim-hi: .98;
+    --lg-rim-lo: .16;
+    --lg-inner: rgba(255, 255, 255, .38);
+    --lg-edge: rgba(20, 20, 40, .07);
+    --lg-drop: 0 14px 38px -12px rgba(24, 24, 52, .26), 0 2px 8px -2px rgba(24, 24, 52, .10);
+    --lg-card-drop: 0 12px 32px -18px rgba(24, 24, 52, .22);
+    --lg-lens-fill: rgba(30, 30, 60, .085);
+    --lg-sheet-fill: rgba(var(--glass-tint), .74);
+    --lg-aur-1: rgba(255, 112, 150, .34);
+    --lg-aur-2: rgba(92, 150, 255, .34);
+    --lg-aur-3: rgba(170, 118, 255, .26);
+    --lg-aur-4: rgba(72, 214, 196, .24);
+    --lg-art-op: .46;
+    background: var(--bg-tint) !important;
+  }
+  html.lg[data-theme="dark"] {
+    --lg-fill-a: calc(var(--glass-alpha, .62) * .76);
+    --lg-card-a: calc(var(--glass-alpha, .62) * .52);
+    --lg-rim-hi: .46;
+    --lg-rim-lo: .05;
+    --lg-inner: rgba(255, 255, 255, .07);
+    --lg-edge: rgba(0, 0, 0, .30);
+    --lg-drop: 0 16px 42px -12px rgba(0, 0, 0, .62), 0 2px 8px -2px rgba(0, 0, 0, .4);
+    --lg-card-drop: 0 14px 34px -20px rgba(0, 0, 0, .7);
+    --lg-lens-fill: rgba(255, 255, 255, .13);
+    --lg-sheet-fill: rgba(var(--glass-tint), .78);
+    --lg-aur-1: rgba(190, 62, 108, .30);
+    --lg-aur-2: rgba(48, 96, 204, .32);
+    --lg-aur-3: rgba(112, 70, 190, .26);
+    --lg-aur-4: rgba(30, 140, 134, .20);
+    --lg-art-op: .34;
+  }
+  /* 「柔和」档：更实、更糊，可读性优先 */
+  html.lg.lg-tinted {
+    --lg-fill-a: min(.92, calc(var(--glass-alpha, .62) * 1.22));
+    --lg-card-a: min(.94, calc(var(--glass-alpha, .62) * 1.14));
+    --lg-blur: max(8px, calc(var(--glass-blur, 18px) * 1.15));
+    --lg-sheet-fill: rgba(var(--glass-tint), .92);
+  }
+
+  /* ---------- 2. 环境光背景 ---------- */
+  html.lg body { background: transparent !important; }
+  html.lg body .ambient { display: none; }
+  html.lg .lg-aurora { display: block; position: fixed; inset: 0; z-index: -2; overflow: hidden; pointer-events: none; }
+  html.lg.lg-still .lg-aurora, html.lg body.bg-photo .lg-aurora { display: none; }
+  html.lg body.bg-photo::before { z-index: -2; }
+
+  /* ---------- 3. 顶栏：取消实底，改为滚动边缘渐进模糊 + 悬浮玻璃钮 ---------- */
+  html.lg body .top {
+    background: transparent !important; border-bottom-color: transparent !important; box-shadow: none !important;
+    -webkit-backdrop-filter: none !important; backdrop-filter: none !important;
+    padding-top: calc(10px + var(--safe-t)); padding-bottom: 12px;
+  }
+  html.lg body .top.is-scrolled { padding-top: calc(6px + var(--safe-t)); padding-bottom: 10px; }
+  html.lg .top::before {
+    content: ""; position: absolute; left: 0; right: 0; top: 0; bottom: -18px; z-index: -1; pointer-events: none;
+    background: linear-gradient(180deg, var(--bg-tint) 0%, transparent 100%);
+    -webkit-backdrop-filter: blur(16px) saturate(1.5); backdrop-filter: blur(16px) saturate(1.5);
+    -webkit-mask-image: linear-gradient(180deg, #000 46%, transparent); mask-image: linear-gradient(180deg, #000 46%, transparent);
+    opacity: 0; transition: opacity 260ms ease;
+  }
+  html.lg .top.is-stuck::before { opacity: .94; }
+
+  /* ---------- 4. 导航层玻璃（折射 + 镜面高光边） ---------- */
+  html.lg body .top .hamburger,
+  html.lg body .dock,
+  html.lg body .tabbar {
+    --lg-refract: brightness(1);
+    border: 0 !important;
+    background: rgba(var(--glass-tint), var(--lg-fill-a)) !important;
+    -webkit-backdrop-filter: var(--lg-refract) blur(var(--lg-blur)) saturate(var(--lg-sat)) !important;
+    backdrop-filter: var(--lg-refract) blur(var(--lg-blur)) saturate(var(--lg-sat)) !important;
+    box-shadow:
+      inset 0 0 14px -3px var(--lg-inner),
+      0 0 0 .5px var(--lg-edge),
+      var(--lg-drop) !important;
+  }
+  html.lg .top .hamburger { position: relative; width: 44px; height: 44px; font-size: 17px; }
+
+  /* 镜面高光：只画 1.2px 边框环；--lg-angle 随指针 / 陀螺仪转动 */
+  html.lg .top .hamburger::before,
+  html.lg .dock::before,
+  html.lg .tabbar::before,
+  html.lg .lg-lens::before {
+    content: ""; position: absolute; inset: 0; border-radius: inherit; padding: 1.2px; pointer-events: none;
+    background: linear-gradient(var(--lg-angle, 145deg),
+      rgba(var(--lg-rim), var(--lg-rim-hi)) 0%,
+      rgba(var(--lg-rim), var(--lg-rim-lo)) 30%,
+      rgba(var(--lg-rim), 0) 50%,
+      rgba(var(--lg-rim), var(--lg-rim-lo)) 70%,
+      rgba(var(--lg-rim), calc(var(--lg-rim-hi) * .72)) 100%);
+    -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+    -webkit-mask-composite: xor;
+    mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+    mask-composite: exclude;
+  }
+
+  /* 底部滚动边缘：内容在悬浮栏下方柔和淡出，保证栏上文字可读 */
+  html.lg body::after {
+    content: ""; position: fixed; left: 0; right: 0; bottom: 0; height: calc(112px + var(--safe-b));
+    z-index: 19; pointer-events: none;
+    background: linear-gradient(transparent, var(--bg-tint)); opacity: .62;
+  }
+
+  /* ---------- 5. 底部：迷你播放器 + 标签栏（可合并收起） ---------- */
+  html.lg body .dock,
+  html.lg body .tabbar {
+    --lg-w: min(356px, calc(100vw - 28px));
+    left: calc(50% - var(--lg-w) / 2); transform: none; width: var(--lg-w);
+    border-radius: 999px !important; height: 62px;
+    transition:
+      left 520ms var(--lg-spring), width 520ms var(--lg-spring), bottom 520ms var(--lg-spring),
+      scale 420ms var(--lg-spring), background-color 260ms ease;
+  }
+  html.lg .dock { bottom: calc(84px + var(--safe-b)); height: 58px; padding: 7px 10px 7px 9px; gap: 8px; }
+  html.lg .tabbar { bottom: calc(14px + var(--safe-b)); padding: 5px; isolation: isolate; }
+  html.lg .tabbar .tab {
+    position: relative; z-index: 1; flex-direction: column; gap: 3px; height: 52px; min-width: 0;
+    font-size: 10.5px; font-weight: 600; color: var(--ink-3); background: transparent !important;
+    touch-action: none; transform: none;
+  }
+  html.lg .tabbar .tab .i { font-size: 18px; }
+  html.lg .tabbar .tab[aria-current="page"] { color: var(--cinnabar); }
+  html.lg .tabbar .tab[aria-current="page"] .i { transform: scale(1.06); }
+  html.lg .tabbar { touch-action: none; }
+
+  /* 选中胶囊：静止时是一层浅色垫片；移动 / 拖动时抬起成为放大镜片 */
+  html.lg .lg-lens {
+    --lg-refract: brightness(1);
+    display: block; position: absolute; left: 0; top: 5px; height: 52px; width: 0; z-index: 0;
+    border-radius: 999px; pointer-events: none; opacity: 0; will-change: transform;
+    background: var(--lg-lens-fill);
+    transition: opacity 220ms ease, background-color 200ms ease, box-shadow 200ms ease;
+  }
+  html.lg .lg-lens.on { opacity: 1; }
+  html.lg .lg-lens::before { opacity: 0; transition: opacity 180ms ease; }
+  html.lg .lg-lens.lift {
+    z-index: 3; background: rgba(255, 255, 255, .06);
+    -webkit-backdrop-filter: var(--lg-refract) saturate(1.5) brightness(1.04);
+    backdrop-filter: var(--lg-refract) saturate(1.5) brightness(1.04);
+    box-shadow: inset 0 0 14px -2px var(--lg-inner), 0 8px 22px -8px rgba(0, 0, 0, .30);
+  }
+  html.lg .lg-lens.lift::before { opacity: 1; }
+  /* 色散：只在镜片边缘叠一层极淡的冷暖彩边 */
+  html.lg .lg-lens.lift::after {
+    content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none;
+    box-shadow: inset 2px 0 5px -1px rgba(80, 170, 255, .42), inset -2px 0 5px -1px rgba(255, 90, 160, .38);
+  }
+
+  html.lg .dock .cv { width: 42px; height: 42px; border-radius: 999px; box-shadow: 0 4px 12px -5px rgba(0,0,0,.45); }
+  html.lg .dock .tt { color: var(--ink); }
+  html.lg .dock .ss { color: var(--ink-3); }
+  html.lg .dock button, html.lg .dock .play {
+    width: 36px; height: 36px; border: 0; background: transparent; color: var(--ink); font-size: 15px;
+    box-shadow: none;
+  }
+  html.lg .dock .play { font-size: 17px; background: var(--lg-lens-fill); }
+
+  /* 向下滚动：标签栏缩成圆钮，迷你播放器落到同一行 */
+  html.lg body.lg-mini .tabbar {
+    width: 58px; height: 58px; padding: 3px; bottom: calc(14px + var(--safe-b)); grid-template-columns: 1fr;
+  }
+  html.lg body.lg-mini .tabbar .tab { display: none; }
+  html.lg body.lg-mini .tabbar .tab.lg-keep { display: flex; }
+  html.lg body.lg-mini .tabbar .tab.lg-keep { font-size: 0; gap: 0; }
+  html.lg body.lg-mini .tabbar .tab .i { font-size: 21px; }
+  html.lg body.lg-mini .lg-lens { opacity: 0; }
+  html.lg body.lg-mini .dock {
+    left: calc(50% - var(--lg-w) / 2 + 66px); width: calc(var(--lg-w) - 66px); bottom: calc(14px + var(--safe-b));
+  }
+  html.lg body.lg-mini .dock #btnPrev { display: none; }
+
+  /* ---------- 6. 内容层：静态玻璃材质（不采样背景，滚动零额外开销） ---------- */
+  html.lg body .frost,
+  html.lg body .quick,
+  html.lg body .list {
+    border: 0 !important;
+    background: rgba(var(--glass-tint), var(--lg-card-a)) !important;
+    -webkit-backdrop-filter: none !important; backdrop-filter: none !important;
+    box-shadow:
+      inset 1px 1px 0 -.2px rgba(var(--lg-rim), calc(var(--lg-rim-hi) * .88)),
+      inset -1px -1px 0 -.2px rgba(var(--lg-rim), calc(var(--lg-rim-hi) * .42)),
+      inset 0 0 18px -6px var(--lg-inner),
+      0 0 0 .5px var(--lg-edge),
+      var(--lg-card-drop) !important;
+  }
+  html.lg body .list { padding: 4px 8px; }
+  html.lg body .list:empty { display: none; }
+  html.lg body .frost .tile {
+    background: transparent !important; -webkit-backdrop-filter: none; backdrop-filter: none;
+    border-radius: 0 !important;
+  }
+  html.lg body .frost .tile:not(:last-child) { border-bottom: 1px solid var(--rule-soft); }
+  html.lg body .frost .tile:active { background: var(--lg-lens-fill) !important; opacity: 1; }
+  html.lg .list .row { padding-left: 6px; padding-right: 6px; border-radius: 18px !important; }
+  html.lg .row:active { background: var(--lg-lens-fill); opacity: 1; }
+  html.lg .row.playing { background: var(--lg-lens-fill); box-shadow: inset 0 1px 0 rgba(var(--lg-rim), calc(var(--lg-rim-hi) * .6)); }
+  html.lg .row .cv { border-radius: 12px; }
+  html.lg .quick { border-radius: min(var(--card-radius), 24px) !important; }
+  html.lg .quick .ico, html.lg .tile .ico, html.lg .explore-card .ico {
+    border-radius: 999px; background: rgba(var(--glass-tint), .6);
+    box-shadow: inset 0 1px 0 rgba(var(--lg-rim), var(--lg-rim-hi)), 0 3px 9px -5px rgba(0,0,0,.35);
+  }
+  html.lg .account, html.lg .counts .c {
+    border: 0; background: rgba(var(--glass-tint), calc(var(--lg-card-a) * .8));
+    box-shadow: inset 0 1px 0 rgba(var(--lg-rim), calc(var(--lg-rim-hi) * .8)), 0 0 0 .5px var(--lg-edge);
+    border-radius: 22px;
+  }
+  html.lg .ditem { border-radius: 999px; }
+  html.lg .ditem[aria-current="page"] { background: var(--lg-lens-fill); box-shadow: inset 0 1px 0 rgba(var(--lg-rim), calc(var(--lg-rim-hi) * .6)); }
+
+  /* 按钮默认不继承文字色，玻璃面上显式跟随主题 */
+  html.lg body:not(.skin-on) .quick, html.lg body .explore-card, html.lg body .account { color: var(--ink); }
+  /* 设置类卡片留出内边距，文字不再贴着圆角边缘被裁 */
+  html.lg body .view .frost:not(.searchbox):not(.explore-card):not(:has(> .tile, > .g-theme-row)) { padding: 10px 16px; }
+
+  html.lg .view .set-row { align-items: center; min-height: 32px; }
+
+  /* ---------- 7. 控件：胶囊钮 / 主按钮 / 搜索框 / 滑块 ---------- */
+  html.lg body .chip, html.lg body .pill, html.lg body .pl-act, html.lg body .pl-rm, html.lg body .g-invite .no {
+    border: 0; background: rgba(var(--glass-tint), var(--lg-card-a));
+    box-shadow:
+      inset 0 1px 0 rgba(var(--lg-rim), var(--lg-rim-hi)),
+      inset 0 -1px 0 rgba(var(--lg-rim), calc(var(--lg-rim-hi) * .35)),
+      0 0 0 .5px var(--lg-edge), 0 5px 14px -8px rgba(0,0,0,.28);
+  }
+  html.lg body .pl-act, html.lg body .pl-rm { border-radius: 999px !important; }
+  html.lg body .chip.on, html.lg body .pill.primary, html.lg body .playall,
+  html.lg body .searchbox .go, html.lg body .wn-ok, html.lg body .g-invite .go {
+    border: 0; color: var(--ink-inverse);
+    background: linear-gradient(180deg, rgba(255,255,255,.20), rgba(255,255,255,0) 52%), var(--solid);
+    box-shadow: inset 0 1px 0 rgba(255,255,255,.38), inset 0 -1px 0 rgba(255,255,255,.14),
+                0 10px 22px -12px rgba(0,0,0,.5);
+  }
+  html.lg .searchbox { padding: 8px 8px 8px 18px; min-height: 52px; border-radius: 999px !important; }
+  html.lg .searchbox .go { height: 36px; padding: 0 16px; }
+  html.lg .searchbox:focus-within {
+    box-shadow: inset 0 1px 0 rgba(var(--lg-rim), var(--lg-rim-hi)), 0 0 0 3px var(--lg-lens-fill), var(--lg-card-drop) !important;
+  }
+  html.lg #searchInput:focus { transform: none; }
+
+  html.lg .set-range { height: 34px; }
+  html.lg .set-range::-webkit-slider-runnable-track {
+    height: 6px;
+    background: linear-gradient(to right, var(--cinnabar) var(--p, 50%), var(--rule) var(--p, 50%));
+  }
+  html.lg .set-range::-webkit-slider-thumb {
+    width: 36px; height: 23px; margin-top: -8.5px; border-radius: 999px; background: #fff;
+    box-shadow: 0 0 0 .5px rgba(0,0,0,.08), 0 3px 10px rgba(0,0,0,.24);
+    transition: transform 320ms var(--lg-spring), background-color 160ms ease, box-shadow 160ms ease;
+  }
+  html.lg .set-range:active::-webkit-slider-thumb {
+    transform: scale(1.32); background: rgba(255,255,255,.14);
+    box-shadow: inset 0 0 0 1px rgba(255,255,255,.95), inset 0 0 9px rgba(255,255,255,.75), 0 5px 16px rgba(0,0,0,.24);
+  }
+
+  /* ---------- 8. 浮层：厚磨砂 + 悬浮圆角 ---------- */
+  html.lg body .drawer,
+  html.lg body .wn,
+  html.lg body .dlg-card,
+  html.lg body .pk-card,
+  html.lg body .pf-sheet {
+    border: 0 !important;
+    background: var(--lg-sheet-fill) !important;
+    -webkit-backdrop-filter: blur(30px) saturate(1.9) !important; backdrop-filter: blur(30px) saturate(1.9) !important;
+    box-shadow:
+      inset 1px 1px 0 -.2px rgba(var(--lg-rim), var(--lg-rim-hi)),
+      inset -1px -1px 0 -.2px rgba(var(--lg-rim), calc(var(--lg-rim-hi) * .5)),
+      inset 0 0 26px -8px var(--lg-inner),
+      0 28px 70px -24px rgba(0,0,0,.45) !important;
+  }
+  html.lg body .drawer {
+    left: 8px; top: calc(8px + var(--safe-t)); bottom: calc(8px + var(--safe-b));
+    border-radius: 36px; padding-top: 22px; padding-bottom: 20px;
+    transform: translateX(calc(-100% - 90px));
+    transition: transform 480ms cubic-bezier(.28,1.12,.4,1);
+  }
+  html.lg body .drawer.open { transform: none; }
+  html.lg body .wn { border-radius: 38px; }
+  html.lg body .dlg-card { border-radius: 32px !important; }
+  html.lg body .pk-card { border-radius: 32px !important; }
+  html.lg .dlg-input, html.lg .imp-input { border-radius: 18px; }
+  html.lg .scrim, html.lg .wn-scrim, html.lg .dlg-scrim, html.lg .pk-scrim { background: rgba(12, 12, 20, .20); }
+  html.lg body .toastbar {
+    color: #fff; background: rgba(24, 24, 30, .66);
+    -webkit-backdrop-filter: blur(18px) saturate(1.8); backdrop-filter: blur(18px) saturate(1.8);
+    box-shadow: inset 0 1px 0 rgba(255,255,255,.28), inset 0 -1px 0 rgba(255,255,255,.10), 0 14px 30px -14px rgba(0,0,0,.5);
+  }
+
+  /* ---------- 9. 播放页（只改材质，不动 player.css 的布局与手势） ---------- */
+  html.lg body .pf .pf-card {
+    border: 0 !important;
+    background: linear-gradient(165deg, rgba(var(--glass-tint), calc(var(--lg-card-a) * 1.12)), rgba(var(--glass-tint), calc(var(--lg-card-a) * .86))) !important;
+    box-shadow:
+      inset 1.2px 1.2px 0 -.2px rgba(var(--lg-rim), var(--lg-rim-hi)),
+      inset -1.2px -1.2px 0 -.2px rgba(var(--lg-rim), calc(var(--lg-rim-hi) * .5)),
+      inset 0 0 36px -10px var(--lg-inner),
+      0 34px 80px -30px rgba(0,0,0,.5) !important;
+    -webkit-backdrop-filter: blur(34px) saturate(1.9); backdrop-filter: blur(34px) saturate(1.9);
+  }
+  html.lg body .pf .pf-card.dragging { -webkit-backdrop-filter: none; backdrop-filter: none; }
+  html.lg body .pf .pf-func, html.lg body .pf .pf-tool, html.lg body .pf .pf-iconbtn, html.lg body .pf .pf-chip {
+    border: 0 !important;
+    background: rgba(var(--glass-tint), var(--lg-card-a)) !important;
+    box-shadow:
+      inset 1px 1px 0 -.2px rgba(var(--lg-rim), var(--lg-rim-hi)),
+      inset -1px -1px 0 -.2px rgba(var(--lg-rim), calc(var(--lg-rim-hi) * .55)),
+      inset 0 0 12px -4px var(--lg-inner),
+      0 0 0 .5px var(--lg-edge), 0 8px 20px -10px rgba(0,0,0,.34) !important;
+  }
+  html.lg body .pf .pf-func, html.lg body .pf .pf-iconbtn { color: var(--ink); }
+  html.lg body .pf .pf-iconbtn { border-radius: 999px !important; }
+  html.lg body .pf .pf-tool.on, html.lg body .pf .pf-chip.on {
+    background: var(--solid) !important; color: var(--ink-inverse) !important;
+  }
+  html.lg body .pf .pf-func.on { color: var(--cinnabar); }
+  html.lg body .pf .pf-play {
+    border: 0 !important;
+    background: linear-gradient(180deg, rgba(255,255,255,.24), rgba(255,255,255,0) 55%), var(--solid) !important;
+    color: var(--ink-inverse) !important;
+    box-shadow: inset 0 1.2px 0 rgba(255,255,255,.45), inset 0 -1.2px 0 rgba(255,255,255,.18),
+                0 16px 32px -14px rgba(0,0,0,.55) !important;
+  }
+  html.lg .pf .pf-art { box-shadow: 0 26px 56px -24px rgba(0,0,0,.55); }
+  html.lg .pf .pf-range::-webkit-slider-thumb { transition: transform 320ms var(--lg-spring); }
+  html.lg .pf .pf-range:active::-webkit-slider-thumb { transform: scale(1.5); }
+
+  /* 沉浸页：仅静止态启用（沿用原有性能约束） */
+  html.lg #immersiveLayer .im-hud button, html.lg #immersiveLayer .im-scene-label, html.lg #immersiveLayer .im-tip {
+    border: 0; background: rgba(255,255,255,.12);
+    box-shadow: inset 1px 1px 0 -.2px rgba(255,255,255,.6), inset -1px -1px 0 -.2px rgba(255,255,255,.28),
+                inset 0 0 14px -5px rgba(255,255,255,.35), 0 10px 26px -12px rgba(0,0,0,.55);
+  }
+  html.lg #immersiveLayer .im-hud .play { background: rgba(255,255,255,.88); }
+  html.lg #immersiveLayer.settled .im-hud button, html.lg #immersiveLayer.settled .im-tip,
+  html.lg #immersiveLayer.settled .im-scene-label {
+    -webkit-backdrop-filter: blur(10px) saturate(1.9); backdrop-filter: blur(10px) saturate(1.9);
+  }
+
+  /* ---------- 10. 触摸反馈：按下鼓起 + 指尖光斑，松手弹回 ---------- */
+  html.lg .lg-pressable {
+    transition: scale 460ms var(--lg-spring), background-color 220ms ease, color 220ms ease, box-shadow 260ms ease;
+  }
+  html.lg .lg-pressable:active { transform: none; }
+  html.lg .dock.lg-pressable, html.lg .tabbar.lg-pressable {
+    transition: left 520ms var(--lg-spring), width 520ms var(--lg-spring), bottom 520ms var(--lg-spring),
+                scale 420ms var(--lg-spring), background-color 260ms ease;
+  }
+  html.lg .lg-pressable.lg-press { scale: 1.09; transition-duration: 240ms; }
+  html.lg .dock.lg-press, html.lg .tabbar.lg-press, html.lg .quick.lg-press, html.lg .playall.lg-press { scale: 1.025; }
+  html.lg body .lg-pressable.lg-press {
+    background-image: radial-gradient(90px circle at var(--lg-x, 50%) var(--lg-y, 50%),
+      rgba(255,255,255,.55), rgba(255,255,255,0) 70%) !important;
+  }
+  html.lg[data-theme="dark"] body .lg-pressable.lg-press {
+    background-image: radial-gradient(90px circle at var(--lg-x, 50%) var(--lg-y, 50%),
+      rgba(255,255,255,.22), rgba(255,255,255,0) 70%) !important;
+  }
+  /* 深色实底钮按下时保留底色，只叠光斑 */
+  html.lg body .playall.lg-press, html.lg body .chip.on.lg-press, html.lg body .pf .pf-play.lg-press {
+    background-color: var(--solid) !important;
+  }
+
+  /* ==================== 视觉层 2.0 ==================== */
+
+  /* ---------- 画布：颜色只取自当前封面（无封面时为中性灰） ---------- */
+  html.lg { --lg-c1: 150, 150, 164; --lg-c2: 164, 160, 170; --lg-c3: 140, 150, 160; }
+  html.lg .lg-aurora > div {
+    position: absolute; left: 0; right: 0; top: 0; height: 100%; opacity: 0; transition: opacity 900ms ease;
+    background:
+      radial-gradient(95% 44% at 6% -2%,   rgba(var(--lg-c1), .62), transparent 74%),
+      radial-gradient(85% 40% at 104% 6%,  rgba(var(--lg-c2), .50), transparent 74%),
+      radial-gradient(80% 34% at 46% 30%,  rgba(var(--lg-c3), .24), transparent 76%),
+      radial-gradient(100% 40% at 80% 108%, rgba(var(--lg-c2), .20), transparent 74%);
+  }
+  html.lg[data-theme="dark"] .lg-aurora > div {
+    background:
+      radial-gradient(100% 48% at 8% -4%,  rgba(var(--lg-c1), .66), transparent 74%),
+      radial-gradient(86% 42% at 106% 8%,  rgba(var(--lg-c2), .50), transparent 74%),
+      radial-gradient(90% 36% at 40% 36%,  rgba(var(--lg-c3), .20), transparent 76%),
+      radial-gradient(100% 44% at 84% 108%, rgba(var(--lg-c1), .24), transparent 74%);
+  }
+  html.lg .lg-aurora > div.show { opacity: 1; }
+  html.lg .lg-aurora canvas {          /* 封面跨域读不到像素时的兜底 */
+    position: absolute; left: 0; top: 0; width: 100%; height: 56%; opacity: 0;
+    -webkit-mask-image: linear-gradient(#000 10%, transparent); mask-image: linear-gradient(#000 10%, transparent);
+  }
+  html.lg .lg-aurora.tainted canvas { opacity: .4; }
+
+  /* ---------- 导航层：更干净的玻璃 ---------- */
+  html.lg { --lg-fill-a: calc(var(--glass-alpha, .62) * .84); --lg-blur: max(2px, calc(var(--glass-blur, 18px) * .62)); }
+  html.lg[data-theme="dark"] { --lg-fill-a: calc(var(--glass-alpha, .62) * .88); }
+  html.lg.lg-tinted { --lg-fill-a: min(.92, calc(var(--glass-alpha, .62) * 1.3)); --lg-blur: max(10px, calc(var(--glass-blur, 18px) * 1.2)); }
+  html.lg body::after { height: calc(158px + var(--safe-b)); opacity: .94; background: linear-gradient(transparent, var(--bg-tint) 88%); }
+  html.lg .dock { bottom: calc(82px + var(--safe-b)); height: 60px; padding: 8px 8px 8px 9px; }
+  html.lg .dock .cv { border-radius: 11px !important; width: 43px; height: 43px; }
+  html.lg .dock .cv img { border-radius: 11px; }
+  html.lg .dock .tt { font-size: 14px; }
+  html.lg .dock .ss { font-size: 11.5px; }
+  html.lg body .dock button { display: grid; place-items: center; width: 42px; height: 42px; padding: 0; background: transparent; color: var(--ink); }
+  html.lg body .dock #btnPrev { display: none; }
+  html.lg body.skin-on .dock #btnPrev { display: block; }
+  html.lg body .top .hamburger { display: grid; place-items: center; color: var(--ink); }
+
+  /* ---------- 大标题：滚动后才收进顶栏 ---------- */
+  html.lg body .top h1 { opacity: 0; translate: 0 8px; transition: opacity 220ms ease, translate 320ms var(--lg-ease), font-size 200ms ease; font-family: var(--font-sans); }
+  html.lg body .top.is-scrolled h1 { opacity: 1; translate: 0 0; font-size: 16px; }
+  html.lg body .head { padding: 2px 2px 16px; }
+  html.lg body .head h2 { color: var(--ink) !important; font-size: 34px; letter-spacing: -.01em; line-height: 1.18; font-weight: 800; }
+  html.lg .head .eyebrow { margin: 0 0 4px; font-size: 12.5px; font-weight: 700; letter-spacing: .04em; color: var(--cinnabar); }
+  html.lg .head .lede { margin-top: 6px; font-size: 14px; }
+  html.lg body .sec { margin: 28px 2px 10px; align-items: center; }
+  html.lg body .sec h3 { font-size: 21px; font-weight: 800; }
+  html.lg .exp-hd h3 { font-size: 18px; }
+
+  /* ---------- 首页大卡片 ---------- */
+  html.lg .lg-hero {
+    display: flex; gap: 12px; overflow-x: auto; scroll-snap-type: x mandatory; overscroll-behavior-x: contain;
+    margin: 0 -16px; padding: 2px 16px 26px; scroll-padding: 0 16px; scrollbar-width: none;
+  }
+  html.lg.lg-nohero .lg-hero, html.lg .lg-hero:empty { display: none; }
+  .lg-hero { display: none; }
+  .lg-hero::-webkit-scrollbar { display: none; }
+  html.lg .lg-card {
+    position: relative; flex: none; width: min(74vw, 292px); aspect-ratio: 4 / 4.7; padding: 0; border: 0; overflow: hidden;
+    border-radius: 30px; scroll-snap-align: start; background: linear-gradient(150deg, rgb(var(--lg-c1)), rgb(var(--lg-c2)));
+    box-shadow: 0 18px 34px -18px rgba(0,0,0,.5); text-align: left; color: #fff; isolation: isolate;
+  }
+  html.lg .lg-card img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; display: block; }
+  html.lg .lg-card::after {
+    content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none;
+    box-shadow: inset 1px 1px 0 rgba(255,255,255,.5), inset -1px -1px 0 rgba(255,255,255,.18);
+  }
+  html.lg .lg-card .cap {
+    position: absolute; left: 10px; right: 10px; bottom: 10px; display: flex; align-items: center; gap: 10px;
+    padding: 11px 11px 11px 16px; border-radius: 22px; background: rgba(18,16,24,.30);
+    -webkit-backdrop-filter: blur(18px) saturate(1.7); backdrop-filter: blur(18px) saturate(1.7);
+    box-shadow: inset 1px 1px 0 rgba(255,255,255,.34), inset -1px -1px 0 rgba(255,255,255,.12);
+  }
+  html.lg .lg-card .tx { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+  html.lg .lg-card .tt, html.lg .lg-card .ss { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  html.lg .lg-card .tt { font-size: 17px; font-weight: 700; }
+  html.lg .lg-card .ss { font-size: 12.5px; color: rgba(255,255,255,.78); }
+  html.lg .lg-card .go { flex: none; width: 38px; height: 38px; border-radius: 50%; background: rgba(255,255,255,.92); display: grid; place-items: center; }
+  html.lg .lg-card .go::before { content: ""; width: 18px; height: 18px; background: #16141c; -webkit-mask: var(--ic) center/contain no-repeat; mask: var(--ic) center/contain no-repeat; }
+
+  /* ---------- 快捷入口 / 尝新卡 ---------- */
+  html.lg body .quick-grid { gap: 10px; }
+  html.lg body .quick { flex-direction: column; align-items: flex-start; gap: 12px; padding: 14px 14px 13px; }
+  html.lg body:not(.skin-on) .quick .ico { width: 26px; height: 26px; background: none; box-shadow: none; color: var(--cinnabar); }
+  html.lg .quick .tt { font-size: 14px; font-weight: 700; }
+  html.lg .quick .ss { font-size: 11.5px; }
+  html.lg .quick .tx { gap: 0; align-self: stretch; }
+  html.lg body .explore-card {
+    margin-top: 10px; padding: 16px; gap: 14px; position: relative; overflow: hidden;
+    background: linear-gradient(115deg, rgba(var(--lg-c1), .46), rgba(var(--lg-c2), .26) 55%, rgba(var(--glass-tint), .12)),
+                rgba(var(--glass-tint), calc(var(--lg-card-a) * .6)) !important;
+  }
+  html.lg body .explore-card .ico { width: 46px; height: 46px; border-radius: 15px; display: grid; place-items: center; color: #fff;
+    background: linear-gradient(145deg, rgba(255,255,255,.28), rgba(255,255,255,0)), var(--cinnabar); box-shadow: inset 0 1px 0 rgba(255,255,255,.4), 0 8px 18px -10px rgba(0,0,0,.5); }
+  html.lg .explore-card .tt { font-size: 16px; }
+  html.lg .explore-card .ss { font-size: 12px; color: var(--ink-3); }
+
+  /* ---------- 卡片材质 ---------- */
+  html.lg { --lg-card-a: min(.9, calc(var(--glass-alpha, .62) * 1.02)); --lg-card-drop: 0 10px 28px -18px rgba(24,24,48,.24); }
+  html.lg[data-theme="dark"] body .frost, html.lg[data-theme="dark"] body .quick {
+    background: linear-gradient(rgba(255,255,255,.065), rgba(255,255,255,.045)), rgba(var(--glass-tint), calc(var(--glass-alpha, .62) * .22)) !important;
+    box-shadow: inset 0 1px 0 rgba(255,255,255,.11), 0 0 0 .5px rgba(255,255,255,.05) !important;
+  }
+
+  /* ---------- 歌曲列表：去掉外框，大封面 + 细分隔线 ---------- */
+  html.lg body .list { background: transparent !important; box-shadow: none !important; padding: 0; border-radius: 0 !important; }
+  html.lg body .list .row { min-height: 68px; padding: 8px 6px; gap: 14px; border-radius: 16px !important; }
+  html.lg body .list .row + .row, html.lg body .list .pl-line + .pl-line {
+    background-image: linear-gradient(var(--rule-soft), var(--rule-soft)); background-repeat: no-repeat;
+    background-size: calc(100% - 78px) 1px; background-position: 72px 0;
+  }
+  html.lg .list .row .idx { display: none; }
+  html.lg .row .cv { width: 52px; height: 52px; border-radius: 11px !important; box-shadow: 0 6px 14px -9px rgba(0,0,0,.55); }
+  html.lg .row .tt { font-size: 15.5px; }
+  html.lg .row .ss { font-size: 12.5px; }
+  html.lg .row .dd { font-size: 12.5px; }
+  html.lg body .list .row.playing { box-shadow: none; background-color: var(--lg-lens-fill); background-image: none; }
+  html.lg .row.playing .tt { color: var(--cinnabar); }
+  html.lg .row.playing .cv::after {        /* 正在播放：封面上的律动条 */
+    content: ""; position: absolute; inset: 0; z-index: 2; border-radius: inherit;
+    background-color: rgba(0,0,0,.38);
+    background-image: linear-gradient(#fff,#fff), linear-gradient(#fff,#fff), linear-gradient(#fff,#fff), linear-gradient(#fff,#fff);
+    background-repeat: no-repeat;
+    background-size: 3px 10px, 3px 20px, 3px 14px, 3px 8px;
+    background-position: 16px 50%, 22px 50%, 28px 50%, 34px 50%;
+  }
+  html.lg body:has(#btnPlay.is-playing) .row.playing .cv::after { animation: lgEq 900ms ease-in-out infinite alternate; }
+  @keyframes lgEq {
+    0%   { background-size: 3px 8px,  3px 22px, 3px 12px, 3px 16px; }
+    50%  { background-size: 3px 20px, 3px 10px, 3px 22px, 3px 9px; }
+    100% { background-size: 3px 12px, 3px 17px, 3px 7px,  3px 20px; }
+  }
+
+  /* ---------- 资料库 / 抽屉 ---------- */
+  html.lg body .frost .tile { padding: 15px 16px; gap: 16px; position: relative; border: 0; }
+  html.lg body .frost .tile:not(:last-child) {
+    border: 0; background-image: linear-gradient(var(--rule-soft), var(--rule-soft)) !important;
+    background-repeat: no-repeat !important; background-size: calc(100% - 58px) 1px !important; background-position: 58px 100% !important;
+  }
+  html.lg body:not(.skin-on) .tile .ico { width: 26px; height: 26px; background: none; box-shadow: none; color: var(--cinnabar); }
+  html.lg .tile .tt { font-size: 16px; color: var(--ink); }
+  html.lg body:not(.skin-on) .ditem .i { display: grid; place-items: center; color: var(--cinnabar); }
+  html.lg .ditem { min-height: 48px; gap: 14px; font-size: 15.5px; }
+  html.lg body .account .ava { background: linear-gradient(145deg, rgb(var(--lg-c1)), rgb(var(--lg-c2))); }
+
+  /* ---------- 搜索 ---------- */
+  html.lg body .searchbox { gap: 10px; min-height: 54px; color: var(--ink-4); }
+  html.lg .searchbox input { font-size: 16px; }
+  html.lg .list > .hint { padding: 56px 0; font-size: 13.5px; }
+
+  /* ---------- 按钮：主操作用强调色 ---------- */
+  html.lg body .playall, html.lg body .searchbox .go, html.lg body .wn-ok, html.lg body .g-invite .go, html.lg body .chip.on, html.lg body .pill.primary {
+    color: #fff; background: linear-gradient(180deg, rgba(255,255,255,.24), rgba(255,255,255,0) 56%), var(--cinnabar);
+  }
+  html.lg body .playall.lg-press, html.lg body .chip.on.lg-press { background-color: var(--cinnabar) !important; }
+  html.lg .playall { height: 50px; font-size: 15.5px; }
+
+  /* ---------- 设置：分段控件 + 开关 ---------- */
+  html.lg body .frost .chip-row.lg-seg {
+    flex-wrap: nowrap; gap: 0; padding: 3px; margin: 4px 0; border-radius: 999px; background: rgba(120,120,128,.15);
+  }
+  html.lg body .frost .lg-seg > .chip { flex: 1; justify-content: center; min-height: 34px; background: transparent; box-shadow: none; color: var(--ink-2); font-weight: 600; }
+  html.lg body .frost .lg-seg > .chip.on { background: #fff; color: #111; box-shadow: 0 3px 9px -3px rgba(0,0,0,.25), 0 0 0 .5px rgba(0,0,0,.05); }
+  html.lg[data-theme="dark"] body .frost .lg-seg > .chip.on { background: rgba(255,255,255,.2); color: #fff; box-shadow: inset 0 1px 0 rgba(255,255,255,.2); }
+  html.lg body .frost .chip-row.lg-switches { flex-direction: column; flex-wrap: nowrap; gap: 0; }
+  html.lg body .frost .lg-switches > .chip {
+    width: 100%; display: flex; justify-content: space-between; min-height: 46px; padding: 6px 2px !important;
+    background: transparent; box-shadow: none; color: var(--ink-2); font-size: 13px; border-radius: 0 !important;
+  }
+  html.lg .lg-switches > .chip::after {
+    content: ""; width: 51px; height: 31px; border-radius: 999px; flex: none;
+    background: radial-gradient(circle, #fff 0 13px, transparent 13.5px) 0 50% / 31px 31px no-repeat, rgba(120,120,128,.28);
+    transition: background-position 360ms var(--lg-spring), background-color 220ms ease;
+  }
+  html.lg .lg-switches > .chip.on::after { background-color: var(--cinnabar); background-position: 100% 50%; }
+  html.lg body .view .frost:not(.searchbox):not(.explore-card):not(:has(> .tile, > .g-theme-row)) { padding: 12px 16px; }
+
+  .lg-cardbg { display: none; }
+  /* ==================== 播放页：悬浮玻璃卡片 ====================
+     结构、顺序和手势沿用 player.css：左右滑切歌、上下滑收起。这里只做材质与排版。 */
+  html.lg body .pf {
+    --ink: #fff; --ink-2: rgba(255,255,255,.86); --ink-3: rgba(255,255,255,.66); --ink-4: rgba(255,255,255,.5);
+    --ink-inverse: #131118; --solid: #fff; --rule: rgba(255,255,255,.22); --rule-soft: rgba(255,255,255,.1);
+    --cinnabar: #fff; --glass-tint: 255, 255, 255; --lg-rim-hi: .4; --lg-inner: rgba(255,255,255,.1);
+    color: #fff; color-scheme: dark;
+    padding: calc(var(--safe-t) + 14px) 22px calc(14px + var(--safe-b));
+  }
+  /* 卡片外：压暗应用页面让卡片浮起来（不用整屏 backdrop 模糊，会掉帧） */
+  html.lg body .pf::before { content: ""; position: absolute; inset: 0; background: rgba(14,11,20,.68); opacity: 0; transition: opacity 260ms ease; }
+  html.lg body .pf.open::before { opacity: 1; }
+  html.lg body .pf .pf-aura { filter: blur(56px) saturate(1.6); }
+  html.lg body .pf.open .pf-aura { opacity: .4; }
+  html.lg body .pf .pf-scrim { background: rgba(10,8,16,.34) !important; }
+  html.lg body .pf.leaving::before, html.lg body .pf.leaving .pf-aura, html.lg body .pf.leaving .pf-scrim { opacity: 0; transition-duration: 250ms; }
+
+  /* 卡片本体：自带当前封面的色彩，滑动时整张一起走 */
+  html.lg body .pf .pf-card {
+    isolation: isolate; width: min(356px, 100%); max-height: 100%; gap: 0; padding: 0 22px 16px;
+    border-radius: 40px !important; background: #2a2532 !important;
+    -webkit-backdrop-filter: none; backdrop-filter: none;
+    box-shadow: 0 0 0 .5px rgba(0,0,0,.34), 0 42px 80px -26px rgba(0,0,0,.72), 0 16px 36px -14px rgba(0,0,0,.5) !important;
+  }
+  html.lg .pf .lg-cardbg { display: block; position: absolute; inset: 0; width: 100%; height: 100%; z-index: -1; object-fit: cover; pointer-events: none; }
+  html.lg body .pf .pf-card::after {
+    content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; z-index: 5;
+    box-shadow: inset 1.4px 1.4px 0 -.4px rgba(255,255,255,.6), inset -1.4px -1.4px 0 -.4px rgba(255,255,255,.26),
+                inset 0 0 28px -10px rgba(255,255,255,.34);
+  }
+  html.lg body .pf .pf-title { color: #fff !important; font-family: var(--font-sans); font-size: 23px; }
+  html.lg .pf .pf-sub { color: rgba(255,255,255,.66); font-size: 14px; margin-top: 3px; }
+  html.lg body .pf .pf-eye { color: rgba(255,255,255,.62); font-weight: 600; }
+  html.lg .pf .pf-grip { height: 22px; }
+  html.lg .pf .pf-grip::before { background: rgba(255,255,255,.42); width: 38px; height: 5px; }
+  html.lg .pf .pf-top { margin: 0 -8px; }
+  html.lg .pf .pf-stage { padding: 8px 0 12px; }
+  html.lg .pf .pf-art { width: min(100%, 27dvh); border-radius: 24px !important;
+    box-shadow: 0 28px 48px -22px rgba(0,0,0,.66), 0 0 0 .5px rgba(255,255,255,.2); transition: transform 560ms var(--lg-spring), box-shadow 400ms ease; }
+  html.lg .pf.pf-playing .pf-art { animation: none; transform: scale(1); }
+  html.lg .pf:not(.pf-playing) .pf-art { transform: scale(.9); box-shadow: 0 14px 28px -18px rgba(0,0,0,.6); }
+  html.lg .pf .pf-immersive-hint { background: rgba(12,10,18,.4); border: 0; }
+  html.lg .pf.open .pf-immersive-hint { animation: lgHint 4.2s ease both; }
+  @keyframes lgHint { 0%, 70% { opacity: 1; } 100% { opacity: 0; } }
+  /* 左右滑时的上一首 / 下一首提示要压在封面之上 */
+  html.lg body .pf .pf-hint { z-index: 3; color: #fff; font-weight: 600; font-size: 12px; background: rgba(18,14,26,.62); border: 0;
+    box-shadow: inset 1px 1px 0 -.2px rgba(255,255,255,.4), 0 10px 24px -12px rgba(0,0,0,.6); }
+
+  html.lg .pf .pf-lyric { flex: 0 1 84px; min-height: 52px; max-height: 84px; margin: 6px 0 2px; }
+  html.lg .pf .pf-lyric-track { gap: 8px; }
+  html.lg body .pf .pf-line { padding: 0; font-size: 14px; font-weight: 600; color: #fff; opacity: .36; text-shadow: none; }
+  html.lg body .pf .pf-line.on { font-family: var(--font-sans); font-size: 18px; font-weight: 700; opacity: 1; }
+  html.lg .pf .pf-lyric-empty { color: rgba(255,255,255,.44); font-size: 13px; }
+
+  html.lg .pf .pf-progress { padding: 0; }
+  html.lg .pf .pf-range { height: 28px; }
+  html.lg .pf .pf-range::-webkit-slider-runnable-track {
+    height: 6px; border-radius: 99px; transition: height 200ms var(--lg-ease);
+    background: linear-gradient(to right, rgba(255,255,255,.92) var(--p, 0%), rgba(255,255,255,.22) var(--p, 0%));
+  }
+  html.lg .pf .pf-range:active::-webkit-slider-runnable-track { height: 11px; }
+  html.lg .pf .pf-range::-webkit-slider-thumb { width: 6px; height: 6px; margin-top: 0; background: transparent; box-shadow: none; transform: none; }
+  html.lg .pf .pf-times { margin-top: 0; font-size: 11.5px; font-weight: 600; color: rgba(255,255,255,.54); }
+
+  html.lg body .pf .pf-tools { gap: 8px; padding: 0; margin: 10px 0 12px; }
+  html.lg body .pf .pf-tool { height: 34px; padding: 0 14px !important; gap: 7px; color: rgba(255,255,255,.9) !important; background: rgba(255,255,255,.1) !important;
+    box-shadow: inset 1px 1px 0 -.2px rgba(255,255,255,.34), inset -1px -1px 0 -.2px rgba(255,255,255,.14) !important; }
+  html.lg .pf .pf-tool .tl { font-size: 12px; font-weight: 600; }
+  html.lg body .pf .pf-tool .ti { display: grid; place-items: center; }
+
+  /* 主控：左收藏 / 中播放 / 右队列 */
+  html.lg body .pf .pf-controls { align-items: center; padding: 0 6px; }
+  html.lg body .pf .pf-controls button { display: grid; place-items: center; padding: 0; }
+  html.lg body .pf .pf-func { width: 52px; height: 52px; border-radius: 50% !important; color: #fff !important; background: rgba(255,255,255,.12) !important;
+    box-shadow: inset 1.1px 1.1px 0 -.2px rgba(255,255,255,.42), inset -1.1px -1.1px 0 -.2px rgba(255,255,255,.16), 0 10px 22px -12px rgba(0,0,0,.5) !important; }
+  html.lg body .pf .pf-func.on { color: #ff5c75 !important; }
+  html.lg body .pf .pf-play { width: 76px; height: 76px; color: #17131f !important; background: rgba(255,255,255,.93) !important;
+    box-shadow: inset 0 0 0 .5px rgba(255,255,255,.9), 0 18px 34px -16px rgba(0,0,0,.65) !important; }
+  html.lg .pf .pf-halo { width: 76px; height: 76px; border-color: rgba(255,255,255,.38); }
+
+  html.lg body .pf .pf-tool.on, html.lg body .pf .pf-chip.on { background: #fff !important; color: #131118 !important; }
+  html.lg body .pf .pf-iconbtn { display: grid; place-items: center; color: #fff !important; background: rgba(255,255,255,.12) !important; }
+  html.lg body .pf .pf-sheet { background: rgba(34,30,42,.72) !important; }
+  html.lg body .pf .pf-chip { color: #fff; background: rgba(255,255,255,.1) !important; }
+
+  /* 矮竖屏 */
+  @media (orientation: portrait) and (max-height: 720px) {
+    html.lg body .pf { padding-top: calc(var(--safe-t) + 8px); padding-bottom: calc(8px + var(--safe-b)); }
+    html.lg body .pf .pf-card { padding: 0 20px 12px; border-radius: 36px !important; }
+    html.lg .pf .pf-grip { height: 16px; }
+    html.lg .pf .pf-stage { padding: 6px 0 8px; }
+    html.lg .pf .pf-art { width: min(100%, 24dvh); }
+    html.lg body .pf .pf-title { font-size: 19px; }
+    html.lg .pf .pf-sub { font-size: 12.5px; margin-top: 1px; }
+    html.lg .pf .pf-lyric { flex-basis: 46px; min-height: 40px; max-height: 52px; margin: 2px 0 0; }
+    html.lg body .pf .pf-line.on { font-size: 15.5px; }
+    html.lg body .pf .pf-tools { margin: 6px 0 8px; }
+    html.lg body .pf .pf-tool { height: 30px; }
+    html.lg body .pf .pf-func { width: 44px; height: 44px; }
+    html.lg body .pf .pf-play { width: 60px; height: 60px; }
+    html.lg body .pf .pf-play::before { width: 32px; height: 32px; }
+    html.lg .pf .pf-halo { width: 60px; height: 60px; }
+  }
+  @media (orientation: portrait) and (min-width: 600px) {
+    html.lg body .pf .pf-card { width: 440px; padding: 0 30px 22px; }
+    html.lg .pf .pf-art { width: min(100%, 30dvh); }
+  }
+  /* 横屏：player.css 的双栏构图，补上它缺少的工具行 */
+  @media (orientation: landscape) {
+    html.lg body .pf { padding: calc(var(--safe-t) + 14px) 24px calc(14px + var(--safe-b)); }
+    html.lg body .pf .pf-card { width: min(720px, 100%); max-width: 720px; padding: 0 26px 16px; column-gap: 28px; row-gap: 2px;
+      grid-template-rows: repeat(7, auto); grid-template-areas: "grip grip" "top top" "art meta" "art lyric" "art prog" "art tools" "art ctrl"; }
+    html.lg .pf .pf-card > .pf-tools { grid-area: tools; }
+    html.lg .pf .pf-art { width: min(280px, 30vw, 52dvh); }
+    html.lg .pf .pf-lyric { height: 72px; min-height: 72px; max-height: 72px; margin: 0; }
+    html.lg body .pf .pf-tools { margin: 6px 0 10px; }
+    html.lg body .pf .pf-play { width: 62px; height: 62px; }
+    html.lg body .pf .pf-play::before { width: 32px; height: 32px; }
+    html.lg .pf .pf-halo { width: 62px; height: 62px; }
+    html.lg body .pf .pf-func { width: 44px; height: 44px; }
+  }
+  @media (orientation: landscape) and (max-height: 500px) {
+    html.lg body .pf { padding: calc(var(--safe-t) + 10px) 20px calc(10px + var(--safe-b)); }
+    html.lg body .pf .pf-card { padding: 0 20px 10px; border-radius: 32px !important; row-gap: 0; }
+    html.lg .pf .pf-grip { height: 12px; }
+    html.lg .pf .pf-art { width: min(240px, 30vw, 48dvh); }
+    html.lg body .pf .pf-title { font-size: 18px; }
+    html.lg .pf .pf-sub { font-size: 12px; margin-top: 0; }
+    html.lg .pf .pf-lyric { height: 36px; min-height: 36px; max-height: 36px; }
+    html.lg .pf .pf-range { height: 22px; }
+    html.lg body .pf .pf-tools { margin: 2px 0 6px; }
+    html.lg body .pf .pf-tool { height: 28px; }
+    html.lg body .pf .pf-play { width: 50px; height: 50px; }
+    html.lg body .pf .pf-play::before { width: 26px; height: 26px; }
+    html.lg .pf .pf-halo { width: 50px; height: 50px; }
+    html.lg body .pf .pf-func { width: 40px; height: 40px; }
+  }
+
+  /* ---------- 细节修正 ---------- */
+  html.lg body .dock .play { background: transparent; }
+  html.lg .quick { text-align: left; }
+  html.lg body .quick { gap: 8px; padding: 13px 13px 11px; }
+  html.lg body .lg-hero { padding-bottom: 20px; }
+  html.lg body .lg-card { width: min(66vw, 264px); aspect-ratio: 1 / 1.13; }
+  html.lg .pf .pf-sheet { overscroll-behavior: contain; }
+  html.lg .pf .pf-sheet-h { position: sticky; top: -10px; z-index: 3; margin: 0 -14px 4px; padding: 14px 18px 10px; background: rgb(44, 39, 52); }
+  html.lg body .pf .pf-immersive-hint { bottom: 24px; }
+  /* “更多”面板与卡片同宽 */
+  html.lg body .pf .pf-sheet { left: 22px; right: 22px; max-width: 356px; margin-inline: auto; }
+  @media (orientation: portrait) and (min-width: 600px) { html.lg body .pf .pf-sheet { max-width: 440px; } }
+  @media (orientation: landscape) { html.lg body .pf .pf-sheet { max-width: 520px; } }
+
+  /* ---------- 图标：自绘 SVG 蒙版替换字符图标（原 textContent 保留，业务脚本照常读写） ---------- */
+  html.lg #btnMenu,
+  html.lg #btnRecognize,
+  html.lg .tab[data-tab="recommend"] .i,
+  html.lg .tab[data-tab="search"] .i,
+  html.lg .tab[data-tab="library"] .i,
+  html.lg #btnPlay,
+  html.lg #btnPlay[data-lg-s="pause"],
+  html.lg #btnNext,
+  html.lg #btnPrev,
+  html.lg .pf #pfClose,
+  html.lg .pf #pFav,
+  html.lg .pf #pFav.on,
+  html.lg .pf #pQueueBtn,
+  html.lg .pf #pPlay,
+  html.lg .pf #pPlay[data-lg-s="pause"],
+  html.lg #pMode .ti,
+  html.lg #pMode[data-m="随机"] .ti,
+  html.lg #pMode[data-m="单曲"] .ti,
+  html.lg #pMode[data-m*="循环"] .ti,
+  html.lg #pSleep .ti,
+  html.lg #pDislike .ti,
+  html.lg .explore-card .ico,
+  html.lg .explore-card .ar,
+  html.lg .tile .ar,
+  html.lg .ditem[data-tab="recommend"] .i,
+  html.lg .ditem[data-tab="search"] .i,
+  html.lg .ditem[data-tab="library"] .i,
+  html.lg .ditem[data-goto="library"] .i,
+  html.lg .quick[data-goto="library"] .ico,
+  html.lg .tile[data-goto="library"] .ico,
+  html.lg .ditem[data-goto="favorites"] .i,
+  html.lg .quick[data-goto="favorites"] .ico,
+  html.lg .tile[data-goto="favorites"] .ico,
+  html.lg .ditem[data-goto="history"] .i,
+  html.lg .quick[data-goto="history"] .ico,
+  html.lg .tile[data-goto="history"] .ico,
+  html.lg .ditem[data-goto="playlists"] .i,
+  html.lg .quick[data-goto="playlists"] .ico,
+  html.lg .tile[data-goto="playlists"] .ico,
+  html.lg .ditem[data-goto="settings"] .i,
+  html.lg .quick[data-goto="settings"] .ico,
+  html.lg .tile[data-goto="settings"] .ico,
+  html.lg .ditem[data-goto="about"] .i,
+  html.lg .quick[data-goto="about"] .ico,
+  html.lg .tile[data-goto="about"] .ico,
+  html.lg .ditem[data-goto="import"] .i,
+  html.lg .quick[data-goto="import"] .ico,
+  html.lg .tile[data-goto="import"] .ico,
+  html.lg .ditem[data-goto="local"] .i,
+  html.lg .quick[data-goto="local"] .ico,
+  html.lg .tile[data-goto="local"] .ico,
+  html.lg .ditem[data-goto="cache"] .i,
+  html.lg .quick[data-goto="cache"] .ico,
+  html.lg .tile[data-goto="cache"] .ico,
+  html.lg .ditem[data-goto="backup"] .i,
+  html.lg .quick[data-goto="backup"] .ico,
+  html.lg .tile[data-goto="backup"] .ico { font-size: 0 !important; }
+  html.lg #btnMenu::after,
+  html.lg #btnRecognize::after,
+  html.lg .tab[data-tab="recommend"] .i::before,
+  html.lg .tab[data-tab="search"] .i::before,
+  html.lg .tab[data-tab="library"] .i::before,
+  html.lg #btnPlay::before,
+  html.lg #btnPlay[data-lg-s="pause"]::before,
+  html.lg #btnNext::before,
+  html.lg #btnPrev::before,
+  html.lg .pf #pfClose::before,
+  html.lg .pf #pFav::before,
+  html.lg .pf #pFav.on::before,
+  html.lg .pf #pQueueBtn::before,
+  html.lg .pf #pPlay::before,
+  html.lg .pf #pPlay[data-lg-s="pause"]::before,
+  html.lg #pMode .ti::before,
+  html.lg #pMode[data-m="随机"] .ti::before,
+  html.lg #pMode[data-m="单曲"] .ti::before,
+  html.lg #pMode[data-m*="循环"] .ti::before,
+  html.lg #pSleep .ti::before,
+  html.lg #pDislike .ti::before,
+  html.lg .explore-card .ico::before,
+  html.lg .explore-card .ar::before,
+  html.lg .tile .ar::before,
+  html.lg .searchbox::before,
+  html.lg .ditem[data-tab="recommend"] .i::before,
+  html.lg .ditem[data-tab="search"] .i::before,
+  html.lg .ditem[data-tab="library"] .i::before,
+  html.lg .ditem[data-goto="library"] .i::before,
+  html.lg .quick[data-goto="library"] .ico::before,
+  html.lg .tile[data-goto="library"] .ico::before,
+  html.lg .ditem[data-goto="favorites"] .i::before,
+  html.lg .quick[data-goto="favorites"] .ico::before,
+  html.lg .tile[data-goto="favorites"] .ico::before,
+  html.lg .ditem[data-goto="history"] .i::before,
+  html.lg .quick[data-goto="history"] .ico::before,
+  html.lg .tile[data-goto="history"] .ico::before,
+  html.lg .ditem[data-goto="playlists"] .i::before,
+  html.lg .quick[data-goto="playlists"] .ico::before,
+  html.lg .tile[data-goto="playlists"] .ico::before,
+  html.lg .ditem[data-goto="settings"] .i::before,
+  html.lg .quick[data-goto="settings"] .ico::before,
+  html.lg .tile[data-goto="settings"] .ico::before,
+  html.lg .ditem[data-goto="about"] .i::before,
+  html.lg .quick[data-goto="about"] .ico::before,
+  html.lg .tile[data-goto="about"] .ico::before,
+  html.lg .ditem[data-goto="import"] .i::before,
+  html.lg .quick[data-goto="import"] .ico::before,
+  html.lg .tile[data-goto="import"] .ico::before,
+  html.lg .ditem[data-goto="local"] .i::before,
+  html.lg .quick[data-goto="local"] .ico::before,
+  html.lg .tile[data-goto="local"] .ico::before,
+  html.lg .ditem[data-goto="cache"] .i::before,
+  html.lg .quick[data-goto="cache"] .ico::before,
+  html.lg .tile[data-goto="cache"] .ico::before,
+  html.lg .ditem[data-goto="backup"] .i::before,
+  html.lg .quick[data-goto="backup"] .ico::before,
+  html.lg .tile[data-goto="backup"] .ico::before {
+    content: ""; display: block; flex: none; background-color: currentColor;
+    -webkit-mask: var(--ic) center / contain no-repeat; mask: var(--ic) center / contain no-repeat;
+  }
+  html.lg #btnMenu::after { --ic: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 24 24%22%3E%3Cpath d=%22M4 8h16M4 16h11%22 fill=%22none%22 stroke=%22%23000%22 stroke-width=%222%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22/%3E%3C/svg%3E"); width: 22px; height: 22px; }
+  html.lg #btnRecognize::after { --ic: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 24 24%22%3E%3Cpath d=%22M3.500 10v4M7.750 6.500v11M12 3.500v17M16.250 7.500v9M20.500 10v4%22 fill=%22none%22 stroke=%22%23000%22 stroke-width=%222%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22/%3E%3C/svg%3E"); width: 22px; height: 22px; }
+  html.lg .tab[data-tab="recommend"] .i::before { --ic: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 24 24%22%3E%3Cpath d=%22M10 3c.8 5 2.4 6.800 7.500 8-5.100 1.200-6.700 3-7.500 8-.8-5-2.4-6.800-7.5-8C7.600 9.800 9.200 8 10 3z%22 fill=%22%23000%22 stroke=%22%23000%22 stroke-width=%222%22 stroke-linejoin=%22round%22/%3E%3Cpath d=%22M18.500 3.500v4M16.500 5.500h4%22 fill=%22none%22 stroke=%22%23000%22 stroke-width=%222%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22/%3E%3C/svg%3E"); width: 24px; height: 24px; }
+  html.lg .tab[data-tab="search"] .i::before { --ic: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 24 24%22%3E%3Ccircle cx=%2210.5%22 cy=%2210.5%22 r=%226.500%22 fill=%22none%22 stroke=%22%23000%22 stroke-width=%222.4%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22/%3E%3Cpath d=%22M15.600 15.600 20.500 20.500%22 fill=%22none%22 stroke=%22%23000%22 stroke-width=%222.6%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22/%3E%3C/svg%3E"); width: 24px; height: 24px; }
+  html.lg .tab[data-tab="library"] .i::before { --ic: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 24 24%22%3E%3Crect x=%223%22 y=%228%22 width=%2218%22 height=%2213%22 rx=%223.500%22 fill=%22%23000%22/%3E%3Cpath d=%22M6 5h12M8.500 2.200h7%22 fill=%22none%22 stroke=%22%23000%22 stroke-width=%222%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22/%3E%3C/svg%3E"); width: 24px; height: 24px; }
+  html.lg #btnPlay::before { --ic: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 24 24%22%3E%3Cpath d=%22M7.500 5.300v13.400L19 12z%22 fill=%22%23000%22 stroke=%22%23000%22 stroke-width=%222%22 stroke-linejoin=%22round%22/%3E%3C/svg%3E"); width: 24px; height: 24px; }
+  html.lg #btnPlay[data-lg-s="pause"]::before { --ic: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 24 24%22%3E%3Crect x=%226%22 y=%224.500%22 width=%224.200%22 height=%2215%22 rx=%221.4%22 fill=%22%23000%22/%3E%3Crect x=%2213.8%22 y=%224.500%22 width=%224.200%22 height=%2215%22 rx=%221.4%22 fill=%22%23000%22/%3E%3C/svg%3E"); width: 24px; height: 24px; }
+  html.lg #btnNext::before { --ic: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 24 24%22%3E%3Cpath d=%22M3 7v10l8-5zM13 7v10l8-5z%22 fill=%22%23000%22 stroke=%22%23000%22 stroke-width=%222%22 stroke-linejoin=%22round%22/%3E%3C/svg%3E"); width: 26px; height: 26px; }
+  html.lg #btnPrev::before { --ic: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 24 24%22%3E%3Cpath d=%22M21 7v10l-8-5zM11 7v10l-8-5z%22 fill=%22%23000%22 stroke=%22%23000%22 stroke-width=%222%22 stroke-linejoin=%22round%22/%3E%3C/svg%3E"); width: 24px; height: 24px; }
+  html.lg .pf #pfClose::before { --ic: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 24 24%22%3E%3Cpath d=%22M5.500 9l6.500 6.500L18.500 9%22 fill=%22none%22 stroke=%22%23000%22 stroke-width=%222.4%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22/%3E%3C/svg%3E"); width: 22px; height: 22px; }
+  html.lg .pf #pFav::before { --ic: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 24 24%22%3E%3Cpath d=%22M12 20.2C7 16.9 3.2 13.500 3.2 9.4 3.2 6.800 5.2 4.800 7.700 4.800c1.800 0 3.3 1 4.3 2.500 1-1.500 2.500-2.500 4.300-2.500 2.500 0 4.500 2 4.500 4.600 0 4.100-3.800 7.500-8.800 10.800z%22 fill=%22none%22 stroke=%22%23000%22 stroke-width=%222%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22/%3E%3C/svg%3E"); width: 25px; height: 25px; }
+  html.lg .pf #pFav.on::before { --ic: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 24 24%22%3E%3Cpath d=%22M12 20.2C7 16.9 3.2 13.500 3.2 9.4 3.2 6.800 5.2 4.800 7.700 4.800c1.800 0 3.3 1 4.3 2.500 1-1.500 2.500-2.500 4.300-2.500 2.500 0 4.500 2 4.500 4.600 0 4.100-3.800 7.500-8.800 10.800z%22 fill=%22%23000%22 stroke=%22%23000%22 stroke-width=%222%22 stroke-linejoin=%22round%22/%3E%3C/svg%3E"); width: 25px; height: 25px; }
+  html.lg .pf #pQueueBtn::before { --ic: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 24 24%22%3E%3Cpath d=%22M9 6.500h11M9 12h11M9 17.500h11%22 fill=%22none%22 stroke=%22%23000%22 stroke-width=%222%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22/%3E%3Cpath d=%22M4.300 6.500h.1M4.300 12h.1M4.300 17.500h.1%22 fill=%22none%22 stroke=%22%23000%22 stroke-width=%222.8%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22/%3E%3C/svg%3E"); width: 25px; height: 25px; }
+  html.lg .pf #pPlay::before { --ic: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 24 24%22%3E%3Cpath d=%22M7.500 5.300v13.400L19 12z%22 fill=%22%23000%22 stroke=%22%23000%22 stroke-width=%222%22 stroke-linejoin=%22round%22/%3E%3C/svg%3E"); width: 38px; height: 38px; }
+  html.lg .pf #pPlay[data-lg-s="pause"]::before { --ic: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 24 24%22%3E%3Crect x=%226%22 y=%224.500%22 width=%224.200%22 height=%2215%22 rx=%221.4%22 fill=%22%23000%22/%3E%3Crect x=%2213.8%22 y=%224.500%22 width=%224.200%22 height=%2215%22 rx=%221.4%22 fill=%22%23000%22/%3E%3C/svg%3E"); width: 38px; height: 38px; }
+  html.lg #pMode .ti::before { --ic: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 24 24%22%3E%3Cpath d=%22M4 7h10M4 12h10M4 17h7M18 6v11M15.500 14.500 18 17l2.500-2.500%22 fill=%22none%22 stroke=%22%23000%22 stroke-width=%222%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22/%3E%3C/svg%3E"); width: 17px; height: 17px; }
+  html.lg #pMode[data-m="随机"] .ti::before { --ic: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 24 24%22%3E%3Cpath d=%22M3.500 7h3c5 0 6 10 11 10h2.500M3.500 17h3c1.700 0 2.900-1.100 3.900-2.600M13.600 9.600C14.600 8.100 15.800 7 17.500 7H20M17.800 4.500 20.300 7l-2.500 2.500M17.800 14.500l2.500 2.500-2.500 2.500%22 fill=%22none%22 stroke=%22%23000%22 stroke-width=%222%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22/%3E%3C/svg%3E"); width: 17px; height: 17px; }
+  html.lg #pMode[data-m="单曲"] .ti::before { --ic: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 24 24%22%3E%3Cpath d=%22M4 11.500V10a4 4 0 0 1 4-4h11M16.500 3.500 19 6l-2.500 2.500M20 12.500V14a4 4 0 0 1-4 4H5M7.500 20.500 5 18l2.500-2.500M11 10.700l1.500-1v5%22 fill=%22none%22 stroke=%22%23000%22 stroke-width=%222%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22/%3E%3C/svg%3E"); width: 17px; height: 17px; }
+  html.lg #pMode[data-m*="循环"] .ti::before { --ic: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 24 24%22%3E%3Cpath d=%22M4 11.500V10a4 4 0 0 1 4-4h11M16.500 3.500 19 6l-2.500 2.500M20 12.500V14a4 4 0 0 1-4 4H5M7.500 20.500 5 18l2.500-2.500%22 fill=%22none%22 stroke=%22%23000%22 stroke-width=%222%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22/%3E%3C/svg%3E"); width: 17px; height: 17px; }
+  html.lg #pSleep .ti::before { --ic: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 24 24%22%3E%3Cpath d=%22M19.500 14.200A8 8 0 0 1 9.800 4.500a8 8 0 1 0 9.700 9.700z%22 fill=%22none%22 stroke=%22%23000%22 stroke-width=%222%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22/%3E%3C/svg%3E"); width: 16px; height: 16px; }
+  html.lg #pDislike .ti::before { --ic: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 24 24%22%3E%3Ccircle cx=%2212%22 cy=%2212%22 r=%228.500%22 fill=%22none%22 stroke=%22%23000%22 stroke-width=%222%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22/%3E%3Cpath d=%22M6 6l12 12%22 fill=%22none%22 stroke=%22%23000%22 stroke-width=%222%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22/%3E%3C/svg%3E"); width: 16px; height: 16px; }
+  html.lg .explore-card .ico::before { --ic: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 24 24%22%3E%3Cpath d=%22M10 3c.8 5 2.4 6.800 7.500 8-5.100 1.200-6.700 3-7.500 8-.8-5-2.4-6.800-7.5-8C7.600 9.800 9.200 8 10 3z%22 fill=%22%23000%22 stroke=%22%23000%22 stroke-width=%222%22 stroke-linejoin=%22round%22/%3E%3Cpath d=%22M18.500 3.500v4M16.500 5.500h4%22 fill=%22none%22 stroke=%22%23000%22 stroke-width=%222%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22/%3E%3C/svg%3E"); width: 26px; height: 26px; }
+  html.lg .explore-card .ar::before { --ic: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 24 24%22%3E%3Cpath d=%22M9 5.500l6.500 6.500L9 18.500%22 fill=%22none%22 stroke=%22%23000%22 stroke-width=%222%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22/%3E%3C/svg%3E"); width: 18px; height: 18px; }
+  html.lg .tile .ar::before { --ic: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 24 24%22%3E%3Cpath d=%22M9 5.500l6.500 6.500L9 18.500%22 fill=%22none%22 stroke=%22%23000%22 stroke-width=%222%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22/%3E%3C/svg%3E"); width: 16px; height: 16px; }
+  html.lg .searchbox::before { --ic: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 24 24%22%3E%3Ccircle cx=%2210.5%22 cy=%2210.5%22 r=%226.500%22 fill=%22none%22 stroke=%22%23000%22 stroke-width=%222.4%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22/%3E%3Cpath d=%22M15.600 15.600 20.500 20.500%22 fill=%22none%22 stroke=%22%23000%22 stroke-width=%222.6%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22/%3E%3C/svg%3E"); width: 19px; height: 19px; }
+  html.lg .ditem[data-tab="recommend"] .i::before { --ic: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 24 24%22%3E%3Cpath d=%22M10 3c.8 5 2.4 6.800 7.500 8-5.100 1.200-6.700 3-7.500 8-.8-5-2.4-6.800-7.5-8C7.600 9.800 9.200 8 10 3z%22 fill=%22%23000%22 stroke=%22%23000%22 stroke-width=%222%22 stroke-linejoin=%22round%22/%3E%3Cpath d=%22M18.500 3.500v4M16.500 5.500h4%22 fill=%22none%22 stroke=%22%23000%22 stroke-width=%222%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22/%3E%3C/svg%3E"); width: 21px; height: 21px; }
+  html.lg .ditem[data-tab="search"] .i::before { --ic: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 24 24%22%3E%3Ccircle cx=%2210.5%22 cy=%2210.5%22 r=%226.500%22 fill=%22none%22 stroke=%22%23000%22 stroke-width=%222.4%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22/%3E%3Cpath d=%22M15.600 15.600 20.500 20.500%22 fill=%22none%22 stroke=%22%23000%22 stroke-width=%222.6%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22/%3E%3C/svg%3E"); width: 21px; height: 21px; }
+  html.lg .ditem[data-tab="library"] .i::before { --ic: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 24 24%22%3E%3Crect x=%223%22 y=%228%22 width=%2218%22 height=%2213%22 rx=%223.500%22 fill=%22%23000%22/%3E%3Cpath d=%22M6 5h12M8.500 2.200h7%22 fill=%22none%22 stroke=%22%23000%22 stroke-width=%222%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22/%3E%3C/svg%3E"); width: 21px; height: 21px; }
+  html.lg .ditem[data-goto="library"] .i::before { --ic: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 24 24%22%3E%3Crect x=%223%22 y=%228%22 width=%2218%22 height=%2213%22 rx=%223.500%22 fill=%22%23000%22/%3E%3Cpath d=%22M6 5h12M8.500 2.200h7%22 fill=%22none%22 stroke=%22%23000%22 stroke-width=%222%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22/%3E%3C/svg%3E"); width: 21px; height: 21px; }
+  html.lg .quick[data-goto="library"] .ico::before { --ic: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 24 24%22%3E%3Crect x=%223%22 y=%228%22 width=%2218%22 height=%2213%22 rx=%223.500%22 fill=%22%23000%22/%3E%3Cpath d=%22M6 5h12M8.500 2.200h7%22 fill=%22none%22 stroke=%22%23000%22 stroke-width=%222%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22/%3E%3C/svg%3E"); width: 26px; height: 26px; }
+  html.lg .tile[data-goto="library"] .ico::before { --ic: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 24 24%22%3E%3Crect x=%223%22 y=%228%22 width=%2218%22 height=%2213%22 rx=%223.500%22 fill=%22%23000%22/%3E%3Cpath d=%22M6 5h12M8.500 2.200h7%22 fill=%22none%22 stroke=%22%23000%22 stroke-width=%222%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22/%3E%3C/svg%3E"); width: 25px; height: 25px; }
+  html.lg .ditem[data-goto="favorites"] .i::before { --ic: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 24 24%22%3E%3Cpath d=%22M12 20.2C7 16.9 3.2 13.500 3.2 9.4 3.2 6.800 5.2 4.800 7.700 4.800c1.800 0 3.3 1 4.3 2.500 1-1.500 2.500-2.500 4.300-2.500 2.500 0 4.500 2 4.500 4.600 0 4.100-3.800 7.500-8.800 10.800z%22 fill=%22%23000%22 stroke=%22%23000%22 stroke-width=%222%22 stroke-linejoin=%22round%22/%3E%3C/svg%3E"); width: 21px; height: 21px; }
+  html.lg .quick[data-goto="favorites"] .ico::before { --ic: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 24 24%22%3E%3Cpath d=%22M12 20.2C7 16.9 3.2 13.500 3.2 9.4 3.2 6.800 5.2 4.800 7.700 4.800c1.800 0 3.3 1 4.3 2.500 1-1.500 2.500-2.500 4.300-2.500 2.500 0 4.500 2 4.500 4.600 0 4.100-3.800 7.500-8.800 10.800z%22 fill=%22%23000%22 stroke=%22%23000%22 stroke-width=%222%22 stroke-linejoin=%22round%22/%3E%3C/svg%3E"); width: 26px; height: 26px; }
+  html.lg .tile[data-goto="favorites"] .ico::before { --ic: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 24 24%22%3E%3Cpath d=%22M12 20.2C7 16.9 3.2 13.500 3.2 9.4 3.2 6.800 5.2 4.800 7.700 4.800c1.800 0 3.3 1 4.3 2.500 1-1.500 2.500-2.500 4.300-2.500 2.500 0 4.500 2 4.500 4.600 0 4.100-3.800 7.500-8.800 10.800z%22 fill=%22%23000%22 stroke=%22%23000%22 stroke-width=%222%22 stroke-linejoin=%22round%22/%3E%3C/svg%3E"); width: 25px; height: 25px; }
+  html.lg .ditem[data-goto="history"] .i::before { --ic: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 24 24%22%3E%3Ccircle cx=%2212%22 cy=%2212%22 r=%228.500%22 fill=%22none%22 stroke=%22%23000%22 stroke-width=%222%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22/%3E%3Cpath d=%22M12 7.500V12l3.200 2%22 fill=%22none%22 stroke=%22%23000%22 stroke-width=%222%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22/%3E%3C/svg%3E"); width: 21px; height: 21px; }
+  html.lg .quick[data-goto="history"] .ico::before { --ic: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 24 24%22%3E%3Ccircle cx=%2212%22 cy=%2212%22 r=%228.500%22 fill=%22none%22 stroke=%22%23000%22 stroke-width=%222%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22/%3E%3Cpath d=%22M12 7.500V12l3.200 2%22 fill=%22none%22 stroke=%22%23000%22 stroke-width=%222%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22/%3E%3C/svg%3E"); width: 26px; height: 26px; }
+  html.lg .tile[data-goto="history"] .ico::before { --ic: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 24 24%22%3E%3Ccircle cx=%2212%22 cy=%2212%22 r=%228.500%22 fill=%22none%22 stroke=%22%23000%22 stroke-width=%222%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22/%3E%3Cpath d=%22M12 7.500V12l3.200 2%22 fill=%22none%22 stroke=%22%23000%22 stroke-width=%222%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22/%3E%3C/svg%3E"); width: 25px; height: 25px; }
+  html.lg .ditem[data-goto="playlists"] .i::before { --ic: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 24 24%22%3E%3Cpath d=%22M3.500 6h11M3.500 11h11M3.500 16h6%22 fill=%22none%22 stroke=%22%23000%22 stroke-width=%222%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22/%3E%3Cpath d=%22M18.500 17V7.500l2.800 1.400%22 fill=%22none%22 stroke=%22%23000%22 stroke-width=%222%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22/%3E%3Ccircle cx=%2216.200%22 cy=%2217.300%22 r=%222.400%22 fill=%22%23000%22/%3E%3C/svg%3E"); width: 21px; height: 21px; }
+  html.lg .quick[data-goto="playlists"] .ico::before { --ic: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 24 24%22%3E%3Cpath d=%22M3.500 6h11M3.500 11h11M3.500 16h6%22 fill=%22none%22 stroke=%22%23000%22 stroke-width=%222%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22/%3E%3Cpath d=%22M18.500 17V7.500l2.800 1.400%22 fill=%22none%22 stroke=%22%23000%22 stroke-width=%222%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22/%3E%3Ccircle cx=%2216.200%22 cy=%2217.300%22 r=%222.400%22 fill=%22%23000%22/%3E%3C/svg%3E"); width: 26px; height: 26px; }
+  html.lg .tile[data-goto="playlists"] .ico::before { --ic: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 24 24%22%3E%3Cpath d=%22M3.500 6h11M3.500 11h11M3.500 16h6%22 fill=%22none%22 stroke=%22%23000%22 stroke-width=%222%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22/%3E%3Cpath d=%22M18.500 17V7.500l2.800 1.400%22 fill=%22none%22 stroke=%22%23000%22 stroke-width=%222%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22/%3E%3Ccircle cx=%2216.200%22 cy=%2217.300%22 r=%222.400%22 fill=%22%23000%22/%3E%3C/svg%3E"); width: 25px; height: 25px; }
+  html.lg .ditem[data-goto="settings"] .i::before { --ic: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 24 24%22%3E%3Cpath d=%22M19.13 10.03L21.67 10.44L21.67 13.56L19.13 13.97L18.44 15.65L19.95 17.74L17.74 19.95L15.65 18.44L13.97 19.13L13.56 21.67L10.44 21.67L10.03 19.13L8.35 18.44L6.26 19.95L4.05 17.74L5.56 15.65L4.87 13.97L2.33 13.56L2.33 10.44L4.87 10.03L5.56 8.35L4.05 6.26L6.26 4.05L8.35 5.56L10.03 4.87L10.44 2.33L13.56 2.33L13.97 4.87L15.65 5.56L17.74 4.05L19.95 6.26L18.44 8.35Z%22 fill=%22none%22 stroke=%22%23000%22 stroke-width=%222%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22/%3E%3Ccircle cx=%2212%22 cy=%2212%22 r=%223.1%22 fill=%22none%22 stroke=%22%23000%22 stroke-width=%222%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22/%3E%3C/svg%3E"); width: 21px; height: 21px; }
+  html.lg .quick[data-goto="settings"] .ico::before { --ic: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 24 24%22%3E%3Cpath d=%22M19.13 10.03L21.67 10.44L21.67 13.56L19.13 13.97L18.44 15.65L19.95 17.74L17.74 19.95L15.65 18.44L13.97 19.13L13.56 21.67L10.44 21.67L10.03 19.13L8.35 18.44L6.26 19.95L4.05 17.74L5.56 15.65L4.87 13.97L2.33 13.56L2.33 10.44L4.87 10.03L5.56 8.35L4.05 6.26L6.26 4.05L8.35 5.56L10.03 4.87L10.44 2.33L13.56 2.33L13.97 4.87L15.65 5.56L17.74 4.05L19.95 6.26L18.44 8.35Z%22 fill=%22none%22 stroke=%22%23000%22 stroke-width=%222%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22/%3E%3Ccircle cx=%2212%22 cy=%2212%22 r=%223.1%22 fill=%22none%22 stroke=%22%23000%22 stroke-width=%222%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22/%3E%3C/svg%3E"); width: 26px; height: 26px; }
+  html.lg .tile[data-goto="settings"] .ico::before { --ic: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 24 24%22%3E%3Cpath d=%22M19.13 10.03L21.67 10.44L21.67 13.56L19.13 13.97L18.44 15.65L19.95 17.74L17.74 19.95L15.65 18.44L13.97 19.13L13.56 21.67L10.44 21.67L10.03 19.13L8.35 18.44L6.26 19.95L4.05 17.74L5.56 15.65L4.87 13.97L2.33 13.56L2.33 10.44L4.87 10.03L5.56 8.35L4.05 6.26L6.26 4.05L8.35 5.56L10.03 4.87L10.44 2.33L13.56 2.33L13.97 4.87L15.65 5.56L17.74 4.05L19.95 6.26L18.44 8.35Z%22 fill=%22none%22 stroke=%22%23000%22 stroke-width=%222%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22/%3E%3Ccircle cx=%2212%22 cy=%2212%22 r=%223.1%22 fill=%22none%22 stroke=%22%23000%22 stroke-width=%222%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22/%3E%3C/svg%3E"); width: 25px; height: 25px; }
+  html.lg .ditem[data-goto="about"] .i::before { --ic: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 24 24%22%3E%3Ccircle cx=%2212%22 cy=%2212%22 r=%228.500%22 fill=%22none%22 stroke=%22%23000%22 stroke-width=%222%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22/%3E%3Cpath d=%22M12 11v5.500M12 7.600v.1%22 fill=%22none%22 stroke=%22%23000%22 stroke-width=%222%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22/%3E%3C/svg%3E"); width: 21px; height: 21px; }
+  html.lg .quick[data-goto="about"] .ico::before { --ic: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 24 24%22%3E%3Ccircle cx=%2212%22 cy=%2212%22 r=%228.500%22 fill=%22none%22 stroke=%22%23000%22 stroke-width=%222%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22/%3E%3Cpath d=%22M12 11v5.500M12 7.600v.1%22 fill=%22none%22 stroke=%22%23000%22 stroke-width=%222%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22/%3E%3C/svg%3E"); width: 26px; height: 26px; }
+  html.lg .tile[data-goto="about"] .ico::before { --ic: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 24 24%22%3E%3Ccircle cx=%2212%22 cy=%2212%22 r=%228.500%22 fill=%22none%22 stroke=%22%23000%22 stroke-width=%222%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22/%3E%3Cpath d=%22M12 11v5.500M12 7.600v.1%22 fill=%22none%22 stroke=%22%23000%22 stroke-width=%222%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22/%3E%3C/svg%3E"); width: 25px; height: 25px; }
+  html.lg .ditem[data-goto="import"] .i::before { --ic: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 24 24%22%3E%3Cpath d=%22M12 3.500v10M8 10l4 4 4-4M4.500 15v2.500a2.500 2.500 0 0 0 2.500 2.500h10a2.500 2.500 0 0 0 2.500-2.500V15%22 fill=%22none%22 stroke=%22%23000%22 stroke-width=%222%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22/%3E%3C/svg%3E"); width: 21px; height: 21px; }
+  html.lg .quick[data-goto="import"] .ico::before { --ic: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 24 24%22%3E%3Cpath d=%22M12 3.500v10M8 10l4 4 4-4M4.500 15v2.500a2.500 2.500 0 0 0 2.500 2.500h10a2.500 2.500 0 0 0 2.500-2.500V15%22 fill=%22none%22 stroke=%22%23000%22 stroke-width=%222%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22/%3E%3C/svg%3E"); width: 26px; height: 26px; }
+  html.lg .tile[data-goto="import"] .ico::before { --ic: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 24 24%22%3E%3Cpath d=%22M12 3.500v10M8 10l4 4 4-4M4.500 15v2.500a2.500 2.500 0 0 0 2.500 2.500h10a2.500 2.500 0 0 0 2.500-2.500V15%22 fill=%22none%22 stroke=%22%23000%22 stroke-width=%222%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22/%3E%3C/svg%3E"); width: 25px; height: 25px; }
+  html.lg .ditem[data-goto="local"] .i::before { --ic: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 24 24%22%3E%3Cpath d=%22M9.500 17.500V6l10-2v11.500M9.500 9.500l10-2%22 fill=%22none%22 stroke=%22%23000%22 stroke-width=%222%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22/%3E%3Ccircle cx=%227%22 cy=%2217.500%22 r=%222.800%22 fill=%22%23000%22/%3E%3Ccircle cx=%2217%22 cy=%2215.500%22 r=%222.800%22 fill=%22%23000%22/%3E%3C/svg%3E"); width: 21px; height: 21px; }
+  html.lg .quick[data-goto="local"] .ico::before { --ic: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 24 24%22%3E%3Cpath d=%22M9.500 17.500V6l10-2v11.500M9.500 9.500l10-2%22 fill=%22none%22 stroke=%22%23000%22 stroke-width=%222%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22/%3E%3Ccircle cx=%227%22 cy=%2217.500%22 r=%222.800%22 fill=%22%23000%22/%3E%3Ccircle cx=%2217%22 cy=%2215.500%22 r=%222.800%22 fill=%22%23000%22/%3E%3C/svg%3E"); width: 26px; height: 26px; }
+  html.lg .tile[data-goto="local"] .ico::before { --ic: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 24 24%22%3E%3Cpath d=%22M9.500 17.500V6l10-2v11.500M9.500 9.500l10-2%22 fill=%22none%22 stroke=%22%23000%22 stroke-width=%222%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22/%3E%3Ccircle cx=%227%22 cy=%2217.500%22 r=%222.800%22 fill=%22%23000%22/%3E%3Ccircle cx=%2217%22 cy=%2215.500%22 r=%222.800%22 fill=%22%23000%22/%3E%3C/svg%3E"); width: 25px; height: 25px; }
+  html.lg .ditem[data-goto="cache"] .i::before { --ic: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 24 24%22%3E%3Ccircle cx=%2212%22 cy=%2212%22 r=%228.500%22 fill=%22none%22 stroke=%22%23000%22 stroke-width=%222%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22/%3E%3Cpath d=%22M12 7.500v8M8.700 12.500 12 15.800l3.300-3.300%22 fill=%22none%22 stroke=%22%23000%22 stroke-width=%222%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22/%3E%3C/svg%3E"); width: 21px; height: 21px; }
+  html.lg .quick[data-goto="cache"] .ico::before { --ic: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 24 24%22%3E%3Ccircle cx=%2212%22 cy=%2212%22 r=%228.500%22 fill=%22none%22 stroke=%22%23000%22 stroke-width=%222%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22/%3E%3Cpath d=%22M12 7.500v8M8.700 12.500 12 15.800l3.300-3.300%22 fill=%22none%22 stroke=%22%23000%22 stroke-width=%222%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22/%3E%3C/svg%3E"); width: 26px; height: 26px; }
+  html.lg .tile[data-goto="cache"] .ico::before { --ic: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 24 24%22%3E%3Ccircle cx=%2212%22 cy=%2212%22 r=%228.500%22 fill=%22none%22 stroke=%22%23000%22 stroke-width=%222%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22/%3E%3Cpath d=%22M12 7.500v8M8.700 12.500 12 15.800l3.300-3.300%22 fill=%22none%22 stroke=%22%23000%22 stroke-width=%222%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22/%3E%3C/svg%3E"); width: 25px; height: 25px; }
+  html.lg .ditem[data-goto="backup"] .i::before { --ic: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 24 24%22%3E%3Cpath d=%22M4 8.500h16V18a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2zM3 4.500h18v4H3zM9.500 12.500h5%22 fill=%22none%22 stroke=%22%23000%22 stroke-width=%222%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22/%3E%3C/svg%3E"); width: 21px; height: 21px; }
+  html.lg .quick[data-goto="backup"] .ico::before { --ic: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 24 24%22%3E%3Cpath d=%22M4 8.500h16V18a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2zM3 4.500h18v4H3zM9.500 12.500h5%22 fill=%22none%22 stroke=%22%23000%22 stroke-width=%222%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22/%3E%3C/svg%3E"); width: 26px; height: 26px; }
+  html.lg .tile[data-goto="backup"] .ico::before { --ic: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 24 24%22%3E%3Cpath d=%22M4 8.500h16V18a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2zM3 4.500h18v4H3zM9.500 12.500h5%22 fill=%22none%22 stroke=%22%23000%22 stroke-width=%222%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22/%3E%3C/svg%3E"); width: 25px; height: 25px; }
+  html.lg .lg-card .go::before { --ic: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 24 24%22%3E%3Cpath d=%22M7.500 5.300v13.400L19 12z%22 fill=%22%23000%22 stroke=%22%23000%22 stroke-width=%222%22 stroke-linejoin=%22round%22/%3E%3C/svg%3E"); }
+  html.lg .searchbox::before { color: var(--ink-4); }
+  html.lg #pMode .ti, html.lg #pSleep .ti, html.lg #pDislike .ti { line-height: 0; }
+
+  /* ---------- 11. 无障碍与降级 ---------- */
+  @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+    html.lg { --lg-fill-a: .93; --lg-card-a: .9; --lg-sheet-fill: rgba(var(--glass-tint), .97); }
+  }
+  @media (prefers-reduced-transparency: reduce) {
+    html.lg { --lg-fill-a: .95; --lg-card-a: .95; --lg-sheet-fill: rgba(var(--glass-tint), .98); }
+  }
+  @media (prefers-contrast: more) {
+    html.lg body .dock, html.lg body .tabbar, html.lg body .frost { outline: 1px solid var(--line-strong); }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    html.lg .lg-pressable.lg-press { scale: 1; }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    html.lg .row.playing .cv::after { animation: none !important; }
+    html.lg .pf:not(.pf-playing) .pf-art { transform: none; }
+  }
+</style>
 </head>
 <body>
 <div class="ambient"></div>
@@ -2953,6 +3864,25 @@
       <button class="chip" type="button" data-theme-mode="dark">深色</button>
     </div>
     <div class="set-row"><span class="k">当前外观</span><span class="v" id="themeState">跟随系统</span></div>
+  </div>
+
+  <div class="sec"><h3>液态玻璃</h3><span class="meta" id="lgState"></span></div>
+  <div class="frost">
+    <div class="chip-row">
+      <button class="chip" type="button" data-lg-mode="clear">通透</button>
+      <button class="chip" type="button" data-lg-mode="tinted">柔和</button>
+      <button class="chip" type="button" data-lg-mode="off">关闭</button>
+    </div>
+    <div class="set-row">
+      <span class="k">边缘折射强度</span>
+      <span class="v" id="valRefract">60%</span>
+    </div>
+    <input class="set-range" id="setRefract" type="range" min="0" max="100" value="60">
+    <div class="chip-row">
+      <button class="chip" type="button" data-lg-flag="aurora">环境光背景</button>
+      <button class="chip" type="button" data-lg-flag="mini">滚动收起底栏</button>
+      <button class="chip" type="button" data-lg-flag="hero">首页大卡片</button>
+    </div>
   </div>
 
   <div class="sec"><h3>玻璃质感</h3></div>
@@ -3530,8 +4460,7 @@
       '<span class="idx">' + (num == null ? (i + 1) : num) + '</span>' +
       '<span class="cv">' + img(song.pic) + '</span>' +
       '<span class="tx"><span class="tt">' + esc(song.name) + '</span>' +
-      '<span class="ss">' + esc(song.artist) + (song.album ? ' · ' + esc(song.album) : '') + '</span>' +
-      (song.why ? '<span class="rw">' + esc(song.why) + '</span>' : '') + '</span>' +
+      '<span class="ss">' + esc(song.artist) + (song.album ? ' · ' + esc(song.album) : '') + '</span></span>' +
       (badge || '') +
       '<span class="dd">' + fmt(song.duration) + '</span>' +
     '</button>';
@@ -7181,6 +8110,515 @@
     if (origOnState) { try { origOnState(st); } catch (e) {} }
     if (immersed) paintMeta();
   };
+})();
+</script>
+<!-- 液态玻璃交互层：折射贴图 / 流动选中胶囊 / 滚动收起 / 触摸光斑 / 环境光取色。
+     独立脚本，只读业务 DOM 状态，不改原有逻辑；任一步出错只影响视觉。 -->
+<script>
+(function () {
+  'use strict';
+  try {
+    var root = document.documentElement, body = document.body;
+    var KEY = 'mf_liquid';
+    var conf = { mode: 'clear', refract: 60, aurora: true, mini: true, hero: true };
+    try {
+      var saved = JSON.parse(localStorage.getItem(KEY) || 'null');
+      if (saved) for (var k in conf) if (saved[k] !== undefined) conf[k] = saved[k];
+    } catch (e) {}
+    function save() { try { localStorage.setItem(KEY, JSON.stringify(conf)); } catch (e) {} }
+    function $(id) { return document.getElementById(id); }
+    function active() { return root.classList.contains('lg'); }
+    var mqMotion = window.matchMedia ? matchMedia('(prefers-reduced-motion: reduce)') : null;
+    function calm() { return !!(mqMotion && mqMotion.matches); }
+
+    /* ---------------- 1. 折射 ----------------
+       只有 Chromium 系支持在 backdrop-filter 里引用 SVG 滤镜（Safari / Firefox 声称支持语法但不渲染），
+       其余内核自动退回「模糊 + 高光」。低内存机型同样跳过。 */
+    var ver = /Chrom(?:e|ium)\/(\d+)/.exec(navigator.userAgent);
+    var canRefract = !!ver && Number(ver[1]) >= 90 && !(navigator.deviceMemory && navigator.deviceMemory <= 2);
+    var NS = 'http://www.w3.org/2000/svg';
+    var defs = document.createElementNS(NS, 'svg');
+    defs.setAttribute('width', '0'); defs.setAttribute('height', '0'); defs.setAttribute('aria-hidden', 'true');
+    defs.style.cssText = 'position:absolute;width:0;height:0;overflow:hidden';
+    body.appendChild(defs);
+
+    var mapCache = {};
+    /** 圆角矩形透镜的位移贴图：边缘 bezel 宽度内向中心取样，中央保持原样。R=x 位移，G=y 位移，128=不动。 */
+    function lensMap(w, h, r, bezel) {
+      var key = [w, h, r, bezel].join('_');
+      if (mapCache[key]) return mapCache[key];
+      var cv = document.createElement('canvas'); cv.width = w; cv.height = h;
+      var cx = cv.getContext('2d'), img = cx.createImageData(w, h), d = img.data;
+      for (var y = 0; y < h; y++) {
+        for (var x = 0; x < w; x++) {
+          var px = x + .5 - w / 2, py = y + .5 - h / 2;
+          var qx = Math.abs(px) - (w / 2 - r), qy = Math.abs(py) - (h / 2 - r);
+          var nx = 0, ny = 0, depth;
+          if (qx > 0 && qy > 0) {
+            var len = Math.sqrt(qx * qx + qy * qy);
+            depth = r - len; nx = qx / len; ny = qy / len;
+          } else if (qx > qy) { depth = r - qx; nx = 1; }
+          else { depth = r - qy; ny = 1; }
+          if (px < 0) nx = -nx;
+          if (py < 0) ny = -ny;
+          var t = 1 - Math.max(0, Math.min(1, depth / bezel));
+          var m = 1 - Math.sqrt(Math.max(0, 1 - t * t));      // 圆弧截面：越靠边折得越急
+          var i = (y * w + x) * 4;
+          d[i] = Math.round(128 - nx * m * 127);
+          d[i + 1] = Math.round(128 - ny * m * 127);
+          d[i + 2] = 128; d[i + 3] = 255;
+        }
+      }
+      cx.putImageData(img, 0, 0);
+      return (mapCache[key] = cv.toDataURL('image/png'));
+    }
+
+    function node(tag, attrs, parent) {
+      var n = document.createElementNS(NS, tag);
+      for (var a in attrs) n.setAttribute(a, attrs[a]);
+      if (parent) parent.appendChild(n);
+      return n;
+    }
+    var seq = 0;
+    function buildFilter(item) {
+      var el = item.el;
+      if (!active() || !canRefract || conf.refract <= 0) { clearFilter(item); return; }
+      var w = el.offsetWidth, h = el.offsetHeight;
+      if (w < 8 || h < 8) return;
+      var strength = conf.refract / 100 * (root.classList.contains('lg-tinted') ? .6 : 1);
+      var sig = w + 'x' + h + '@' + strength;
+      if (item.sig === sig) { el.style.setProperty('--lg-refract', 'url(#' + item.id + ')'); return; }
+      var r = Math.min(w, h) / 2;
+      var bezel = Math.max(8, Math.round(Math.min(w, h) * item.bezel));
+      var scale = Math.round(item.power * strength * Math.min(1.15, Math.min(w, h) / 56));
+      var href = lensMap(w, h, r, bezel);
+      var old = item.filter;
+      item.id = 'lg-f' + (++seq);        // 换新 id：Chromium 对原地改 feImage 不一定重绘
+      var f = node('filter', {
+        id: item.id, x: 0, y: 0, width: w, height: h,
+        filterUnits: 'userSpaceOnUse', primitiveUnits: 'userSpaceOnUse', 'color-interpolation-filters': 'sRGB'
+      }, defs);
+      node('feImage', { href: href, x: 0, y: 0, width: w, height: h, preserveAspectRatio: 'none', result: 'map' }, f);
+      node('feDisplacementMap', { 'in': 'SourceGraphic', in2: 'map', scale: scale,
+        xChannelSelector: 'R', yChannelSelector: 'G' }, f);
+      item.filter = f; item.sig = sig;
+      el.style.setProperty('--lg-refract', 'url(#' + item.id + ')');
+      if (old) old.remove();
+    }
+    function clearFilter(item) {
+      item.el.style.removeProperty('--lg-refract');
+      if (item.filter) { item.filter.remove(); item.filter = null; item.sig = ''; }
+    }
+
+    var targets = [];
+    function track(el, opts) {
+      if (!el) return null;
+      var item = { el: el, bezel: opts.bezel, power: opts.power, filter: null, sig: '', t: 0 };
+      targets.push(item);
+      if (window.ResizeObserver) {
+        new ResizeObserver(function () {
+          // 尺寸变化中先退回纯模糊（旧贴图会错位），稳定后再重建
+          if (item.sig && item.sig.indexOf(el.offsetWidth + 'x' + el.offsetHeight + '@') !== 0) {
+            el.style.removeProperty('--lg-refract');
+          }
+          clearTimeout(item.t);
+          item.t = setTimeout(function () { buildFilter(item); }, 140);
+        }).observe(el, { box: 'border-box' });
+      }
+      return item;
+    }
+    function rebuildAll() { targets.forEach(buildFilter); }
+
+    /* ---------------- 2. 流动选中胶囊（弹簧 + 可拖动） ---------------- */
+    var bar = document.querySelector('.tabbar');
+    var tabs = bar ? [].slice.call(bar.querySelectorAll('.tab')) : [];
+    var lens = document.createElement('span');
+    lens.className = 'lg-lens'; lens.setAttribute('aria-hidden', 'true');
+    if (bar) bar.appendChild(lens);
+
+    var S = { x: 0, v: 0, to: 0, s: 1, sv: 0, raf: 0, last: 0, placed: false };
+    var drag = null, swallowClick = false;
+
+    function current() {
+      for (var i = 0; i < tabs.length; i++) if (tabs[i].getAttribute('aria-current') === 'page') return tabs[i];
+      return null;
+    }
+    function paintLens() {
+      var stretch = Math.min(.26, Math.abs(S.v) / 2600);
+      lens.style.transform = 'translate3d(' + S.x.toFixed(2) + 'px,0,0) scale(' +
+        (S.s * (1 + stretch)).toFixed(3) + ',' + (S.s * (1 - stretch * .45)).toFixed(3) + ')';
+    }
+    function step(now) {
+      var dt = Math.min(.032, (now - S.last) / 1000 || .016); S.last = now;
+      var k = drag && drag.moved ? 900 : 380, c = drag && drag.moved ? 52 : 28;
+      S.v += ((S.to - S.x) * k - S.v * c) * dt; S.x += S.v * dt;
+      var far = Math.abs(S.to - S.x) > 6 || Math.abs(S.v) > 90;
+      var lift = !!drag || far;
+      var goal = lift ? 1.22 : 1;
+      S.sv += ((goal - S.s) * 420 - S.sv * 24) * dt; S.s += S.sv * dt;
+      lens.classList.toggle('lift', lift);
+      paintLens();
+      if (!lift && Math.abs(S.to - S.x) < .3 && Math.abs(S.v) < 4 && Math.abs(S.s - 1) < .004 && Math.abs(S.sv) < .05) {
+        S.x = S.to; S.v = 0; S.s = 1; S.sv = 0; S.raf = 0; paintLens(); return;
+      }
+      S.raf = requestAnimationFrame(step);
+    }
+    function run() { if (!S.raf) { S.last = performance.now(); S.raf = requestAnimationFrame(step); } }
+    function syncLens(instant) {
+      if (!bar || !active() || body.classList.contains('lg-mini') || drag) return;
+      var t = current();
+      lens.classList.toggle('on', !!t);
+      if (!t || !t.offsetWidth) return;
+      lens.style.width = t.offsetWidth + 'px';
+      S.to = t.offsetLeft;
+      if (instant || !S.placed || calm()) {
+        S.x = S.to; S.v = 0; S.s = 1; S.sv = 0; S.placed = true; lens.classList.remove('lift'); paintLens();
+      } else run();
+    }
+
+    if (bar) {
+      bar.addEventListener('pointerdown', function (e) {
+        if (!active() || body.classList.contains('lg-mini') || calm() || !e.isPrimary) return;
+        var w = tabs[0].offsetWidth, rect = bar.getBoundingClientRect();
+        drag = { id: e.pointerId, start: e.clientX, moved: false, w: w, left: rect.left };
+        lens.classList.add('on'); lens.style.width = w + 'px';
+      });
+      window.addEventListener('pointermove', function (e) {
+        if (!drag || e.pointerId !== drag.id) return;
+        if (!drag.moved && Math.abs(e.clientX - drag.start) < 7) return;
+        drag.moved = true;
+        var min = tabs[0].offsetLeft, max = tabs[tabs.length - 1].offsetLeft;
+        S.to = Math.max(min, Math.min(max, e.clientX - drag.left - drag.w / 2));
+        run();
+      }, { passive: true });
+      var release = function (e) {
+        if (!drag || e.pointerId !== drag.id) return;
+        var d = drag; drag = null;
+        if (d.moved && e.type === 'pointerup') {
+          var best = tabs[0], gap = Infinity;
+          tabs.forEach(function (t) { var g = Math.abs(t.offsetLeft - S.to); if (g < gap) { gap = g; best = t; } });
+          S.to = best.offsetLeft; run();
+          best.click();                          // 复用原有切页逻辑
+          swallowClick = true; setTimeout(function () { swallowClick = false; }, 60);
+        } else syncLens(false);
+      };
+      window.addEventListener('pointerup', release);
+      window.addEventListener('pointercancel', release);
+      // 拖动结束后浏览器补发的原生 click 要吃掉，避免跳回起点页
+      bar.addEventListener('click', function (e) {
+        if (swallowClick && e.isTrusted) { e.stopPropagation(); e.preventDefault(); return; }
+        if (body.classList.contains('lg-mini')) { e.stopPropagation(); e.preventDefault(); setMini(false); }
+      }, true);
+
+      new MutationObserver(function () { markKeep(); setMini(false); syncLens(false); })
+        .observe(bar, { attributes: true, subtree: true, attributeFilter: ['aria-current'] });
+    }
+
+    /* ---------------- 3. 滚动收起 ---------------- */
+    var lastY = window.scrollY, acc = 0;
+    function markKeep() {
+      var keep = current() || tabs[0];
+      tabs.forEach(function (t) { t.classList.toggle('lg-keep', t === keep); });
+    }
+    function setMini(on) {
+      on = !!on && conf.mini && active();
+      if (body.classList.contains('lg-mini') === on) return;
+      markKeep();
+      body.classList.toggle('lg-mini', on);
+      acc = 0;
+      if (!on) setTimeout(function () { syncLens(true); }, 540);
+    }
+    window.addEventListener('scroll', function () {
+      if (body.classList.contains('drawer-lock') || body.classList.contains('pf-lock')) return;
+      var y = Math.max(0, window.scrollY), dy = y - lastY; lastY = y;
+      if (y < 40) { setMini(false); return; }
+      acc = (dy > 0) === (acc > 0) ? acc + dy : dy;
+      // 贴底回弹不当作「向上滚」
+      var atEnd = y + window.innerHeight >= root.scrollHeight - 4;
+      if (acc > 36 && y > 90) setMini(true);
+      else if (acc < -36 && !atEnd) setMini(false);
+    }, { passive: true });
+
+    /* ---------------- 4. 触摸光斑与鼓起 ---------------- */
+    var PRESS = '.top .hamburger,.dock,.tabbar,.lg-card,.chip,.pill,.quick,.playall,.pf-func,.pf-tool,.pf-iconbtn,.pf-play,.pf-chip,.im-hud button';
+    var pressed = [];
+    function unpress() { pressed.forEach(function (el) { el.classList.remove('lg-press'); }); pressed = []; }
+    document.addEventListener('pointerdown', function (e) {
+      if (!active() || !e.target.closest) return;
+      var el = e.target.closest(PRESS);
+      if (!el) return;
+      var r = el.getBoundingClientRect();
+      el.style.setProperty('--lg-x', (e.clientX - r.left) + 'px');
+      el.style.setProperty('--lg-y', (e.clientY - r.top) + 'px');
+      el.classList.add('lg-pressable', 'lg-press'); pressed.push(el);
+    }, { passive: true });
+    ['pointerup', 'pointercancel', 'blur'].forEach(function (n) { window.addEventListener(n, unpress, { passive: true }); });
+    window.addEventListener('scroll', unpress, { passive: true });
+
+    /* ---------------- 5. 高光随光源转动 ---------------- */
+    var angle = 145, wantAngle = 145, angleRaf = 0;
+    function aim(a) {
+      wantAngle = a;
+      if (angleRaf || Math.abs(wantAngle - angle) < 3) return;
+      angleRaf = requestAnimationFrame(function () {
+        angleRaf = 0; angle = wantAngle;
+        if (!active()) return;
+        // 只写在导航层元素上，避免整页样式重算
+        [].forEach.call(document.querySelectorAll('.top .hamburger,.dock,.tabbar'), function (el) {
+          el.style.setProperty('--lg-angle', angle.toFixed(0) + 'deg');
+        });
+      });
+    }
+    window.addEventListener('pointermove', function (e) {
+      if (!calm()) aim(145 + (e.clientX / window.innerWidth - .5) * 70);
+    }, { passive: true });
+    window.addEventListener('deviceorientation', function (e) {
+      if (e.gamma == null || calm()) return;
+      aim(145 + Math.max(-35, Math.min(35, e.gamma)) * 1.4);
+    }, { passive: true });
+
+    /* ---------------- 6. 环境光：从当前封面提取主色 ---------------- */
+    var aurora = document.createElement('div');
+    aurora.className = 'lg-aurora'; aurora.setAttribute('aria-hidden', 'true');
+    var layers = [document.createElement('div'), document.createElement('div')], front = 0;
+    var art = document.createElement('canvas'); art.width = art.height = 32;
+    aurora.appendChild(art); aurora.appendChild(layers[0]); aurora.appendChild(layers[1]);
+    layers[0].className = 'show';
+    body.insertBefore(aurora, body.firstChild);
+    var artSrc = '', palette = null;
+
+    function hsl(r, g, b) {
+      r /= 255; g /= 255; b /= 255;
+      var mx = Math.max(r, g, b), mn = Math.min(r, g, b), d = mx - mn, l = (mx + mn) / 2, h = 0, s = 0;
+      if (d) {
+        s = d / (1 - Math.abs(2 * l - 1));
+        h = mx === r ? ((g - b) / d + 6) % 6 : mx === g ? (b - r) / d + 2 : (r - g) / d + 4;
+        h *= 60;
+      }
+      return [h, Math.min(1, s), l];
+    }
+    function rgb(h, s, l) {
+      var a = s * Math.min(l, 1 - l);
+      return [0, 8, 4].map(function (n) {
+        var k = (n + h / 30) % 12;
+        return Math.round(255 * (l - a * Math.max(-1, Math.min(k - 3, 9 - k, 1))));
+      }).join(', ');
+    }
+    /** 按色相分桶，挑出现最多且彼此拉开的三种颜色 */
+    function extract(data) {
+      var bins = [], i;
+      for (i = 0; i < 24; i++) bins.push({ w: 0, x: 0, y: 0, s: 0 });
+      for (i = 0; i < data.length; i += 4) {
+        var c = hsl(data[i], data[i + 1], data[i + 2]);
+        var w = c[1] * (1 - Math.abs(c[2] - .55)) + .02;
+        var bin = bins[Math.floor(c[0] / 15) % 24], rad = c[0] * Math.PI / 180;
+        bin.w += w; bin.x += Math.cos(rad) * w; bin.y += Math.sin(rad) * w; bin.s += c[1] * w;
+      }
+      bins.sort(function (a, b) { return b.w - a.w; });
+      var out = [];
+      bins.forEach(function (b) {
+        if (out.length >= 3 || !b.w) return;
+        var h = (Math.atan2(b.y, b.x) * 180 / Math.PI + 360) % 360;
+        var near = out.some(function (o) { var d = Math.abs(o.h - h); return Math.min(d, 360 - d) < 32; });
+        if (!near) out.push({ h: h, s: b.s / b.w });
+      });
+      while (out.length && out.length < 3) out.push({ h: (out[0].h + out.length * 28) % 360, s: out[0].s });
+      return out;
+    }
+    function paintPalette() {
+      var dark = root.getAttribute('data-theme') === 'dark';
+      var cols = palette ? palette.map(function (c, i) {
+        var gray = c.s < .12;
+        var s = gray ? c.s : Math.max(.58, Math.min(.88, c.s * 1.15));
+        return rgb(c.h, s, dark ? [.40, .36, .32][i] : [.70, .72, .76][i]);
+      }) : (dark ? ['78, 76, 90', '66, 66, 76', '60, 62, 70'] : ['176, 174, 188', '188, 184, 192', '172, 180, 188']);
+      var key = cols.join('|');
+      if (paintPalette.key === key) return;
+      paintPalette.key = key;
+      front = 1 - front;
+      cols.forEach(function (c, i) {
+        layers[front].style.setProperty('--lg-c' + (i + 1), c);
+        root.style.setProperty('--lg-c' + (i + 1), c);
+      });
+      layers[front].classList.add('show'); layers[1 - front].classList.remove('show');
+    }
+    function paintArt() {
+      var host = $('dockCover'); if (!host) return;
+      var img = host.querySelector('img');
+      var src = img ? img.getAttribute('src') || '' : '';
+      if (!src) { artSrc = ''; palette = null; aurora.classList.remove('tainted'); paintPalette(); return; }
+      if (src === artSrc) { paintPalette(); return; }
+      function draw() {
+        if (!img.naturalWidth) return;
+        var g;
+        artSrc = src;
+        try {
+          // 每次用一张新画布取色：被跨域图片污染过的画布无法再读像素
+          var probe = document.createElement('canvas'); probe.width = probe.height = 32;
+          g = probe.getContext('2d');
+          g.drawImage(img, 0, 0, 32, 32);
+          palette = extract(g.getImageData(0, 0, 32, 32).data);
+          aurora.classList.remove('tainted');
+        } catch (e) {
+          // 跨域封面读不到像素：退回把封面糊成色块直接铺底
+          palette = null;
+          try {
+            art.width = art.height = 32;       // 重置画布
+            g = art.getContext('2d'); g.filter = 'blur(5px) saturate(1.8)';
+            g.drawImage(img, -6, -6, 44, 44);
+            aurora.classList.add('tainted');
+          } catch (e2) {}
+        }
+        paintPalette();
+      }
+      if (img.complete && img.naturalWidth) draw();
+      else img.addEventListener('load', draw, { once: true });
+    }
+    if ($('dockCover')) {
+      new MutationObserver(paintArt).observe($('dockCover'), { childList: true, subtree: true, attributes: true, attributeFilter: ['src'] });
+    }
+    new MutationObserver(paintPalette).observe(root, { attributes: true, attributeFilter: ['data-theme'] });
+
+    /* ---------------- 首页大卡片：取「今日推荐」前 6 首，点击即点对应的列表行 ---------------- */
+    var list = $('dailyList'), grid = $('quickGrid'), heroSig = '', heroT = 0;
+    var hero = document.createElement('div'); hero.className = 'lg-hero'; hero.setAttribute('aria-label', '精选');
+    if (grid) grid.parentNode.insertBefore(hero, grid);
+    function paintHero() {
+      if (!list) return;
+      var rows = [].slice.call(list.querySelectorAll('.row'), 0, 6);
+      var items = rows.map(function (r) {
+        var im = r.querySelector('.cv img'), t = r.querySelector('.tt'), s = r.querySelector('.ss');
+        return { pic: im ? im.getAttribute('src') : '', t: t ? t.textContent : '', s: s ? s.textContent : '', id: r.getAttribute('data-sid') };
+      });
+      var sig = JSON.stringify(items);
+      if (sig === heroSig) return;
+      heroSig = sig; hero.textContent = '';
+      items.forEach(function (it, i) {
+        var card = document.createElement('button'); card.type = 'button'; card.className = 'lg-card';
+        card.setAttribute('data-lg-i', i);
+        if (it.pic) {
+          var im = document.createElement('img'); im.alt = ''; im.draggable = false; im.decoding = 'async'; im.src = it.pic;
+          im.onerror = function () { this.remove(); };
+          card.appendChild(im);
+        }
+        var cap = document.createElement('span'); cap.className = 'cap';
+        cap.innerHTML = '<span class="tx"><span class="tt"></span><span class="ss"></span></span><span class="go"></span>';
+        cap.querySelector('.tt').textContent = it.t; cap.querySelector('.ss').textContent = it.s;
+        card.appendChild(cap); hero.appendChild(card);
+      });
+    }
+    hero.addEventListener('click', function (e) {
+      var c = e.target.closest('.lg-card'); if (!c) return;
+      e.stopPropagation();
+      var row = list.querySelectorAll('.row')[Number(c.getAttribute('data-lg-i'))];
+      if (row) row.click();
+    });
+    if (list) {
+      new MutationObserver(function () { clearTimeout(heroT); heroT = setTimeout(paintHero, 120); })
+        .observe(list, { childList: true, subtree: true, attributes: true, attributeFilter: ['src'] });
+      paintHero();
+    }
+
+    /* ---------------- 图标状态与播放页上一首 / 下一首 ---------------- */
+    function watch(el, fn) {
+      if (!el) return;
+      fn();
+      new MutationObserver(fn).observe(el, { childList: true, characterData: true, subtree: true });
+    }
+    ['btnPlay', 'pPlay'].forEach(function (id) {
+      var b = $(id);
+      watch(b, function () { b.setAttribute('data-lg-s', b.textContent.indexOf('❚') >= 0 ? 'pause' : 'play'); });
+    });
+    watch($('pModeLabel'), function () { $('pMode').setAttribute('data-m', $('pModeLabel').textContent); });
+    /* 悬浮卡片的底色跟随当前封面：只在换歌时把封面模糊着画进一张小画布，滑动时不用实时模糊 */
+    var pfAura = $('pfAura'), pfCard = document.querySelector('#player .pf-card');
+    if (pfAura && pfCard) {
+      var bg = document.createElement('canvas'), bgSrc = '';
+      bg.className = 'lg-cardbg'; bg.width = 64; bg.height = 96; bg.setAttribute('aria-hidden', 'true');
+      pfCard.appendChild(bg);
+      var paintCard = function () {
+        var m = /^url\(["']?([\s\S]*?)["']?\)$/.exec(pfAura.style.backgroundImage || '');
+        if (!m || m[1] === bgSrc) return;
+        var src = bgSrc = m[1], im = new Image();
+        im.onload = function () {
+          if (src !== bgSrc) return;
+          var g = bg.getContext('2d'); g.filter = 'blur(7px) saturate(1.9) brightness(.7)';
+          g.drawImage(im, -34, -18, 132, 132);
+        };
+        im.src = src;
+      };
+      paintCard();
+      new MutationObserver(paintCard).observe(pfAura, { attributes: true, attributeFilter: ['style'] });
+    }
+
+    /* ---------------- 设置页控件形态 ---------------- */
+    [].forEach.call(document.querySelectorAll('[data-lg-mode],[data-theme-mode],[data-font]'), function (c) { c.parentNode.classList.add('lg-seg'); });
+    [].forEach.call(document.querySelectorAll('[data-lg-flag]'), function (c) { c.parentNode.classList.add('lg-switches'); });
+
+    /* ---------------- 7. 开关与设置页 ---------------- */
+    var wasOn = null;
+    function apply() {
+      var on = conf.mode !== 'off' && !body.classList.contains('skin-on');
+      root.classList.toggle('lg', on);
+      root.classList.toggle('lg-tinted', on && conf.mode === 'tinted');
+      root.classList.toggle('lg-still', !conf.aurora);
+      root.classList.toggle('lg-nohero', !conf.hero);
+      if (!on) { body.classList.remove('lg-mini'); unpress(); }
+      if (!conf.mini) body.classList.remove('lg-mini');
+      paintPanel();
+      if (on !== wasOn) { wasOn = on; S.placed = false; }
+      requestAnimationFrame(function () { rebuildAll(); syncLens(true); paintArt(); });
+    }
+    function paintPanel() {
+      [].forEach.call(document.querySelectorAll('[data-lg-mode]'), function (b) {
+        b.classList.toggle('on', b.getAttribute('data-lg-mode') === conf.mode);
+      });
+      [].forEach.call(document.querySelectorAll('[data-lg-flag]'), function (b) {
+        var on = !!conf[b.getAttribute('data-lg-flag')];
+        b.classList.toggle('on', on); b.setAttribute('aria-pressed', on ? 'true' : 'false');
+      });
+      var r = $('setRefract');
+      if (r) {
+        r.value = conf.refract; r.style.setProperty('--p', conf.refract + '%');
+        $('valRefract').textContent = canRefract ? conf.refract + '%' : '当前设备不支持';
+        r.disabled = !canRefract;
+      }
+      var m = $('lgState');
+      if (m) m.textContent = body.classList.contains('skin-on') ? '游戏主题接管中' : '';
+    }
+    document.addEventListener('click', function (e) {
+      if (!e.target.closest) return;
+      var m = e.target.closest('[data-lg-mode]');
+      if (m) { conf.mode = m.getAttribute('data-lg-mode'); save(); apply(); return; }
+      var f = e.target.closest('[data-lg-flag]');
+      if (f) { var n = f.getAttribute('data-lg-flag'); conf[n] = !conf[n]; save(); apply(); }
+    });
+    var slider = $('setRefract'), sliderT = 0;
+    if (slider) slider.addEventListener('input', function () {
+      conf.refract = Number(slider.value); save(); paintPanel();
+      clearTimeout(sliderT); sliderT = setTimeout(rebuildAll, 60);
+    });
+
+    // 导航层折射目标
+    track(bar, { bezel: .42, power: 48 });
+    track(document.querySelector('.dock'), { bezel: .42, power: 44 });
+    [].forEach.call(document.querySelectorAll('.top .hamburger'), function (b) { track(b, { bezel: .42, power: 34 }); });
+    track(lens, { bezel: .28, power: 18 });
+    [].forEach.call(document.querySelectorAll('.top .hamburger,.dock,.tabbar'), function (el) { el.classList.add('lg-pressable'); });
+
+    new MutationObserver(function () {
+      var on = conf.mode !== 'off' && !body.classList.contains('skin-on');
+      if (on !== active()) apply(); else paintPanel();
+    }).observe(body, { attributes: true, attributeFilter: ['class'] });
+    window.addEventListener('resize', function () { syncLens(true); });
+
+    markKeep();
+    apply();
+  } catch (err) {
+    document.documentElement.classList.remove('lg', 'lg-tinted');
+    try { if (window.Native && window.Native.jsError) window.Native.jsError('liquid.js: ' + err); } catch (e) {}
+    if (window.console) console.error(err);
+  }
 })();
 </script>
 </body>
