@@ -4,6 +4,12 @@ import androidx.room.*
 
 data class ArtistPlayCount(val artist: String, val playCount: Int)
 
+/**
+ * 歌手加权分（**实数**）：完成度系数 0.15 这类小数必须保留，
+ * 否则「点开就切」会被 SQL 的整数截断直接吃掉。
+ */
+data class ArtistWeight(val artist: String, val weight: Double)
+
 /** ponytail: V4 音迹报告 — 每日听歌统计 */
 data class DailyListenStat(val date: String, val totalDuration: Long)
 
@@ -49,62 +55,43 @@ interface ListeningLogDao {
     suspend fun getTopArtistsByLog(since: Long, limit: Int): List<ArtistPlayCount>
 
     /**
-     * 分桶加权歌手亲和度（推荐画像主信号之一）。
-     *
-     * 单纯 COUNT(*) 会把「半年前偶然循环一次」和「本周反复回听」算成等价，
-     * 画不出最近爱听什么。这里按时间分桶加权：近 7 天 ×3 / 近 30 天 ×2 / 更早 ×1。
-     * 在 SQL 侧聚合，避免把明细整表拉进内存。
-     */
-    @Query("""
-        SELECT artist,
-               SUM(CASE
-                     WHEN listenedAt >= :recentSince THEN 3
-                     WHEN listenedAt >= :midSince THEN 2
-                     ELSE 1
-                   END) as playCount
-        FROM listening_logs WHERE listenedAt >= :since
-        GROUP BY artist ORDER BY playCount DESC LIMIT :limit
-    """)
-    suspend fun getWeightedTopArtists(
-        since: Long,
-        recentSince: Long,
-        midSince: Long,
-        limit: Int,
-    ): List<ArtistPlayCount>
-
-    /**
-     * 「听完 / 跳过」加权的歌手亲和度（2026-10 推荐算法增强）。
+     * 「听完 / 跳过」加权的歌手亲和度（推荐画像主信号之一）。
      *
      * 原来只看**播放次数**：点开 3 秒切走和完整听 4 分钟算等价，画像会跑偏。
-     * 这里按本次收听时长给三档系数：
-     *  - ≥120s：听完倾向 → ×2
-     *  - <20s ：明显跳过 → ×0.25
-     *  - 其余 ：正常 → ×1
+     * 2026-10-30 重新平衡后按本次收听时长给三档系数：
+     *  - ≥120s：听完倾向 → ×2.0
+     *  - 20~120s：正常 → ×1.0
+     *  - <20s ：点开就切 → **×0.15**（用户口径：不能给 0.25，那等于「没听完也算喜欢」；
+     *            但也不能压到 0 —— 至少「点开过」说明有兴趣，只是不能和完整收听一个量级）
      * 再叠加时间衰减（近 7 天 ×3 / 30 天 ×2 / 更早 ×1）。
+     *
+     * ⚠️ 返回**实数**而不是 Int：0.15 这种系数用 `CAST(... AS INTEGER)` 会被截断成 0，
+     * 于是「跳过」在 SQL 侧直接消失、与加入 0.15 的初衷相反。
+     *
      * 纯 SQL 聚合，不新增表、不改 schema（无需 Room 迁移）。
      */
     @Query("""
         SELECT artist,
-               CAST(SUM(
+               SUM(
                  CASE WHEN duration >= 120000 THEN 2.0
-                      WHEN duration < 20000 THEN 0.25
-                      ELSE 1.0
+                      WHEN duration >= 20000 THEN 1.0
+                      ELSE 0.15
                  END
                  * CASE
                      WHEN listenedAt >= :recentSince THEN 3
                      WHEN listenedAt >= :midSince THEN 2
                      ELSE 1
                    END
-               ) AS INTEGER) as playCount
+               ) as weight
         FROM listening_logs WHERE listenedAt >= :since
-        GROUP BY artist ORDER BY playCount DESC LIMIT :limit
+        GROUP BY artist ORDER BY weight DESC LIMIT :limit
     """)
     suspend fun getCompletionWeightedTopArtists(
         since: Long,
         recentSince: Long,
         midSince: Long,
         limit: Int,
-    ): List<ArtistPlayCount>
+    ): List<ArtistWeight>
 
     // ===== V4 音迹报告查询 =====
 

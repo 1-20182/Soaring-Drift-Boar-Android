@@ -19,8 +19,6 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
-import android.os.PowerManager
-import android.os.SystemClock
 import android.support.v4.media.MediaBrowserCompat
 import android.support.v4.media.MediaDescriptionCompat
 import android.support.v4.media.MediaMetadataCompat
@@ -63,18 +61,8 @@ class MusicService : MediaBrowserServiceCompat() {
         const val EXTRA_TIMER_MINUTES = "timer_minutes"
         const val EXTRA_TIMER_MODE = "timer_mode"
         const val EXTRA_TIMER_SONGS = "timer_songs"
-        const val ACTION_WIDGET_REFRESH = "com.melodyflow.app.ACTION_WIDGET_REFRESH"
         const val ACTION_SET_SPATIAL_AUDIO = "action_set_spatial_audio"
         const val EXTRA_SPATIAL_AUDIO_ENABLED = "spatial_audio_enabled"
-        const val EXTRA_SONG_TITLE = "song_title"
-        const val EXTRA_SONG_ARTIST = "song_artist"
-        const val EXTRA_SONG_PIC = "song_pic"
-        const val EXTRA_SONG_SOURCE = "song_source"
-        const val EXTRA_IS_PLAYING = "is_playing"
-        const val EXTRA_POSITION = "position"
-        const val EXTRA_DURATION = "duration"
-        private const val WIDGET_PROVIDER_4X1 = "com.melodyflow.app.widget.SpectrumWidgetProvider4x1"
-        private const val WIDGET_PROVIDER_4X2 = "com.melodyflow.app.widget.SpectrumWidgetProvider4x2"
         private const val RETRY_DELAY_MS = 30 * 60 * 1000L // 30 minutes before allowing retry
 
         /** G4: 脱机模式开关（SettingsActivity 可切换）。开启后只播缓存/本地文件 */
@@ -98,13 +86,11 @@ class MusicService : MediaBrowserServiceCompat() {
 
     private fun notifySongChanged(song: Song?) {
         _currentSong.value = song
-        notifyWidgetRefresh()
     }
 
     private fun notifyPlayStateChanged(isPlaying: Boolean) {
         _isPlaying.value = isPlaying
         updateWifiLock(isPlaying)
-        notifyWidgetRefresh()
     }
 
     // J2: WifiLock 跟随播放状态。所有播放状态变更都汇聚到 notifyPlayStateChanged，故在此收口。
@@ -138,28 +124,6 @@ class MusicService : MediaBrowserServiceCompat() {
     private fun isCurrentSongStreaming(): Boolean {
         val path = currentPlayingPath ?: return true
         return path.startsWith("http://", true) || path.startsWith("https://", true)
-    }
-
-    // ponytail: 字符串 ComponentName 定向广播到两个频谱小组件，避免 service 反向 import widget/ 架构违规。
-    // 封面 bitmap 不通过广播传（Binder 上限），由 widget 自行用 Glide 解码 pic URL。
-    private fun notifyWidgetRefresh() {
-        val song = getCurrentSong()
-        val playing = isPlaying()
-        val position = try { mediaPlayer?.currentPosition?.toLong() ?: 0L } catch (_: Exception) { 0L }
-        val duration = try { mediaPlayer?.duration?.toLong() ?: 0L } catch (_: Exception) { 0L }
-        val intent = Intent(ACTION_WIDGET_REFRESH).apply {
-            putExtra(EXTRA_SONG_TITLE, song?.name ?: "")
-            putExtra(EXTRA_SONG_ARTIST, song?.artist ?: "")
-            putExtra(EXTRA_SONG_PIC, song?.pic ?: "")
-            putExtra(EXTRA_SONG_SOURCE, song?.source ?: "")
-            putExtra(EXTRA_IS_PLAYING, playing)
-            putExtra(EXTRA_POSITION, position)
-            putExtra(EXTRA_DURATION, duration)
-        }
-        intent.component = ComponentName(packageName, WIDGET_PROVIDER_4X1)
-        sendBroadcast(intent)
-        intent.component = ComponentName(packageName, WIDGET_PROVIDER_4X2)
-        sendBroadcast(intent)
     }
 
     private fun notifyError(message: String) {
@@ -290,10 +254,8 @@ class MusicService : MediaBrowserServiceCompat() {
         loudnessEnhancer = null
     }
 
-    // J1: 小部件 1Hz AlarmManager 自续期循环已删除（SpectrumWidgetProvider.scheduleTickIfNeeded），
-    // 改由本服务既有的 1 秒 Handler 循环节流推送（2s 一次 + 息屏停推）。
-    // 状态变化（播放/暂停/切歌）仍走 notifySongChanged / notifyPlayStateChanged 立即推送。
-    @Volatile private var lastWidgetRefreshAt = 0L
+    // 2026-10-29（2.4.0）：桌面小组件（SpectrumWidgetProvider / widget 包）已随旧 UI 删除，
+    // 原先的 1 秒 Handler 节流广播（notifyWidgetRefresh/maybePushWidgetRefresh/lastWidgetRefreshAt）一并清除。
     private val handler = Handler(Looper.getMainLooper())
     private val serviceJob = SupervisorJob()
     private val serviceScope = CoroutineScope(Dispatchers.Main + serviceJob)
@@ -406,7 +368,6 @@ class MusicService : MediaBrowserServiceCompat() {
                         updatePlaybackState(PlaybackStateCompat.STATE_PLAYING)
                         maybePreloadNext(player)
                         maybeStartSleepFade(player)
-                        maybePushWidgetRefresh()   // J1: 取代 widget 自己的 AlarmManager 循环
                     }
                 }
             } catch (e: Exception) {
@@ -418,17 +379,6 @@ class MusicService : MediaBrowserServiceCompat() {
             }
             handler.postDelayed(this, 1000)
         }
-    }
-
-    // J1: 节流推送小组件刷新——2s 一次，息屏停推（息屏时小部件不可见，推送纯浪费）。
-    // 亮屏后下一拍（≤1s）自动恢复。功耗从 1Hz 系统闹钟唤醒降为进程内广播（进程本来就在跑）。
-    private fun maybePushWidgetRefresh() {
-        val now = SystemClock.elapsedRealtime()
-        if (now - lastWidgetRefreshAt < 2_000L) return
-        lastWidgetRefreshAt = now
-        val pm = getSystemService(Context.POWER_SERVICE) as? PowerManager ?: return
-        if (!pm.isInteractive()) return
-        notifyWidgetRefresh()
     }
 
     /**

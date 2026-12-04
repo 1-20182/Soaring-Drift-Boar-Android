@@ -1,9 +1,5 @@
 package com.melodyflow.app.anim
 
-import androidx.compose.animation.core.CubicBezierEasing
-import androidx.compose.animation.core.Easing
-import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.SpringSpec
 
 /**
  * MfMotion —— MelodyFlow 统一动画系统（唯一事实来源）。
@@ -77,10 +73,12 @@ object MfMotion {
     const val SPRING_DAMP_GENTLE = 0.95f
     const val SPRING_DAMP_BOUNCY = 0.85f
 
-    /** 刚度：越高越快收敛。LOW≈慢镜头，HIGH≈瞬间贴合 */
-    const val SPRING_STIFF_LOW = Spring.StiffnessLow          // 200
-    const val SPRING_STIFF_MED = Spring.StiffnessMediumLow    // 400
-    const val SPRING_STIFF_HIGH = Spring.StiffnessMedium      // 1500
+    /** 刚度：越高越快收敛。LOW≈慢镜头，HIGH≈瞬间贴合。
+     *  2026-10-29：原先引用 Compose 的 Spring.Stiffness*，去掉 compose 依赖后按同值写死字面量
+     *  （StiffnessLow=200 / StiffnessMediumLow=400 / StiffnessMedium=1500，与 View 侧 MfSpring 同源）。 */
+    const val SPRING_STIFF_LOW = 200f
+    const val SPRING_STIFF_MED = 400f
+    const val SPRING_STIFF_HIGH = 1500f
     const val SPRING_STIFF_SNAP = 700f
 
     // ================= 交互弹道（Level 1 / Level 2 专用，全 App 唯一） =================
@@ -172,66 +170,6 @@ object MfMotion {
     const val BG_BLUR_STEPS = 4
 }
 
-/**
- * Compose 弹簧/缓动工厂。全部为无状态 val，可安全全局复用。
- */
-object MfSprings {
-    /** 对话框 / 反馈胶囊入场弹簧（与 SCALE_DIALOG_IN 配对） */
-    val Dialog = androidx.compose.animation.core.spring<Float>(dampingRatio = 0.86f, stiffness = 420f)
-    /**
-     * 按压弹道（卡片 / 列表行 / 可点击面）——**全 App 唯一按压弹道**。
-     * 页面禁止再自建 press 弹簧；View 侧对应 [com.melodyflow.app.anim.MfSpring.STIFF_PRESS]。
-     */
-    val Press: SpringSpec<Float> = springOf(MfMotion.SPRING_DAMP_PRESS, MfMotion.SPRING_STIFF_PRESS)
-
-    /** 图标按钮按压弹道（更硬更快 + 回弹）。View 侧对应 [com.melodyflow.app.anim.MfSpring.STIFF_PRESS_ICON] */
-    val PressIcon: SpringSpec<Float> = springOf(MfMotion.SPRING_DAMP_PRESS_ICON, MfMotion.SPRING_STIFF_PRESS_ICON)
-
-    /** 快速贴合：指示器、指示胶囊、轻量位移。与 [Press] 同一条弹道（保留旧名兼容）。 */
-    val Snap: SpringSpec<Float> = Press
-
-    /** 通用状态切换：默认首选 */
-    val Gentle: SpringSpec<Float> = springOf(MfMotion.SPRING_DAMP_GENTLE, MfMotion.SPRING_STIFF_MED)
-
-    /** 轻弹性：播放键/收藏键/封面点击的"活物感" */
-    val Bouncy: SpringSpec<Float> = springOf(MfMotion.SPRING_DAMP_BOUNCY, MfMotion.SPRING_STIFF_HIGH)
-
-    /** 大件慢动作：面板/抽屉进场 */
-    val Lumber: SpringSpec<Float> = springOf(MfMotion.SPRING_DAMP_GENTLE, MfMotion.SPRING_STIFF_LOW)
-
-    private fun springOf(damping: Float, stiffness: Float): SpringSpec<Float> =
-        SpringSpec(dampingRatio = damping, stiffness = stiffness, visibilityThreshold = null)
-
-    /**
-     * 同一条按压弹道的 **Dp 版本**（Tab 指示胶囊 / 分段条 / 滑杆填充等位移）。
-     * 位置位移必须同样可中断、物理化，不得退回 tween。
-     */
-    val PressDp: SpringSpec<androidx.compose.ui.unit.Dp> =
-        SpringSpec(
-            dampingRatio = MfMotion.SPRING_DAMP_PRESS,
-            stiffness = MfMotion.SPRING_STIFF_PRESS,
-            visibilityThreshold = null
-        )
-}
-
-/**
- * 缓动曲线令牌。只收录本项目实际使用的曲线，避免"每个文件自定义一次"。
- */
-object MfEase {
-    /** 标准进出（Material 标准） */
-    val Standard: Easing = CubicBezierEasing(0.2f, 0f, 0f, 1f)
-    /** 强调进场（快出慢收） */
-    val EmphasizedIn: Easing = CubicBezierEasing(0.05f, 0.7f, 0.1f, 1f)
-    /** 强调退场（慢出快收） */
-    val EmphasizedOut: Easing = CubicBezierEasing(0.3f, 0f, 0.8f, 0.15f)
-    /** 标准快出慢收（MD 首选：页面元素 / 位移通用） */
-    val FastOutSlowIn: Easing = CubicBezierEasing(0.4f, 0f, 0.2f, 1f)
-    /** 线性进、慢收（MD：强调退场 / 淡出收尾） */
-    val LinearOutSlowIn: Easing = CubicBezierEasing(0f, 0f, 0f, 1f)
-}
-
-/**
- * View 侧弹簧常量已统一并入 [com.melodyflow.app.ui.view.lga.LgaMotion]
- * （springBouncy / springSoft / springPhysics，加载 R.interpolator.lga_ease_spring_* 资源）。
- * 非 Compose 场景禁止再新建弹簧参数，统一从 LgaMotion 取，确保全 App 弹性手感一致。
- */
+// 2026-10-29（2.4.0）：原 MfSprings（SpringSpec 工厂）与 MfEase（CubicBezierEasing 令牌）已删 ——
+// Compose 界面整批删除后全仓 0 处代码引用（只剩 KDoc 提及），删掉它们即可完全移除 compose 依赖。
+// View 侧弹簧统一从 ui/view/lga/LgaMotion 取（springBouncy / springSoft / springPhysics）。

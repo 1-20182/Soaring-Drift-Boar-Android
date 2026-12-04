@@ -1,7 +1,0 @@
-<?xml version="1.0" encoding="utf-8"?>
-<!-- 圆角输入框/下拉框背景：16dp 圆角 + 62% 白玻璃底 + 白描边（对齐 Liquid Glass 输入区） -->
-<shape xmlns:android="http://schemas.android.com/apk/res/android">
-    <corners android:radius="@dimen/lga_radius_md" />
-    <solid android:color="@color/lga_glass_neutral_regular" />
-    <stroke android:width="1dp" android:color="@color/lga_border_glass" />
-</shape>

@@ -122,7 +122,7 @@ data class Chart(
 // UnplayableSongsHolder - tracks songs that failed to play
 // ============================================================
 object UnplayableSongsHolder {
-    private val unplayableIds = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
+    private val unplayableIds: MutableSet<String> = java.util.Collections.newSetFromMap(java.util.concurrent.ConcurrentHashMap<String, Boolean>())
     private var prefs: android.content.SharedPreferences? = null
     private val listeners = java.util.concurrent.CopyOnWriteArrayList<() -> Unit>()
     private const val RETRY_DELAY_MS = 30 * 60 * 1000L // 30 minutes

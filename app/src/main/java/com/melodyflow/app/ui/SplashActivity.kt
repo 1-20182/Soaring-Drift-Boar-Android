@@ -4,9 +4,11 @@ import android.content.Intent
 import android.os.Bundle
 import com.melodyflow.app.R
 import com.melodyflow.app.anim.MfPageTransitions
+import com.melodyflow.app.util.ThemeMode
 import android.widget.TextView
 import androidx.activity.OnBackPressedCallback
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.view.WindowInsetsControllerCompat
 
 /**
  * v13 欢迎开屏（用户要求：开屏问候与首页打招呼文案**同池同时段联动**）。
@@ -22,13 +24,7 @@ class SplashActivity : AppCompatActivity() {
 
     private var launched = false
 
-    /** C1 问候文案池（与 HomeFragmentV3 完全同源；修改需两处同步） */
-    private val greetPool: List<String> = listOf(
-        "早安，新的一天从旋律开始", "清晨的第一首歌，留给温柔", "朝阳正好，戴上耳机出发", "晨光里的你，值得好音乐",
-        "午安，用一首歌给下午充电", "午后慢时光，听点轻盈的", "三点钟的困意，交给节奏", "忙碌间隙，让旋律松口气",
-        "晚好，今天的歌单为你留着", "傍晚的风，配一首老歌刚好", "下班路上，让音乐陪你", "黄昏时分，听点治愈系",
-        "夜深了，给耳朵一点安静", "睡前最后一首，轻一点", "星河低语，晚安曲已就绪", "深夜独处，让旋律接住情绪",
-    )
+    // 问候文案池 2026-10-29 迁到 AppClock.GREETING_POOL（首页复用同一池、同一时段算法）。
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -54,18 +50,42 @@ class SplashActivity : AppCompatActivity() {
         window.addFlags(android.view.WindowManager.LayoutParams.FLAG_DRAWS_SYSTEM_BAR_BACKGROUNDS)
         window.statusBarColor = android.graphics.Color.TRANSPARENT
         window.navigationBarColor = android.graphics.Color.TRANSPARENT
+        // 三档主题（2026-10-29）：状态栏/导航栏图标风格必须与开屏背景同侧。
+        // 深色开屏（前两层深灰渐变）配浅色图标，浅色开屏配深色图标；
+        // 不显式声明时全靠 DayNight 父主题推导，运行时切档（AppCompat 重建页面）会短暂错位。
+        applySystemBarIconStyle()
 
         // 2026-10-28：新手引导与「版本升级公告」两套流程暂时下线（后续重新设计）。
         // 现在启动链路只剩一条：开屏 → Web 主界面。
+        //
+        // 2026-10-29：版本更新要点弹窗改由 Web 首页呈现（玻璃弹窗，见 WebPlayerActivity.Bridge.whatsNew）。
+        // 这里只在**写入本次 versionCode 之前**把「上次运行过的版本」交给 WhatsNew 判断是否升级，
+        // 由它立起 pending 标记；真正的展示与「已读」记忆都在前端/桥接层完成。
         val prefs = getSharedPreferences("splash_version", MODE_PRIVATE)
+        val previousVersionCode = prefs.getInt("last_version_code", 0)
+        runCatching { com.melodyflow.app.util.WhatsNew.onAppLaunched(this, previousVersionCode) }
         setContentView(buildSplashView(false))
         prefs.edit().putInt("last_version_code", com.melodyflow.app.BuildConfig.VERSION_CODE).apply()
         launchMainDelayed(900L)
     }
 
+    /**
+     * 系统栏图标风格跟随解析后的主题：深色背景 → 浅色图标（false），浅色背景 → 深色图标（true）。
+     * 判据统一走 [ThemeMode.resolve]，不在本页自己读 uiMode/prefs。
+     */
+    private fun applySystemBarIconStyle() {
+        val dark = ThemeMode.resolve(this)
+        WindowInsetsControllerCompat(window, window.decorView).apply {
+            isAppearanceLightStatusBars = !dark
+            isAppearanceLightNavigationBars = !dark
+        }
+    }
+
     /** 升级开屏：versionCode 变化后首启在开屏底部展示最新版本更新日志 */
     private fun buildSplashView(showChangelog: Boolean): android.view.View {
         val dp = resources.displayMetrics.density
+        // 三档主题：本页多处装饰色（影色 / 玻璃卡）随主题走，判据统一 ThemeMode.resolve
+        val darkTheme = ThemeMode.resolve(this)
         // 2026-09-28：默认背景换成极浅冷白渐变（用户口径「不花哨的浅色」）。
         // 原先此处铺一张蓝夜壁纸（bg_default_night，940×1672 jpg）+ 深色根背景，
         // 现在直接以同源的纯 XML 渐变为根背景 —— 少一次位图解码，且与冷启动窗口、
@@ -99,23 +119,19 @@ class SplashActivity : AppCompatActivity() {
             setTextColor(getColor(R.color.lga_text_primary))
             gravity = android.view.Gravity.CENTER
             // V26：玻璃语言——柔和投影让品牌字浮在光斑上
-            setShadowLayer(8f, 0f, 2f, android.graphics.Color.argb(36, 61, 46, 102))
+            // 三档主题（2026-10-29）：影色随主题，深色用中性黑影（原来的紫影 #3D2E66 压在深灰上会发灰发脏）
+            setShadowLayer(
+                8f, 0f, 2f,
+                if (darkTheme) android.graphics.Color.argb(48, 0, 0, 0)
+                else android.graphics.Color.argb(36, 61, 46, 102)
+            )
         }, android.widget.LinearLayout.LayoutParams(
             android.widget.LinearLayout.LayoutParams.WRAP_CONTENT,
             android.widget.LinearLayout.LayoutParams.WRAP_CONTENT
         ).apply { topMargin = (12 * dp).toInt() })
 
-        // 时段问候（与首页同池同时段——开屏与首页文案联动）
-        val cal = java.util.Calendar.getInstance()
-        val hour = cal.get(java.util.Calendar.HOUR_OF_DAY)
-        val slot = when {
-            hour in 5..10 -> 0
-            hour in 11..16 -> 1
-            hour in 17..21 -> 2
-            else -> 3
-        }
-        val idx = slot * 4 + (cal.get(java.util.Calendar.MINUTE) / 15 % 4)
-        val line0 = greetPool[idx.coerceIn(0, greetPool.lastIndex)]
+        // 时段问候（与首页同池同时段——统一走 AppClock，开屏 / 首页互相对得上）
+        val line0 = com.melodyflow.app.util.AppClock.greetingLine()
         // V24 彩蛋：彩蛋模式激活时开屏问候替换为对应词库（喵言喵语 / 鸣潮梗）
         val eggMode = com.melodyflow.app.util.EggModeManager.getActive(this)
         val line = if (eggMode != com.melodyflow.app.util.EggModeManager.EggMode.NONE) {
@@ -153,14 +169,16 @@ class SplashActivity : AppCompatActivity() {
                 clipToOutline = true
                 background = android.graphics.drawable.GradientDrawable().apply {
                     orientation = android.graphics.drawable.GradientDrawable.Orientation.TL_BR
+                    // 三档主题（2026-10-29）：半透白换主题无关的「中性玻璃」令牌——
+                    // 深色下白卡 = 白块，故改走 mf_glass_bg / mf_glass_brd（夜里自动变低透白）。
                     colors = intArrayOf(
-                        android.graphics.Color.argb(112, 255, 255, 255),
-                        android.graphics.Color.argb(58, 255, 255, 255)
+                        getColor(R.color.mf_glass_bg),
+                        getColor(R.color.mf_glass_brd)
                     )
                     cornerRadius = 24 * dp
                     setStroke(
                         (1.2f * dp).toInt().coerceAtLeast(1),
-                        android.graphics.Color.argb(150, 255, 255, 255)
+                        getColor(R.color.mf_glass_brd)
                     )
                 }
                 addView(android.widget.TextView(this@SplashActivity).apply {
@@ -184,12 +202,12 @@ class SplashActivity : AppCompatActivity() {
     /** Changelog.SPLASH_ANNOUNCEMENT_*：开屏日期窗口内的公告（窗口外返回空） */
     private fun currentSplashAnnouncement(): String {
         return try {
-            val cal = java.util.Calendar.getInstance()
-            // ponytail(2026-09-12): Calendar.MONTH 为 0 基（9 月=8），原写法 md=812 永远落不进 828..920 窗口
-            val md = (cal.get(java.util.Calendar.MONTH) + 1) * 100 + cal.get(java.util.Calendar.DAY_OF_MONTH)
+            // 2026-10-29 v2.3.0：日期统一走 AppClock（和首页「今天」标签同一个时区/同一套判断）
+            val md = com.melodyflow.app.util.AppClock.monthDayKey()
             val after = com.melodyflow.app.Changelog.SPLASH_ANNOUNCEMENT_AFTER
             val before = com.melodyflow.app.Changelog.SPLASH_ANNOUNCEMENT_BEFORE
-            if (after.isBlank() && before.isBlank()) "" else if (md in 828..908) after else if (md in 909..920) before else ""
+            // 发版日（10/29）起 10 天「今日更新」，随后 12 天「版本更新」
+            if (after.isBlank() && before.isBlank()) "" else if (md in 1029..1107) after else if (md in 1108..1120) before else ""
         } catch (_: Exception) {
             ""
         }

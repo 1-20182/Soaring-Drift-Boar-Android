@@ -1,9 +1,0 @@
-<?xml version="1.0" encoding="utf-8"?>
-<!-- 条款 tab 选中态底（浅紫胶囊） -->
-<!-- token-audit-exempt-begin 引导页视觉资产（选中 tab 底：体色为视觉/光学常量） -->
-<shape xmlns:android="http://schemas.android.com/apk/res/android"
-    android:shape="rectangle">
-    <solid android:color="#EADDFF" />
-    <corners android:radius="14dp" />
-</shape>
-<!-- token-audit-exempt-end -->

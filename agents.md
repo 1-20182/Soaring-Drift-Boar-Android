@@ -2,6 +2,90 @@
 
 本文件记录悠音流音乐播放器开发中需要长期记忆的细枝末节规则，供后续开发参考。
 
+## 2.4.0 瘦身与死代码清理（2026-10-29，最高效力 · 下文与之冲突时以本节为准）
+
+> 背景：用户要求「打包别把多余东西砸进去，把没调用的废的旧代码全删，代码区要干净」。
+> 详表：`CLEANUP_LOG.md`（2026-10-29 节）· 审计与复审：`deliverables/slim/01~04-*.md`。
+
+### 结果基线（release / 设备 A 120332d0 已装并冒烟通过）
+| 指标 | 2.3.2 | 2.4.0 |
+|---|---:|---:|
+| APK arm64 / 估算下载体积 | 12.16 MiB / 8.34 MiB | **3.74 MiB / 3.00 MiB** |
+| Kotlin 文件（main） | 242(+2 未跟踪) | **91**（活根只有 4 个：SplashActivity / WebPlayerActivity / MusicService / MelodyFlowApp） |
+| res / assets | 206 文件 1.43MB / 25(+5未跟踪) 文件 2.9MB | 71 / 0.41MB、6 / 0.50MB |
+| 依赖声明行 | 61 | **31** |
+| dex / 原生 so | 2 dex 4.24MB / 4 so 5.10MB | 1 dex 4.08MB / **1 so 0.33MB** |
+
+### 已整批删除（**不要再"找回"或按旧文档新增**）
+- **旧 UI 与旧玩法**：旧播放页（`ui/PlayerActivity`）、GLSL 动态背景 `ui/view/gl/**`、旧列表适配器 `adapter/**`、旧动效层（`anim/MfLoading|MfFeedback|MfEffects|MfAnimatedDialog|MfDynamicBackground|LgaCoverMorph`）、
+  **AI 钢琴谱/MIDI 转录（整个 `piano/` 包）**、**音乐智能（`musicintelligence/`）**、**一起听歌与局域网同步（`listentogether/` `sync/`）**、**听歌统计（`ui/listeningstats/`，含 `assets/personas/` 8 张人格图）**、
+  **星盘（`ui/astrology/`）**、**音迹/评论/热力图/时光机/心情电台/睡眠定时/开发工具等二级页**、**新手引导（`ui/onboarding/`）**、云备份/WebDAV（`CloudBackupManager` 等）、彩色歌词缓存链（`LyricParser/LyricDiskCache`）。
+- **字体设置**：`util/FontManager` / `util/LyricStyleManager` / `glass/GlassGlobalFont` + `assets/fonts/` 三个 ttf 全删（新用户本就没有入口）。老用户 `mf_font` 偏好直接失效 → 回落系统字体。
+- **Glass 令牌/预览**：`glass/GlassTokens|GlassBackdrop|GlassBackdropCache|GlassHighlight|PrototypeWebActivity` + `assets/prototype/`（`tokens.css` 已迁到 `assets/webmvp/tokens.css`，前端 `<link>` 已改）。
+### 现行技术约束（改了会崩 / 会被复审打回）
+1. **界面只此一套**：`assets/webmvp/index.html`（+`player.css`/`tokens.css`）由 `glass/WebPlayerActivity` 承载，JS 只经 `@JavascriptInterface` 桥。原生页面只留 `ui/NeteaseLoginActivity`、`ui/QqLoginActivity` + `recognizer/` 弹窗。
+2. **Manifest 只允许声明真实存在的类**：旧版本留下过 13 条指向已删类的声明（AAPT 不报错，运行时 `ClassNotFoundException`）。改 Manifest 必须 `ops_glob` 确认类文件存在。
+3. **不再使用 Compose**：全仓 0 个 `@Composable`、0 处 compose import，`buildFeatures.compose` 已关、插件与全部 compose 依赖已移除（`MfMotion` 里的 `MfSprings/MfEase` 死对象已删，弹簧刚度改为字面量 200/400/1500）。新增 UI 一律走 Web 前端或 View/XML。
+4. **core library desugaring 已关闭（minSdk 仍 23）**：禁止再用 `java.time.*` / `java.util.Base64` / `java.util.stream` / `java.util.Optional` / `ConcurrentHashMap.newKeySet`。
+   等价写法：Base64 → `kotlin.io.encoding.Base64.Default`（JVM 单测可跑）或 `android.util.Base64`（NO_WRAP）；日期 → `SimpleDateFormat`+`Calendar`；集合 → `Collections.newSetFromMap(ConcurrentHashMap())`。
+5. **依赖白名单**（31 条声明行）：core-ktx / appcompat / material / recyclerview / fragment / lifecycle-runtime / security-crypto / androidx.media / media3-exoplayer / profileinstaller / room(runtime,ktx,ksp) / retrofit(3) / okhttp(2) / gson / glide / dynamicanimation / coroutines(2) / acrcloud jar + 测试与 baselineProfile 若干。
+   **禁止**再加 tensorflow-lite、quickjs、media3-ui、coil、liquid、backdrop、LyricViewX、TarsosDSP、nanohttpd、WorkManager、gridlayout、viewpager2、swiperefresh、palette、**compose 全家桶** —— 它们已 0 引用；要加新库必须先证明「现成方案不可用」并同步更新本节。
+6. **打包红线**：`packaging.resources.excludes` 已排 META-INF/`*.version`/`kotlin_builtins`/`DebugProbesKt.bin`/okhttp 公共后缀表（不排 `META-INF/LICENSE*`，合规理由）。assets 里禁止再放原型/设计稿/模型文件（`assets/prototype`、`personas`、`*_logger`、`.tflite` 一律不入包）。
+7. **删代码前必跑**：`:app:compileDebugKotlin` → `:app:testDebugUnitTest`（13 个测试）→ `:app:assembleRelease` → 设备 A 五条冒烟（冷启动/首页/播放/搜索/登录入口）+ logcat 无 FATAL。
+8. **下文过期条目索引（仅作历史背景，**不要再照着实现**）**：`Liquid Glass 主界面重构（08-18）`、`氛围空间/频谱（08-29）`、`视频动态背景方案`、`其他硬约束→播放器/视频背景`（PlayerActivity / VideoBackgroundView / raw 视频全部已删）、
+   `自动备份规则 / 静默恢复规则`（MainActivity / BackupManager 已删，备份改由 Web 前端 + 原生 BackupManager 新链路承载）、
+   `LGA 三 Tab 壳重构 / 网盘补全（09-03）`（LGA 壳与 WebDAV 已删）、`Glass Music 2.0 约束（09-22）`（Compose 设计系统已不存在）、
+   `MusicRepository 拆分审计`（行数以当前文件为准）。
+   现行的「唯一真源」就是本节 + `assets/webmvp/` + 四个活根类。
+
+## 暗色主题 · 三档主题系统（2026-10-29，v2.5.0，最高效力）
+
+> 用户拍板：**跟随系统 / 浅色 / 深色** 三档，默认跟随系统；深色 = **暖中性深灰**（禁纯黑 #000、禁纯白 #fff，正文 ≈89% 暖白）；
+> 覆盖 **Web 全部页面 + 原生登录/识曲 + 系统栏 + 开屏**。审计：`deliverables/theme/01~02`；实施：`03`；总结：`00-summary-2.5.0.md`。
+
+### 1. 唯一判定源（禁止各页面各判一次）
+- 原生：`util/ThemeMode.kt` —— `read/write/parse/resolve/wrap/applyDefaultNightMode`；prefs `melodyflow_settings#theme_mode`，值 `system|light|dark`，**缺省 system**。
+- Web：`index.html` 里 `readTheme()/resolveTheme()/paintThemeAttr()/applyTheme()`，`data-theme` 打在 `<html>` 上（`tokens.css` 的 `[data-theme="dark"]` 翻转全部令牌）。
+- 桥（`WebPlayerActivity.Bridge`）：`theme()` → `light|dark`（首帧用）、`themeMode()` → `system|light|dark`（设置页回显）、`setTheme(mode)`（落库 + 系统栏/三处底色 + 推 `__mfThemeChanged('<resolved>')`）。
+- **不重建、不重载**：切档/系统深浅变化只改系统栏 + 窗口/WebView/根容器底色 + 推 JS 钩子；`AndroidManifest` 的 WebPlayerActivity `configChanges` 含 `uiMode`，由 `onConfigurationChanged` 承接。
+
+### 2. 色板（深色令牌在 `tokens.css` 的 `[data-theme="dark"]`）
+| 用途 | 浅色 | 深色 |
+|---|---|---|
+| 画布 | `#F2F2F5 → #E6E6EA` | `#131211`（base）/ `#171614`（mid）/ `#1C1A18`（end） |
+| 正文 | `#0B0B0C` | `#E7E4E0`（≈89% 暖白；对底色 ≈15:1） |
+| 次级 / 三级 | `#616166` / `#8E8E93` | `#9C9791` / `#857F79` |
+| 玻璃底色 | `255,255,255` | `36,33,30`（rgb 三元组） |
+| 玻璃不透明度 | 用户滑块原值 | 原值 × **0.20**（`--glass-alpha-scale`，避免糊成灰板） |
+| 强调色（朱砂） | `#B4392C` | `#E08A72`（用户自定义强调色在深色下自动提亮到 L≥62%） |
+| 弹窗实心面 | `rgba(255,255,255,.94)` | `rgba(27,25,23,.96)`（`--surface-solid`） |
+| 封面占位 | `#EFEBE4→#DBD5CC` | `#2A2724→#1E1C19`（`--cover-ph-*`） |
+
+### 3. 用户外观（`look`）与主题的叠加规则（踩过坑，别改回去）
+- `applyLook` 里 `--bg-tint` / `--glass-tint` / `--cinnabar` **不再无条件写死**，改为 `pickBg/pickGlassTint/pickAccent` 按主题归一：
+  浅色主题下只接受浅色背景色、深色主题下只接受深色背景色（否则「深色主题 + 白底」= 白字白底）。
+- 设置页「背景色」里的**「深夜」色板已删除**，深色入口统一在「主题」三档。
+- 旧的 `body.dark-bg` 伪暗色补丁（9 条规则、只覆盖 5 个表面）**已整段删除**；壁纸模式改由
+  `[data-theme="dark"] body.bg-photo::before { filter: brightness(.46) }` 压暗。
+- ⚠️ `--bg-tint / --glass-tint / --cinnabar` **只能定义在 `tokens.css`**：index.html 里的 `:root` 与 tokens 的 `[data-theme="dark"]`
+  特异性相同，而 index.html 更靠后 → 在 index 里再声明一次就会把深色值压回浅色（本轮头号阻塞项）。
+
+### 4. 原生侧两个关键坑（已修，勿回退）
+1. **`ThemeMode.resolve(SYSTEM)` 绝不能读活动自己的 `resources.configuration`**：`WebPlayerActivity.attachBaseContext`
+   用 `ThemeMode.wrap()` 把强制档写进 configuration，这份 override 会一直粘着（不重建换不掉）→
+   「强制深色 → 改跟随系统」会永远停在深色（真机实测）。现读 `onConfigurationChanged` 的 `newConfig`，其次 `applicationContext.resources`。
+2. **`wrap()` 要能把旧 override 洗掉**：目标夜间位与当前一致才返回原 context，否则 `createConfigurationContext` 重建（SYSTEM 档取系统的真实值）。
+
+### 5. 白闪收口（5 个源，缺一即一帧白）
+`values-v31` 的 `windowSplashScreenBackground`（`mf_window_bg` 有 night 值）· `bg_window_boot` layer-list（两层都有 night 变体）·
+`drawable-night/bg_default_light`（开屏根 View）· `WebPlayerActivity.PAGE_BG_LIGHT/DARK`（窗口/WebView/根容器三处同源）· 系统栏图标 `isAppearanceLight* = !dark`。
+**实测**：深色冷启动逐帧（screenrecord + ffmpeg 抽帧）**0 帧亮度 >150**，无白闪。
+
+### 6. 验证清单（改主题相关必跑）
+`:app:testDebugUnitTest` → `:app:assembleRelease` → 设备 A：①浅/深/跟随三档切换 ②系统切深色时前台实时跟随（不重载）③杀进程重启保持档位
+④开屏/登录页/识曲弹窗/播放页四页深色 ⑤冷启动录屏抽帧无白帧 ⑥logcat 无 FATAL。
+
+
 ## 青听逆向多音源直连接入（2026-09-21，阶段1：酷我/咪咕/B站）
 
 > 参照：`D:\cankao\qingmusic_extract\README.md` + `REVERSE_ENGINEERING.md`（青听 v1.3.9 逆向）。
@@ -443,20 +527,41 @@ ffmpeg -i input.mp4 -vf "scale=960:540:flags=lanczos" -r 24 -c:v libx264 -profil
 - 鸣潮视频用 fit XY 拉伸填满屏幕（用户已手动裁剪为 9:16）
 
 ### 全局主题
-- 强制浅色模式（`MODE_NIGHT_NO`），深色模式预设全部禁用
+- **已被 v2.5.0 三档主题取代**（详见文件头「暗色主题 · 三档主题系统」一节）：不再是强制浅色，
+  改为「跟随系统 / 浅色 / 深色」，默认跟随系统；深色为暖中性深灰（禁纯黑/纯白）。
+- 下面的 `windowBackground` 与预览帧规则仍有效：开屏窗口背景必须与首帧同色，避免冷启动闪白。
 - Splash 主题 `windowBackground` 用 `@color/md_theme_surface`（非深色），避免新用户首次安装深→浅闪烁（光敏性癫痫风险）
 - `windowDisablePreview=true`，`HomeDiscView.onAttachedToWindow` 不自动启动 `beatPulse`（无歌曲时假频谱脉冲有光敏风险）
 
 ### 版本管理
 - **版本体系（用户约定，2026-08-17 确认）**：对外新版本**从 v1.2.0 起算**；3.9.0 及之前的 3.x 是旧体系，已废弃。
-  - `build.gradle.kts` 的 `versionName` 必须是新体系名（如 `"1.2.0"`），**不能写回 3.9.0**。
-  - `versionCode` 必须**单调递增**：当前设备/已发布最新 = 30902（对应 3.9.2 编码，name=v1.2.0），新包 versionCode 必须 **> 30902**（如 30903），否则覆盖安装报「无法降级安装 / INSTALL_FAILED_VERSION_DOWNGRADE」。
-  - 历史教训：某轮把源码 versionCode 停在 30900/3.9.0（旧值），设备实装 30902/1.2.0（新体系），构建的包比设备旧 → 用户安装直接报降级。**构建前先 `adb shell dumpsys package com.melodyflow.app | grep versionCode` 对比，确保新版 > 已装**。
-- `versionName` 必须与 `InfoPagerAdapter` 更新日志最新条目一致（曾出现 versionName=1.0 但日志到 v3.9.0 导致检查更新误判）
-- 软件启动时自动检查更新（24 小时冷却避免频繁请求 GitHub API）
+  - `build.gradle.kts` 的 `versionName` 必须是新体系名（如 `"2.3.2"`），**不能写回 3.9.0**。
+  - 当前基线：`2.5.6 / 31506`（2026-11-17，PATCH：2.5.5 → 2.5.6，歌单导入（链接 + 文件）+ 迷你封面改静态 +
+    三处「闪一下」收口，详见 CHANGELOG 2.5.6 节）。下一个包必须 **versionCode > 设备已装**，否则覆盖安装报
+    「无法降级安装 / INSTALL_FAILED_VERSION_DOWNGRADE」。构建前先
+    `adb -s <ID> shell dumpsys package com.melodyflow.app | Select-String versionCode` 比对。
+- **【用户要求，2026-10-29】每次改动按「改动大小」提升对应版本号，不允许一律 patch 或盲目跳大版本**：
+
+  | 级别 | 什么时候用 | 例子（本项目实际） | versionName / versionCode |
+  | --- | --- | --- | --- |
+  | **PATCH** | 小改：修 bug / 文案 / 样式 / 一次功能收口 | 时钟判断收口 + 更新要点弹窗（2.3.0→2.3.1）；关于页去掉赞助码（2.3.1→2.3.2） | `2.3.1 → 2.3.2`，code **+1** |
+  | **MINOR** | 一个版本周期的大批量功能 / 跨模块重构 | Web 前端成为唯一 UI（2.1.0）、瘦身批次（2.3.2 → 2.4.0）、暗色主题（2.4.0 → 2.5.0） | `2.4.0 → 2.5.0`，code **+100** |
+  | **MAJOR** | 架构重建 / 整批 UI 换壳 / 删旧实现 / 不兼容数据变更 | Glass 2.0 重建 | `2.x → 3.0.0`，code **+10000** |
+
+  - **改动幅度由用户拍板、且在「当前已定版本」上递增**：每次改动默认 +0.01（PATCH；例 2.3.0→2.3.1→2.3.2），
+    不要自行升级成 MINOR（反过来也一样：用户说这是个大版本才跳 +0.1）。
+  - 判定口诀：**用户说 +0.01 → PATCH；+0.1 → MINOR；整套换掉 → MAJOR**。
+  - versionCode 与 versionName 联动（2.x 线）：`code = 31000 + minor*100 + patch`（2.1.0=31100、2.2.0=31200、
+    2.3.0=31300、2.3.1=31301、2.3.2=31302）；单测 `ChangelogTest.versionCodeMatchesVersionName` 会校验，写错直接红。
+  - 一次发版只允许升一级：修 bug 顺手加了新功能也要按用户定的级别，不要级联跳两级。
+  - 升版本必须同一批次同步：`versionName` / `versionCode` / `Changelog.WHATS_NEW_BODY`（含结尾
+    「版本 A → B」行）/ `Changelog.LATEST_RELEASE` 首行 / `SPLASH_ANNOUNCEMENT_*`
+    （`ChangelogTest` 全部校验，含「只升一级」断言）。
+- 软件启动时自动检查更新（24 小时冷却避免频繁请求 GitHub API）。
 
 ### 签名
-- Debug/Release 共用固定 keystore：`D:/CODE/melodyflow-debug.jks`，alias 与密码从 `local.properties` 读取（`DEBUG_STORE_PASSWORD` / `DEBUG_KEY_ALIAS` / `DEBUG_KEY_PASSWORD`，该文件不入库）
+- Debug/Release 共用固定 keystore：`E:/D-drive-code/CODE/melodyflow-debug.jks`（原 `D:/CODE/` 路径已迁移，build.gradle 按「存在即用」双路径解析），alias 与密码从 `local.properties` 读取（`DEBUG_STORE_PASSWORD` / `DEBUG_KEY_ALIAS` / `DEBUG_KEY_PASSWORD`，该文件不入库）
+- **【2026-11-23 最高效力】签名已轮换**：原 keystore 全盘丢失（三轮搜索 + 回收站无果），已重新生成同路径新 keystore（alias=`melodyflow`）。新签名与 v2.3.2 及更早的线上包不兼容：用户升级需**卸载重装**——发布页必须写明「先在旧版导出备份（公共目录 `/悠音流/` 卸载不丢）→ 卸载 → 装新版 → 导入备份」，数据可完整恢复。覆盖安装同签名包（31506+）不受影响。
 - **安全红线（2026-08-28 审计）**：禁止把 keystore 密码/别名明文写进任何 git 跟踪的文件（agents.md、build.gradle.kts、文档、源码注释）；丢失时改 local.properties 并在历史清理前不推送公开仓库
 - 确保跨设备签名一致
 
@@ -515,3 +620,286 @@ ffmpeg -i input.mp4 -vf "scale=960:540:flags=lanczos" -r 24 -c:v libx264 -profil
 3. **强制举证**：任何自研方案在落地前，必须先说明"为什么现成库/现成做法不能满足或不可用"（许可证不兼容 / 依赖体积超限 / 与本项目工具链冲突 等），否则一律走现成方案。
 4. **本规矩优先于"最小改动"与"个人偏好"**：与既有习惯冲突时，以"采用现成方案"为准。
 5. 相关领域（动画/可视化）**先查现成**：动画库（如 Compose 动画、RecyclerView 动画、共享元素方案）、可视化库（如音频频谱可视化）、取色库（Palette）等，避免重复造轮子。
+
+## 列表封面补全链路修复（2026-10-28）
+
+> 现象：算法推荐列表「封面补不上 / 几十秒才零星来几张 / 每次冷启动重来」。
+
+### 根因（三条同时成立）
+1. **官方 v3 歌曲详情参数写错**：`GET music.163.com/api/v3/song/detail?c=[1,2]` 官方一律回 `{"msg":"参数错误!","code":400}`；正确是**对象数组** `c=[{"id":1},{"id":2}]`（curl 实测）。
+   → `fetchNeteaseSongDetailOfficial` 及其两个调用方（`fetchCoversByNeteaseIds` 按 id 批量补封面、`enrichAlbumData` 补专辑/封面/时长）**长期 100% 空转**。
+2. **`enrichAlbumData` 的合并守卫**：`album.isBlank()` 同时管住了 pic 的填充 → 「专辑名已有、只缺封面」的歌（网易云官方 web 搜索的 `album` 只有 `picId`、没有 `picUrl`）永远补不到。
+3. **前端兜底又慢又脆**：`coversByText` 每轮 8 首**串行**搜索（每首 0.6~2s）；6 轮上限是页面级全局计数、永不重置，烧完就再也不补。
+
+### 规则（防回归）
+- 官方 `v3/song/detail` 的 `c` **只能是对象数组**；纯函数 `MusicRepository.officialDetailIdsParam()` 已抽出并由 `NeteaseDetailParamTest` 单测钉死。
+- `enrichAlbumData` 里 album / pic / duration **必须分别 ifBlank 补**，不得合并进同一个守卫。
+- 官方详情走 `neteaseDetailClient`（5s/8s）。`neteaseOkClient` 的 3s 是给 163api 快速失败的，批量详情会被它判死。
+- 补到的封面**必须落盘**（`cover_cache` prefs），且 `toJs()` 用 `coverFor()` 兜底 —— 否则每次冷启动都要重算一遍。
+- 列表补封面统一走 `fillCovers()`（每个列表独立重试预算，存在 DOM 节点上）；`<img>` 绑 onerror → 破图退回占位并触发下一轮，`badPics` 记录坏 URL 防止「填图→404→删图→再填」原地打转。
+- 多行列表（推荐 / 我喜欢 / 历史）都要调 `fillCovers()`，否则那两张表永远停在占位符。
+
+### 实测（设备 B 85d56ea6 · release 31100）
+- 修前：`byId ids=30 hit=0 miss=30` 反复出现，`hit` 最多 4，30s 后仍有大量无封面。
+- 修后：`byId ids=30 hit=0 miss=30` → **1.1s 后 `byId ids=30 hit=30 miss=0`**；再次冷启动算法列表**零网络请求**即有封面（走 `cover_cache`）。
+
+## Web 前端 ⇄ 原生 同步三条铁律（2026-10-29 精修）
+
+> 背景：Web 前端（assets/webmvp）+ Kotlin 后端，状态存在原生字段里（`favoritesJson` / `profileJson` / `homeJson`），
+> **原生不推、前端就只能等下次冷启动**。这一轮三个"要重启才生效"的 bug 全是同一类。
+
+1. **写库后必须重建对应 JSON 并推 JS 钩子**
+   - 收藏：`toggleFavorite` 写完要同时更新 `favoritesJson`（「我喜欢」列表数据源）+ `favIdsJson`，再 `evaluateJavascript("__mfFavChanged()")`；
+     只更新 id 集合 = 列表不刷新（本轮真因）。
+   - 账号：`loadProfile()` 末尾推 `__mfProfileChanged()`；`onResume` 必须先 `Bridge().loadProfile()`，否则从登录页回来还是"未登录"。
+2. **首页数据统一走 `publishHome()`**（不要直接赋 `homeJson`），它会推 `__mfHomePushed()` 让前端重绘。
+3. **新增"状态型" bridge 方法时，配套一个 JS 钩子**（`__mfXxxChanged`），并在 `show()` 里按需重画；前端只靠 600ms 轮询拿不到原生字段更新。
+4. **轮询里禁止重建节点（2026-11-01，v2.5.4 教训）**：`startPoll()` 每 600ms 跑 `paintState()`/`paintPlayer()`，
+   所有写入必须"值没变就一个字节都不写"：文本走 `setText`、列表走 `setHTML`（带内容签名）、
+   封面走 `setCover(host, url)`（同 URL 零写入；换 URL 先离屏预载再换同一节点的 `src`）。
+   - 反面教材：`$('dockCover').innerHTML = img(url)` 每 600ms 重建 `<img>` → 迷你播放器封面的
+     `discSpin` 每 600ms 从 0° 重播（用户报"专辑封面不能一直抽搐"）、新节点解码前那一帧是空白（"闪一下"）。
+   - 迷你播放器的播放态（唱片转/停）挂在 `body.playing`，必须由**每 600ms 都跑**的 `paintState()` 维护；
+     `paintPlayer()` 在播放页没打开时直接 return，不能在那里维护全局状态。
+   - 播放页「更多」面板收起**不要 `hidden`（display:none）**：面板带 `backdrop-filter`，摘出渲染树会让下面
+     同样带 `backdrop-filter` 的播放卡整层重采样 → 回播放页闪一帧。收起只滑到屏幕外 + `pointer-events:none`。
+   - 旋转动画关键帧用 `transform: rotate()`，**不要用 CSS 单独的 `rotate` 属性**（要 Chrome 104+，老内核 WebView 完全不转）。
+
+### 关于页素材约定（assets/webmvp/）
+- （已移除 2026-10-29）`sponsor_qr.jpg`：微信赞赏码 —— 用户要求去掉赞助码，关于页「支持我们」整块 + 图片 + `appInfo().sponsorQr` 字段已删，勿再加回
+- `group_qr.jpg`：反馈群卡片（601×900 竖版，含群名/群号；展示宽 168、自适应高）
+- 换素材只需替换同名文件（`group_qr.jpg`）；`appInfo()` 现在只下发 `groupQr`。
+
+### 彩蛋现状（v2.2.0 轻量主题版）
+- `Bridge.eggMode()` → `EggModeManager.detectSong(歌名, 歌手)`，命中 `wuwa` / `calibiyo` 时播放页换主题色 + 表情包角标（`assets/webmvp/egg_*.jpg`）。
+- ⚠️ **已知误伤**：宽关键词 `wuthering` 会命中坂本龍一《Wuthering Heights》等非游戏曲 → 下一轮「彩蛋设计」要收紧（建议歌手白名单 + 专辑名双条件）。
+
+
+## 主页「今天」唯一时钟源 + 升级更新要点弹窗（2026-10-29，v2.3.2）
+
+### 「今天」只由 AppClock 决定（禁止再各算各的）
+- 唯一实现：`util/AppClock.kt`（`dateKey` / `dayLabel` / `monthDayKey` / `timeSlot` / `slotName` / `greetingLine` / `msUntilNextDay`）。
+  任何地方**禁止**再自己 `new Date()`（前端）或 `SimpleDateFormat("yyyyMMdd")`（Kotlin）算「今天」。
+- 历史 bug（用户报的「时钟判断有问题」）：前端标签在 `paintHome()` 时算、每日推荐缓存键在 Activity 创建时算，
+  `homeJson` 里没有日期字段 → 「挂后台过夜，次日回前台」= **今天的日期 + 昨天的 30 首推荐**。
+- 跨天三入口统一调 `refreshTodayIfNeeded()`（`dateKey != homeDayKey` → 丢内存 homeJson，重走「当日缓存 → 无则生成」）：
+  ① `WebPlayerActivity.onResume` ② 午夜 `Handler`（`scheduleDayRollover`，日志 `day rollover scheduled in ...`）
+  ③ 前端零点定时 → `Native.syncDay()`。
+- `homeJson` 必须带 `day` / `dayLabel`；前端 `paintHome()` 发现 `data.day != clock.dateKey` 会在 `listMeta`
+  标「不是今天的推荐，正在更新…」并催一次 `syncDay()`（兜底，正常路径不该出现）。
+- `DailyRecommendCoordinator.fetchDaily` **只取一次 dayKey**（读 / 写 / 校验共用）：算完已过零点不写缓存，
+  否则会把昨天内容写成今天键、之后一整天「合法命中」。缓存另存 `cache_tz`，时区变了按过期处理。
+- 时段口径（闭区间）：05–10 清晨、11–16 下午、17–21 傍晚、其余深夜。开屏 / 首页 / 音迹报告都必须调 AppClock
+  （历史三套口径在 11 点、17 点、22 点互相矛盾）。
+- 前端首帧就把 `todayLabel` 画出来（原生时钟），不要留「今天」占位字面量等 `home()`。
+
+### 今日推荐按日期轮换
+- `DailyRecommendEngine.rank(..., daySeed)`，seed = `yyyyMMdd`：同日恒定（缓存可复用）、跨日整批轮换。
+  原实现纯确定性 → 每天排出同一张表（用户观感：今日推荐从没换过）。
+- `WEIGHT_DAILY_JITTER = 0.05`：必须 < 收藏专辑 0.08、<< 歌手亲和 0.63，否则轮换会盖掉口味画像。
+
+### 版本升级「更新要点」弹窗（WhatsNew）
+- `util/WhatsNew.kt`：`pendingOnLaunch`（上次 versionCode < 当前且本版本未看过 → 立 pending）/ `decideShow` / `markShown`。
+  首装（previousVersionCode <= 0）不弹；同版本 / 降级不弹；用户没关就杀进程 → pending 保留，下次继续弹。
+- 触发链：`SplashActivity` 在**写入本次 versionCode 之前**取上次版本并调 `WhatsNew.onAppLaunched()`；
+  Web 首页 `maybeWhatsNew()` 读 `Native.whatsNew()` 弹玻璃底部弹窗，关闭调 `dismissWhatsNew()`。
+- 正文单一真源：`Changelog.WHATS_NEW_BODY`（不含标题行）；`Changelog.LATEST_RELEASE = 标题 + 正文`
+  （开屏升级公告 / 关于页 / 弹窗共用）。发版必须同步：versionName+versionCode / WHATS_NEW_BODY /
+  LATEST_RELEASE 标题 / SPLASH_ANNOUNCEMENT_*，`ChangelogTest` 会校验版本号与文案一致。
+- 弹窗 DOM：`#wnScrim` / `#wnSheet` / `#wnBody` / `#wnOk`，样式 `.wn*`（玻璃底部单据，`max-height: min(76vh,640px)`）。
+
+### 已知遗留（本版未处理，记账）
+- 播放页两段内联脚本各有一份 `sleepMinutes` 状态（`#pSleep` 与 chips 不同步），且原生睡眠定时用墙钟（`RTC_WAKEUP`），
+  改系统时间/时区会漂移 —— 属于「定时关闭」而非主页时钟，下一轮单独收口。
+- `Bridge.refreshHome()` 目前 JS 无调用（跨天改走 `syncDay()`）；保留不删，避免老前端页面失效。
+
+## 游戏主题彩蛋 · 全站皮肤（2026-10-30，v2.5.1，最高效力）
+
+> 设计真源：`preview/game-app.html`（5568 行审阅稿）。它是**当前 `index.html` 的完整副本 + 一层皮肤**：
+> 基线 CSS 855 行逐行相同、body 结构只差 `.pf-cast` 两个挂点，所以本轮是**纯增量移植**，不是重写。
+> 正式前端**不带**审阅稿里的三样东西：`skin-dock` 预览切换器、演示歌曲/演示计数、demo 脚本。
+
+### 1. 触发模型（用户 2026-10-30 拍板）
+- **手动入口**：设置页「游戏主题」三行 —— 关闭 / 鸣潮 · 潮汐回声 / 卡拉彼丘 · 隙间重构。选中即全站换肤并落库。
+- **命中提示**：在听该游戏原声时，首页 recommend 出现一条 `.g-invite` 胶囊（「检测到你在听鸣潮原声 → 进入 / ✕」）。
+  检测复用**原生** `Bridge.eggMode()`（关键词表只在 `EggModeManager` 一份，前端不许再抄一份）：
+  `"wuwa"` → 鸣潮、`"calibiyo"` → kala。
+- ⚠️ **已开着某套皮肤时不再弹提示**（`if (currentSkin) want=''`）：否则每换一首该游戏的歌都弹一次，很吵。
+  ✕ 走 `mf_skin_snooze` localStorage，同一皮肤 3 天内静默。
+
+### 2. 主题优先级：皮肤锁深浅，退出还原
+- 鸣潮 = 深色机能底、卡拉彼丘 = 纸白玻璃底（设计如此）。皮肤期间 `data-theme` **由皮肤决定**，
+  三档主题（system/light/dark）只记住"退出后回哪一档"，`theme_mode` **一个字节都不改**。
+- 收口点只有一个：前端 `paintThemeAttr(resolved)` 里 `var forced = skinForcedTheme(); if (forced) resolved = forced;`。
+  这样 `applyTheme()`（用户切档）、`__mfThemeChanged`（原生 onResume / onConfigurationChanged 推钩子）、
+  `skinApply()` 三条路径都不会打架。**不要在别处再各判一次**。
+- 退出皮肤（`__mfSkinChanged('')` 或点「关闭」）→ `paintThemeAttr(resolveTheme(readTheme()))` + 重跑 `applyLook/applySettings`。
+
+### 3. 原生契约（不得改名）
+```
+Native.skin()        → "" | "wuwa" | "kala"     // 读 @Volatile 字段，无 IO，任意线程可调
+Native.setSkin(id)   → Boolean                  // 严格精确匹配，非法返回 false 且零副作用
+__mfSkinChanged(id)                             // 原生落库/改底色后推给前端的幂等钩子
+```
+- prefs：`melodyflow_settings#game_skin`，值 `""`/`wuwa`/`kala`，缺省 `""`；`""` 时 **remove 键**、不写空串。
+- 皮肤底色常量在 `WebPlayerActivity` companion：`SKIN_BG_WUWA=0xFF0A0A0C`、`SKIN_BG_KALA=0xFFF0EFEB`；
+  `pageBackgroundColor()` 与 `applyTheme()` 的系统栏图标都按皮肤判定 —— **必须内建在 `applyTheme` 里**，
+  只在 `setSkin` 里刷一次的话，切后台回前台（`onResume` 重跑 applyTheme）就被刷回主题色。
+- `setSkin` 禁 recreate / 禁 loadUrl / 不改 `theme_mode`；`Bridge.theme()` 语义保持不变（仍返回三档解析值）。
+
+### 4. 前端结构（`index.html` 内，四个新增点）
+1. `<head>` 同步脚本：**先读 `Native.skin()`**（wuwa→`data-theme=dark`+`html` 底 `#0a0a0c`；kala→浅 + `#F0EFEB`），
+   读不到再回落 `Native.theme()`。皮肤在首帧就要定深浅，否则会闪一帧用户主题色。
+2. `<style>` 末段：皮肤 CSS 逐行照搬审阅稿（`body.skin-on/skin-wuwa/skin-kala`、`.g-*` 组件、HUD 切角 / 弦化光环动效），
+   随后是**「正式前端补丁」**小块：`.g-theme-block` 的中性令牌兜底、`.g-skel`、`.g-invite`、顶栏徽记伪元素。
+3. 设置页 `#gsBlock`（静态骨架）+ 播放页 `.pf-cast` / `.pf-cast-nm` 两个空挂点（内容全由皮肤 CSS 生成）。
+4. 主脚本尾部 `SKIN_DATA` + `skinApply/skinRevert/paintSkinInvite` 模块，boot 顺序：`paintThemeAttr` → `applyLook` → **`skinApply(skinRead())`**。
+
+### 5. 踩过的坑（改这块前先看）
+- **顶栏徽记不能用 `<img>`**：`show()` 用 `title.textContent = ...` 重写标题，插进去的 `<img>` 一换 tab 就没了。
+  改成 `body.skin-on .top h1::before { background: var(--gs-topmark) ... }`（`--gs-topmark` 在补丁块里按皮肤给值）。
+- **`.sec-mark` 必须在 `skinPaintExtra()` 之后挂**：色板/页面背景那两节 `.sec` 是后插进 `#gsExtra` 的，
+  顺序反了那两节就没徽记（第一版真踩过）。
+- **退出皮肤不能靠重载页面**（审阅稿是 reload 的路子）：快捷格/资料库图标、搜索占位、横幅/语录/画廊、
+  抽屉名片、节标题徽记、系统栏，全部由 `skinCaptureOnce()` 的快照 + `skinRevert()` 逐项还原。
+- `applyLook()` 在 `<html>` 上写 inline `--bg-tint/--cinnabar/--glass-tint`；皮肤令牌写在 `<body>` 上，
+  因为 CSS 变量逐级继承，body 的值会盖住 html 的 inline 值 —— 这是皮肤能压过用户外观设置的原因，**别把皮肤令牌挪到 html**。
+- `.g-theme-block` 里补了一套 `--gs-*` 中性兜底（关皮肤时这些组件仍然可读）；不要在别处再定义 `--gs-*`。
+- **`.chip` 的选中态会被皮肤规则吃掉**（设备 A 实测 R1）：皮肤里 `body.skin-on .chip` / `body.skin-kala.skin-on .chip`
+  把背景/边框整条重写了，特异性高过 `.chip.on`，于是「主题三档」「标题字体」选中了也三颗一样 ——
+  补丁块里用 `body.skin-on .chip.on`（+ kala 版）补回来。**以后往皮肤里加整条组件样式，先想 `.on/.active/[data-on]` 状态会不会被吃掉。**
+- **近白色的素材不能当小图标**（R2）：`kalabiyo/mark.png` 放在纸白玻璃底上等于空白，资料库第 6 行曾因此"缺图"，
+  现换成 `youwu.webp`。挑小图先看它压在该皮肤底色上还有没有主体。
+
+### 6. 素材（用户拍板「原样全量入包」）
+- `assets/webmvp/games/{wuwa,kalabiyo}`：17 文件 / 1,270,375 B（15 webp + 2 png），MD5 与 `preview/games` 逐一相同，
+  路径必须保持 `games/wuwa/c1.webp` 这种相对形式（inline CSS 的 url() 相对文档解析）。
+- 其中 `wuwa/aemeath.webp`（爱弥斯立绘）当前 CSS 未引用，按"全量"保留，不是漏删。
+- `assets/webmvp` 体积：6 文件 518KB → 23 文件 1.85MB。`egg_wuwa.jpg` / `egg_calibiyo.jpg`（播放页旧表情包角标）
+  与 `group_qr.jpg` 均未动 —— 注意目录是 `kalabiyo`、旧图是 `calabiyo`，两个拼写不同，别互相改。
+
+### 7. 验证清单（改皮肤必跑）
+`:app:testDebugUnitTest` → `:app:assembleRelease` → 设备 A：
+①未开皮肤与改前一致 ②设置三行切换 ③鸣潮/卡拉彼丘逐页看（首页横幅+画廊 / 搜索占位 / 资料库图标 / 播放页角色挂点）
+④系统栏图标随皮肤深浅 ⑤关闭后完整还原 ⑥皮肤期间切三档主题不冲突、关闭后档位生效 ⑦杀进程冷启动保持皮肤且无白闪
+⑧logcat 无 FATAL / WebView Uncaught。
+
+### 8. 本轮真机结论（2026-10-30，release 31501 / 设备 A）
+报告 + 截图：`deliverables/game-skin/REPORT-2.5.1-deviceA.md`（`before-*` 改前基线 / `after-a..h-*` 首个候选包 / `fix-*` R1R2 修完复验）。
+- 构建链：`testDebugUnitTest` **13 类 / 85 tests 全绿**（含 `ChangelogTest` 6 项）→ `assembleRelease` → `install -r` 成功，机内 31501（改前 31500，未降级）。
+- 冒烟 a~i 全 PASS：全站换肤、退出像素级还原（首页 0.02% / 设置 0.49% 差异，只在状态栏时钟与瞬时 toast）、皮肤期间切三档不打架、
+  杀进程保留皮肤、`dumpsys media_session` position 10.0s 走 10.1s、`logcat -b crash` 里 `melodyflow` 命中 0。
+- 真机抓到并已修的 2 个视觉项：R1 皮肤态 `.chip.on` 选中态被覆盖（见 §5）、R2 卡拉彼丘 tiles 第 6 张近白图不可见（见 §5）；修完复验 4/4 PASS。
+- **未处理（记账，非本轮引入）**：
+  1. **R3 冷启动有 ~1.1s 浅色系统开屏**（均值亮度 218）。对照实验：关皮肤 + 深色档位同样有且更久（1.75s）→ 是 ROM 系统开屏跟
+     `ThemeMode` 走、不跟皮肤走。要让深色皮肤彻底无白闪，得在 `game_skin=wuwa` 时把开屏/窗口夜间位也锁深色（`values-v31`
+     `windowSplashScreenBackground` + `SplashActivity`）。
+  2. **APK 体积与「2.4.0 瘦身基线」不一致**：release `app-arm64-v8a` = 10.5MB，含 `libtensorflowlite_jni.so`(3.84MB)、
+     `libquickjs-android.so`(1.03MB)、`classes.dex`(4.43MB)；而 AGENTS 记的 2.4.0 基线是 3.74MiB / 1 so，且明令禁止 tflite/quickjs。
+     本轮依赖行未动（只改 versionCode/abiFilters），素材只占 1.21MB → **这是当前工作树的既存状态，需单独立项核对**。
+
+## 推荐权重重新平衡 + 「尝点新东西」（2026-10-30，v2.5.2，最高效力）
+
+> 用户口径（原话要点）：**「权重占比不均匀」「最近播放 0.25 太高，没听完不能算喜欢」「我喜欢相关权重不够重」
+> 「信息茧房单独出一个新功能——尝点新东西，用平衡的权重推荐」「今日推荐和尝新都做成手动刷新」**
+> 「跳过 0.15 左右就差不多」「收藏同歌手最多 6 首：前 3 首 + 尾部 50% 随机 3 首」「同一歌手权重不超过 10~20%」
+
+### 1. 画像侧（TasteProfile / DailyRecommendCoordinator / ListeningLogDao / FavoriteSampler）
+| 信号 | 旧 | 新 |
+|---|---|---|
+| 跳过（<20s）| ×0.25 | **×0.15**（且 `ArtistWeight` 用 **Double** 返回 —— `CAST AS INTEGER` 会把 0.15 截成 0）|
+| 正常（20~120s）| ×1.0 | ×1.0 |
+| 听完（≥120s）| ×2.0 | ×2.0 |
+| 播放原始分 | 直接累加（无上限）| **`ln(1+x) × 6.0` log 压缩**（刷榜歌手不再一家独大）|
+| 收藏 | 全部 ×4.0 线性累加 | **抽样后 ×8.0**（见下）|
+| 历史表 | 全体 ×0.5 | **只补「播放日志里没有的歌手」×0.15**（同一次跳过不再算第二遍）|
+| 单歌手占比 | 无上限 | **cap = max(15%, 1/歌手数) × 总分**（歌手 <7 时下限为均分）|
+
+**收藏抽样 `FavoriteSampler`（用户明确口径，别改简洁了）**：
+- 同一歌手最多计 **6 首**；
+- 头部 **3 首**取收藏列表（`addedAt DESC`）最前面，且这 3 首必须来自 **3 个不同歌手**；
+- 另 **3 首**从列表**尾部 50%**（老收藏）里随机抽，`seed = latestAdded`（收藏不变则画像稳定，可缓存/可测）。
+
+### 2. 排序侧（DailyRecommendEngine，六项合计必须 **= 1.00**）
+| 维度 | 旧 | 新 |
+|---|---:|---:|
+| 歌手亲和度 | 0.63 | **0.42** |
+| 收藏歌手命中 | 0.12 | **0.20** |
+| 收藏专辑命中 | 0.08 | **0.14** |
+| 曲风标签 | 0.15 | **0.14** |
+| 服务端顺序 | 0.02 | 0.02 |
+| 日抖动 | 0.05 | **0.08** |
+
+显式收藏相关 0.20 → 0.34，隐式播放 0.63 → 0.42（3.15× → 1.24×）。
+
+### 3. 手动刷新（不再依赖零点）
+- `fetchDaily(target, force=true)`：**绕过当日缓存**重算，`seed = daySeed + (++dailyRefreshNonce)*7919`（同一天点几次换几批），算完仍写当日缓存。
+- 尝新：`explore(force)`，会话级缓存（不落盘、不进「每日推荐」歌单）。
+- ⚠️ 原生 `loadHomeData` 阶段①**无条件先推一次当日旧缓存**（为了秒开首屏），所以前端的「换一批」**必须比对
+  daily 的 id 序列**再收尾，否则第一个 push 就把按钮恢复了（真机踩过）。忙态兜底 12s（召回限时 9s）。
+
+### 4. 「尝点新东西」（前端新页面 `data-view="explore"` + 首页入口卡）
+- 三档配额 **熟悉 40% / 同类曲风 40% / 全新 20%**（`ExploreEngine.plan`，纯函数）；
+  判定：歌手/收藏专辑命中=熟悉；人陌生但标签命中=同类曲风；都不命中=全新。
+- **每档都必须守「同歌手 ≤2、同专辑 ≤2」配额** —— 真机第一版漏了，熟悉档 15 首只来自 3 个歌手。
+- **缺额补齐必须「按档轮流」**，不能按口味分直接补 —— 真机第一版同类曲风只有 2 首候选时，缺的 13 个名额全被「全新」吃掉（6/2/16）。
+- **召回要多搜标签**：`RECALL_TAG_LIMIT=1` 对今日推荐够用，但尝新的「同类曲风」档会饿死（真机只有 2 首）
+  → `recallExplore()` 额外再搜 `EXPLORE_EXTRA_TAG_LIMIT=2` 个标签。
+- 探索排除面更狠：收藏本体 + 听过的 + 不喜欢的都不出现；池子太小（< limit/2）才放宽到"允许老歌"。
+- 契约（名字固定）：`Native.refreshDaily(force)` / `Native.explore()` / `Native.refreshExplore()` / `Native.playExplore(index)`，
+  钩子 `__mfExplorePushed`；JSON `{"loading":true}` 或 `{"loading":false,"items":[{...,"why","whyLabel"}],"counts":{}}`。
+  `playExplore` 的 index 是**原始 items 下标**（前端分组后仍带扁平下标，行首数字才是组内序号）。
+
+### 5. 验证（2026-10-30）
+- `:app:testDebugUnitTest` **105 tests / 15 suites 全绿**（新增 ExploreEngineTest 13、FavoriteSamplerTest 7）；
+- 设备 A（1200×1920 竖屏优先）实机：尝新页三档分别 6/11/7（配额 + 轮转生效）、换一批 `force=true` 重新抽出不同一批、
+  今日推荐换一批出现"收藏歌手 + 同标签新歌手"混合（正是权重再平衡的预期）、点行播放走 `playExplore` 整表入队、
+  `logcat -b crash` 里 `melodyflow` 命中 0。截图：`deliverables/explore/`。
+
+## 安装包瘦身 · 只发 arm64 单包（2026-10-30，v2.5.3，最高效力）
+
+> 用户拍板：「只要 V8A 的包」「尽量控制在 10 兆以下」「不需要考虑老机那种」。
+> 结果：**10,522,110 B → 5,499,702 B（10.52 MB → 5.50 MB，−48%）**，解压占用 ~13.2 MB → **~8.1 MB**。
+
+### 1. 产物口径变了（别再找三件套）
+| | 2.5.2 | 2.5.3 |
+|---|---|---|
+| 产物 | `app-arm64-v8a-release.apk` / `app-armeabi-v7a-release.apk` / `app-universal-release.apk` | **`app-release.apk`（只此一个）** |
+| ABI | arm64 + v7a + universal | **只剩 arm64-v8a** |
+| 包内 .so | 4 个 5,096 KB | **1 个 328 KB（ACRCloud 识曲）** |
+
+- `ndk.abiFilters = ["arm64-v8a"]` 是唯一硬过滤；`splits { abi { isEnable = false } }`。
+- ⚠️ **AGP 报错别踩第二次**：`ndk.abiFilters` 与 `splits.abi.include` 给出**同一个单值**会直接编译失败
+  （`Conflicting configuration : 'arm64-v8a' in ndk abiFilters cannot be present when splits abi filters are set`）。
+  单 ABI 时正确做法就是**关掉 splits、只留 abiFilters**。
+- 旧的 `-PabiSplits=false` 逃生口已随 splits 关闭一起失效（现在永远单包）；装机脚本/文档里的
+  `app-arm64-v8a-release.apk` 路径要改成 `app-release.apk`。
+
+### 2. 删掉的依赖（60 行 → 33 行，正好回到白名单）
+删前逐条核过 `kt/java/xml` 引用数（都是 0，只有 `strings.xml` 的 credits 文案还提到名字）：
+`tensorflow-lite`(so 3.7MB)、`quickjs-android`(so 1.0MB)、`media3-ui`、`gridlayout`、`viewpager2`、
+`swiperefreshlayout`、`coil-compose`、`liquid`、`kyant/backdrop`、`palette`、`LyricViewX`、`TarsosDSP`、
+`glide-transformations`、`work-runtime`、`nanohttpd(+websocket)`、**整套 Compose**（BOM + 8 模块 + 2 个 debugImplementation）。
+同时移除 `org.jetbrains.kotlin.plugin.compose` 插件、`buildFeatures.compose = false`。
+
+**关键认知**：release 开着 R8，Java/Kotlin 侧代码本来就会被裁掉，所以删依赖对 dex 影响很小
+（4,342 → 4,094 KB）；**真正省下来的是 .so —— 原生库不会被 R8 裁**。以后判断"这个依赖肥不肥"，
+先看它有没有 `jniLibs/*.so`。
+
+### 3. 记账（本轮没做）
+- `res/values/strings.xml` 的「开源许可」清单里仍列着上面这些**已删库**的名字（不违法，但不准确），
+  下轮顺手清；清理时只删"确定不再打包"的条目，保留间接依赖（如 material / appcompat 的传递依赖）。
+- 32 位老机从此装不上，发布页文案要写明"仅 arm64"。
+
+### 4. 真机冒烟（2026-10-30 · 设备 A · 竖屏 1200×1920 · release 31503）
+- 覆盖安装成功（31502 → 31503），机内 `base.apk` **5,376 KB**（与本地包 5,499,702 B 一致）。
+- 冷启动首页正常、「更新要点 v2.5.3」弹窗正常、尝新入口卡 + 今日推荐「换一批」都在。
+- 搜索「zhoujielun」→ 30 首结果、封面正常；点播「乌克丽丽 (Live)」→ `MusicService Resolved audio URL` +
+  `ExoPlayerImpl Init [AndroidXMedia3/1.4.1]`，`dumpsys media_session` = PLAYING。
+- **识曲**：弹窗打开 → 授权麦克风 → 「正在录音…」倒计时正常，**无 `UnsatisfiedLinkError` / `NoClassDefFoundError`**
+  （ACRCloud 那个 .so 还在包里且能加载）。
+- 尝新页：熟悉 7 / 同类曲风 10 / 全新若干（同歌手 ≤2 生效）；「换一批」→ `explore done force=true picks=24`。
+- `logcat`：FATAL / ANR / NoClassDefFound **0**；`logcat -b crash` 里 `melodyflow` **0**。
+- 截图：`deliverables/slim/01~10-*.png`。
+- 未复验（本轮前端零改动，2.5.2 已验过）：鸣潮/卡拉彼丘皮肤、横屏布局。
+- 待办（未做，用户要求暂不装机复测）：横屏辅助验证、皮肤态下的尝新页只看过桌面 Chromium 渲染。

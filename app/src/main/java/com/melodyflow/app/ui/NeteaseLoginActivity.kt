@@ -46,6 +46,14 @@ class NeteaseLoginActivity : androidx.appcompat.app.AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_netease_login)
+        // 三档主题（2026-10-29）：状态栏/导航栏**图标风格**必须与页面底色同侧 ——
+        // 深色页（#131211）配浅色图标，浅色页配深色图标。原实现从未声明，
+        // 「系统深色 + 用户选浅色」等组合下会出现浅底浅图标/深底深图标。
+        val dark = com.melodyflow.app.util.ThemeMode.resolve(this)
+        androidx.core.view.WindowInsetsControllerCompat(window, window.decorView).apply {
+            isAppearanceLightStatusBars = !dark
+            isAppearanceLightNavigationBars = !dark
+        }
         repository = (application as MelodyFlowApp).repository
 
         findViewById<MaterialToolbar>(R.id.toolbar).setNavigationOnClickListener { finish() }

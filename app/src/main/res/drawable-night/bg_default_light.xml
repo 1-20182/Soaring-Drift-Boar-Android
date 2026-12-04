@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  默认背景（深色）—— 与 drawable/bg_default_light.xml 同名反向渐变。
+
+  作用范围（三处启动期背景全部自动跟随，无需任何 Kotlin 改动）：
+   1. `drawable/bg_window_boot.xml` 的第二层 → 冷启动窗口 / Theme.MelodyFlow 的 windowBackground；
+   2. `SplashActivity.buildSplashView` 的根 View 背景（getDrawable(R.drawable.bg_default_light)）；
+   3. 上述两处的 layer-list 第一层是 `@color/mf_window_bg`，其夜间值 #131211
+      已由 values-night/colors_night.xml 覆写 → 两层皆深，深色冷启动**不再有白帧**。
+
+  方向沿用浅色（左上亮 → 右下暗）：深色起点 #1C1A18、终点 #131211
+  （＝用户拍板色值 131211 → 1C1A18，方向与浅色一致以免出现「上暗下亮」的倒置）。
+-->
+<shape xmlns:android="http://schemas.android.com/apk/res/android"
+    android:shape="rectangle">
+    <gradient
+        android:type="linear"
+        android:angle="315"
+        android:startColor="#FF1C1A18"
+        android:endColor="#FF131211" />
+</shape>

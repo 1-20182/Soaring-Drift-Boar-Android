@@ -1,6 +1,0 @@
-<?xml version="1.0" encoding="utf-8"?>
-<!-- v13 开关 thumb：选中品牌紫 / 未选中纯白（修黑球） -->
-<selector xmlns:android="http://schemas.android.com/apk/res/android">
-    <item android:color="#6C4AB6" android:state_checked="true" />
-    <item android:color="#FFFFFF" />
-</selector>

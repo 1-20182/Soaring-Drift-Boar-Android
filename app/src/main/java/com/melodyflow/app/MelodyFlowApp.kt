@@ -5,17 +5,14 @@ import android.content.Context
 import android.os.Handler
 import android.os.Looper
 import android.util.Log
-import androidx.appcompat.app.AppCompatDelegate
 import android.widget.Toast
 import com.google.android.material.color.DynamicColors
 import com.melodyflow.app.data.CacheManager
 import com.melodyflow.app.data.MusicRepository
 import com.melodyflow.app.data.NeteaseAuthManager
 import com.melodyflow.app.data.QqAuthManager
-import com.melodyflow.app.glass.GlassBackdropCache
-import com.melodyflow.app.glass.liquid.DeviceCapability
 import com.melodyflow.app.model.UnplayableSongsHolder
-import com.melodyflow.app.util.FontManager
+import com.melodyflow.app.util.ThemeMode
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -43,24 +40,12 @@ class MelodyFlowApp : Application() {
     override fun onCreate() {
         super.onCreate()
         instance = this
-        // v19 玻璃体系冷启动优化：后台预热背景两件套，glass 首页首帧即可透明。
-        // SplashActivity 展示期间即可完成，避免首帧纯色 fallback 闪烁。
-        //
-        // ⚠️ 背景源必须与主页 / 老层页面**完全同源**：GlassBackdropCache 的缓存 key 用
-        // `System.identityHashCode(source)` 区分不同背景源。2026-09-28 起「默认壁纸」
-        // （蓝夜钢琴 jpg）已退役，默认背景 = `source = null` 的**极浅冷白渐变**，
-        // 因此这里也传 null —— 三处 key 一致（identity 均为 null）→ 首帧直接命中缓存。
-        GlassBackdropCache.preload(this, appScope, source = null, vibrant = false)
-        // 资料库计数预热：收藏 / 历史两个 COUNT。原先由资料库页自己查（且以 0 为初始值），
-        // 冷启动进页必先看到「0 首」再跳成真实值。这里提前到 Splash 展示期算好。
-        com.melodyflow.app.data.LibraryStatsCache.prewarm(this, appScope)
-        // ponytail: 液态玻璃设备能力分级——**必须在 Compose 树挂载之前**算好。
-        // 延迟到 Composable 里再判断会让子节点先按高端路径进入合成、随后降级，
-        // 白白多一次离屏图层的分配与回收。这里算一次，进程内只读缓存。
-        DeviceCapability.init(this)
+        // 2026-10-29（2.4.0 瘦身）：以下四段启动初始化已随旧 UI 一并删除——
+        //   · GlassBackdropCache.preload：为旧玻璃壳预生成全屏模糊位图，Web 界面从不显示（白耗冷启动 + 内存）；
+        //   · LibraryStatsCache.prewarm：资料库计数预热的消费方（旧资料库页）已删，无人读取；
+        //   · DeviceCapability.init：Compose 玻璃分级用，Compose 界面已删；
+        //   · FontManager.init：全局字体注入，唯一入口（歌词字体对话框）已删，且字体资源已移除。
         // 主线程：仅保留轻量且 UI 强依赖的初始化，绝不阻塞首帧
-        // 全局字体注入（设置 → 外观 → 字体）：工厂 + 视图树遍历双保险，覆盖所有 Activity/Fragment/列表项
-        FontManager.init(this)
         // ⑥ 无条件强制本进程动画时长缩放=1 —— 让动画在「系统移除动画」的设备上也能播。
         // 根因：Android 框架层按 ANIMATOR_DURATION_SCALE 把所有 ValueAnimator/ObjectAnimator 的时长乘到 0；
         // 一旦该值为 0，转场 / 共享元素 / 手写补间 / 按压弹簧全部瞬发，
@@ -78,8 +63,13 @@ class MelodyFlowApp : Application() {
         } catch (_: Exception) { 1f }
         Log.i(TAG, "系统动画缩放=$sysAnimScale；无论其值，本进程强制为 1 以保证动画可见")
         forceAnimatorDurationScaleOne()
-        // 强制浅色红线（用户拍板 2026-09-03：不启用暗色玻璃变体，MODE_NIGHT_NO 恒成立）。
-        AppCompatDelegate.setDefaultNightMode(AppCompatDelegate.MODE_NIGHT_NO)
+        // 三档主题（2026-10-29 用户拍板：跟随系统 / 浅色 / 深色，**默认跟随系统**）。
+        // 原「强制浅色红线（MODE_NIGHT_NO 恒成立）」按本轮需求作废——深浅改由档位决定。
+        // 这里只读档 + 设定 AppCompat 全局夜间档：开屏 / 网易云登录 / QQ 登录（AppCompatActivity）
+        // 据此解析 values-night 资源。此刻**一个 Activity 都还没 attach** → 0 次 recreate
+        // （appcompat 1.7 的夜间档是纯 delegate 层，不写 UiModeManager、不干扰「跟随系统」）。
+        // 非 AppCompat 的 WebPlayerActivity 走自己的 attachBaseContext（见 ThemeMode.wrap）。
+        ThemeMode.applyDefaultNightMode(this)
         // v13 品牌色红线：禁用 Material You 动态取色——壁纸色会顶掉 colorPrimary（滑块/开关
         // 变壁纸藏蓝，违背品牌紫 #6C4AB6 定稿）。品牌色必须全站稳定。
         // DynamicColors.applyToActivitiesIfAvailable(this)
@@ -153,9 +143,8 @@ class MelodyFlowApp : Application() {
 
         // 注意：自动备份**已从此处移出**（2026-09-27）。它曾排在链路中部，前面任何一步抛异常
         // 都会把它连带阻断；现改为在 onCreate 中独立 launch，不再挂在别人的异常半径里。
-
-        // ponytail: 特殊日期管理器初始化（生日/纪念日祝福系统）
-        safeInitStep("SpecialDateManager") { com.melodyflow.app.data.SpecialDateManager.init(this) }
+        //
+        // 2026-10-29：SpecialDateManager.init 已删——生日/纪念日祝福的展示页随旧界面移除，无任何读者。
 
         // V24 彩蛋：启动时重断言桌面图标三选一（2026-09-26）。覆盖安装后系统保留各组件
         // 用户启停状态，旧版本可能残留「两个 enabled LAUNCHER」→ 桌面双图标；此处按

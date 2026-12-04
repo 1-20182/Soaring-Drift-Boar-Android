@@ -113,14 +113,22 @@ class RecognizerFragment : BottomSheetDialogFragment() {
         else Toast.makeText(requireContext(), "需要麦克风权限才能识别歌曲", Toast.LENGTH_SHORT).show()
     }
 
+    /**
+     * 三档主题（2026-10-29）：宿主 `WebPlayerActivity` 走「不重建」路线，
+     * 运行中切档时它的 configuration 不会跟着变 → 弹窗主题与弹窗内控件会停在旧档位。
+     * 这里把档位重新写进一个 configuration context，保证每次打开识曲都按**当前档位**取色
+     * （玻璃卡 mf_glass_bg / 药丸 mf_surface_container_highest / 强调色 mf_primary）。
+     */
     override fun onCreateDialog(savedInstanceState: Bundle?): Dialog =
-        MfSheetDialog(requireContext(), theme)
+        MfSheetDialog(com.melodyflow.app.util.ThemeMode.wrap(requireContext()), theme)
 
     override fun onCreateView(
         inflater: LayoutInflater, container: ViewGroup?, savedInstanceState: Bundle?
     ): View? {
+        // 同上：布局里的 @color 引用按档位重新解析，否则深色弹窗里会插入一张浅色玻璃卡
+        val themed = inflater.cloneInContext(com.melodyflow.app.util.ThemeMode.wrap(requireContext()))
         // ponytail: 识别走 ACRCloud REST API（真实识别，非本地 demo 指纹库）
-        val root = inflater.inflate(R.layout.fragment_recognizer, container, false)
+        val root = themed.inflate(R.layout.fragment_recognizer, container, false)
         bindViews(root)
         setupListeners()
         observeViewModel()

@@ -781,6 +781,8 @@ class WebPlayerActivity : androidx.fragment.app.FragmentActivity() {
                 Triple(favIds, hist, cachedDaily)
             }
             val cachedDaily = quick.third
+            // 首帧也带上推荐理由（readTodayCache 已从缓存里读出 reasons 表）
+            val reasons = DailyRecommendCoordinator.reasonsSnapshot()
             android.util.Log.i(
                 "WebHome",
                 "stage1 done fav=${quick.first.size} hist=${quick.second} cachedDaily=${cachedDaily.size}"
@@ -801,7 +803,7 @@ class WebPlayerActivity : androidx.fragment.app.FragmentActivity() {
                     // 这份首屏数据属于哪一天（前端据此校验标签与列表是否同一天）
                     "day" to com.melodyflow.app.util.AppClock.dateKey(),
                     "dayLabel" to com.melodyflow.app.util.AppClock.dayLabel(),
-                    "daily" to cachedDaily.map { it.toJs() },
+                    "daily" to cachedDaily.map { it.toJsWithWhy(reasons) },
                     "playlists" to emptyList<Any>(),
                     "favoriteCount" to quick.first.size,
                     "favoriteIds" to quick.first,
@@ -885,6 +887,8 @@ class WebPlayerActivity : androidx.fragment.app.FragmentActivity() {
             // 现在只回退到 `queues["daily"]`（上一版今日推荐本身）。
             val previousDailyIds = queues["daily"].orEmpty().map { it.id }
             val dailySongs = payload.daily.ifEmpty { queues["daily"].orEmpty() }
+            // 推荐理由：与列表同一批生成（rankWithReasons），这里只取快照
+            val dailyReasons = DailyRecommendCoordinator.reasonsSnapshot()
             queues["daily"] = dailySongs
             // 播放队列只在「空」或「本来就是上一版今日推荐」时才跟随，别把用户正在听的歌单冲掉
             if (queue.isEmpty() || queue.map { it.id } == previousDailyIds) queue = dailySongs
@@ -914,7 +918,7 @@ class WebPlayerActivity : androidx.fragment.app.FragmentActivity() {
                         s.id in dislikedIdSet() ||
                             s.id.startsWith("/") || s.id.startsWith("content:", true) ||
                             s.source == "local" || s.source == "cache"
-                    }.map { it.toJs() },
+                    }.map { it.toJsWithWhy(dailyReasons) },
                     "playlists" to payload.playlists.map {
                         mapOf("name" to it.name, "server" to it.server, "id" to it.id)
                     },
@@ -1171,6 +1175,18 @@ class WebPlayerActivity : androidx.fragment.app.FragmentActivity() {
         "pic" to coverFor(this),
         "duration" to duration
     )
+
+    /**
+     * 列表项 + 推荐理由（一行小字）。
+     *
+     * 2026-11-28：用户反馈「推荐不知道为什么推这首」。理由由
+     * `DailyRecommendEngine.rankWithReasons()` 给出，按 songId 存在 `DailyRecommendCoordinator` 里，
+     * 这里只负责拼进 JSON（前端读 `song.why`），**不改列表其余字段**。
+     */
+    private fun Song.toJsWithWhy(reasons: Map<String, String>): Map<String, Any?> {
+        val why = reasons[id]
+        return if (why.isNullOrBlank()) toJs() else toJs() + ("why" to why)
+    }
 
     /** JS ↔ 原生：只暴露最小面（列表/播放/收藏），全部在主线程处理。 */
     inner class Bridge {

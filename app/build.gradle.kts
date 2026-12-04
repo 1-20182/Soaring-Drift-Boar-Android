@@ -204,8 +204,8 @@ android {
         //     ① 真实频谱：复用 ExoPlayer PCM 链路加轻量 ImmersiveSpectrum（FFT→24 条对数分频），
         //        bridge 供 Web 侧 transform:scaleY 渲染；② 网络风景视频背景（Mixkit 免费直链），
         //        加载中用 CSS 渐变、失败自动回退、退出暂停。
-        versionCode = 31516
-        versionName = "2.5.16"
+        versionCode = 31517
+        versionName = "2.5.17"
 
         // ponytail: 一起听歌异地模式 Supabase Realtime 配置（开发者填一次，终端用户开箱即用）
         // 创建步骤：https://supabase.com/ → 新建项目 → Settings → API → 复制 URL 和 anon key 填下方

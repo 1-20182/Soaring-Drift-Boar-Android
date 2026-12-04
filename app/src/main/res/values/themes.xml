@@ -4,8 +4,12 @@
     <!-- ============================================================ -->
     <!-- MelodyFlow 3.0 — MD3 紫色调基底主题                          -->
     <!-- parent = Theme.Material3.DayNight.NoActionBar                 -->
-    <!--   - DayNight 自动处理 windowLightStatusBar（浅色 true/深色 false） -->
+    <!--   - DayNight 自动处理 windowLightStatusBar（浅色 true/深色 false）， -->
+    <!--     另由三个原生页面显式调用 WindowInsetsControllerCompat 兜住运行时切档 -->
     <!--   - 系统栏 / 窗口背景跟随 ?attr/colorSurface                  -->
+    <!--   - 2026-10-29 三档主题（跟随系统/浅色/深色）：深色值全部由 -->
+    <!--     values-night/colors_night.xml 覆写，本文件不需要 night 副本 —— -->
+    <!--     同名 <style> 在限定目录是**整体替换**，复制一份会漏掉本文件 40+ 项。 -->
     <!-- ============================================================ -->
     <style name="Theme.MelodyFlow" parent="Theme.Material3.DayNight.NoActionBar">
         <!-- v13：滑块/开关/复选等激活色统一品牌紫（SwitchMaterial/Slider 走 colorControlActivated） -->
@@ -46,9 +50,11 @@
         <item name="colorOutline">@color/md_theme_outline</item>
         <item name="colorOutlineVariant">@color/md_theme_outlineVariant</item>
 
-        <!-- 系统栏透明 + 启动窗口背景 = 默认浅色渐变（bg_window_boot 两层均为浅色）。
+        <!-- 系统栏透明 + 启动窗口背景 = 默认渐变（bg_window_boot 两层：@color/mf_window_bg + bg_default_light）。
              2026-09-25：由纯色改为 drawable，消除冷启动「纯色帧 → 正式背景」的一次跳变闪屏。
-             2026-09-28：默认背景改浅后，本主题的 windowBackground 也随 bg_window_boot 变浅。 -->
+             2026-09-28：默认背景改浅。
+             2026-10-29（三档主题）：两层各自都有夜间变体（values-night/colors_night.xml 覆写 mf_window_bg、
+             drawable-night/bg_default_light.xml 覆写渐变）→ 深色冷启动全程无白帧，本文件一行不用改。 -->
         <item name="android:windowBackground">@drawable/bg_window_boot</item>
         <item name="android:statusBarColor">@android:color/transparent</item>
         <item name="android:navigationBarColor">@android:color/transparent</item>
@@ -76,19 +82,7 @@
         <item name="windowNoTitle">true</item>
     </style>
 
-    <!-- Player 变体：全屏沉浸式播放页（透明系统栏 + 短边刘海避让），继承 NoActionBar -->
-    <style name="Theme.MelodyFlow.Player" parent="Theme.MelodyFlow.NoActionBar">
-        <item name="android:windowFullscreen">false</item>
-        <item name="android:windowTranslucentStatus">false</item>
-        <item name="android:windowTranslucentNavigation">false</item>
-        <!-- 播放页兜底底图（2026-09-29 用户指定改纯白；有自定义背景时 BackgroundManager 会清窗口底）。
-             横屏由 values-land/themes.xml 覆盖，保持同源纯白 -->
-        <item name="android:windowBackground">@color/player_bg_white</item>
-        <item name="android:statusBarColor">@android:color/transparent</item>
-        <item name="android:navigationBarColor">@android:color/transparent</item>
-    </style>
-
-    <!-- Splash 专用主题：windowBackground 与 MainActivity **同源**（都是蓝夜壁纸 bg_window_boot），
+    <!-- Splash 专用主题：windowBackground 与 MainActivity **同源**（都是 bg_window_boot），
          避免「纯色 → 壁纸」的突变闪烁。
          2026-09-25：windowDisablePreview 由 true 改为 false —— 它会让 <API 31 设备在启动瞬间
          完全没有 preview 可画、直接露黑屏（用户反馈的"纯黑闪屏"）；现在 preview 自身就画壁纸。 -->
@@ -96,31 +90,5 @@
         <item name="android:windowIsTranslucent">false</item>
         <item name="android:windowBackground">@drawable/bg_window_boot</item>
         <item name="android:windowDisablePreview">false</item>
-    </style>
-
-    <!-- Dialog 变体：供 InfoDialogActivity / CacheProgressActivity 使用 -->
-    <style name="Theme.MelodyFlow.Dialog" parent="Theme.Material3.DayNight.Dialog.MinWidth">
-        <item name="colorPrimary">@color/md_theme_primary</item>
-        <item name="colorOnPrimary">@color/md_theme_onPrimary</item>
-        <item name="colorPrimaryContainer">@color/md_theme_primaryContainer</item>
-        <item name="colorOnPrimaryContainer">@color/md_theme_onPrimaryContainer</item>
-        <item name="colorSecondary">@color/md_theme_secondary</item>
-        <item name="colorOnSecondary">@color/md_theme_onSecondary</item>
-        <item name="colorTertiary">@color/md_theme_tertiary</item>
-        <item name="colorOnTertiary">@color/md_theme_onTertiary</item>
-        <item name="colorError">@color/md_theme_error</item>
-        <item name="colorOnError">@color/md_theme_onError</item>
-        <item name="colorSurface">@color/md_theme_surface</item>
-        <item name="colorOnSurface">@color/md_theme_onSurface</item>
-        <item name="colorSurfaceVariant">@color/md_theme_surfaceVariant</item>
-        <item name="colorOnSurfaceVariant">@color/md_theme_onSurfaceVariant</item>
-        <item name="colorSurfaceContainer">@color/md_theme_surfaceContainer</item>
-        <item name="colorSurfaceContainerHigh">@color/md_theme_surfaceContainerHigh</item>
-        <item name="colorSurfaceContainerHighest">@color/md_theme_surfaceContainerHighest</item>
-        <item name="colorOutline">@color/md_theme_outline</item>
-        <item name="colorOutlineVariant">@color/md_theme_outlineVariant</item>
-        <item name="android:windowIsFloating">true</item>
-        <item name="android:windowMinWidthMajor">80%</item>
-        <item name="android:windowMinWidthMinor">80%</item>
     </style>
 </resources>

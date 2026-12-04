@@ -1,31 +1,15 @@
 package com.melodyflow.app.data
 
-import okhttp3.RequestBody
-import okhttp3.ResponseBody
-import retrofit2.http.*
-
 /**
- * ponytail: 汽水音乐 API Retrofit 接口。
- * BASE_URL = beta-luna.douyin.com，无认证但需设备参数。
- * 播放地址通过 douyin.com/aweme/v1/play/ 解析 vid 获取。
+ * ponytail: 汽水音乐 API 常量。
+ *
+ * SIZE(2026-11-23)：原 Retrofit 接口（getPlaylistSquare/getDiscover/getPlaylistDetail）整接口删除 ——
+ * 三个方法全仓 0 调用（汽水请求全部走 MusicRepository 里 client.newCall 手写 HTTP + 抖音 UA），
+ * R8 全量模式会把「无调用方的接口」的方法剔除；而 MusicRepository.init 里曾 create() 这个接口，
+ * 反射代理在运行时 check-cast 直接 ClassCastException（真机 31506 必现崩溃，retrace 定位
+ * MusicRepository.<init> 301 行，debug/noMinify 二分确认与混淆强相关）。
+ * 现只保留 BASE_URL 常量；未来若真要用汽水 Retrofit 接口，必须同时加 proguard keep。
  */
-interface QishuiApiService {
-
-    @POST("luna/feed/playlist-square")
-    @Headers("Content-Type: application/json")
-    suspend fun getPlaylistSquare(@Body body: RequestBody): ResponseBody
-
-    @POST("luna/discover")
-    @Headers("Content-Type: application/json")
-    suspend fun getDiscover(@Body body: RequestBody): ResponseBody
-
-    @GET("luna/playlist/detail")
-    suspend fun getPlaylistDetail(
-        @Query("playlist_id") playlistId: String,
-        @Query("cursor") cursor: String = ""
-    ): ResponseBody
-
-    companion object {
-        const val BASE_URL = "https://beta-luna.douyin.com/"
-    }
+object QishuiApiService {
+    const val BASE_URL = "https://beta-luna.douyin.com/"
 }

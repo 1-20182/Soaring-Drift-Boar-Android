@@ -126,7 +126,12 @@ object MusicSourceManager {
     fun isSourceSelectable(source: MusicSource): Boolean =
         !source.isSealed || isPluginEnabled(source)
 
+    /** TEMP-MEASURE：仅取证，勿随包发布 */
+    private val MEASURE_PIN_SOURCE: MusicSource? = MusicSource.KUWO
+
     fun getCurrentSource(): MusicSource {
+        // TEMP-MEASURE(2026-11-28 第二轮)：网易云搜索被上游 405 限流，取证期间固定酷我直连；取完删除。
+        MEASURE_PIN_SOURCE?.let { return it }
         val sourceName = prefs?.getString(KEY_CURRENT_SOURCE, MusicSource.NETEASE.name) ?: MusicSource.NETEASE.name
         val source = try {
             MusicSource.valueOf(sourceName)

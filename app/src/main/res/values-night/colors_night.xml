@@ -1,18 +1,87 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- 暗色玻璃变体：核心表面与文字色覆写（外观页「玻璃主题」开关） -->
-<resources>
-    <color name="md_theme_background">#171226</color>
-    <color name="md_theme_surface">#171226</color>
-    <color name="surface">#171226</color>
-    <color name="md_theme_surfaceVariant">#2A2440</color>
-    <color name="md_theme_surfaceContainer">#221D33</color>
-    <color name="md_theme_surfaceContainerHigh">#2A2440</color>
-    <color name="md_theme_surfaceContainerHighest">#332B4E</color>
+<!--
+  夜间（深色）色板 —— 三档主题里「深色 / 跟随系统(系统深色时)」的**唯一颜色真相**。
 
-    <color name="mf_text_primary">#F0ECFA</color>
-    <color name="mf_text_secondary">#B8B1D0</color>
-    <color name="mf_text_tertiary">#9A93B5</color>
-    <color name="mf_text">#F0ECFA</color>
-    <color name="mf_text_2">#B8B1D0</color>
-    <color name="mf_text_3">#8E87AB</color>
+  为什么集中在本文件（而不是拆进 values-night/themes.xml + colors_night.xml 两处）：
+  同名 `<style>` 在限定目录是**整体替换**而非逐项叠加（坑见 values-v31/themes.xml 注释），
+  颜色放 theme 里就得复制整份主题；放 color 里则只需覆写用到的 token，主题一行不用动。
+
+  色系口径（用户拍板 2026-10-29）：**暖中性深灰**，禁纯黑 #000 / 禁纯白 #FFF。
+  - 窗口底 #131211 · surface #1A1816 · container #221F1C · outline #3A3632
+  - 文字 #E7E4E0 / #B9B4AE / #8B8681（≈89% / 74% / 56% 白，均为暖调而非冷灰）
+  - 品牌紫深色提亮 #C0A6F0（见 values-night/tokens_aurora.xml）
+
+  覆盖范围＝审计（deliverables/theme/02-native-theme-audit.md ④⑧）列出的全部活 token：
+  开屏 / 两个登录页 / 识曲弹窗 / 系统栏与窗口底。**浅色值一处未改**（回归红线）。
+-->
+<resources>
+
+    <!-- ============ 窗口 / 背景 ============ -->
+    <!-- 冷启动窗口第一层（drawable/bg_window_boot.xml 的 @color/mf_window_bg）
+         同时被 values-v31/themes.xml 的系统启动画面（windowSplashScreenBackground）引用 →
+         只覆写这一条，API 31+ 的首帧与开屏、主页三处自动同源变深，无需 v31-night 副本。 -->
+    <color name="mf_window_bg">#FF131211</color>
+    <color name="md_theme_background">#FF131211</color>
+    <color name="md_theme_onBackground">#FFE7E4E0</color>
+    <!-- 登录页根背景（activity_netease_login.xml:7 / activity_qq_login.xml:7 的 @color/surface） -->
+    <color name="surface">#FF131211</color>
+
+    <!-- ============ Surface 家族 ============ -->
+    <!-- 浅色是 #A8FFFFFF（半透白），深色必须改成**不透明**，否则叠在窗口底上会串色 -->
+    <color name="md_theme_surface">#FF1A1816</color>
+    <color name="md_theme_onSurface">#FFE7E4E0</color>
+    <color name="md_theme_surfaceVariant">#FF221F1C</color>
+    <color name="md_theme_onSurfaceVariant">#FFB9B4AE</color>
+    <color name="md_theme_surfaceContainer">#FF1D1A17</color>
+    <color name="md_theme_surfaceContainerHigh">#FF221F1C</color>
+    <color name="md_theme_surfaceContainerHighest">#FF2A2622</color>
+    <color name="md_theme_outline">#FF6E6A65</color>
+    <color name="md_theme_outlineVariant">#FF3A3632</color>
+
+    <!-- ============ Primary / Secondary / Tertiary / Error ============ -->
+    <!-- 本 App 的「主色」在浅色下是近黑（monochrome 设计），深色下必须翻成近白，
+         否则按钮/滑块/勾选/输入光标全部糊在深底上不可见。 -->
+    <color name="md_theme_primary">#FFE7E4E0</color>
+    <color name="md_theme_onPrimary">#FF131211</color>
+    <color name="md_theme_primaryContainer">#FF221F1C</color>
+    <color name="md_theme_onPrimaryContainer">#FFE7E4E0</color>
+    <color name="md_theme_secondary">#FFB9B4AE</color>
+    <color name="md_theme_onSecondary">#FF131211</color>
+    <color name="md_theme_secondaryContainer">#FF221F1C</color>
+    <color name="md_theme_onSecondaryContainer">#FFE7E4E0</color>
+    <color name="md_theme_tertiary">#FF8B8681</color>
+    <color name="md_theme_onTertiary">#FF131211</color>
+    <color name="md_theme_tertiaryContainer">#FF221F1C</color>
+    <color name="md_theme_onTertiaryContainer">#FFE7E4E0</color>
+    <color name="md_theme_error">#FFF2B8B5</color>
+    <color name="md_theme_onError">#FF3A1210</color>
+    <color name="md_theme_errorContainer">#FF3A2624</color>
+    <color name="md_theme_onErrorContainer">#FFE7E4E0</color>
+
+    <!-- ============ 旧色名（仍被活布局/活 drawable 引用） ============ -->
+    <!-- 登录页工具栏标题（activity_*_login.xml:15）、ic_expand_more.xml -->
+    <color name="text_primary">#FFE7E4E0</color>
+    <color name="text_secondary">#FFB9B4AE</color>
+    <color name="text_tertiary">#FF8B8681</color>
+    <color name="text_disabled">#FF6B665F</color>
+    <color name="text_hint">#FF7A756E</color>
+    <color name="text_on_primary">#FF131211</color>
+    <color name="divider">#FF3A3632</color>
+
+    <!-- ============ mf_* 玻璃/强调令牌 ============ -->
+    <!-- 识曲弹窗：倒计时数字、黑胶加载环（fragment_recognizer.xml:51/59）、
+         正在播放的候选标题（RecognizerCandidateAdapter.kt:86）都用它当强调色 -->
+    <color name="mf_primary">#FFE7E4E0</color>
+    <color name="mf_text_primary">#FFE7E4E0</color>
+    <color name="mf_text_secondary">#FFB9B4AE</color>
+    <color name="mf_text_tertiary">#FF8B8681</color>
+    <!-- 玻璃面：浅色是 40%/55% 白，深色改为低不透明度白（深底上「叠白」而非「叠脏灰」） -->
+    <color name="mf_glass_bg">#0FFFFFFF</color>
+    <color name="mf_glass_brd">#1FFFFFFF</color>
+    <!-- 浅色是近黑实色（#0A0A0B），深底上等于隐形 → 换成低透白描边 -->
+    <color name="mf_glass_stroke_light">#1AFFFFFF</color>
+    <!-- 识曲「已识别 · 即将自动播放」药丸底（drawable/bg_recognizer_state_pill.xml:5）
+         浅色 #E6E6EA 不翻转会出现「白字压浅药丸」的糊字 -->
+    <color name="mf_surface_container_highest">#FF2A2622</color>
+
 </resources>

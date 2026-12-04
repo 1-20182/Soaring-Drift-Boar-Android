@@ -15,7 +15,6 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
-import java.time.LocalDate
 import java.util.concurrent.TimeUnit
 import javax.crypto.Mac
 import javax.crypto.spec.SecretKeySpec
@@ -103,10 +102,14 @@ class AcrCloudClient(
      * @return 如 "今日 3 次 · 本月 12 次"
      */
     fun fetchUsage(): String {
-        val today = LocalDate.now()
-        val monthStart = today.withDayOfMonth(1)
-        val todayStr = today.toString()
-        val monthStartStr = monthStart.toString()
+        // 2026-10-29：LocalDate → SimpleDateFormat/Calendar（关闭 core library desugaring，
+        // 保持 minSdk 23；两者都用系统默认时区，输出 yyyy-MM-dd 与 LocalDate.toString() 完全一致）。
+        val fmt = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US)
+        val todayStr = fmt.format(java.util.Date())
+        val monthStartCal = java.util.Calendar.getInstance().apply {
+            set(java.util.Calendar.DAY_OF_MONTH, 1)
+        }
+        val monthStartStr = fmt.format(monthStartCal.time)
         val todayCount = sumStat("/base-projects/$PROJECT_ID/day-stat", monthStartStr, todayStr)
         // 今日=本月第一天到今天区间会重复，单独算今日意义不大；
         // 这里直接显示「本月累计」更直观，day-stat 无当日明细字段时兜底。
@@ -193,8 +196,9 @@ fun pcmToWav(pcm: ByteArray, sampleRate: Int, channels: Int = 1, bitsPerSample: 
 internal fun hmacSha1Base64(secret: String, data: String): String {
     val mac = Mac.getInstance("HmacSHA1")
     mac.init(SecretKeySpec(secret.toByteArray(Charsets.UTF_8), "HmacSHA1"))
-    // java.util.Base64 走 core library desugaring（API21+ 可用），且短签名无换行，与 ACRCloud 兼容
-    return java.util.Base64.getEncoder().encodeToString(mac.doFinal(data.toByteArray(Charsets.UTF_8)))
+    // kotlin.io.encoding.Base64（Kotlin 标准库）：无换行、带 padding，与 java.util.Base64.getEncoder() 输出一致；
+    // 不依赖 core library desugaring，JVM 单测也能直接跑。
+    return kotlin.io.encoding.Base64.Default.encode(mac.doFinal(data.toByteArray(Charsets.UTF_8)))
 }
 
 private fun defaultHttp(): OkHttpClient = OkHttpClient.Builder()

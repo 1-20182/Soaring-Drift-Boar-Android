@@ -2,24 +2,18 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools">
 
-    <!-- ===== 权限清单（2026-10-26 按《悠音流优化规范》第一阶段 2「权限精简」复核）=====
+    <!-- ===== 权限清单（2026-10-29 精简：随 Web 唯一界面清理，删除已无调用点的权限）=====
          原则：每条权限都必须有活代码调用点，且在下方注明用途与不可移除的原因。
-         已移除：CHANGE_WIFI_MULTICAST_STATE —— 局域网同步（LanSyncManager）走 UDP 广播
-         （DatagramSocket.broadcast=true），全项目无 MulticastSocket / MulticastLock 使用，
-         该权限对组播收包才生效，属历史遗留（原注释误标为"发现设备所需"）。 -->
+         已移除：
+         · CHANGE_WIFI_MULTICAST_STATE —— 局域网同步（LanSyncManager）已随一起听歌整链删除；
+         · NEARBY_WIFI_DEVICES / ACCESS_FINE_LOCATION —— 同上（局域网页已删除）；
+         · SYSTEM_ALERT_WINDOW —— 悬浮歌词 LyricOverlayService / PowerOverlayService 已删除，
+           全仓已无 Settings.canDrawOverlays 调用。 -->
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <!-- 识曲（RecognizerFragment → ACRCloud）：仅点击识曲时申请，拒绝不影响播放 -->
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
-    <!-- 局域网同步：Android 13+ 走 NEARBY_WIFI_DEVICES；Android 10~12 系统把"局域网发现"
-         与位置权限绑定，运行时会申请 ACCESS_FINE_LOCATION（见 GlassMoreScreens 局域网页）。
-         ⚠️ 该定位权限仅 maxSdkVersion=32 —— Android 13+ 设备根本不会看到它，
-         且**从未用于获取地理位置**，仅作局域网发现的前置令牌，隐私声明中如实注明。 -->
-    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" android:maxSdkVersion="32" />
-    <uses-permission android:name="android.permission.NEARBY_WIFI_DEVICES" />
-    <!-- G2: 悬浮歌词——系统级悬浮窗（用户需在设置页授权，Settings.ACTION_MANAGE_OVERLAY_PERMISSION） -->
-    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
-    <!-- ponytail: 一起听歌 LAN 模式需要读取 WiFi IP 地址；normal 权限，安装时自动授予 -->
+    <!-- 播放链路：WifiLock（MusicService.updateWifiLock）需要 WIFI 服务上下文 -->
     <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
@@ -47,10 +41,6 @@
         android:maxSdkVersion="32" />
     <!-- ponytail: L1 — Android 13+ (API 33+) 本地音乐扫描改用更窄的 READ_MEDIA_AUDIO -->
     <uses-permission android:name="android.permission.READ_MEDIA_AUDIO" />
-    <!-- ponytail: 频谱 Visualizer 仅绑定当前 MediaPlayer 音频会话，不申请 RECORD_AUDIO -->
-
-    <!-- ponytail: L6 — security-crypto 库自身 minSdk=23，但项目 minSdk=21；overrideLibrary 强制合并 -->
-    <uses-sdk tools:overrideLibrary="androidx.security" />
 
     <application
         android:name=".MelodyFlowApp"
@@ -68,7 +58,7 @@
         android:networkSecurityConfig="@xml/network_security_config"
         tools:targetApi="34">
 
-        <!-- v13 欢迎开屏（问候与首页 C1 文案同池联动；deep link 转发）
+        <!-- 开屏（v13 欢迎页；deep link 转发）。
              ⚠️ 2026-09-26：MAIN/LAUNCHER 移交 .ui.SplashDefault alias —— MIUI 桌面对
              「运行时禁用原始 LAUNCHER Activity + 启用 alias」会缓存旧条目 → 桌面双图标。
              改为「三个 alias 三选一、本体永不切状态」的标准结构（EggModeManager 配套）。 -->
@@ -102,7 +92,6 @@
             </intent-filter>
         </activity-alias>
 
-        <!-- V24 彩蛋：模式桌面图标 alias（默认 disabled，由 EggModeManager.applyLauncherIcon 三选一切换） -->
         <activity-alias
             android:name=".ui.SplashCalabiyau"
             android:enabled="false"
@@ -133,185 +122,27 @@
             </intent-filter>
         </activity-alias>
 
-        <!-- v19 玻璃体系 · Compose 玻璃首页（已全量落地 21 页并真机验收；经 SplashActivity 转发成为实际主入口） -->
-        <activity
-            android:name=".glass.GlassHomeActivity"
-            android:exported="false"
-            android:label="星河低语"
-            android:launchMode="singleTop"
-            android:screenOrientation="unspecified"
-            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden" />
-
-        <!-- 原型预览：把 prototype-minimal-glass 原封不动丢进 WebView 跑，
-             用于真机上比对「原型本身」与「原生重画」的差距。纯预览，不接业务数据。 -->
-        <!-- Web 前端 · 最小可听版（MVP）：真实数据 + 真实播放，视觉吃 prototype CSS。
-             主入口已由 WebEntry 统一接管到 glass.WebPlayerActivity；本 Activity 仅保留为「被遗漏入口拉起时的保险丝」，onCreate 会立刻转回 Web。 -->
+        <!-- Web 前端 · 唯一界面：assets/webmvp/index.html + WebPlayerActivity$Bridge（@JavascriptInterface）。
+             主入口由 WebEntry 统一接管：SplashActivity → WebEntry.homeIntent() → 这里。
+             2026-10-29 三档主题：configChanges 追加 uiMode —— 否则系统切深/浅色时框架会**重建**
+             本活动（WebView 重新 loadUrl：白闪 + 丢 DOM/滚动/tab/浮层状态）。
+             不重建路线由 onConfigurationChanged 承接（只换系统栏 + 底色 + 推 __mfThemeChanged 钩子）。 -->
         <activity
             android:name=".glass.WebPlayerActivity"
             android:exported="true"
             android:label="悠音流"
             android:theme="@style/Theme.MelodyFlow.NoActionBar"
-            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|density" />
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|density|uiMode" />
 
-        <activity
-            android:name=".glass.PrototypeWebActivity"
-            android:exported="true"
-            android:label="原型预览"
-            android:theme="@style/Theme.MelodyFlow.NoActionBar"
-            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|density" />
-
-        <!-- v13 播放器（从 HEAD 取回引擎完整实现） -->
-        <activity
-            android:name=".ui.PlayerActivity"
-            android:exported="false"
-            android:launchMode="singleTop"
-            android:screenOrientation="unspecified"
-            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden"
-            android:theme="@style/Theme.MelodyFlow.Player" />
-
-        <!-- AI 钢琴谱：实时转录瀑布流/键盘/乐谱 → 需绑定 MusicService 取实时进度 -->
-
-        <!-- ===== v13 重建：二级页 Activity（从 HEAD/归档取回引擎完整实现，全部 exported=false） ===== -->
-
-        <!-- 歌曲详情页（含音质对比、收藏管理、加入歌单等） -->
-        <activity
-            android:name=".ui.SongDetailActivity"
-            android:exported="false"
-            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden"
-            android:theme="@style/Theme.MelodyFlow" />
-
-        <!-- Music Insight：理解音乐（BPM/能量/情绪/频率分布/SongDNA），计划书 Understand Music -->
-        <activity
-            android:name=".ui.MusicInsightActivity"
-            android:exported="false"
-            android:launchMode="singleTop"
-            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden"
-            android:parentActivityName=".ui.PlayerActivity"
-            android:theme="@style/Theme.MelodyFlow.NoActionBar" />
-
-        <!-- 我的歌单管理页 -->
-        <activity
-            android:name=".ui.MyPlaylistsActivity"
-            android:exported="false"
-            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden"
-            android:theme="@style/Theme.MelodyFlow" />
-
-        <activity
-            android:name=".ui.CrossMatchActivity"
-            android:exported="false"
-            android:launchMode="singleTop"
-            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden"
-            android:parentActivityName=".ui.PlayerActivity"
-            android:theme="@style/Theme.MelodyFlow.NoActionBar" />
-
-        <activity
-            android:name=".ui.LyricCardActivity"
-            android:exported="false"
-            android:launchMode="singleTop"
-            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden"
-            android:parentActivityName=".ui.PlayerActivity"
-            android:theme="@style/Theme.MelodyFlow.NoActionBar" />
-
-        <activity
-            android:name=".ui.HeatmapActivity"
-            android:exported="false"
-            android:launchMode="singleTop"
-            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden"
-            android:parentActivityName=".ui.SoundTrailActivity"
-            android:theme="@style/Theme.MelodyFlow.NoActionBar" />
-
-        <activity
-            android:name=".ui.TimeMachineActivity"
-            android:exported="false"
-            android:launchMode="singleTop"
-            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden"
-            android:parentActivityName=".glass.GlassHomeActivity"
-            android:theme="@style/Theme.MelodyFlow.NoActionBar" />
-
-        <activity
-            android:name=".ui.MoodRadioActivity"
-            android:exported="false"
-            android:launchMode="singleTop"
-            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden"
-            android:parentActivityName=".glass.GlassHomeActivity"
-            android:theme="@style/Theme.MelodyFlow.NoActionBar" />
-
-        <activity
-            android:name=".ui.SleepTimerActivity"
-            android:exported="false"
-            android:launchMode="singleTop"
-            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden"
-            android:parentActivityName=".ui.PlayerActivity"
-            android:theme="@style/Theme.MelodyFlow.NoActionBar" />
-
-        <!-- 评论页 -->
-        <activity
-            android:name=".ui.CommentsActivity"
-            android:exported="false"
-            android:theme="@style/Theme.MelodyFlow.NoActionBar" />
-
-        <activity
-            android:name=".ui.SoundTrailActivity"
-            android:exported="false"
-            android:launchMode="singleTop"
-            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden"
-            android:theme="@style/Theme.MelodyFlow.NoActionBar" />
-
-        <activity
-            android:name=".ui.listeningstats.ListeningStatsActivity"
-            android:exported="false"
-            android:launchMode="singleTop"
-            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden"
-            android:theme="@style/Theme.MelodyFlow.NoActionBar" />
-
-        <activity
-            android:name=".ui.astrology.MusicAstrologyActivity"
-            android:exported="false"
-            android:launchMode="singleTop"
-            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden"
-            android:theme="@style/Theme.MelodyFlow.NoActionBar" />
-
+        <!-- 登录页（Bridge.openLogin 拉起，仅这两个原生页面仍在 Web 之外） -->
         <activity
             android:name=".ui.NeteaseLoginActivity"
             android:exported="false"
             android:screenOrientation="unspecified"
             android:theme="@style/Theme.MelodyFlow.NoActionBar" />
 
-        <!-- V25：双开屏恢复——新手引导闸门（首启/版本更新由 OnboardingPrefs.shouldShow 驱动） -->
-        <activity
-            android:name=".ui.onboarding.OnboardingActivity"
-            android:exported="false"
-            android:screenOrientation="unspecified"
-            android:theme="@style/Theme.MelodyFlow.NoActionBar" />
-
         <activity
             android:name=".ui.QqLoginActivity"
-            android:exported="false"
-            android:screenOrientation="unspecified"
-            android:theme="@style/Theme.MelodyFlow.NoActionBar" />
-
-        <activity
-            android:name=".ui.DeveloperToolsActivity"
-            android:exported="false"
-            android:launchMode="singleTop"
-            android:screenOrientation="unspecified" />
-
-        <service
-            android:name=".ui.PowerOverlayService"
-            android:exported="false" />
-
-        <activity
-            android:name=".ui.CustomPlaylistDetailActivity"
-            android:exported="false"
-            android:screenOrientation="unspecified" />
-
-        <activity
-            android:name=".ui.SongListActivity"
-            android:exported="false"
-            android:screenOrientation="unspecified" />
-
-        <activity
-            android:name=".ui.PlaylistActivity"
             android:exported="false"
             android:screenOrientation="unspecified"
             android:theme="@style/Theme.MelodyFlow.NoActionBar" />
@@ -336,12 +167,6 @@
                 <action android:name="android.media.browse.MediaBrowserService" />
             </intent-filter>
         </service>
-
-        <!-- G2: 悬浮歌词（系统级悬浮窗，非前台服务） -->
-        <service
-            android:name=".service.LyricOverlayService"
-            android:enabled="true"
-            android:exported="false" />
 
         <receiver
             android:name="androidx.media.session.MediaButtonReceiver"

@@ -53,6 +53,14 @@ class QqLoginActivity : androidx.appcompat.app.AppCompatActivity() {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_qq_login)
 
+        // 三档主题（2026-10-29）：系统栏图标风格跟随解析后的主题（深色页配浅色图标）。
+        // 本页内嵌的 y.qq.com 网页登录 Dialog 属第三方页面，不跟随本 App 主题（已知例外）。
+        val dark = com.melodyflow.app.util.ThemeMode.resolve(this)
+        androidx.core.view.WindowInsetsControllerCompat(window, window.decorView).apply {
+            isAppearanceLightStatusBars = !dark
+            isAppearanceLightNavigationBars = !dark
+        }
+
         findViewById<MaterialToolbar>(R.id.toolbar).setNavigationOnClickListener { finish() }
 
         setupAccordion()

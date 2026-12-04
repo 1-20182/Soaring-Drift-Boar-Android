@@ -14,8 +14,6 @@ import androidx.media3.exoplayer.audio.AudioSink
 import androidx.media3.exoplayer.audio.DefaultAudioSink
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import com.melodyflow.app.audio.PcmAudioProcessor
-import com.melodyflow.app.piano.audio.PianoCapture
-import com.melodyflow.app.piano.audio.PianoCaptureProcessor
 
 /**
  * MediaPlayer→ExoPlayer 移植的替身引擎：把 MediaPlayer 常用的播放表面（isPlaying /
@@ -169,9 +167,6 @@ class ExoPlayerEngine private constructor(
             // buildAudioProcessors 扩展点，改为重写 buildAudioSink 在 DefaultAudioSink.Builder 上
             // setAudioProcessors 注入，其余默认参数与 DefaultRenderersFactory 一致。
             val pcmProcessor = PcmAudioProcessor()
-            // AI 钢琴谱转录：追加连续 PCM 采集处理器（与波形处理器并存，二者皆透明透传）。
-            // 取共享环形缓冲，供前台转录引擎读取；不持有 Context。
-            val pianoProcessor = PianoCaptureProcessor(PianoCapture.get())
             val renderersFactory = object : DefaultRenderersFactory(appContext) {
                 override fun buildAudioSink(
                     context: Context,
@@ -180,7 +175,7 @@ class ExoPlayerEngine private constructor(
                 ): AudioSink = DefaultAudioSink.Builder(context)
                     .setEnableFloatOutput(enableFloatOutput)
                     .setEnableAudioTrackPlaybackParams(enableAudioTrackPlaybackParams)
-                    .setAudioProcessors(arrayOf(pcmProcessor, pianoProcessor))
+                    .setAudioProcessors(arrayOf(pcmProcessor))
                     .build()
             }
             val player = ExoPlayer.Builder(appContext)

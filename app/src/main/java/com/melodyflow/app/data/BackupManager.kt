@@ -488,6 +488,9 @@ class BackupManager private constructor(context: Context) {
                         }
                     }
                 }
+                // 导入是「按 id 追加 + 合并」，可能把表顶过 HISTORY_LIMIT（备份来自多台设备/老版本时
+                // 很容易超）；这里立刻裁一次，保证「库里行数 = 计数 = 最近播放列表」都停在 1000。
+                historyDao.trimOldRecords()
             }
 
             // Import calendar events

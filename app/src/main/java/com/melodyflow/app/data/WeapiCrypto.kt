@@ -2,7 +2,6 @@ package com.melodyflow.app.data
 
 import java.math.BigInteger
 import java.security.SecureRandom
-import java.util.Base64
 import javax.crypto.Cipher
 import javax.crypto.spec.IvParameterSpec
 import javax.crypto.spec.SecretKeySpec
@@ -28,7 +27,7 @@ object WeapiCrypto {
         val cipher = Cipher.getInstance("AES/CBC/PKCS5Padding")
         cipher.init(Cipher.ENCRYPT_MODE, SecretKeySpec(key.toByteArray(Charsets.UTF_8), "AES"), ivSpec)
         val encrypted = cipher.doFinal(data.toByteArray(Charsets.UTF_8))
-        return Base64.getEncoder().encodeToString(encrypted)
+        return kotlin.io.encoding.Base64.Default.encode(encrypted)
     }
 
     private fun randomKey(): String {

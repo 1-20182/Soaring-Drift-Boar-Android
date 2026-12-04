@@ -156,6 +156,10 @@
   .row .tx { min-width: 0; flex: 1; display: flex; flex-direction: column; gap: 1px; }
   .row .tt { font-size: 14px; font-weight: 600; color: var(--ink-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .row .ss { font-size: 12px; color: var(--ink-4); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  /* 推荐理由（2026-11-28）：只有今日推荐带 why 时才多这一行，其余列表行高不变。
+     刻意压到 11px 的次级灰，读得到但不抢歌名。 */
+  .row .rw { font-size: 11px; line-height: 1.25; color: var(--ink-4); opacity: 0.85; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .row .rw::before { content: "·  "; opacity: 0.7; }
   .row .dd { flex: none; font-size: 12px; color: var(--ink-4); font-variant-numeric: tabular-nums; }
   .row.playing .tt { color: var(--ink); }
   .row.playing .idx { color: var(--ink); font-weight: 700; }
@@ -1043,6 +1047,7 @@
   /* 列表行 */
   body.skin-on .row .tt { color: var(--gs-txt); }
   body.skin-on .row .ss, body.skin-on .row .idx, body.skin-on .row .dd { color: var(--gs-txt3); }
+  body.skin-on .row .rw { color: var(--gs-txt3); opacity: 0.9; }
   body.skin-on .row.playing .tt, body.skin-on .row.playing .idx { color: var(--gs-a); }
   body.skin-on .row .cv { box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.12); }
   body.skin-on .list .row + .row { border-bottom: 1px solid rgba(255, 255, 255, 0.06); }
@@ -3525,7 +3530,8 @@
       '<span class="idx">' + (num == null ? (i + 1) : num) + '</span>' +
       '<span class="cv">' + img(song.pic) + '</span>' +
       '<span class="tx"><span class="tt">' + esc(song.name) + '</span>' +
-      '<span class="ss">' + esc(song.artist) + (song.album ? ' · ' + esc(song.album) : '') + '</span></span>' +
+      '<span class="ss">' + esc(song.artist) + (song.album ? ' · ' + esc(song.album) : '') + '</span>' +
+      (song.why ? '<span class="rw">' + esc(song.why) + '</span>' : '') + '</span>' +
       (badge || '') +
       '<span class="dd">' + fmt(song.duration) + '</span>' +
     '</button>';

@@ -1,7 +1,0 @@
-<?xml version="1.0" encoding="utf-8"?>
-<!-- ponytail: 匹配度进度条轨道（surface_highest + 999dp 圆角） -->
-<shape xmlns:android="http://schemas.android.com/apk/res/android"
-    android:shape="rectangle">
-    <solid android:color="@color/mf_surface_container_highest" />
-    <corners android:radius="999dp" />
-</shape>
